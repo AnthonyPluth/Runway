@@ -23,4 +23,4 @@ jobs:
     if: github.event.issue.user.login == 'github-actions[bot]' && contains(github.event.issue.labels.*.name, 'review-mining') && github.event.sender.login == github.repository_owner
     permissions:
       issues: write            # open the task issues and link the report's rows
-    uses: AnthonyPluth/fleet/.github/workflows/mining-tasks.yml@00d6702d8973df89bc173f7fff3c9bfc37aa5c4c   # v7.2.0
+    uses: AnthonyPluth/fleet/.github/workflows/mining-tasks.yml@0ad4efba7e0c50ebbdc10830de8100ac01834659   # v7.3.0
