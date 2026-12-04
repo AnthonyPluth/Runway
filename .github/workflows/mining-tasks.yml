@@ -18,6 +18,9 @@ defaults:
 
 jobs:
   tasks:
+    # The same filter fleet's workflow applies, kept here too so a pin bump can't widen it unreviewed and no other
+    # edit gets a runner or a write token. Fleet serialises the runs per report issue (its own concurrency group).
+    if: github.event.issue.user.login == 'github-actions[bot]' && contains(github.event.issue.labels.*.name, 'review-mining') && github.event.sender.login == github.repository_owner
     permissions:
       issues: write            # open the task issues and link the report's rows
     uses: AnthonyPluth/fleet/.github/workflows/mining-tasks.yml@00d6702d8973df89bc173f7fff3c9bfc37aa5c4c   # v7.2.0
