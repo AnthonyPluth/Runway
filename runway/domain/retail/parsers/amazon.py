@@ -145,7 +145,7 @@ def amazon_order(conn, number: str, html: str, final: bool = True) -> dict:
         raise blocked
     oid = save_order(conn, "amazon", number)
     try:
-        order = AmazonOrders.parse_order_details(html, _amazon_config(), order_number=number)
+        order = AmazonOrders.parse_order(html, _amazon_config(), order_number=number)
         items = [{"title": " ".join((i.title or "").split()) or "Item", "quantity": i.quantity or 1,
                   "amount": (i.price or 0) * (i.quantity or 1)} for i in order.items]
     except (AmazonOrdersError, AttributeError, TypeError, ValueError):
