@@ -22,4 +22,4 @@ jobs:
     permissions:
       contents: read   # count the commits since the last scan
       issues: write    # read the earlier issues and open the reminder
-    uses: AnthonyPluth/fleet/.github/workflows/deep-scan-due.yml@100abcdba67b4c60b8bfc973ae3d1f9ae2285ac5   # v7.1.1
+    uses: AnthonyPluth/fleet/.github/workflows/deep-scan-due.yml@00d6702d8973df89bc173f7fff3c9bfc37aa5c4c   # v7.2.0
