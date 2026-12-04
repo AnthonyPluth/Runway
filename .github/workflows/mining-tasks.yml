@@ -1,0 +1,23 @@
+name: Mining tasks
+
+# A tick on a row of the "Repeated review findings" report (review-mining.yml) opens an Agent task issue for that row
+# and links it from the row (fleet's reusable workflow, AnthonyPluth/fleet .github/workflows/mining-tasks.yml;
+# docs/review-mining.md there). It acts only on the review-mining issue opened by github-actions[bot] and only on the
+# owner's edit; every other edit does nothing. No secrets: the workflow's own token, with issues: write only.
+on:
+  issues:
+    types: [edited]
+
+permissions: {}
+
+# Every step runs in fleet's workflow; the default is here so the workflow conventions check reads the same shape in
+# every file.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tasks:
+    permissions:
+      issues: write            # open the task issues and link the report's rows
+    uses: AnthonyPluth/fleet/.github/workflows/mining-tasks.yml@00d6702d8973df89bc173f7fff3c9bfc37aa5c4c   # v7.2.0
