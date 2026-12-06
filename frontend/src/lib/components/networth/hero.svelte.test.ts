@@ -24,7 +24,7 @@ const serve = (body: unknown) => vi.mocked(api).mockImplementation((async (path:
 beforeEach(() => { vi.mocked(api).mockReset(); });
 
 describe("the net worth hero", () => {
-  it("switches the change figure and the chart's range, and leaves out a range with no data", async () => {
+  it("switches the change figure and the chart's range, and disables a range with no data", async () => {
     const history = [365, 200, 90, 60, 30, 10, 0].map((n, i) => ({ date: day(n), net: 1000 + i * 500 }));
     serve(nw(history, { "30d": 300, "90d": 1200, "1y": null }));
     const { container } = render(NetWorth);
