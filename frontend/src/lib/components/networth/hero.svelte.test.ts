@@ -32,12 +32,22 @@ describe("the net worth hero", () => {
     expect(screen.getByTestId("nw-change")).toHaveClass("text-good");
     expect(screen.queryByText("Over time")).not.toBeInTheDocument();
     expect(screen.queryByTestId("nw-no-history-box")).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "1Y" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "1M" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "1Y" })).not.toBeInTheDocument();
     const chart = () => container.querySelector("svg[role=slider]")!.innerHTML;
     const before = chart();
     await userEvent.click(screen.getByRole("radio", { name: "3M" }));
     await waitFor(async () => expect(await change()).toBe("+$1,200 (+31.6%) in the last 3 months"));
     await waitFor(() => expect(chart()).not.toBe(before));
+    expect(screen.getByRole("radio", { name: "3M" })).toBeChecked();
+  });
+
+  it("shows no range choice when only one range has data", async () => {
+    const history = [60, 30, 10, 0].map((n, i) => ({ date: day(n), net: 1000 + i * 500 }));
+    serve(nw(history, { "30d": 300, "90d": null, "1y": null }));
+    render(NetWorth);
+    expect(await change()).toBe("+$300 (+6.4%) in the last month");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
   it("says since when the change really is, when the snapshot it's measured from is older than the range", async () => {

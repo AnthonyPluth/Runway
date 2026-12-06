@@ -39,13 +39,15 @@
   load();
 
   // The hero's range: it sets both the change figure and how much of the history the chart shows. A range with no data
-  // (`change` is null) can't be picked; if the chosen one has none, the first that does stands in. Labelled as on
+  // (`change` is null) isn't offered, and the choice isn't shown at all until there are two to choose between; if the
+  // chosen one has none, the first that does stands in. Labelled as on
   // Investments (1M, 3M, 1Y); the API's keys are 30d, 90d and 1y.
   type RangeKey = "30d" | "90d" | "1y";
   const RANGES: readonly (readonly [RangeKey, string, string, number])[] = [["30d", "1M", "month", 30], ["90d", "3M", "3 months", 90], ["1y", "1Y", "year", 365]];
   let picked = $state<RangeKey>("30d");
   const range = $derived(d?.change[picked] != null ? picked : RANGES.find(([k]) => d?.change[k] != null)?.[0] ?? picked);
   const ch = $derived(d?.change[range]);
+  const rangeOptions = $derived(RANGES.filter(([k]) => d?.change[k] != null).map(([value, label]) => ({ value, label })));
   const rangeLabel = $derived(RANGES.find(([k]) => k === range)![2]);
   // The change as a share of where it started ("+2.9%"); none when it started at or below zero, where a share means nothing.
   const chPct = $derived(d && ch != null && d.net - ch > 0 ? pctChange(ch / (d.net - ch)) : null);
@@ -233,8 +235,9 @@
             {fmtSigned0(ch)}{chPct ? ` (${chPct})` : ""} <span class="text-muted-foreground">{changeFrom ? `since ${changeFrom}` : `in the last ${rangeLabel}`}</span>
           </p>
         {:else}<span></span>{/if}
-        <Segmented label="Change over" value={range} onchange={(v) => (picked = v as RangeKey)}
-          options={RANGES.map(([value, label]) => ({ value, label, disabled: d!.change[value] == null }))} />
+        {#if rangeOptions.length > 1}
+          <Segmented label="Change over" value={range} onchange={(v) => (picked = v as RangeKey)} options={rangeOptions} />
+        {/if}
       </div>
     {/if}
     <StatStrip class="mt-5" items={[
