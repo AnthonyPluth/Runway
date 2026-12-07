@@ -4,7 +4,7 @@
 
 # 1. Install the dependencies (pyproject.toml / poetry.lock) into a virtualenv with Poetry. The virtualenv gets no pip:
 #    Runway never installs anything at run time, and pip's bundled libraries only add to what the image scan flags.
-FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 AS deps
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS deps
 ENV PIP_NO_CACHE_DIR=1 \
     POETRY_VIRTUALENVS_IN_PROJECT=true \
     POETRY_VIRTUALENVS_OPTIONS_NO_PIP=true \
@@ -24,7 +24,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # 3. The image itself: Python, that virtualenv and Runway, without Poetry or pip.
-FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 LABEL org.opencontainers.image.source="https://github.com/AnthonyPluth/Runway" \
       org.opencontainers.image.description="Runway: personal finance, forecasting and investments"
