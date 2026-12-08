@@ -45,9 +45,6 @@ const alerts = (dismissed: string[] = []): Partial<OverviewData> => ({
   dismissed_warnings: dismissed,
 });
 
-// The forecast's warnings wait behind the header's pill: open them.
-const openAlerts = async () => userEvent.click(await screen.findByRole("button", { name: /needs? attention$/ }));
-
 beforeEach(() => {
   vi.mocked(api).mockReset();
   vi.mocked(toast).mockClear();
@@ -81,45 +78,27 @@ describe("Overview", () => {
         { text: "Amex: choose which account pays it in Settings.", href: "#setup/accounts" }],
     }));
     render(Overview);
-    await openAlerts();
-    expect(screen.getByRole("link", { name: /Enter Visa’s latest statement/ })).toHaveAttribute("href", "/#setup/accounts?account=visa");
+    expect(await screen.findByRole("link", { name: /Enter Visa’s latest statement/ })).toHaveAttribute("href", "/#setup/accounts?account=visa");
+    await userEvent.click(screen.getByRole("button", { name: "+1 more" }));
     expect(screen.getByRole("link", { name: /Amex: choose/ })).toHaveAttribute("href", "/#setup/accounts");
   });
 
-  it("folds the forecast's warnings into one pill, which opens and closes them", async () => {
+  it("shows the first of several alerts and folds the rest into \"+N more\"", async () => {
     serve(() => fc(alerts()));
     render(Overview);
-    const pill = await screen.findByRole("button", { name: /^2\s*things need attention$/ });
-    expect(pill).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("link", { name: W1 })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument();
-    await userEvent.click(pill);
-    expect(pill).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: W1 })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: W1 })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: W2 })).not.toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "+1 more" });
+    await userEvent.click(more);
     expect(screen.getByRole("link", { name: W2 })).toBeInTheDocument();
-    await userEvent.click(pill);
-    expect(screen.queryByRole("link", { name: W1 })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /more$/ })).not.toBeInTheDocument();
   });
 
-  it("counts a single warning as one thing, and has no pill with none", async () => {
+  it("shows a single alert with no \"more\"", async () => {
     serve(() => fc({ warnings: [W1], warning_links: [{ text: W1, href: "#setup/accounts" }] }));
-    const { unmount } = render(Overview);
-    await userEvent.click(await screen.findByRole("button", { name: /^1\s*thing needs attention$/ }));
-    expect(screen.getByRole("link", { name: W1 })).toBeInTheDocument();
-    unmount();
-    serve(() => fc());
     render(Overview);
-    expect(await screen.findByText(/stays above/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /attention$/ })).not.toBeInTheDocument();
-  });
-
-  it("counts a payment that didn't show up in the pill, and lists it once opened", async () => {
-    serve(() => fc({ ...alerts(), missed: [{ key: "rec:1:2026-09-28", recurring_id: 1, name: "Rent", date: "2026-09-28", amount: -100 }] as OverviewData["missed"] }));
-    render(Overview);
-    const pill = await screen.findByRole("button", { name: /^3\s*things need attention$/ });
-    expect(screen.queryByRole("button", { name: /Skip this one/ })).not.toBeInTheDocument();
-    await userEvent.click(pill);
-    expect(screen.getByRole("button", { name: /Skip this one/ })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: W1 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /more$/ })).not.toBeInTheDocument();
   });
 
   it("puts the next money in and the lowest point on a line under the chart", async () => {
@@ -239,7 +218,6 @@ describe("Overview", () => {
   it("puts an alert away, with an Undo that brings it back", async () => {
     serve(() => fc(alerts()));
     render(Overview);
-    await openAlerts();
     await userEvent.click(await screen.findByRole("button", { name: `Dismiss ${W1}` }));
     await waitFor(() => expect(screen.queryByRole("link", { name: W1 })).not.toBeInTheDocument());
     expect(api).toHaveBeenLastCalledWith("/api/settings", { method: "POST", body: { overview_warnings_dismissed: [W1] } });
@@ -256,7 +234,6 @@ describe("Overview", () => {
   it("shows an alert put away earlier, and puts it away again", async () => {
     serve(() => fc(alerts([W1])));
     render(Overview);
-    await openAlerts();
     expect(await screen.findByRole("link", { name: W2 })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: W1 })).not.toBeInTheDocument();
 
@@ -278,14 +255,12 @@ describe("Overview", () => {
   it("keeps a way back when every alert is put away", async () => {
     serve(() => fc({ warnings: [W1], warning_links: [{ text: W1, href: "#setup/accounts?account=visa" }] }));
     render(Overview);
-    await openAlerts();
     await userEvent.click(await screen.findByRole("button", { name: `Dismiss ${W1}` }));
     await waitFor(() => expect(screen.queryByRole("link", { name: W1 })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Show dismissed" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument();   // nothing left to list
+    expect(screen.getByRole("heading", { name: "Needs attention" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Show dismissed" }));
-    expect(screen.getByRole("heading", { name: "Needs attention" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: `Show again ${W1}` })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show dismissed" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide dismissed" })).toBeInTheDocument();
@@ -294,7 +269,6 @@ describe("Overview", () => {
   it("brings an alert back when its message has changed", async () => {
     serve(() => fc(alerts([W1])));
     render(Overview);
-    await openAlerts();
     expect(await screen.findByRole("link", { name: W2 })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: W1 })).not.toBeInTheDocument();
 
@@ -313,7 +287,6 @@ describe("Overview", () => {
       return new Promise(() => {}) as never;
     });
     render(Overview);
-    await openAlerts();
     await userEvent.click(await screen.findByRole("button", { name: `Dismiss ${W1}` }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Network is down"));
     expect(screen.getByRole("link", { name: W1 })).toBeInTheDocument();
@@ -325,7 +298,6 @@ describe("Overview", () => {
     const old = Array.from({ length: 50 }, (_, i) => `An alert from before, number ${i}`);
     serve(() => fc(alerts(old)));
     render(Overview);
-    await openAlerts();
     await userEvent.click(await screen.findByRole("button", { name: `Dismiss ${W1}` }));
     await waitFor(() => expect(api).toHaveBeenLastCalledWith("/api/settings", { method: "POST", body: { overview_warnings_dismissed: [...old.slice(1), W1] } }));
   });
@@ -333,9 +305,9 @@ describe("Overview", () => {
   it("puts away a forecast warning, not the no-account alert", async () => {
     serve(() => fc({ ...alerts(), accounts: [], total: [], events: [] }));
     render(Overview);
-    expect(await screen.findByRole("link", { name: /No account to forecast yet/ })).toBeInTheDocument();
-    await openAlerts();
-    expect(screen.getByRole("link", { name: W1 })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: W1 })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "+2 more" }));
+    expect(screen.getByRole("link", { name: /No account to forecast yet/ })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Dismiss / })).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: `Dismiss ${W1}` }));
     await waitFor(() => expect(screen.queryByRole("link", { name: W1 })).not.toBeInTheDocument());
@@ -359,8 +331,8 @@ describe("Overview on a phone", () => {
     serve(() => fc({ warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" },
       { text: "2 payments over $1,000 aren’t in the forecast.", href: "#recurring" }] }));
     render(Overview);
-    await openAlerts();
-    expect(screen.getByRole("link", { name: /Visa: choose which account/ })).toHaveAttribute("href", "/#setup/accounts");
+    expect(await screen.findByRole("link", { name: /Visa: choose which account/ })).toHaveAttribute("href", "/#setup/accounts");
+    await userEvent.click(screen.getByRole("button", { name: "+1 more" }));
     expect(screen.getByRole("link", { name: /2 payments over/ })).toHaveAttribute("href", "/#recurring");
     expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
   });

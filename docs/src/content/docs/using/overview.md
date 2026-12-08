@@ -34,7 +34,7 @@ Overview is the forecast: your chosen account's balance, day by day, for the nex
 
 ## Needs attention
 
-A pill at the top of the page counts what needs attention ("3 things need attention"; just the number on a phone) and opens the list. Each alert links to its fix: a card without a statement opens that card's Statement in Settings → Accounts, a card with no paying account opens Settings → Accounts, a recurring payment that didn't show up offers **Link a transaction** and **Skip this one**, and big payments the forecast leaves out (payments over $1,000 in the last 90 days that aren't transfers or recurring items) open Recurring so you can add them.
+The first alert shows as a banner, with **+N more** for the rest. Each links to its fix: a card without a statement opens that card's Statement in Settings → Accounts, a card with no paying account opens Settings → Accounts, a recurring payment that didn't show up offers **Link a transaction** and **Skip this one**, and big payments the forecast leaves out (payments over $1,000 in the last 90 days that aren't transfers or recurring items) open Recurring so you can add them.
 
 **Dismiss** puts an alert away, with Undo; it stays away while its message reads the same and comes back when the problem changes. **Show dismissed** brings one back.
 

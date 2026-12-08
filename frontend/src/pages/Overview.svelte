@@ -92,8 +92,7 @@
     dismissed = next;
   }
 
-  // The forecast's warnings and missed payments wait behind the header's pill ("3 things need attention"), which opens and closes them; they
-  // are also open while put-away ones are shown.
+  // Needs attention shows its first item and "+N more", which opens the rest (all of them while put-away ones are shown).
   let moreOpen = $state(false);
   const spend = monthSpend();   // the month's spending, for its tile and the Budgets list
 
@@ -111,7 +110,7 @@
 <!-- One that can be put away, by its message. `held` is one you've put away: shown again so it can be brought back. -->
 {#snippet warn(text: string, href: string, held: boolean)}
     <div class="banner" class:opacity-60={held}>
-      <a href={`/${href}`} class="flex min-w-0 flex-1 items-center gap-2">
+      <a href={`/${href}`} class="flex min-w-0 flex-1 items-center gap-2 phone:-my-1 phone:min-h-11">
         <TriangleAlert class="size-4 shrink-0 text-warning" aria-hidden="true" />
         <span class="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug">{text}</span>
         <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -136,13 +135,12 @@
     {@const gone = new Set(dismissed)}
     {@const open = fc.warning_links.filter((w) => !gone.has(w.text))}
     {@const held = fc.warning_links.filter((w) => gone.has(w.text))}
-    {@const expanded = moreOpen || showDismissed}
-    {@const rows = !expanded ? [] : showDismissed ? [...open, ...held] : open}
+    {@const alerts = open.length + (fc.missed?.length ?? 0) + (fc.accounts.length ? 0 : 1)}
+    {@const rows = showDismissed ? [...open, ...held] : open}
     <!-- Every item in the order they're listed: the forecast's warnings, missed payments, then the no-account alert. -->
-    {@const missed = fc.missed ?? []}
-    {@const count = open.length + missed.length}
-    {@const items = [...rows.map((w) => ({ id: w.text, w, m: null })), ...(expanded ? missed : []).map((m) => ({ id: m.key, w: null, m })),
+    {@const items = [...rows.map((w) => ({ id: w.text, w, m: null })), ...(fc.missed ?? []).map((m) => ({ id: m.key, w: null, m })),
       ...(fc.accounts.length ? [] : [{ id: "no-account", w: null, m: null }])]}
+    {@const expanded = moreOpen || showDismissed}
     {@const sync = syncStatus(app.state)}
 
     <header class="mb-4 flex items-center justify-between gap-3">
@@ -153,16 +151,6 @@
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <!-- The forecast's warnings and the payments that didn't show up, folded into one pill that opens them. -->
-        {#if count}
-          <button type="button" class="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-warning/25 bg-warning/15 px-3 py-1 text-[13px] font-medium text-warning phone:min-h-11 phone:min-w-11 phone:justify-center"
-            aria-expanded={expanded} aria-controls="needs-attention" onclick={() => (moreOpen = !moreOpen)}>
-            <span class="size-1.5 rounded-full bg-warning" aria-hidden="true"></span><span>{count}<span class="phone:sr-only">{count === 1 ? " thing needs attention" : " things need attention"}</span></span>
-          </button>
-        {:else if held.length && !showDismissed}
-          <!-- Every warning is put away: the way back. -->
-          <button type="button" class="text-[13px] text-muted-foreground hover:text-foreground" onclick={() => (showDismissed = true)}>Show dismissed</button>
-        {/if}
         <!-- The sync status, where the sidebar isn't there to say it (a phone, and the tablet's rail). -->
         {#if sync.text}
           {@const pill = "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-edge bg-card px-2.5 py-1 text-[12px] text-muted-foreground wide:hidden"}
@@ -173,23 +161,29 @@
       </div>
     </header>
 
-    <!-- "No account to forecast" is always shown (nothing else works without one); the rest once the pill opens them. -->
-    {#if items.length}
-      <section class="mb-4 min-w-0" id="needs-attention">
+    {#if alerts || held.length}
+      <section class="mb-4 min-w-0">
         <div class="mb-1.5 flex items-baseline justify-between px-1">
           <h2 class="eyebrow">Needs attention</h2>
-          {#if held.length && expanded}
+          {#if held.length && (alerts || showDismissed)}
             <button type="button" class="text-[13px] text-primary" onclick={() => (showDismissed = !showDismissed)}>
               {showDismissed ? "Hide dismissed" : "Show dismissed"}
             </button>
           {/if}
         </div>
         <div class="flex flex-col gap-1.5">
-          {#each items as it (it.id)}
+          {#each expanded ? items : items.slice(0, 1) as it (it.id)}
             {#if it.w}{@render warn(it.w.text, it.w.href, gone.has(it.w.text))}
             {:else if it.m}<MissedAlert m={it.m} today={fc.today} />
             {:else}{@render attention("No account to forecast yet. Choose your forecast account.", "/#overview?forecast")}{/if}
           {/each}
+          {#if items.length > 1 && !expanded}
+            <button type="button" class="self-start px-1 text-[13px] font-medium text-primary phone:min-h-11 phone:min-w-11" aria-expanded="false" onclick={() => (moreOpen = true)}>+{items.length - 1} more</button>
+          {/if}
+          {#if held.length && !alerts && !showDismissed}
+            <!-- Every alert here is put away: the way back, so the section isn't left empty. -->
+            <button type="button" class="banner" onclick={() => (showDismissed = true)}>Show dismissed</button>
+          {/if}
         </div>
       </section>
     {/if}

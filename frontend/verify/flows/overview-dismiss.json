@@ -2,7 +2,6 @@
   "name": "overview-dismiss",
   "page": "overview",
   "steps": [
-    { "click": "button[aria-controls='needs-attention']" },
     { "wait_for": "[aria-label^='Dismiss ']" },
     { "press": { "selector": "[aria-label^='Dismiss ']", "key": "Shift" } },
     { "screenshot": "alert" },

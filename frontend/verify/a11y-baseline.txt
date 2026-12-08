@@ -145,7 +145,6 @@ flow overview-chart-keyboard @ phone | tap-target: button.cursor-pointer.rounded
 flow overview-chart-keyboard @ phone | tap-target: button.focus-visible:border-ring.focus-visible:ring-ring/50 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow overview-dismiss @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow overview-dismiss @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
-flow overview-dismiss @ phone | tap-target: a.flex.min-w-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow overview-dismiss @ phone | tap-target: a.text-[13px].text-primary | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow overview-dismiss @ phone | tap-target: a.truncate.hover:underline | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow overview-dismiss @ phone | tap-target: button#bits-c*.-mx-1.5.inline-flex | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
