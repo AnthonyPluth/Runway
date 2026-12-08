@@ -10,7 +10,8 @@
   import { act } from "$lib/act";
 
   // What each card still has due on its latest statement (click it to correct it), when it's due, and, for a card
-  // that isn't paid in full, how much of it the forecast pays. The statement itself is only in the amount's tooltip.
+  // that isn't paid in full, how much of it the forecast pays. The card's balance is under its name when it differs from
+  // what's due. The statement itself is only in the amount's tooltip.
   // `onchanged` loads the forecast again after an amount due is corrected, in place.
   let { cards, onchanged }: { cards: CardSummary[]; onchanged: () => void } = $props();
   // A card that owes nothing (owed_now is never below zero: a credit reads as $0), with nothing left to pay on its
@@ -51,9 +52,10 @@
     <div class="cell items-start">
       <div class="min-w-0 flex-1">
         <div class="text-[15px]"><AcctLabel id={c.id} name={c.name} /></div>
-        <div class="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
-          balance {fmt(c.owed_now)}{#if c.statement_source === "manual"}{" · "}<span title="You entered this statement in Settings → Accounts">entered by hand</span>{/if}
-        </div>
+        <!-- The balance only when it says something the amount due doesn't. -->
+        {#if Math.abs(c.owed_now - c.remaining) >= 0.005}
+          <div class="mt-0.5 text-[13px] text-muted-foreground tabular-nums">balance {fmt(c.owed_now)}</div>
+        {/if}
       </div>
       <div class="flex shrink-0 flex-col items-end text-right tabular-nums">
         <span class="flex items-center gap-1.5 text-[15px]">

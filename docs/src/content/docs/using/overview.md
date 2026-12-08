@@ -9,18 +9,18 @@ Runway's pages sit in the sidebar (a tab bar at the bottom on a phone, a rail of
 
 Overview is the forecast: your chosen account's balance, day by day, for the next 30 days to 6 months.
 
-![Runway's Overview page on a desktop: the checking balance, the 90-day forecast chart, what's coming up, this month's spending, investments and budgets](../../../../../screenshots/overview-desktop.png)
+![Runway's Overview page on a desktop: the checking balance, the 90-day forecast chart, what's coming up, tiles for this month's spending, net worth and investments, budgets and credit cards](../../../../../screenshots/overview-desktop.png)
 
 ## The forecast
 
 - **The chart** draws the forecast account's projected balance, with the end balance written out. Hover over it (drag sideways on a phone) for a day's balance and what happens that day. From the keyboard, Tab to the chart, then the arrow keys step a day, Home and End go to the first and last day, **L** goes to the lowest day, and Escape puts the readout away. **Lowest point** beside the headline names that day.
-- **The headline** says it in words: an **On track** or **Heads up** chip, the balance, and "Checking stays above $2,084 for the next 120 days". **Next money in** and **Lowest point** sit beside it, and **Forecast details** opens what the forecast counts.
-- **Length:** 1M, 2M, 3M or 6M under the chart. Click the account name above the balance to choose the forecast account and the default length. An account can also be chosen under Settings → Accounts (**Use for the forecast**); it's marked **Forecast** there.
-- **Coming up** lists each day's items under its date, with the projected balance after them. The same list is **Upcoming · projected** at the top of Transactions, in italics so projected rows aren't mistaken for posted ones.
+- **The headline** says it in words beside the balance: "On track · stays above $2,084 for 120 days", or "Heads up" with the day it dips below zero. **Next money in** and **Lowest point** are on a line under the chart, and **Forecast details** at its end opens what the forecast counts.
+- **Length:** 1M, 2M, 3M or 6M at the top of the card. Click the account name above the balance to choose the forecast account and the default length. An account can also be chosen under Settings → Accounts (**Use for the forecast**); it's marked **Forecast** there.
+- **Coming up** is a line an item, with its date before it and, from tablet width up, the balance after the day's last item at the end. The same list, a day at a time under its date, is **Upcoming · projected** at the top of Transactions, in italics so projected rows aren't mistaken for posted ones.
 
 ### What moves the balance
 
-- **The starting point** is the bank's balance plus what's pending, in and out ("Balance as of today, including −$375.00 pending"). A bank whose balance already has the pending charges taken out isn't charged them twice.
+- **The starting point** is the bank's balance plus what's pending, in and out. A line under the balance says so while something is pending ("Balance as of today, including −$375.00 pending") or the balance is out of date. A bank whose balance already has the pending charges taken out isn't charged them twice.
 - **Recurring items** on their dates: paychecks, bills and subscriptions from [Recurring](/Runway/using/recurring/). A payment due on a weekend or bank holiday lands on the next business day, a paycheck on the business day before.
 - **Credit card payments** come out of the paying account on each card's due date. The statement balance, closing date, due date and minimum come from the issuer through Plaid where the bank shares them; for any other card, enter the latest statement on the card under Settings → Accounts. By default a statement is paid in full; beside the paying account you can choose **Pay: minimum** or **a fixed amount** instead, and whatever's already been paid since the statement closed comes off it.
 - **Future statements** are estimated from what you've planned, not from past spending: the charges so far this cycle, then each cycle's budgets paid with the card, the card's recurring items, and any annual fee on a churning card. Under **Upcoming** on Transactions, a projected card payment expands to show the estimate ("Charged so far", the budgets and the recurring charges).
@@ -34,15 +34,17 @@ Overview is the forecast: your chosen account's balance, day by day, for the nex
 
 ## Needs attention
 
-The first alert shows as a banner, with **+N more** for the rest. Each links to its fix: a card without a statement opens that card's Statement in Settings → Accounts, a card with no paying account opens Settings → Accounts, a recurring payment that didn't show up offers **Link a transaction** and **Skip this one**, and big payments the forecast leaves out (payments over $1,000 in the last 90 days that aren't transfers or recurring items) open Recurring so you can add them.
+A pill at the top of the page counts what needs attention ("3 things need attention"; just the number on a phone) and opens the list. Each alert links to its fix: a card without a statement opens that card's Statement in Settings → Accounts, a card with no paying account opens Settings → Accounts, a recurring payment that didn't show up offers **Link a transaction** and **Skip this one**, and big payments the forecast leaves out (payments over $1,000 in the last 90 days that aren't transfers or recurring items) open Recurring so you can add them.
 
 **Dismiss** puts an alert away, with Undo; it stays away while its message reads the same and comes back when the problem changes. **Show dismissed** brings one back.
 
 ## The rest of the page
 
-- **This month:** its heading links to Budget. A bar shows what your budgeted categories have spent against what they're budgeted, with a marker for how far through the month it is and a line saying how far over or under pace you are; then the comparison with last month, the day-by-day chart, the budgets closest to their limit and the latest transactions.
+- **Spent this month:** a tile that opens Budget. A bar shows what your budgeted categories have spent against what they're budgeted, with a marker for how far through the month it is and a line saying how far over or under pace you are; with no budgets, the line compares with the same point last month.
 - **Net worth:** a tile with the total and its change this month, linking to Net worth.
-- **Investments:** with an investment account, a card shows the portfolio's value, today's change, the last month as a small line and the three holdings that moved most today, with live prices while the market is open. It opens Investments.
+- **Investments:** with an investment account, a tile shows the portfolio's value, today's change, the last month as a small line and the three holdings that moved most today, with live prices while the market is open. It opens Investments.
+- **Budgets:** the four closest to their limit, with what's left or how far over. A row opens that category's transactions this month.
+- **Credit cards:** what each card still has due on its latest statement and when, with its balance when that differs. Click an amount due to correct it.
 
 ## The setup checklist
 

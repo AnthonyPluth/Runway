@@ -7,7 +7,7 @@
   import Logo from "$lib/components/Logo.svelte";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
-  import { fmt, fmtDate, fmtDow, fmtSigned } from "$lib/format";
+  import { fmt, fmtDate, fmtDow, fmtSigned, isoDay } from "$lib/format";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import type { ForecastEvent } from "$lib/types";
@@ -24,10 +24,13 @@
   // changes, `onchanged` loads the page's forecast again (in place: the page isn't drawn afresh).
   // `marked`: set each row apart from a posted transaction (Transactions lists them above real ones, under
   // a heading that already says they're projected): an italic name. Amounts are untouched.
-  let { events, limit = 8, accounts = false, marked = false, all = $bindable(false), onchanged }: {
+  // `compact` (Overview): a line an item, with the day in a column before it instead of a heading above, and, from sm up,
+  // the balance after the day's last item in a column at the end instead of a line below.
+  let { events, limit = 8, accounts = false, marked = false, compact = false, all = $bindable(false), onchanged }: {
     events: (ForecastEvent & { late_from?: string | null })[];
-    limit?: number; accounts?: boolean; marked?: boolean; all?: boolean; onchanged: () => void;
+    limit?: number; accounts?: boolean; marked?: boolean; compact?: boolean; all?: boolean; onchanged: () => void;
   } = $props();
+  const todayIso = isoDay();
   const shown = $derived(all ? events : events.slice(0, limit));
   // Estimated statements whose breakdown is open under the row (by the row's id): its asterisk toggles it.
   let explained = $state<Record<string, boolean>>({});
@@ -44,7 +47,7 @@
   // (an annual fee or a recurring charge on a card is a card charge: it never moves one).
   const days = $derived.by(() => {
     type Ev = (typeof events)[number];
-    const out: { date: string; rows: { e: Ev; i: number }[]; balances: { account?: string | null; amount: number }[] }[] = [];
+    const out: { date: string; rows: { e: Ev; i: number }[]; balances: { account?: string | null; amount: number; after: Ev }[] }[] = [];
     shown.forEach((e, i) => {
       if (out.at(-1)?.date !== e.date) out.push({ date: e.date, rows: [], balances: [] });
       out.at(-1)!.rows.push({ e, i });
@@ -52,7 +55,7 @@
     for (const d of out) {
       const last = new Map<string, Ev>();
       for (const { e } of d.rows) if (e.kind !== "fee" && e.balance_after != null) last.set(e.account_id ?? "", e);
-      d.balances = [...last.values()].map((e) => ({ account: e.account, amount: e.balance_after ?? 0 }));
+      d.balances = [...last.values()].map((e) => ({ account: e.account, amount: e.balance_after ?? 0, after: e }));
     }
     return out;
   });
@@ -107,8 +110,8 @@
   {#each days as d (d.date)}
   <!-- One block a day: the group's hairlines fall between days, not between a day's items. -->
   <div data-day={d.date}>
-  <div class="px-4 pt-2.5 pb-1 text-[13px] font-medium text-muted-foreground" role="heading" aria-level="3">{fmtDow(d.date)}</div>
-  {#each d.rows as { e, i } (e.key ?? `${e.date}-${e.name}-${i}`)}
+  {#if !compact}<div class="px-4 pt-2.5 pb-1 text-[13px] font-medium text-muted-foreground" role="heading" aria-level="3">{fmtDow(d.date)}</div>{/if}
+  {#each d.rows as { e, i }, n (e.key ?? `${e.date}-${e.name}-${i}`)}
     {@const bank = e.kind === "card" && e.card_id ? app.state?.brands?.[e.card_id] : undefined}
     {@const rid = e.key ?? `${e.date}-${e.name}-${i}`}
     {@const open = !!(e.estimate && !e.overridden && explained[rid])}
@@ -119,6 +122,11 @@
     <!-- On a phone the row is the same height as a Recent transaction's (the .cell default), so the day's projected balance
          isn't shown there; from sm up the rows are tighter and the balance is the day's line below. -->
     <div class={["cell flex-wrap sm:min-h-12 sm:py-2", open && "items-start"]} data-projected={marked || undefined}>
+      {#if compact}
+        <!-- The day, once: on its first item. The rest of the day's items say it to a screen reader only. -->
+        <span class={["w-12 shrink-0 text-[13px] text-muted-foreground tabular-nums", n > 0 && "sr-only"]} title={fmtDow(d.date)}>{d.date === todayIso ? "Today" : fmtDate(d.date)}</span>
+        {#if n > 0}<span class="w-12 shrink-0" aria-hidden="true"></span>{/if}
+      {/if}
       <!-- Logos as they are, with nothing behind them, as in Transactions; with several accounts' items together, the
            item's account is its bank on the logo's corner, as there, not a line of its own. -->
       <span class="relative shrink-0">
@@ -171,13 +179,18 @@
           <Button variant="link" size="sm" class="h-auto p-0 text-xs" title="Go back to the usual amount" onclick={() => reset(e)}>reset</Button>
         {/if}
       </div>
+      {#if compact}
+        {@const b = d.balances.find((x) => x.after === e)}
+        <span class={["w-24 shrink-0 text-right text-[13px] tabular-nums max-sm:hidden", b && b.amount < 0 ? "font-medium text-destructive" : "text-muted-foreground"]}
+          title={b?.account ?? undefined}>{#if b}<span class="sr-only">balance after </span>{fmt(b.amount)}{/if}</span>
+      {/if}
       {#if open && e.estimate}
         <!-- under the name (past the icon), its amounts lined up under the row's -->
-        <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class="-mt-2 basis-full pl-11" />
+        <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class={compact ? "-mt-2 basis-full pl-26 sm:pr-27" : "-mt-2 basis-full pl-11"} />
       {/if}
     </div>
   {/each}
-  {#each d.balances as b, k (k)}
+  {#each compact ? [] : d.balances as b, k (k)}
     <div class="flex flex-wrap justify-end gap-x-1.5 px-4 pt-0.5 pb-3 max-sm:hidden text-[13px] text-muted-foreground tabular-nums">
       {#if accounts && b.account}<span class="truncate">{b.account} ·</span>{/if}
       <span class={b.amount < 0 ? "font-medium text-destructive" : ""}>projected balance {fmt(b.amount)}</span>

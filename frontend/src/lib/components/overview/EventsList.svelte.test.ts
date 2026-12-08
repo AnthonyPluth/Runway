@@ -272,6 +272,24 @@ describe("EventsList", () => {
     expect(screen.getByText("projected balance $900.00").parentElement).toHaveClass("max-sm:hidden");
   });
 
+  it("compact: a line an item, the day once before its first item, and the balance after the day's last item at the end", () => {
+    show([
+      ev({ key: "a", name: "Taxes", account_id: "chk", balance_after: 5000 }),
+      ev({ key: "b", name: "Card", account_id: "chk", balance_after: -20 }),
+      ev({ key: "d", name: "Paycheck", date: "2026-03-16", amount: 3000, account_id: "chk", balance_after: 2980 }),
+    ], { compact: true });
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(screen.queryByText(/^projected balance/)).toBeNull();
+    const dates = screen.getAllByText(/^Mar\s1[56]$/);
+    expect(dates.map((d) => [d.textContent!.replace(/\s/g, " "), d.classList.contains("sr-only")])).toEqual([["Mar 15", false], ["Mar 15", true], ["Mar 16", false]]);
+    // one balance a day for the account: after Card, not after Taxes
+    expect(screen.queryByText("$5,000.00")).toBeNull();
+    const low = screen.getByText("-$20.00");
+    expect(low).toHaveClass("text-destructive", "max-sm:hidden");
+    expect(screen.getByText("$2,980.00")).toHaveClass("text-muted-foreground");
+    expect(screen.getAllByRole("button", { name: "−$1,500.00" })).toHaveLength(2);   // amounts stay editable
+  });
+
   describe("limit", () => {
     const many = Array.from({ length: 10 }, (_, i) => ev({ name: `Bill ${i}`, key: `k${i}` }));
 

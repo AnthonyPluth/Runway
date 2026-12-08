@@ -9,8 +9,8 @@
   import ForecastChart from "./ForecastChart.svelte";
   import ForecastSettings from "./ForecastSettings.svelte";
 
-  // The Overview's first card: which cash the forecast shows (the account switcher is its label), whether it holds up
-  // (the chip), today's balance, the forecast chart and the two facts that matter, the next money in and the lowest
+  // The Overview's first card: which cash the forecast shows (the account switcher is its label) and for how long, today's
+  // balance with whether it holds up, the forecast chart and the two facts that matter, the next money in and the lowest
   // point. What the forecast counts stays here too, behind "Forecast details". Display only: the figures are the
   // forecast's own. The chart is green while the balance stays above zero and red when it dips below.
   let { fc, days, shownDays, setDays, onchange }: {
@@ -47,10 +47,10 @@
   const low = $derived(fc.low);
   const lowBad = $derived(!!low && low.balance < 0);
   const allChecking = $derived(fc.accounts.length > 0 && fc.accounts.every((a) => a.kind === "checking"));
-  const what = $derived(fc.accounts.length === 1 ? (allChecking ? "Checking" : fc.accounts[0].name) : "Your cash");
   const lowEvents = $derived(fc.events.filter((e) => e.date === low.date && e.amount < 0).sort((a, b) => a.amount - b.amount));
   const nextIn = $derived(fc.events.find((e) => e.amount > 0 && e.date > fc.today));
   const asOf = $derived(balanceAsOf(fc.accounts.map((a) => a.balance_date), fc.today, app.state?.last_sync_ok));
+  const hasPending = $derived(Math.abs(fc.accounts.reduce((t, a) => t + (a.pending ?? 0), 0)) >= 0.005);
   const note = $derived(balanceNote(asOf?.text, fc.accounts.reduce((s, a) => s + (a.pending ?? 0), 0)));
   // The balance large, its cents muted.
   const money = $derived.by(() => { const s = fmt(cashNow), i = s.lastIndexOf("."); return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i)]; });
@@ -58,59 +58,63 @@
 </script>
 
 <section class="rounded-2xl border border-edge bg-card p-4 md:p-5" style:--chart-1={lowBad ? "var(--destructive)" : "var(--good)"} data-testid="balance-card">
-  <div class="flex items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
     <ForecastSettings label={fc.accounts.map((a) => a.name).join(" + ") || (allChecking ? "Checking" : "Cash")}
       onhorizon={(d) => setDays(String(d))} {onchange} />
-    {#if low && fc.accounts.length}
-      <span class={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold", lowBad ? "bg-destructive/15 text-destructive" : "bg-good/15 text-good")}>{lowBad ? "Heads up" : "On track"}</span>
-    {/if}
+    <!-- Bound through a getter and setter: the selection is whatever `days` says (the length on screen), so a request that fails leaves it where it was. -->
+    <Segmented label="Forecast length" bind:value={() => String(days), setDays} class="shrink-0 bg-transparent p-0"
+      options={[...new Set([30, 60, 90, 180, days])].sort((a, b) => a - b).map((d) => ({ value: String(d), label: short(d) }))} />
   </div>
 
-  <div class="mt-2 text-[40px] leading-none font-extrabold tracking-[-0.04em] tabular-nums md:text-[48px]">
-    <span class="sr-only">{fmt(cashNow)}</span>
-    <span aria-hidden="true">{money[0]}<span class="text-[0.55em] font-semibold tracking-normal text-muted-foreground">{money[1]}</span></span>
+  <div class="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+    <div class="text-[40px] leading-none font-extrabold tracking-[-0.04em] tabular-nums md:text-[48px]">
+      <span class="sr-only">{fmt(cashNow)}</span>
+      <span aria-hidden="true">{money[0]}<span class="text-[0.55em] font-semibold tracking-normal text-muted-foreground">{money[1]}</span></span>
+    </div>
+    <!-- Whether it holds up, in a line beside the balance: the low the balance stays above, or the day it dips below zero. -->
+    {#if low && fc.accounts.length}
+      <p class={cn("text-[15px] leading-snug font-medium", lowBad ? "text-destructive" : "text-good")}>
+        <span class="font-semibold">{lowBad ? "Heads up" : "On track"}</span> ·
+        {#if lowBad}dips to {fmt0Down(low.balance)} {nb(lowWhen(fc) === "today" ? "today" : "on " + lowWhen(fc))}
+        {:else}stays above {fmt0Down(low.balance)} for {nb(span(shownDays))}{/if}
+      </p>
+    {/if}
   </div>
-  {#if note}<p class={cn("mt-1.5 text-[13px]", asOf?.stale ? "text-warning" : "text-muted-foreground")}>{note}</p>{/if}
-  {#if low && fc.accounts.length}
-    <p class={cn("mt-2 text-[15px] leading-snug font-medium", lowBad ? "text-destructive" : "text-foreground")}>
-      {#if lowBad}{what} dips to {fmt0Down(low.balance)} {nb(lowWhen(fc) === "today" ? "today" : "on " + lowWhen(fc))}.
-      {:else}{what} stays above {fmt0Down(low.balance)} for {nb(span(shownDays))}.{/if}
-    </p>
-  {/if}
+  <!-- The balance's date is said only when it matters: it's out of date, or part of it is still pending. -->
+  {#if note && (asOf?.stale || hasPending)}<p class={cn("mt-1.5 text-[13px]", asOf?.stale ? "text-warning" : "text-muted-foreground")}>{note}</p>{/if}
   {#if fc.accounts.length > 1}
     <p class="mt-1 text-[13px] text-muted-foreground">{fc.accounts.length} accounts combined</p>
   {/if}
 
   <div class="mt-3"><ForecastChart {fc} compact /></div>
-  <!-- Bound through a getter and setter: the selection is whatever `days` says (the length on screen), so a request that fails leaves it where it was. -->
-  <Segmented label="Forecast length" bind:value={() => String(days), setDays} class="mt-2 flex w-full"
-    options={[...new Set([30, 60, 90, 180, days])].sort((a, b) => a - b).map((d) => ({ value: String(d), label: short(d) }))} />
 
-  {#if low && fc.accounts.length}
-    <dl class="mt-4 grid grid-cols-2 gap-4 border-t border-border pt-3">
-      <div class="min-w-0">
-        <dt class="text-[12px] text-muted-foreground">Next money in</dt>
-        {#if nextIn}
-          <dd class="text-[17px] font-semibold tabular-nums">{fmt0(nextIn.amount)}</dd>
-          <dd class="truncate text-[13px] text-muted-foreground">{nextIn.name} · {relDay(nextIn.date, fc.today)}</dd>
-        {:else}<dd class="text-[15px] text-muted-foreground">Nothing scheduled</dd>{/if}
-      </div>
-      <div class="min-w-0">
-        <dt class="text-[12px] text-muted-foreground">Lowest point</dt>
-        <dd class={cn("text-[17px] font-semibold tabular-nums", lowBad && "text-destructive")}>{fmt0Down(low.balance)}</dd>
-        <dd class="truncate text-[13px] text-muted-foreground">{lowWhen(fc)}{#if lowName}{" · "}{lowName}{/if}</dd>
-      </div>
-    </dl>
-  {/if}
-
-  <!-- What the line spends besides scheduled items: your budgets, and nothing else. -->
-  <details class="group mt-3 border-t border-border pt-2">
-    <summary class="flex cursor-pointer list-none items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
-      <Settings2 class="size-4" aria-hidden="true" />Forecast details
-    </summary>
-    <p class="mt-2 text-xs text-muted-foreground" title={fc.budget ? budgetSkipped(fc.budget.skipped).trim() || undefined : undefined}>
-      {#if fc.budget?.used.length}Recurring bills and income, plus {fmt0(fc.budget.monthly)} a month of budgeted spending.
-      {:else}Recurring bills and income only: <a class="font-medium text-foreground underline underline-offset-4" href="#budget">set budgets</a> to include everyday spending.{/if}
-    </p>
-  </details>
+  <!-- The two facts that matter, on a line, and what the line spends besides scheduled items (your budgets, and nothing
+       else) behind "Forecast details", which takes the whole width once it's open. -->
+  <div class="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1.5 border-t border-border pt-3 text-[13px] text-muted-foreground">
+    {#if low && fc.accounts.length}
+      <dl class="contents">
+        <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+          <dt>Next money in</dt>
+          {#if nextIn}
+            <dd class="text-[15px] font-semibold text-foreground tabular-nums">{fmt0(nextIn.amount)}</dd>
+            <dd class="truncate">{nextIn.name} · {relDay(nextIn.date, fc.today)}</dd>
+          {:else}<dd>Nothing scheduled</dd>{/if}
+        </div>
+        <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+          <dt>Lowest point</dt>
+          <dd class={cn("text-[15px] font-semibold tabular-nums", lowBad ? "text-destructive" : "text-foreground")}>{fmt0Down(low.balance)}</dd>
+          <dd class="truncate">{lowWhen(fc)}{#if lowName}{" · "}{lowName}{/if}</dd>
+        </div>
+      </dl>
+    {/if}
+    <details class="group ml-auto open:ml-0 open:basis-full">
+      <summary class="flex cursor-pointer list-none items-center gap-1.5 hover:text-foreground">
+        <Settings2 class="size-4" aria-hidden="true" />Forecast details
+      </summary>
+      <p class="mt-2 text-xs" title={fc.budget ? budgetSkipped(fc.budget.skipped).trim() || undefined : undefined}>
+        {#if fc.budget?.used.length}Recurring bills and income, plus {fmt0(fc.budget.monthly)} a month of budgeted spending.
+        {:else}Recurring bills and income only: <a class="font-medium text-foreground underline underline-offset-4" href="#budget">set budgets</a> to include everyday spending.{/if}
+      </p>
+    </details>
+  </div>
 </section>
