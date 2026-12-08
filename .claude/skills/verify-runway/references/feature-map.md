@@ -33,7 +33,6 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#overview`.
 - **Widths:** phone, desktop.
-- **Touches:** `Forecast settings`.
 - **Drive it:** `tools/control flow overview-chart-keyboard`; or `make verify PAGES="overview-chart-keyboard"`.
 
 #### `overview-dismiss`
