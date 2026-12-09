@@ -1,22 +1,31 @@
 <script lang="ts">
   import { isBankKind, isCash, isPlaidStub, KIND_GROUPS } from "$lib/accounts";
   import { api } from "$lib/api";
+  import { app } from "$lib/app.svelte";
   import { Button } from "$lib/components/ui/button";
   import * as Card from "$lib/components/ui/card";
   import { plural } from "$lib/format";
   import { toast } from "svelte-sonner";
   import { accountName } from "$lib/types";
+  import Plus from "@lucide/svelte/icons/plus";
   import { accountFocus } from "./accountFocus.svelte";
   import AccountRow from "./AccountRow.svelte";
+  import { bankConnections, warningsFor } from "./bankConnections";
+  import ConnectionRow from "./ConnectionRow.svelte";
   import NewFromPlaid from "./NewFromPlaid.svelte";
+  import PlaidCard from "./PlaidCard.svelte";
   import { ignoredAccounts, undecidedAccounts } from "./plaidAccounts";
+  import SimpleFinCard from "./SimpleFinCard.svelte";
   import type { DeletedAccount, PlaidStatus, SettingsAccount } from "./types";
   import { linkCls } from "./ui";
   import { act } from "$lib/act";
 
-  // Settings → Accounts: every account grouped by type. The forecast account can be chosen here or on Overview (its
-  // forecast settings, which also hold its length). Hiding or showing an account moves its row here, without loading
-  // the page again: the list stays where it is, and the hidden accounts' count changes.
+  // Settings → Accounts: your bank connections and their accounts on one page. "Bank connections" has a row per
+  // connection (a Plaid login, or a bank SimpleFIN brings in) that opens to the connection's own actions and its accounts,
+  // each with everything it can change; "Connect a bank" at its foot opens SimpleFIN's and Plaid's setup (the setup token,
+  // Plaid's keys). Accounts no connection brings in, and the hidden and deleted ones, are listed under "Other accounts";
+  // the optional services (OptionalServices: the browser extension, AI, ...) follow it on the tab. The forecast account can be chosen here or on
+  // Overview. Hiding or showing an account moves its row without loading the page again.
   let { accounts }: { accounts: SettingsAccount[] } = $props();
   let hiddenNow = $state<Record<string, boolean>>({});
   const moved = (id: string, on: boolean) => { hiddenNow = { ...hiddenNow, [id]: on }; };
@@ -25,17 +34,31 @@
   const cash = $derived(list.filter((a) => isCash(a.kind)));
   const byName = $derived(Object.fromEntries(accounts.map((a) => [a.id, accountName(a)])));
 
-  const groups = $derived(KIND_GROUPS.map(([title, kinds]) => ({ title, list: list.filter((a) => !a.hidden && (kinds as readonly string[]).includes(a.kind)) })).filter((g) => g.list.length));
   // Hidden accounts are tucked into a collapsed line, like the deleted ones below; a link to one of them opens it.
   const hiddenList = $derived(list.filter((a) => a.hidden));
   let showHidden = $state(false);
   const hiddenOpen = $derived(showHidden || hiddenList.some((a) => a.id === accountFocus.id));
 
-  // Plaid's accounts, for the "New from Plaid" group and for linking an account to one. Without Plaid this just stays null.
+  // Plaid's connections and accounts: its rows, the "New from Plaid" group and linking an account to one. Without
+  // Plaid this is an empty list; if it doesn't load, the page says so where Plaid's connections would be.
   let plaid = $state<PlaidStatus | null>(null);
-  api<PlaidStatus>("/api/plaid/status").then((r) => (plaid = r), () => {});
+  let plaidFailed = $state(false);
+  const plaidReq = api<PlaidStatus>("/api/plaid/status");
+  plaidReq.then((r) => (plaid = r), () => (plaidFailed = true));
   const waiting = $derived(undecidedAccounts(plaid));
   const mine = $derived(accounts.filter((a) => !isPlaidStub(a.id) && isBankKind(a.kind)));
+
+  const simplefin = $derived(!!app.state?.simplefin);
+  const grouped = $derived(bankConnections(list, plaid, simplefin));
+  const sfWarnings = $derived(app.state?.simplefin_warnings ?? []);
+  const sfBanks = $derived(grouped.connections.filter((c) => c.provider === "simplefin").map((c) => c.name));
+  // SimpleFIN's messages that name none of its banks: about SimpleFIN as a whole, shown under the rows.
+  const sfGeneral = $derived(sfWarnings.filter((w) => !sfBanks.some((b) => warningsFor([w], b).length)));
+  const groups = $derived(KIND_GROUPS.map(([title, kinds]) => ({ title, list: grouped.other.filter((a) => (kinds as readonly string[]).includes(a.kind)) }))
+    .filter((g) => g.list.length));
+
+  // The ways to connect a bank: open to start with until one is connected.
+  let connecting = $state(!app.state?.connected);
 
   // Accounts you deleted, which syncs leave out until you restore one (runway/domain/deleted_accounts.py).
   let deleted = $state<DeletedAccount[]>([]);
@@ -51,43 +74,74 @@
   }
 </script>
 
+{#snippet row(a: SettingsAccount)}<AccountRow {a} {cash} {byName} {plaid} {mine} onhidden={moved} />{/snippet}
+
 <NewFromPlaid {waiting} left={ignoredAccounts(plaid)} {mine} />
 
-<Card.Root>
-  <Card.Header class="px-4 sm:px-6"><Card.Title>Accounts</Card.Title></Card.Header>
-  <Card.Content class="px-4 sm:px-6">
-    {#each groups as g (g.title)}
-      <section class="mb-4 last:mb-0" aria-label={g.title}>
-        <h3 class="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{g.title}</h3>
-        {#each g.list as a (a.id)}<AccountRow {a} {cash} {byName} {plaid} {mine} onhidden={moved} />{/each}
-      </section>
+<Card.Root class="gap-0 overflow-hidden py-0">
+  <Card.Header class="px-4 pt-5 pb-3 sm:px-6"><Card.Title>Bank connections</Card.Title></Card.Header>
+  <div class="divide-y border-t">
+    {#each grouped.connections as c (c.key)}
+      <ConnectionRow {c} items={plaid?.items ?? []} {mine} warnings={c.provider === "simplefin" ? warningsFor(sfWarnings, c.name) : []} account={row} />
     {:else}
-      {#if !hiddenList.length}<p class="py-6 text-center text-sm text-muted-foreground">Accounts appear here after the first sync.</p>{/if}
+      {#if plaid || plaidFailed || !app.state?.connected}<p class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">No banks connected yet.</p>{/if}
     {/each}
-    {#if hiddenList.length}
-      <section class="mt-4 border-t pt-3 text-sm text-muted-foreground first:mt-0 first:border-t-0 first:pt-0" aria-label="Hidden accounts">
-        <p>{plural(hiddenList.length, "hidden account")} ·
-          <button type="button" class={linkCls} aria-expanded={hiddenOpen} onclick={() => (showHidden = !hiddenOpen)}>{hiddenOpen ? "Hide" : "Show"}</button></p>
-        <p class="text-xs">Left out of lists, totals and the forecast; their transactions are kept.</p>
-        {#if hiddenOpen}
-          <div class="mt-2">{#each hiddenList as a (a.id)}<AccountRow {a} {cash} {byName} {plaid} {mine} onhidden={moved} />{/each}</div>
-        {/if}
-      </section>
+    {#if plaidFailed}<p class="px-4 py-3 text-sm text-warning sm:px-6">Plaid’s connections didn’t load. Reload the page to try again.</p>{/if}
+    {#if simplefin && sfGeneral.length}
+      <div class="flex flex-col gap-1 px-4 py-3 sm:px-6" aria-label="SimpleFIN">
+        {#each sfGeneral as w (w)}<p class="text-sm text-warning">SimpleFIN: {w}</p>{/each}
+      </div>
     {/if}
-    {#if deleted.length}
-      <section class="mt-4 border-t pt-3 text-sm text-muted-foreground" aria-label="Deleted accounts">
-        <p>{plural(deleted.length, "deleted account")} ·
-          <button type="button" class={linkCls} aria-expanded={showDeleted} onclick={() => (showDeleted = !showDeleted)}>{showDeleted ? "Hide" : "Show"}</button></p>
-        {#if showDeleted}
-          <ul class="mt-2 flex flex-col gap-1.5"
-            title="Restoring one lets the next sync bring it back, with whatever history the bank still offers (and a card linked to Plaid linked again); what was deleted with it doesn’t come back.">
-            {#each deleted as d (d.id)}
-              <li class="flex items-center gap-3"><span class="min-w-0 flex-1 truncate text-foreground">{d.name || d.id}</span>
-                <Button variant="outline" size="sm" disabled={!!restoring} onclick={() => restore(d)}>{restoring === d.id ? "Restoring…" : "Restore"}</Button></li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-    {/if}
-  </Card.Content>
+    <div>
+      <button type="button" class="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left font-medium text-primary hover:bg-muted/40 sm:px-6"
+        aria-expanded={connecting} onclick={() => (connecting = !connecting)}>
+        <span class="flex size-10 shrink-0 items-center justify-center" aria-hidden="true"><Plus class="size-5" /></span>Connect a bank</button>
+      {#if connecting}
+        <div class="flex flex-col gap-3 px-4 pb-4 sm:px-6" aria-label="Ways to connect a bank" role="group">
+          <SimpleFinCard accounts={list} />
+          <PlaidCard status={plaidReq} />
+        </div>
+      {/if}
+    </div>
+  </div>
 </Card.Root>
+
+{#if groups.length || hiddenList.length || deleted.length}
+  <Card.Root>
+    <Card.Header class="px-4 sm:px-6"><Card.Title>Other accounts</Card.Title>
+      {#if groups.length}<Card.Description>Not brought in by any of the connections above.</Card.Description>{/if}</Card.Header>
+    <Card.Content class="px-4 sm:px-6">
+      {#each groups as g (g.title)}
+        <section class="mb-4 last:mb-0" aria-label={g.title}>
+          <h3 class="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{g.title}</h3>
+          {#each g.list as a (a.id)}{@render row(a)}{/each}
+        </section>
+      {/each}
+      {#if hiddenList.length}
+        <section class="mt-4 border-t pt-3 text-sm text-muted-foreground first:mt-0 first:border-t-0 first:pt-0" aria-label="Hidden accounts">
+          <p>{plural(hiddenList.length, "hidden account")} ·
+            <button type="button" class={linkCls} aria-expanded={hiddenOpen} onclick={() => (showHidden = !hiddenOpen)}>{hiddenOpen ? "Hide" : "Show"}</button></p>
+          <p class="text-xs">Left out of lists, totals and the forecast; their transactions are kept.</p>
+          {#if hiddenOpen}
+            <div class="mt-2">{#each hiddenList as a (a.id)}{@render row(a)}{/each}</div>
+          {/if}
+        </section>
+      {/if}
+      {#if deleted.length}
+        <section class="mt-4 border-t pt-3 text-sm text-muted-foreground first:mt-0 first:border-t-0 first:pt-0" aria-label="Deleted accounts">
+          <p>{plural(deleted.length, "deleted account")} ·
+            <button type="button" class={linkCls} aria-expanded={showDeleted} onclick={() => (showDeleted = !showDeleted)}>{showDeleted ? "Hide" : "Show"}</button></p>
+          {#if showDeleted}
+            <ul class="mt-2 flex flex-col gap-1.5"
+              title="Restoring one lets the next sync bring it back, with whatever history the bank still offers (and a card linked to Plaid linked again); what was deleted with it doesn’t come back.">
+              {#each deleted as d (d.id)}
+                <li class="flex items-center gap-3"><span class="min-w-0 flex-1 truncate text-foreground">{d.name || d.id}</span>
+                  <Button variant="outline" size="sm" disabled={!!restoring} onclick={() => restore(d)}>{restoring === d.id ? "Restoring…" : "Restore"}</Button></li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
+    </Card.Content>
+  </Card.Root>
+{/if}

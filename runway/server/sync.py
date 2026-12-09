@@ -61,6 +61,8 @@ def run_sync(ask_plaid: bool = False) -> dict:
                         # counts as failed (below), so SimpleFIN is tried again later.
                         conn.rollback()
                         simplefin_failed = e
+                # SimpleFIN's own messages, kept apart from Plaid's: Settings shows each provider's on its own connections.
+                simplefin_errors = [monitoring.public_text(x) for x in result["errors"]]
                 if use_plaid:   # accounts set to Plaid, and card statements
                     pb = plaidbank.sync_all(conn)
                     result["new"] += pb["new"]
@@ -102,6 +104,7 @@ def run_sync(ask_plaid: bool = False) -> dict:
                 db.set_setting(conn, sk.LAST_SYNC_OK, datetime.now().isoformat(timespec="seconds"))
                 # The sync worked, but a bank may still need you (an expired login): kept apart, so the sidebar can say so.
                 db.set_setting(conn, sk.LAST_SYNC_WARNINGS, json.dumps(result["errors"]) if result["errors"] else None)
+                db.set_setting(conn, sk.LAST_SIMPLEFIN_WARNINGS, json.dumps(simplefin_errors) if simplefin_errors else None)
                 out = {"new": len(result["new"]), "categorized": counts, "bank_messages": result["errors"]}
             return out
         except ApiError:

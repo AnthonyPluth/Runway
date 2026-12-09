@@ -289,14 +289,25 @@ describe("InvestmentsView", () => {
       expect(document.body.textContent).not.toMatch(/NaN/);
     });
 
+    const invItem = (item_id: string, institution_name: string, error: string) =>
+      ({ item_id, institution_name, error, bank: false, sides: { investments: { last_sync: null, error } } });
     it("names a connection's problem in words, with the way to fix it", async () => {
       serve((path: string) => path.startsWith("/api/investments?") ? page()
-        : { inv_accounts: 1, items: [{ item_id: "i1", institution_name: "Fidelity", error: "ITEM_LOGIN_REQUIRED" }, { item_id: "i2", institution_name: "Schwab", error: "INSTITUTION_DOWN" }] });
+        : { inv_accounts: 1, items: [invItem("i1", "Fidelity", "ITEM_LOGIN_REQUIRED"), invItem("i2", "Schwab", "INSTITUTION_DOWN")] });
       render(InvestmentsView);
       expect(await screen.findByText(/Fidelity: Your bank needs you to sign in again\./)).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Reconnect in Settings" })).toHaveAttribute("href", "#setup/connections");
       expect(screen.getByText(/Schwab: The bank isn’t answering right now/)).toBeInTheDocument();
       expect(screen.queryByText(/ITEM_LOGIN_REQUIRED|INSTITUTION_DOWN/)).toBeNull();
+    });
+
+    it("leaves a bank connection's problem to that connection in Settings", async () => {
+      serve((path: string) => path.startsWith("/api/investments?") ? page()
+        : { inv_accounts: 1, items: [{ item_id: "b1", institution_name: "Card Co", error: "NO_ACCOUNTS", bank: true,
+          sides: { bank: { last_sync: null, error: "NO_ACCOUNTS" } } }] });
+      render(InvestmentsView);
+      await screen.findByText("Holdings");
+      expect(screen.queryByText(/Card Co/)).toBeNull();
     });
 
     it("marks holdings more than two days old in the warning color", async () => {

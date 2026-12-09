@@ -15,7 +15,7 @@ Every transaction from your banks, grouped by day, with a **To review** tab for 
 - **Grouped by day**, under Today, Yesterday and then dates, each with the day's net total (transfers left out), and the line under the filters says how many transactions match and what they add up to. **Upcoming · projected** at the top lists what the forecast expects, in italics.
 - **Details:** click a transaction's name (or the › at the end of its row) for a panel on the right, a sheet from the bottom on a phone. Change the name, category, date, amount or note; each saves when you leave the field, with Undo. It also shows the account, the bank's own text, who set the category, and the split, recurring item or receipt. **Exclude from reports and budgets** marks it Ignore; **This is a transfer** gives it the Transfer category. A date or amount you change on a synced transaction stays yours.
 - **Merchant names** are tidied from the bank's text: processor prefixes ("SQ *", "TST*"), store numbers and ACH words come off, and big brands get their own name ("AMZN Mktp US*2K3AB1" is Amazon). The bank's text stays under the details, with **Use the bank's name** to put it back, for one transaction or for the brand.
-- **Logos** come from Plaid, and with a free Logo.dev key (Settings → Connections) from Logo.dev for the rest. Click a logo to choose another, or none.
+- **Logos** come from Plaid, and with a free Logo.dev key (Settings → Accounts) from Logo.dev for the rest. Click a logo to choose another, or none.
 - **Add** records a transaction the bank doesn't have, such as cash. It counts in reports and budgets; the account's balance still comes from the bank.
 - **Delete** from a transaction's details, or tick several and use **Delete** in the bar above the list (up to 2,000 at once). Deleting asks first and can't be undone; a bank-synced transaction may come back on a later sync. A deleted charge still counts toward its card's next payment in the forecast while the card's balance has it.
 
@@ -45,9 +45,9 @@ Settings → Rules. A rule has conditions (the merchant contains, is or starts w
 
 ## AI categorization
 
-Optional, through [OpenRouter](https://openrouter.ai) (a key under Settings → Connections) or your own [Ollama](https://ollama.com) server (choose the provider and enter its address; from Docker, an address the container can reach, such as `http://host.docker.internal:11434`). For each new merchant the model is sent the payee, the bank's description, one recent amount, the date and the account type, plus your category names and examples of how you've categorized; never account names or numbers. With OpenRouter only providers that don't keep or train on what they're sent are used.
+Optional, through [OpenRouter](https://openrouter.ai) (a key under Settings → Accounts) or your own [Ollama](https://ollama.com) server (choose the provider and enter its address; from Docker, an address the container can reach, such as `http://host.docker.internal:11434`). For each new merchant the model is sent the payee, the bank's description, one recent amount, the date and the account type, plus your category names and examples of how you've categorized; never account names or numbers. With OpenRouter only providers that don't keep or train on what they're sent are used.
 
-Suggestions show as High, Medium or Low. Confident ones can be applied during sync; the rest wait on To review, where **Suggest categories** lists the biggest merchants with **Apply all High**, and a merchant you **Skip** isn't asked about again. Every AI call is logged under Settings → Connections. Every button that asks the AI has a sparkles icon.
+Suggestions show as High, Medium or Low. Confident ones can be applied during sync; the rest wait on To review, where **Suggest categories** lists the biggest merchants with **Apply all High**, and a merchant you **Skip** isn't asked about again. Every AI call is logged under Settings → Accounts. Every button that asks the AI has a sparkles icon.
 
 ## Splits and receipts
 

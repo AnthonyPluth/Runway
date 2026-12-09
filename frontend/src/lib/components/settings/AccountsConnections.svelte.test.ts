@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,13 +16,14 @@ vi.mock("./plaid.svelte", () => ({
 import { api } from "$lib/api";
 import { app, refreshState, reload } from "$lib/app.svelte";
 import { toast } from "svelte-sonner";
-import ConnectionsSection from "./ConnectionsSection.svelte";
+import AccountsSection from "./AccountsSection.svelte";
+import OptionalServices from "./OptionalServices.svelte";
 import { connectPlaid } from "./plaid.svelte";
 import type { PlaidItem, PlaidStatus, SettingsAccount } from "./types";
 
 const item = (over: Partial<PlaidItem> = {}): PlaidItem => ({
   item_id: "it1", institution_name: "Chase", products: ["transactions"], bank: true, last_sync: "2026-09-30 15:00:00",
-  accounts: [{ id: "pa1", name: "Freedom", type: "credit", account_id: null }], ...over });
+  accounts: [{ id: `${over.item_id ?? "it1"}-pa1`, name: "Freedom", type: "credit", account_id: null }], ...over });
 const status = (items: PlaidItem[] = [], over: Partial<PlaidStatus> = {}): PlaidStatus => ({ configured: true, env: "production", client_id: "cid", items, last_inv_sync: null, syncing: false, inv_accounts: 0, simplefin_connected: false, simplefin_last_sync: null, simplefin_seen: [], ...over });
 let statuses: Record<string, unknown> = {};
 const serve = (st: PlaidStatus | Error) => vi.mocked(api).mockImplementation(async (path: string) => {
@@ -34,6 +35,14 @@ const serve = (st: PlaidStatus | Error) => vi.mocked(api).mockImplementation(asy
 });
 const acct = (id: string, org: string | null, provider = "simplefin"): SettingsAccount => ({ id, name: id, kind: "checking", org, provider });
 const state = app.state as unknown as Record<string, unknown>;
+// Settings → Accounts with the ways to connect a bank open (they start closed once a bank is connected).
+async function renderPage(props: { accounts?: SettingsAccount[] } = {}) {
+  const r = render(AccountsSection, { accounts: props.accounts ?? [] });
+  render(OptionalServices);
+  const open = screen.getByRole("button", { name: "Connect a bank" });
+  if (open.getAttribute("aria-expanded") === "false") await fireEvent.click(open);
+  return r;
+}
 const NAMES = "details > summary [data-service]";
 const card = (name: string) => [...document.querySelectorAll(NAMES)].find((e) => e.textContent === name)!.closest("details") as HTMLDetailsElement;
 const badge = (name: string) => card(name).querySelector("summary [data-status]")!;
@@ -46,10 +55,10 @@ beforeEach(() => {
     "llm_model_default", "card_ai_model", "card_ai_model_default"]) delete state[k];
 });
 
-describe("Settings → Connections", () => {
+describe("Settings → Accounts, connecting a bank", () => {
   it("has a row per service, banks first: before a bank, SimpleFIN and Plaid side by side, collapsed, SimpleFIN recommended", async () => {
     serve(status([], { configured: false, client_id: "" }));
-    render(ConnectionsSection);
+    await renderPage();
     await screen.findByText(/Plaid needs API keys first/);
     expect([...document.querySelectorAll(NAMES)].map((e) => e.textContent)).toEqual(
       ["SimpleFIN", "Plaid", "Browser extension", "AI categorization", "Home values", "Live stock prices", "Merchant and bank logos"]);
@@ -62,12 +71,13 @@ describe("Settings → Connections", () => {
     expect(badge("SimpleFIN")).toHaveTextContent("Not set");
     expect(badge("Plaid")).toHaveTextContent("Not set");
     expect(within(card("SimpleFIN")).getByLabelText("SimpleFIN setup token")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Banks" }).nextElementSibling).toBe(card("SimpleFIN"));
+    expect(screen.getByRole("group", { name: "Ways to connect a bank" }).firstElementChild).toBe(card("SimpleFIN"));
+    expect(screen.getByText("No banks connected yet.")).toBeInTheDocument();
   });
 
   it("opens one way to add a bank at a time", async () => {
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     await screen.findByRole("button", { name: "Connect a bank or card" });
     await userEvent.click(within(card("SimpleFIN")).getByText("SimpleFIN"));
     expect(card("SimpleFIN").open).toBe(true);
@@ -81,7 +91,7 @@ describe("Settings → Connections", () => {
   it("drops the Recommended tag once a bank is connected, and says Plaid's keys are saved before its first bank", async () => {
     state.connected = true; state.simplefin = true;
     serve(status([]));
-    render(ConnectionsSection);
+    await renderPage();
     await waitFor(() => expect(badge("Plaid")).toHaveTextContent("Keys saved"));
     expect(badge("Plaid")).toHaveAttribute("data-status", "off");
     expect(within(card("SimpleFIN")).queryByText("Recommended")).toBeNull();
@@ -90,23 +100,23 @@ describe("Settings → Connections", () => {
   it("keeps the rows collapsed once a bank is connected, with where each one stands", async () => {
     state.connected = true; state.simplefin = true; state.last_log = { at: "2026-09-30T14:00:00+00:00", ok: true, message: "12 new" };
     serve(status([item(), item({ item_id: "it2", institution_name: "Fidelity" })]));
-    render(ConnectionsSection);
+    await renderPage();
     await waitFor(() => expect(badge("Plaid")).toHaveTextContent("2 connections"));
     expect(card("SimpleFIN").open).toBe(false);
     expect(card("Plaid").open).toBe(false);
     expect(badge("SimpleFIN")).toHaveTextContent("Connected");
   });
 
-  it("shows SimpleFIN's last sync and which banks it brings in, with the accounts managed under Accounts", async () => {
+  it("shows SimpleFIN's last sync and which banks it brings in", async () => {
     state.simplefin = true; state.last_log = { at: "2026-09-30T14:00:00+00:00", ok: true, message: "12 new" };
     serve(status());
-    render(ConnectionsSection, { accounts: [acct("sf1", "Discover"), acct("sf2", "Ally Bank"), acct("sf3", "Ally Bank"), acct("pl:x", "Chase"),
+    await renderPage({ accounts: [acct("sf1", "Discover"), acct("sf2", "Ally Bank"), acct("sf3", "Ally Bank"), acct("pl:x", "Chase"),
       acct("sf4", "Amex", "plaid")] });
     const sf = card("SimpleFIN");
     expect(badge("SimpleFIN")).toHaveTextContent("Connected");
     expect(within(sf).getByText(/^Last sync Sep 30, 10:00\sAM · 12 new$/)).toBeInTheDocument();
-    expect(within(sf).getByText(/^3 accounts from Ally Bank, Discover ·/)).toBeInTheDocument();
-    expect(within(sf).getByRole("link", { name: "Manage in Accounts" })).toHaveAttribute("href", "#setup/accounts");
+    expect(within(sf).getByText(/^3 accounts from Ally Bank, Discover$/)).toBeInTheDocument();
+    expect(within(sf).queryByRole("link", { name: "Manage in Accounts" })).toBeNull();
     expect(within(sf).queryByLabelText("SimpleFIN setup token")).toBeNull();
     await userEvent.click(within(sf).getByRole("button", { name: "Replace the setup token" }));
     expect(within(sf).getByLabelText("SimpleFIN setup token")).toBeInTheDocument();
@@ -115,7 +125,7 @@ describe("Settings → Connections", () => {
   it("says plainly when the last sync failed, with SimpleFIN's words under Details, and shows a bank's message as it is", async () => {
     state.simplefin = true; state.last_log = { at: "2026-09-30 14:00:00", ok: false, message: "HTTP 502 from bridge" };
     serve(status());
-    const { unmount } = render(ConnectionsSection);
+    const { unmount } = await renderPage();
     expect(await screen.findByText(/The last sync didn’t finish/)).toHaveClass("text-warning");
     const raw = screen.getByText("HTTP 502 from bridge");
     expect(raw.closest("details")).not.toHaveAttribute("open");
@@ -126,8 +136,8 @@ describe("Settings → Connections", () => {
     expect(screen.getByText(/^Last sync Sep 30, 10:00\sAM$/)).toBeInTheDocument();
     unmount();
     state.last_log = { at: "2026-09-30T14:00:00+00:00", ok: true, message: "2 new transactions · bank messages: Chase: log in again" };
-    state.sync_warnings = ["Chase: log in again"];
-    render(ConnectionsSection);
+    state.sync_warnings = ["Chase: log in again"]; state.simplefin_warnings = ["Chase: log in again"];
+    await renderPage();
     expect(await screen.findByText("Chase: log in again")).toHaveClass("text-warning");
     expect(screen.getByText(/^Last sync Sep 30, 10:00\sAM · 2 new transactions$/)).toBeInTheDocument();
   });
@@ -135,49 +145,66 @@ describe("Settings → Connections", () => {
   it("connects through SimpleFIN with a setup token, then shows the accounts it brought in", async () => {
     location.hash = "#setup/connections";
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     const sf = card("SimpleFIN");
     await userEvent.type(within(sf).getByLabelText("SimpleFIN setup token"), "tok123");
     await userEvent.click(within(sf).getByRole("button", { name: "Connect and sync" }));
     await waitFor(() => expect(api).toHaveBeenCalledWith("/api/connect", { method: "POST", body: { token: "tok123" } }));
     expect(api).toHaveBeenCalledWith("/api/sync", { method: "POST" });
-    await waitFor(() => expect(location.hash).toBe("#setup/accounts"));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(toast.success).toHaveBeenCalledWith("Connected · 3 transactions imported");
   });
 
-  it("stays on Connections when the setup token is replaced", async () => {
-    location.hash = "#setup/connections";
+  it("stays where it is when the setup token is replaced", async () => {
+    location.hash = "#setup/accounts";
     state.connected = true; state.simplefin = true;
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     const sf = card("SimpleFIN");
     await userEvent.click(within(sf).getByRole("button", { name: "Replace the setup token" }));
     await userEvent.type(within(sf).getByLabelText("SimpleFIN setup token"), "tok456");
     await userEvent.click(within(sf).getByRole("button", { name: "Connect and sync" }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(location.hash).toBe("#setup/connections");
+    expect(location.hash).toBe("#setup/accounts");
   });
 
-  it("lists Plaid's connections in its row, with Sync, Remove and Reconnect, and opens it when one needs reconnecting", async () => {
+  it("lists each Plaid connection as a row of Bank connections, with Sync, Remove and Reconnect, its problem on its own row", async () => {
     state.connected = true;
     serve(status([item(), item({ item_id: "it2", institution_name: "Fidelity", bank: false, products: ["investments"], accounts: [] }),
       item({ item_id: "it3", institution_name: "Amex", error: "ITEM_LOGIN_REQUIRED" })]));
-    render(ConnectionsSection);
-    expect(await screen.findByText("Chase")).toBeInTheDocument();
-    const plaid = card("Plaid");
-    expect(within(plaid).getByText("Fidelity")).toBeInTheDocument();
-    expect(within(plaid).getByText("investments")).toBeInTheDocument();
-    expect(within(plaid).queryByText("bank")).toBeNull();
-    expect(within(plaid).getAllByRole("button", { name: "Sync" })).toHaveLength(2);
-    expect(within(plaid).getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
-    expect(within(plaid).getAllByRole("button", { name: "Remove" })).toHaveLength(3);
-    expect(badge("Plaid")).toHaveTextContent("Needs attention");
-    await waitFor(() => expect(plaid.open).toBe(true));
+    await renderPage();
+    expect(await screen.findByText("Chase", { selector: "[data-bank]" })).toBeInTheDocument();
+    const rows = [...document.querySelectorAll("details[data-connection]")];
+    expect(rows.map((r) => r.querySelector("[data-bank]")!.textContent)).toEqual(["Amex", "Chase", "Fidelity"]);
+    expect(within(card("Plaid")).queryByText("Chase")).toBeNull();
+    expect(within(rows[2] as HTMLElement).getByText("investments")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Sync" })).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
+    expect(rows[0].querySelector("summary [data-status]")).toHaveTextContent("Reconnect");
+    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(3);
+    expect(badge("Plaid")).toHaveTextContent("3 connections");
+    expect(badge("Plaid")).toHaveAttribute("data-status", "on");
+    expect(card("Plaid").open).toBe(false);
+  });
+
+  it("keeps a Plaid connection's error off SimpleFIN: its row and its pill are SimpleFIN's own", async () => {
+    state.connected = true; state.simplefin = true; state.last_log = { at: "2026-09-30T14:00:00+00:00", ok: true, message: "0 new transactions · bank messages: Amex: Plaid: none (NO_ACCOUNTS)" };
+    state.sync_warnings = ["Amex: Plaid: No valid accounts were found at the financial institution. (NO_ACCOUNTS)"];
+    state.simplefin_warnings = [];
+    serve(status([item({ item_id: "it3", institution_name: "Amex", error: "NO_ACCOUNTS", accounts: [] })]));
+    await renderPage();
+    await screen.findByText("Amex", { selector: "[data-bank]" });
+    expect(badge("SimpleFIN")).toHaveTextContent("Connected");
+    expect(card("SimpleFIN").open).toBe(false);
+    expect(within(card("SimpleFIN")).queryByText(/NO_ACCOUNTS/)).toBeNull();
+    expect(screen.queryByText(/NO_ACCOUNTS/)).toBeNull();
+    const amex = document.querySelector("details[data-connection='plaid:it3']") as HTMLElement;
+    expect(within(amex).getByText("Plaid found no accounts at this bank that it can read")).toHaveClass("text-warning");
   });
 
   it("connects through Plaid as a bank or card, or as an investment account", async () => {
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Connect a bank or card" }));
     await waitFor(() => expect(connectPlaid).toHaveBeenLastCalledWith("bank"));
     await userEvent.click(screen.getByRole("button", { name: "Connect an investment account" }));
@@ -186,7 +213,7 @@ describe("Settings → Connections", () => {
 
   it("explains that Plaid needs API keys, with them open, when it isn't configured", async () => {
     serve(status([], { configured: false, client_id: "" }));
-    render(ConnectionsSection);
+    await renderPage();
     const keys = (await screen.findByText("Plaid API keys · not set")).closest("details")!;
     expect(keys.open).toBe(true);
     expect(screen.getByText(/Plaid needs API keys first/)).toBeInTheDocument();
@@ -200,7 +227,7 @@ describe("Settings → Connections", () => {
 
   it("keeps the Plaid API keys collapsed once they're set, with every field", async () => {
     serve(status([item()]));
-    render(ConnectionsSection);
+    await renderPage();
     const summary = await screen.findByText("Plaid API keys · Keys saved · Production");
     const keys = summary.closest("details")!;
     expect(keys.open).toBe(false);
@@ -223,7 +250,7 @@ describe("Settings → Connections", () => {
       if (path === "/api/retail") throw new Error("The extension's status didn't load");
       return {};
     }) as never);
-    render(ConnectionsSection);
+    await renderPage();
     const keys = (await screen.findByText("Plaid API keys · not set")).closest("details")!;
     await userEvent.type(within(keys).getByLabelText("Client ID"), "abc");
     await userEvent.type(within(keys).getByLabelText("Secret"), "s3cret");
@@ -233,7 +260,7 @@ describe("Settings → Connections", () => {
 
   it("saves Plaid's keys together with Save, not field by field, and empties the secret once saved", async () => {
     serve(status([], { configured: false, client_id: "" }));
-    render(ConnectionsSection);
+    await renderPage();
     const keys = (await screen.findByText("Plaid API keys · not set")).closest("details")!;
     const save = within(keys).getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
@@ -261,7 +288,7 @@ describe("Settings → Connections", () => {
     const { plaidSession } = await import("./plaid.svelte");
     plaidSession.last = { sid: "sess-123", request: "req-9", at: "Oct 1" };
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     const sid = await screen.findByText("sess-123");
     expect(sid.closest("details")).not.toHaveAttribute("open");
     expect(within(sid.closest("details")!).getByText("Details of the last Plaid Link attempt")).toBeInTheDocument();
@@ -269,11 +296,73 @@ describe("Settings → Connections", () => {
   });
 });
 
-describe("Settings → Connections, the optional services", () => {
+describe("Settings → Accounts, bank connections", () => {
+  const row = (key: string) => document.querySelector(`details[data-connection='${key}']`) as HTMLDetailsElement;
+  const pill = (key: string) => row(key).querySelector("summary [data-status]")!;
+
+  it("tells two logins at the same bank apart by the accounts each one reads, with their last digits", async () => {
+    state.connected = true;
+    serve(status([
+      item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 10:00:00", accounts: [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+      item({ item_id: "b", institution_name: "Sample Bank", created_at: "2026-05-01 10:00:00", error: "ITEM_LOGIN_REQUIRED", accounts: [{ id: "b1", name: "Visa", type: "credit", mask: "4092", account_id: "pl:b1" }] }),
+    ]));
+    await renderPage({ accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }, { ...acct("pl:b1", null, "plaid"), name: "Cash Visa", kind: "credit" }] });
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    expect(within(row("plaid:a").querySelector("summary")!).getByText("Joint Checking ··1111")).toBeInTheDocument();
+    expect(within(row("plaid:b").querySelector("summary")!).getByText("Cash Visa ··4092")).toBeInTheDocument();
+    expect(pill("plaid:a")).toHaveTextContent("Synced");
+    expect(pill("plaid:a")).toHaveClass("text-good");
+    expect(pill("plaid:b")).toHaveTextContent("Reconnect");
+    expect(pill("plaid:b")).toHaveClass("text-warning");
+    // Opened, each says it's Plaid's and when it was made (with the time, as there's a twin), then its accounts in full.
+    expect(within(row("plaid:b")).getByText(/^Plaid · connected May 1,/)).toBeInTheDocument();
+    expect(within(row("plaid:b")).getByRole("group", { name: "Sample Bank accounts" })).toHaveTextContent("Cash Visa");
+  });
+
+  it("gives each SimpleFIN bank a row, with SimpleFIN's message about that bank on it and its bridge and setup token inside", async () => {
+    state.connected = true; state.simplefin = true; state.last_log = { at: "2026-09-30T14:00:00+00:00", ok: true, message: "2 new" };
+    state.simplefin_warnings = ["Ally Bank: log in again", "The bridge is slow today"];
+    serve(status());
+    await renderPage({ accounts: [acct("sf1", "Discover"), acct("sf2", "Ally Bank")] });
+    expect(pill("simplefin:Discover")).toHaveTextContent("Synced");
+    expect(pill("simplefin:Ally Bank")).toHaveTextContent("Needs attention");
+    expect(within(row("simplefin:Ally Bank")).getByText("Ally Bank: log in again")).toHaveClass("text-warning");
+    expect(within(row("simplefin:Discover")).queryByText("Ally Bank: log in again")).toBeNull();
+    expect(screen.getByText("SimpleFIN: The bridge is slow today")).toHaveClass("text-warning");
+    expect(within(row("simplefin:Discover")).getByRole("link", { name: "SimpleFIN Bridge" })).toHaveAttribute("href", "https://beta-bridge.simplefin.org");
+    await userEvent.click(within(row("simplefin:Discover")).getByRole("button", { name: "Replace the setup token" }));
+    expect(within(row("simplefin:Discover")).getByLabelText("SimpleFIN setup token")).toBeInTheDocument();
+  });
+
+  it("opens the connection an account link points at (#setup/accounts?account=<id>), and only that one", async () => {
+    const { accountFocus } = await import("./accountFocus.svelte");
+    state.connected = true; state.simplefin = true;
+    serve(status());
+    accountFocus.id = "sf2";
+    await renderPage({ accounts: [acct("sf1", "Discover"), acct("sf2", "Ally Bank")] });
+    expect(row("simplefin:Ally Bank").open).toBe(true);
+    expect(row("simplefin:Discover").open).toBe(false);
+    await waitFor(() => expect(accountFocus.id).toBe(""));
+    expect(row("simplefin:Ally Bank").open).toBe(true);
+  });
+
+  it("starts with the ways to connect a bank open until one is connected, then folds them under Connect a bank", async () => {
+    serve(status());
+    const { unmount } = render(AccountsSection, { accounts: [] });
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toHaveAttribute("aria-expanded", "true");
+    unmount();
+    state.connected = true;
+    render(AccountsSection, { accounts: [] });
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("group", { name: "Ways to connect a bank" })).toBeNull();
+  });
+});
+
+describe("Settings → Accounts, the optional services", () => {
   it("are collapsed, and say On or Not set for each", async () => {
     state.connected = true; state.has_api_key = true; state.ai_configured = true; state.finnhub_configured = true;
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     for (const name of ["AI categorization", "Home values", "Live stock prices", "Merchant and bank logos"]) expect(card(name).open).toBe(false);
     expect(badge("AI categorization")).toHaveTextContent("On");
     expect(badge("Live stock prices")).toHaveTextContent("On");
@@ -284,7 +373,7 @@ describe("Settings → Connections, the optional services", () => {
   it("open to the key field, and never show a saved key", async () => {
     state.connected = true; state.realie_configured = true;
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     expect(badge("Home values")).toHaveTextContent("On");
     await userEvent.click(within(card("Home values")).getByText("Home values"));
     expect(card("Home values").open).toBe(true);
@@ -298,7 +387,7 @@ describe("Settings → Connections, the optional services", () => {
   it("empties each key field once its key is saved", async () => {
     state.connected = true;
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     for (const [row, label, path] of [["AI categorization", "OpenRouter API key", "/api/settings"], ["Home values", "Realie API key", "/api/realie/settings"],
       ["Live stock prices", "Finnhub API key", "/api/finnhub/settings"], ["Merchant and bank logos", "Publishable key", "/api/logodev/settings"]]) {
       const key = within(card(row)).getByLabelText(label);
@@ -315,7 +404,7 @@ describe("Settings → Connections, the optional services", () => {
     statuses = { "/api/finnhub/status": { configured: true, active: true, connected: false, symbols: 0, limit: 50, error: "socket closed 1006" },
       "/api/logodev/status": { plaid: 0, logodev: 2, unknown: 0, waiting: 0, last_error: "HTTP 403", last_error_name: null, searchable: false, fetching: false } };
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     for (const name of ["AI categorization", "Live stock prices", "Merchant and bank logos"]) {
       await waitFor(() => expect(badge(name)).toHaveTextContent("Needs attention"));
       expect(badge(name)).toHaveAttribute("data-status", "warn");
@@ -334,7 +423,7 @@ describe("Settings → Connections, the optional services", () => {
     statuses = { "/api/equity": { carta: { env: "production", has_secret: false, connected: false, web_error: "Carta changed its page" } },
       "/api/retail": { token: true, ai: false, stores: { amazon: store, target: store, costco: store }, recent: [] } };
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     await waitFor(() => expect(badge("Browser extension")).toHaveTextContent("Needs attention"));
     expect(card("Browser extension").open).toBe(true);
     expect(within(card("Browser extension")).getByText("The extension couldn’t read Carta last time.")).toBeInTheDocument();
@@ -345,7 +434,7 @@ describe("Settings → Connections, the optional services", () => {
     state.connected = true; state.has_api_key = true; state.ai_configured = true;
     Object.assign(state, { llm_model: "vendor/default-a", llm_model_default: "vendor/default-a", card_ai_model: "vendor/mine", card_ai_model_default: "vendor/default-b" });
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     const ai = within(card("AI categorization"));
     expect(ai.getByText(/never account names or numbers/)).toBeInTheDocument();
     expect(ai.getByRole("link", { name: "OpenRouter key" })).toHaveAttribute("href", "https://openrouter.ai/keys");
@@ -364,7 +453,7 @@ describe("Settings → Connections, the optional services", () => {
     state.connected = true; state.has_api_key = true; state.ai_configured = true;
     Object.assign(state, { llm_model: "vendor/mine", llm_model_default: "vendor/default-a", ollama_model: "llama3.1", ollama_model_default: "llama3.1" });
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     const ai = within(card("AI categorization"));
     expect(ai.queryByLabelText("Ollama address")).toBeNull();
     await userEvent.selectOptions(ai.getByLabelText("Provider"), "ollama");
@@ -375,7 +464,7 @@ describe("Settings → Connections, the optional services", () => {
     state.connected = true;
     Object.assign(state, { ai_provider: "ollama", ollama_url: "", ollama_model: "llama3.1", ollama_model_default: "llama3.1" });
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     const ai = within(card("AI categorization"));
     expect(ai.queryByLabelText("OpenRouter API key")).toBeNull();
     expect(ai.queryByLabelText("Categorization model")).toBeNull();
@@ -395,7 +484,7 @@ describe("Settings → Connections, the optional services", () => {
       return {};
     });
     state.auto_ai_on_sync = true;
-    render(ConnectionsSection);
+    await renderPage();
     const box = within(card("AI categorization")).getByLabelText(/Categorize new merchants during each sync/);
     expect(box).toBeChecked();
     await userEvent.click(box);
@@ -405,7 +494,7 @@ describe("Settings → Connections, the optional services", () => {
 
   it("searches the web for card suggestions unless you switch it off", async () => {
     serve(status());
-    render(ConnectionsSection);
+    await renderPage();
     await screen.findByRole("button", { name: "Connect a bank or card" });
     const ai = within(card("AI categorization"));
     const web = ai.getByLabelText(/Search the web when filling in a card/);

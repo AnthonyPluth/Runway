@@ -1,0 +1,81 @@
+// Settings → Accounts' "Bank connections": one row per connection, each with the accounts it brings in. A Plaid
+// connection is one login at one bank (GET /api/plaid/status's items), so two people's logins at the same bank are two
+// rows, told apart by their accounts. SimpleFIN is one link to SimpleFIN Bridge that brings in many banks: each bank
+// (an account's `org`) is a row of its own. An account belongs to the connection its transactions come from: Plaid's
+// when Plaid made it ("pl:…") or it was switched to Plaid, else SimpleFIN's. One that no connection brings in any more
+// (its Plaid connection was removed, SimpleFIN was never set up) is listed apart, under "Other accounts".
+import { KIND_GROUPS, isPlaidStub } from "$lib/accounts";
+import { accountName } from "$lib/types";
+import type { PlaidAccount, PlaidItem, PlaidStatus, SettingsAccount } from "./types";
+
+export interface BankConnection {
+  /** Unique on the page, and kept while the page redraws: "plaid:<item id>" or "simplefin:<bank>". */
+  key: string;
+  provider: "plaid" | "simplefin";
+  /** The bank's name, as the connection has it. */
+  name: string;
+  /** Plaid's connection. */
+  item?: PlaidItem;
+  /** The accounts it brings in, shown in full under it (not the hidden ones: they're listed together, apart). */
+  accounts: SettingsAccount[];
+  /** What its line under the name says: each account it reads, with its last digits when they're known. */
+  names: string[];
+}
+
+const KIND_ORDER: string[] = KIND_GROUPS.flatMap(([, kinds]) => [...kinds]);
+const byKind = (a: SettingsAccount, b: SettingsAccount) =>
+  KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || accountName(a).localeCompare(accountName(b));
+const masked = (name: string, mask?: string | null) => (mask ? `${name} ··${mask}` : name);
+
+/** A Plaid account's name as the line shows it: yours if it's matched to one of your accounts, else Plaid's. */
+function plaidName(p: PlaidAccount, mine: Map<string, SettingsAccount>): string {
+  const a = p.account_id ? mine.get(p.account_id) : undefined;
+  return masked(a ? accountName(a) : p.name || p.official_name || "Account", p.mask ?? a?.plaid_link?.mask);
+}
+
+/** The accounts a Plaid connection reads, as its line and its Remove dialog count them: a bank connection's bank and
+ *  card accounts, an investment connection's investment accounts; not the ones left out. */
+export function itemAccounts(it: PlaidItem): PlaidAccount[] {
+  const list = it.bank ? it.accounts.filter((p) => p.type !== "investment") : it.accounts;
+  return list.filter((p) => !p.ignored && p.account_id !== "ignore");
+}
+
+/**
+ * The page's connections, in the order they're listed (by bank, then the older Plaid connection first), and the
+ * accounts none of them brings in (`other`, not hidden ones). `simplefin` is whether SimpleFIN is connected.
+ */
+export function bankConnections(accounts: SettingsAccount[], plaid: PlaidStatus | null, simplefin: boolean):
+  { connections: BankConnection[]; other: SettingsAccount[] } {
+  const mine = new Map(accounts.map((a) => [a.id, a]));
+  const owned = new Set<string>();
+  const out: BankConnection[] = [];
+  for (const it of plaid?.items ?? []) {
+    const reads = itemAccounts(it);
+    // Its own: the ones whose transactions come through it. A card it only brings statements for stays SimpleFIN's.
+    const own = reads.map((p) => (p.account_id ? mine.get(p.account_id) : undefined))
+      .filter((a): a is SettingsAccount => !!a && (isPlaidStub(a.id) || a.provider === "plaid"));
+    for (const a of own) owned.add(a.id);
+    out.push({ key: `plaid:${it.item_id}`, provider: "plaid", name: it.institution_name || "Plaid connection", item: it,
+      accounts: own.filter((a) => !a.hidden).sort(byKind), names: reads.map((p) => plaidName(p, mine)) });
+  }
+  if (simplefin) {
+    const banks = new Map<string, SettingsAccount[]>();
+    for (const a of accounts) {
+      if (owned.has(a.id) || isPlaidStub(a.id) || a.provider === "plaid") continue;
+      const org = a.org?.trim() || "SimpleFIN";
+      banks.set(org, [...(banks.get(org) ?? []), a]);
+      owned.add(a.id);
+    }
+    for (const [org, list] of banks) {
+      const all = list.sort(byKind);
+      out.push({ key: `simplefin:${org}`, provider: "simplefin", name: org, accounts: all.filter((a) => !a.hidden),
+        names: all.map((a) => masked(accountName(a), a.plaid_link?.mask)) });
+    }
+  }
+  const created = (c: BankConnection) => c.item?.created_at ?? "";
+  out.sort((a, b) => a.name.localeCompare(b.name) || created(a).localeCompare(created(b)));
+  return { connections: out, other: accounts.filter((a) => !owned.has(a.id) && !a.hidden).sort(byKind) };
+}
+
+/** The SimpleFIN messages about one bank: the ones that name it. The rest are about SimpleFIN as a whole. */
+export const warningsFor = (warnings: string[], bank: string) => warnings.filter((w) => w.toLowerCase().includes(bank.toLowerCase()));

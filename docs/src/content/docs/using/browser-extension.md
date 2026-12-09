@@ -28,7 +28,7 @@ It sends pages only to the Runway address you set, and never sees your passwords
 
 Chrome, Edge, Brave, Arc or any other Chromium browser:
 
-1. In Runway, open **Settings → Connections** (the card that makes the key) and click **Make a key**. Copy it.
+1. In Runway, open **Settings → Accounts** (the card that makes the key) and click **Make a key**. Copy it.
    A key doesn't expire: it works until you make a new one (which replaces it) or remove it on that card, or until
    the person who made it can no longer sign in to Runway. Settings shows when the extension last used it. Treat it
    like a password: if it may have got out, make a new one. Keys used to last 90 days; one that had already passed
@@ -88,5 +88,5 @@ only fetches pages; Runway reads them, so the fix is usually a Runway update, no
   left alone.
 - **Costco:** if the extension says it couldn't find how costco.com signs its requests, open Account → Orders &
   Purchases in that browser once and import again.
-- **Carta:** **Settings → Connections → Browser extension → Carta → Download what the extension read** shows what
+- **Carta:** **Settings → Accounts → Browser extension → Carta → Download what the extension read** shows what
   the extension sent, and why a grant was missed.

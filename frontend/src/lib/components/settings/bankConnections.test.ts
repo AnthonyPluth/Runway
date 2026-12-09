@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { bankConnections, warningsFor } from "./bankConnections";
+import type { PlaidItem, PlaidStatus, SettingsAccount } from "./types";
+
+const acct = (id: string, over: Partial<SettingsAccount> = {}): SettingsAccount => ({ id, name: id, kind: "checking", provider: "simplefin", ...over });
+const item = (item_id: string, accounts: PlaidItem["accounts"], over: Partial<PlaidItem> = {}): PlaidItem => ({
+  item_id, institution_name: "Sample Bank", products: ["transactions"], bank: true, last_sync: "2026-09-30 15:00:00", accounts, ...over });
+const status = (items: PlaidItem[]): PlaidStatus => ({ configured: true, env: "production", client_id: "x", items, last_inv_sync: null, syncing: false,
+  inv_accounts: 0, simplefin_connected: false, simplefin_last_sync: null, simplefin_seen: [] });
+
+describe("bank connections", () => {
+  it("tells two logins at one bank apart by their accounts and last digits, the older first", () => {
+    const accounts = [acct("pl:a1", { name: "Joint Checking", provider: "plaid" }), acct("pl:b1", { name: "Cash Visa", kind: "credit", provider: "plaid" })];
+    const st = status([
+      item("b", [{ id: "b1", name: "Visa", type: "credit", mask: "4092", account_id: "pl:b1" }], { created_at: "2026-05-01 10:00:00" }),
+      item("a", [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" },
+        { id: "a2", name: "Old", type: "depository", mask: "2222", account_id: null, ignored: 1 }], { created_at: "2026-02-01 10:00:00" }),
+    ]);
+    const { connections, other } = bankConnections(accounts, st, false);
+    expect(connections.map((c) => [c.key, c.name, c.names])).toEqual([
+      ["plaid:a", "Sample Bank", ["Joint Checking ··1111"]],
+      ["plaid:b", "Sample Bank", ["Cash Visa ··4092"]],
+    ]);
+    expect(connections.map((c) => c.accounts.map((a) => a.id))).toEqual([["pl:a1"], ["pl:b1"]]);
+    expect(other).toEqual([]);
+  });
+
+  it("gives each SimpleFIN bank a row, leaves a card Plaid only brings statements for under SimpleFIN, and keeps hidden ones off the row's list", () => {
+    const accounts = [
+      acct("sf-chk", { org: "Sample Bank" }), acct("sf-sav", { org: "Sample Bank", kind: "savings", hidden: true }),
+      acct("sf-card", { org: "Sample Card Co", kind: "credit", plaid_account_id: "p1", plaid_link: { institution: "Sample Card Co", mask: "4092", transactions: false, closed: null, due: null, statement_note: null } }),
+      acct("sf-moved", { org: "Sample Card Co", kind: "credit", provider: "plaid" }),
+    ];
+    const st = status([item("cards", [{ id: "p1", name: "Visa", type: "credit", mask: "4092", account_id: "sf-card" },
+      { id: "p2", name: "Other", type: "credit", mask: "7731", account_id: "sf-moved" }], { institution_name: "Sample Card Co", products: ["liabilities", "transactions"] })]);
+    const { connections } = bankConnections(accounts, st, true);
+    const by = Object.fromEntries(connections.map((c) => [c.key, c]));
+    expect(Object.keys(by)).toEqual(["simplefin:Sample Bank", "plaid:cards", "simplefin:Sample Card Co"]);
+    expect(by["simplefin:Sample Bank"].accounts.map((a) => a.id)).toEqual(["sf-chk"]);
+    expect(by["simplefin:Sample Bank"].names).toEqual(["sf-chk", "sf-sav"]);
+    expect(by["simplefin:Sample Card Co"].accounts.map((a) => a.id)).toEqual(["sf-card"]);
+    expect(by["simplefin:Sample Card Co"].names).toEqual(["sf-card ··4092"]);
+    expect(by["plaid:cards"].accounts.map((a) => a.id)).toEqual(["sf-moved"]);
+    expect(by["plaid:cards"].names).toEqual(["sf-card ··4092", "sf-moved ··7731"]);
+  });
+
+  it("lists apart the accounts no connection brings in: a removed Plaid connection's, or any while SimpleFIN isn't set up", () => {
+    const accounts = [acct("pl:gone", { provider: "plaid", kind: "investment" }), acct("sf-chk", { org: "Sample Bank" }), acct("sf-old", { hidden: true })];
+    expect(bankConnections(accounts, status([]), false).other.map((a) => a.id)).toEqual(["sf-chk", "pl:gone"]);
+    const withSf = bankConnections(accounts, null, true);
+    expect(withSf.other.map((a) => a.id)).toEqual(["pl:gone"]);
+    expect(withSf.connections.map((c) => c.name)).toEqual(["Sample Bank", "SimpleFIN"]);
+  });
+
+  it("finds SimpleFIN's messages about a bank by its name", () => {
+    expect(warningsFor(["Sample Bank: log in again", "Bridge is slow"], "sample bank")).toEqual(["Sample Bank: log in again"]);
+  });
+});

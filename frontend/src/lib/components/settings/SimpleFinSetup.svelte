@@ -7,9 +7,9 @@
   import { inputCls } from "./ui";
   import { errMsg } from "$lib/act";
 
-  // The SimpleFIN setup-token flow: paste a token, and Runway claims it and runs the first sync. Connecting for the first
-  // time then opens Settings → Accounts, where the new accounts are; "Replace the setup token" passes `ondone` instead,
-  // which runs once it's connected, and stays.
+  // The SimpleFIN setup-token flow: paste a token, and Runway claims it and runs the first sync, then draws Settings →
+  // Accounts again with the new accounts under their banks. "Replace the setup token" passes `ondone`, which runs once
+  // it's connected (to fold the form away).
   let { ondone }: { ondone?: () => void } = $props();
   let token = $state("");
   let busy = $state("");
@@ -22,8 +22,8 @@
       const r = await api<{ new: number }>("/api/sync", { method: "POST" });
       toast.success(`Connected · ${plural(r.new, "transaction")} imported`);
       await refreshState();
-      if (ondone) { reload(); ondone(); }
-      else location.hash = "#setup/accounts";
+      reload();   // the new accounts, under their banks' rows
+      ondone?.();
     } catch (err) { toast.error(errMsg(err)); busy = ""; }
   }
 </script>

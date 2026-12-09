@@ -12,8 +12,8 @@
   import AccountsSection from "$lib/components/settings/AccountsSection.svelte";
   import AdvancedSection from "$lib/components/settings/AdvancedSection.svelte";
   import CategoriesSection from "$lib/components/settings/CategoriesSection.svelte";
-  import ConnectionsSection from "$lib/components/settings/ConnectionsSection.svelte";
   import NotificationsSection from "$lib/components/settings/NotificationsSection.svelte";
+  import OptionalServices from "$lib/components/settings/OptionalServices.svelte";
   import RulesSection from "$lib/components/settings/RulesSection.svelte";
   import { SECTIONS, resolveSection } from "$lib/components/settings/sections";
   import type { Rule, SettingsAccount } from "$lib/components/settings/types";
@@ -25,13 +25,11 @@
 
   // svelte-ignore state_referenced_locally
   lastSection = sub || lastSection;
-  // Until you've connected a bank, Settings opens on Connections.
-  const section = $derived(resolveSection(lastSection, !!app.state?.connected));
+  const section = $derived(resolveSection(lastSection));
 
   // Each tab waits only for what it shows, so one request that fails (the rules, say) doesn't take the other tabs with
-  // it: Accounts the accounts, Rules the rules with the accounts and categories, Categories the categories. Connections
-  // shows straight away (its SimpleFIN row fills in its accounts when they come), as do Notifications and Advanced,
-  // which load their own. Each request is made once per visit, however many tabs use it.
+  // it: Accounts the accounts, Rules the rules with the accounts and categories, Categories the categories.
+  // Notifications and Data show straight away, and load their own. Each request is made once per visit, however many tabs use it.
   const once = <T,>(load: () => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= load()); };
   const accountsReq = once(() => loadAccounts());
   const rulesReq = once(() => api<Rule[]>("/api/rules"));
@@ -44,12 +42,11 @@
   };
   const data = $derived(LOADS[section]?.() ?? null);
 
-  // The Rules tab's count, and the accounts Connections and Categories (its paid-with picker) show, without holding
-  // anything up.
+  // The Rules tab's count, and the accounts Categories (its paid-with picker) shows, without holding anything up.
   let ruleCount = $state(0);
   rulesReq().then((r) => (ruleCount = r.length), () => {});
   let sideAccounts = $state<SettingsAccount[]>([]);
-  $effect(() => { if (section === "connections" || section === "categories") accountsReq().then((r) => (sideAccounts = r), () => {}); });
+  $effect(() => { if (section === "categories") accountsReq().then((r) => (sideAccounts = r), () => {}); });
 
   const version = $derived(app.state?.version && app.state.version !== "dev" ? app.state.version : "");
 </script>
@@ -60,8 +57,7 @@
 
 {#if !data}
   <div class="flex flex-col gap-6">
-    {#if section === "connections"}<ConnectionsSection accounts={sideAccounts} />
-    {:else if section === "notifications"}<NotificationsSection />
+    {#if section === "notifications"}<NotificationsSection />
     {:else}<AdvancedSection />{/if}
   </div>
 {:else}
@@ -84,7 +80,7 @@
     </div>
   {:then d}
     <div class="flex flex-col gap-6">
-      {#if section === "accounts"}<AccountsSection accounts={d.accounts ?? []} />
+      {#if section === "accounts"}<AccountsSection accounts={d.accounts ?? []} /><OptionalServices />
       {:else if section === "categories"}<CategoriesSection accounts={sideAccounts} />
       {:else if section === "rules"}<RulesSection rules={d.rules ?? []} accounts={d.accounts ?? []} oncount={(n) => (ruleCount = n)} />{/if}
     </div>

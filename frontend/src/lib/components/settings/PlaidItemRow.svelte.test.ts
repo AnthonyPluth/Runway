@@ -119,7 +119,7 @@ describe("refreshing a Plaid connection early", () => {
     const { container } = row(it0);
     const box = screen.getByRole("checkbox", { name: "Refresh transactions early" });
     const root = container.firstElementChild!;
-    const name = screen.getByText("Chase");
+    const name = screen.getByText(/^Plaid · /);
     const seen: MutationRecord[] = [];
     const mo = new MutationObserver((m) => seen.push(...m));
     mo.observe(root, { childList: true, subtree: true });
@@ -132,7 +132,7 @@ describe("refreshing a Plaid connection early", () => {
     mo.disconnect();
     expect(reload).not.toHaveBeenCalled();
     expect(screen.getByRole("checkbox", { name: "Refresh transactions early" })).toBe(box);
-    expect(screen.getByText("Chase")).toBe(name);
+    expect(screen.getByText(/^Plaid · /)).toBe(name);
     expect(container.firstElementChild).toBe(root);
     expect(box).not.toBeChecked();
     expect(screen.queryByText(/Refresh paused/)).not.toBeInTheDocument();   // the pause ended with the reply

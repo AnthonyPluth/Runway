@@ -154,8 +154,9 @@
 {:else}
   {#if error}<RefreshFailed {error} onretry={() => load(shownPeriod)} />{/if}
 
-  {#each status.items.filter((i) => i.error) as i (i.item_id)}
-    {@const problem = plaidProblem(i.error!)}
+  <!-- Only what the investment sync found wrong: a bank connection's error is shown on that connection, in Settings. -->
+  {#each status.items.filter((i) => i.sides?.investments?.error) as i (i.item_id)}
+    {@const problem = plaidProblem(i.sides!.investments!.error!)}
     <Alert.Root variant="destructive" class="mb-3">
       <TriangleAlert />
       <Alert.Description><p>{i.institution_name || "A connection"}: {problem.text}. <a class="font-medium underline underline-offset-4" href="#setup/connections">{problem.reconnect ? "Reconnect in Settings" : "See Settings"}</a></p></Alert.Description>

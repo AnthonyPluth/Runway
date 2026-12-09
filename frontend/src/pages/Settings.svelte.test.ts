@@ -44,11 +44,14 @@ describe("Settings, tab by tab", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("shows Connections at once, without waiting for the accounts", async () => {
-    serve([], ["/api/accounts"]);
+  it("opens Accounts, with the bank connections and the optional services, from an old Connections link", async () => {
+    serve();
     render(Settings, { sub: "connections" });
-    expect(await screen.findByRole("heading", { name: "Banks" })).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
+    await screen.findByText("Checking");
+    expect(screen.getByText("Bank connections")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute("aria-current", "page");
   });
 
   it("asks only for what the tab shows", async () => {

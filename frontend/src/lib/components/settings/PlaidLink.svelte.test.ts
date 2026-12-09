@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("$lib/app.svelte", () => ({
-  app: { state: { owners: [], primary_account: null, horizon_days: 90 }, version: 0 },
+  app: { state: { owners: [], primary_account: null, horizon_days: 90, connected: true }, version: 0 },
   reload: vi.fn(), refreshState: vi.fn(),
 }));
 
