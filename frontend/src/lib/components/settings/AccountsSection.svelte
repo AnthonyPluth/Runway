@@ -48,6 +48,9 @@
   const waiting = $derived(undecidedAccounts(plaid));
   const mine = $derived(accounts.filter((a) => !isPlaidStub(a.id) && isBankKind(a.kind)));
 
+  // Which connection an account belongs to depends on Plaid's status, so the rows wait for it: drawn before, an account
+  // would show under another row (or Other accounts) first, and a link to it would open it there, then lose it.
+  const ready = $derived(!!plaid || plaidFailed);
   const simplefin = $derived(!!app.state?.simplefin);
   const grouped = $derived(bankConnections(list, plaid, simplefin));
   const sfWarnings = $derived(app.state?.simplefin_warnings ?? []);
@@ -81,10 +84,11 @@
 <Card.Root class="gap-0 overflow-hidden py-0">
   <Card.Header class="px-4 pt-5 pb-3 sm:px-6"><Card.Title>Bank connections</Card.Title></Card.Header>
   <div class="divide-y border-t">
-    {#each grouped.connections as c (c.key)}
+    {#if !ready}<p class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6" role="status">Loading connections…</p>{/if}
+    {#each ready ? grouped.connections : [] as c (c.key)}
       <ConnectionRow {c} items={plaid?.items ?? []} {mine} warnings={c.provider === "simplefin" ? warningsFor(sfWarnings, c.name) : []} account={row} />
     {:else}
-      {#if plaid || plaidFailed || !app.state?.connected}<p class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">No banks connected yet.</p>{/if}
+      {#if ready}<p class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">No banks connected yet.</p>{/if}
     {/each}
     {#if plaidFailed}<p class="px-4 py-3 text-sm text-warning sm:px-6">Plaid’s connections didn’t load. Reload the page to try again.</p>{/if}
     {#if simplefin && sfGeneral.length}
@@ -106,7 +110,7 @@
   </div>
 </Card.Root>
 
-{#if groups.length || hiddenList.length || deleted.length}
+{#if ready && (groups.length || hiddenList.length || deleted.length)}
   <Card.Root>
     <Card.Header class="px-4 sm:px-6"><Card.Title>Other accounts</Card.Title>
       {#if groups.length}<Card.Description>Not brought in by any of the connections above.</Card.Description>{/if}</Card.Header>

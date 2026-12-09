@@ -346,6 +346,26 @@ describe("Settings → Accounts, bank connections", () => {
     expect(row("simplefin:Ally Bank").open).toBe(true);
   });
 
+  it("keeps a link to a Plaid account until Plaid's connections have loaded, then opens its connection", async () => {
+    const { accountFocus } = await import("./accountFocus.svelte");
+    state.connected = true;
+    let answer: (s: PlaidStatus) => void = () => {};
+    vi.mocked(api).mockImplementation((async (path: string) => {
+      if (path === "/api/plaid/status") return new Promise((res) => { answer = res; });
+      return [];
+    }) as never);
+    accountFocus.id = "pl:a1";
+    render(AccountsSection, { accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }] });
+    expect(screen.getByText("Loading connections…")).toBeInTheDocument();
+    expect(screen.queryByText("Joint Checking")).toBeNull();
+    expect(accountFocus.id).toBe("pl:a1");
+    answer(status([item({ item_id: "a", institution_name: "Sample Bank", accounts: [{ id: "a1", name: "Checking", type: "depository", account_id: "pl:a1" }] })]));
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    expect(row("plaid:a").open).toBe(true);
+    await waitFor(() => expect(accountFocus.id).toBe(""));
+    expect(screen.queryByText("Other accounts")).toBeNull();
+  });
+
   it("starts with the ways to connect a bank open until one is connected, then folds them under Connect a bank", async () => {
     serve(status());
     const { unmount } = render(AccountsSection, { accounts: [] });
