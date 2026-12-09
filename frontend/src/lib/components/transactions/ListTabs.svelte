@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { cn } from "$lib/utils";
+  import { tick } from "svelte";
 
   // The list's three views as plain text tabs with an underline on the one showing: Posted (what has happened), Scheduled
   // (what's projected to come) and All activity (both together). One state of the page, not a route, so they're buttons.
@@ -11,13 +12,15 @@
   let { view = $bindable("posted"), controls }: { view?: View; controls?: string } = $props();
 
   // Arrow keys move between the tabs, as in a tab list (only the current one is in the tab order).
-  function key(e: KeyboardEvent) {
+  async function key(e: KeyboardEvent) {
     const i = TABS.findIndex((t) => t.id === view);
-    const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
-    if (next < 0) return;
+    const next = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+    if (next === null) return;
     e.preventDefault();
+    const list = e.currentTarget as HTMLElement;
     view = TABS[(next + TABS.length) % TABS.length].id;
-    (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[aria-selected=true]")?.focus();
+    await tick();   // the selected tab is the new one only once the DOM has updated
+    list.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
   }
 </script>
 
