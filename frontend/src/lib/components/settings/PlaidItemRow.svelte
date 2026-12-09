@@ -12,13 +12,11 @@
   import { plaidProblem } from "./plaidErrors";
   import type { PlaidItem, SettingsAccount } from "./types";
   import { accountName } from "$lib/types";
-  import type { PlaidRefresh } from "$lib/api-types";
-  import { checkCls, linkCls, warnText } from "./ui";
+  import { linkCls, warnText } from "./ui";
   import { act } from "$lib/act";
-  import { apiCall } from "$lib/contract";
 
   // What a Plaid connection's row in Settings → Accounts opens to: that it's Plaid's, when it was made and last synced (or
-  // what's wrong), Sync/Reconnect and Remove, and refreshing early. The row lists its accounts below this. `mine` (your
+  // what's wrong), Sync/Reconnect and Remove. The row lists its accounts below this. `mine` (your
   // accounts) names the cards it only brings statements for.
   let { it, items, mine = [] }: { it: PlaidItem; items: PlaidItem[]; mine?: SettingsAccount[] } = $props();
 
@@ -79,32 +77,6 @@
     });
     reload();
   }
-  // Refreshing early (Plaid's Transactions Refresh, before the daily sync): only a connection that brings in transactions.
-  // Turning it on again after a pause tries again; the server clears the pause either way.
-  const refreshable = $derived(it.bank && it.products.includes("transactions"));
-  // What the switch says once saved: the server's reply replaces the row's copy here, so only the switch and its pause
-  // note change. Reloading the page for it would redraw every connection (and the rest of the tab) under your finger.
-  let saved = $state<PlaidRefresh | null>(null);
-  $effect(() => { void it; saved = null; });   // fresher data from the server (a sync paused it) replaces what the switch last said
-  const refreshOn = $derived(saved ? saved.refresh : !!it.refresh);
-  const pausedWhy = $derived(saved ? saved.refresh_paused : it.refresh_paused);
-  const pausedAt = $derived(saved ? saved.refresh_paused_at : it.refresh_paused_at);
-  const paused = $derived(refreshOn && pausedWhy ? pausedWhy : "");
-  const pausedOn = $derived.by(() => {
-    const d = pausedAt ? utc(pausedAt) : null;
-    return d && !isNaN(d.getTime()) ? ` · since ${fmtDateTime(d)}` : "";
-  });
-  let savingRefresh = $state(false);
-  async function setRefresh(e: Event) {
-    const box = e.currentTarget as HTMLInputElement;
-    const on = box.checked;
-    const ok = await act(async () => {
-      saved = await apiCall<"POST /api/plaid/items/{id}/refresh">(`/api/plaid/items/${encodeURIComponent(it.item_id)}/refresh`,
-        { method: "POST", body: { on } });
-      toast.success(on ? "Refreshes early from now on" : "Waits for the daily sync from now on");
-    }, { busy: (b) => (savingRefresh = b) });
-    if (!ok) box.checked = !on;   // as it was: nothing changed
-  }
   async function reconnect() {
     await act(async () => { if (await openPlaidLink(it.item_id, "update")) reload(); });
   }
@@ -138,12 +110,6 @@
   {:else if waiting}<p class="text-sm text-muted-foreground">{waiting} {waiting === 1 ? "account needs" : "accounts need"} a decision under New from Plaid</p>{/if}
   {#if statementsFor.length}
     <p class="text-sm text-muted-foreground">Brings in the statements of {statementsFor.join(", ")}; {statementsFor.length === 1 ? "its" : "their"} transactions come through SimpleFIN.</p>
-  {/if}
-  {#if refreshable}
-    <label class={checkCls} title="Asks Plaid to fetch new transactions from the bank before the daily sync. Off, they come in with the daily sync as usual.">
-      <input type="checkbox" checked={refreshOn} disabled={savingRefresh} onchange={setRefresh} />
-      Refresh transactions early</label>
-    {#if paused}<p class={cn("text-sm", warnText)}>Refresh paused: {paused}{pausedOn}</p>{/if}
   {/if}
 </div>
 

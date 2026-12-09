@@ -23,9 +23,6 @@ DAILY_SYNC_HOUR = 7          # banks and cards (SimpleFIN and Plaid) sync once a
                              # enough to review in the morning. Opening Runway only catches up a missed one.
 PLAID_SYNC_HOUR = DAILY_SYNC_HOUR   # the syncs Runway starts itself (the daily one, catching up when you open it) ask
                              # Plaid once a day; the Sync button, and a connection's own in Settings, always do.
-PLAID_REFRESH_AT = (6, 30)   # before that sync, Plaid is told to fetch from the banks (Transactions Refresh), so the
-                             # sync gets the banks as of now and not as of Plaid's own last visit. Only before
-                             # PLAID_SYNC_HOUR: a refresh after the day's sync would be a call for nothing.
 VISIT_SYNC_MINUTES = 60      # opening Runway refreshes investments (prices) if they're older than this
 _sync_lock = threading.Lock()
 _inv_lock = threading.Lock()
@@ -193,29 +190,6 @@ def plaid_due(last: str | None, now: datetime | None = None) -> bool:
     return _not_since(PLAID_SYNC_HOUR, last, now)
 
 
-def plaid_refresh_due(last: str | None, now: datetime | None = None) -> bool:
-    """Between PLAID_REFRESH_AT and PLAID_SYNC_HOUR, if Plaid hasn't been told to refresh since PLAID_REFRESH_AT."""
-    now = now or datetime.now()
-    start = now.replace(hour=PLAID_REFRESH_AT[0], minute=PLAID_REFRESH_AT[1], second=0, microsecond=0)
-    if not start <= now < now.replace(hour=PLAID_SYNC_HOUR, minute=0, second=0, microsecond=0):
-        return False
-    return not last or datetime.fromisoformat(last) < start
-
-
-def refresh_plaid() -> None:
-    """Tell Plaid to fetch from the banks ahead of the daily sync. A problem is logged and never stops the sync."""
-    try:
-        with db.session() as conn:
-            if not plaid_banks(conn) or not plaid_refresh_due(db.get_setting(conn, sk.LAST_PLAID_REFRESH)):
-                return
-            db.set_setting(conn, sk.LAST_PLAID_REFRESH, datetime.now().isoformat(timespec="seconds"))
-            conn.commit()
-            for e in plaidbank.refresh_all(conn):
-                monitoring.log(f"Plaid refresh: {e}", stderr=True)
-    except Exception:
-        monitoring.report()
-
-
 def _sync_everything(bank: bool, invest: bool) -> None:
     """The syncs Runway starts itself (the daily one, and catching up when you open it)."""
     if bank:
@@ -261,7 +235,6 @@ def sync_on_visit() -> dict:
 
 def background_sync() -> None:
     while True:
-        refresh_plaid()
         try:
             with db.session() as conn:
                 configured = bank_configured(conn)

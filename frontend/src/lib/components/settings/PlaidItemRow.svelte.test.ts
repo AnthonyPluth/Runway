@@ -100,89 +100,10 @@ describe("removing a Plaid connection", () => {
   });
 });
 
-describe("refreshing a Plaid connection early", () => {
-  it("shows the switch as it stands, and turns it off", async () => {
-    vi.mocked(api).mockResolvedValue({ refresh: false, refresh_paused: null, refresh_paused_at: null });
-    row(item({ refresh: true }));
-    const box = screen.getByRole("checkbox", { name: "Refresh transactions early" });
-    expect(box).toBeChecked();
-    await userEvent.click(box);
-    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/plaid/items/it1/refresh", { method: "POST", body: { on: false } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Waits for the daily sync from now on"));
-    expect(box).not.toBeChecked();
-  });
-
-  it("updates in place: the page isn't redrawn and the row's elements stay the same ones", async () => {
-    let finish: (v: unknown) => void = () => {};
-    vi.mocked(api).mockReturnValue(new Promise((res) => { finish = res; }));
-    const it0 = item({ refresh: true, refresh_paused: "Plaid: too many refreshes", refresh_paused_at: "2026-09-30 15:00:00" });
-    const { container } = row(it0);
-    const box = screen.getByRole("checkbox", { name: "Refresh transactions early" });
-    const root = container.firstElementChild!;
-    const name = screen.getByText(/^Plaid · /);
-    const seen: MutationRecord[] = [];
-    const mo = new MutationObserver((m) => seen.push(...m));
-    mo.observe(root, { childList: true, subtree: true });
-    await userEvent.click(box);
-    expect(box).toBeDisabled();   // saving: the same switch, only disabled
-    finish({ refresh: false, refresh_paused: null, refresh_paused_at: null });
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Waits for the daily sync from now on"));
-    await waitFor(() => expect(box).not.toBeDisabled());
-    await Promise.resolve();
-    mo.disconnect();
-    expect(reload).not.toHaveBeenCalled();
-    expect(screen.getByRole("checkbox", { name: "Refresh transactions early" })).toBe(box);
-    expect(screen.getByText(/^Plaid · /)).toBe(name);
-    expect(container.firstElementChild).toBe(root);
-    expect(box).not.toBeChecked();
-    expect(screen.queryByText(/Refresh paused/)).not.toBeInTheDocument();   // the pause ended with the reply
-    // Only the pause note came out; nothing else was added or removed.
-    expect(seen.flatMap((m) => [...m.addedNodes])).toHaveLength(0);
-    expect(seen.flatMap((m) => [...m.removedNodes]).every((n) => (n as Element).textContent?.includes("Refresh paused") || n.nodeType === 3)).toBe(true);
-  });
-
-  it("shows a pause that arrives with fresher data after a toggle", async () => {
-    vi.mocked(api).mockResolvedValue({ refresh: true, refresh_paused: null, refresh_paused_at: null });
-    const it0 = item({ refresh: false });
-    const r = row(it0);
-    await userEvent.click(screen.getByRole("checkbox", { name: "Refresh transactions early" }));
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Refresh transactions early" })).not.toBeDisabled());
-    await r.rerender({ it: item({ refresh: true, refresh_paused: "Plaid: too many refreshes", refresh_paused_at: "2026-09-30 15:00:00" }), items: [it0] });
-    expect(await screen.findByText(/^Refresh paused: Plaid: too many refreshes/)).toBeInTheDocument();
-  });
-
-  it("puts the switch back when saving fails", async () => {
-    vi.mocked(api).mockRejectedValue(new Error("Connection not found"));
-    row(item({ refresh: false }));
-    const box = screen.getByRole("checkbox", { name: "Refresh transactions early" });
-    await userEvent.click(box);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Connection not found"));
-    expect(box).not.toBeChecked();
-    expect(reload).not.toHaveBeenCalled();
-  });
-
-  it("says why it paused, and turning it on again asks to try again", async () => {
-    vi.mocked(api).mockResolvedValue({ refresh: true, refresh_paused: null, refresh_paused_at: null });
-    row(item({ refresh: true, refresh_paused: "Plaid: too many refreshes (TRANSACTIONS_LIMIT)", refresh_paused_at: "2026-09-30 15:00:00" }));
-    const note = screen.getByText(/^Refresh paused: Plaid: too many refreshes \(TRANSACTIONS_LIMIT\) · since Sep 30/);
-    expect(note).toHaveClass("text-(--low)");
-    const box = screen.getByRole("checkbox", { name: "Refresh transactions early" });
-    await userEvent.click(box);   // off
-    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/plaid/items/it1/refresh", { method: "POST", body: { on: false } }));
-    await userEvent.click(box);   // on again
-    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/plaid/items/it1/refresh", { method: "POST", body: { on: true } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Refreshes early from now on"));
-  });
-
-  it("has no switch for a connection without transactions, and no note when it isn't paused", () => {
-    const { unmount } = row(item({ products: ["liabilities"], refresh: true }));
-    expect(screen.queryByRole("checkbox", { name: "Refresh transactions early" })).not.toBeInTheDocument();
-    unmount();
-    const inv = row(item({ bank: false, products: ["investments"], accounts: [] }));
+describe("a Plaid connection's transactions", () => {
+  it("come in with the daily sync: there's no switch to refresh them early", () => {
+    row(item());
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    inv.unmount();
-    row(item({ refresh: false }));
-    expect(screen.getByRole("checkbox", { name: "Refresh transactions early" })).not.toBeChecked();
-    expect(screen.queryByText(/Refresh paused/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Refresh/)).not.toBeInTheDocument();
   });
 });
