@@ -5,6 +5,7 @@
   import { balanceAsOf } from "$lib/nav.svelte";
   import type { Overview } from "$lib/types";
   import { cn } from "$lib/utils";
+  import Check from "@lucide/svelte/icons/check";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import ForecastChart from "./ForecastChart.svelte";
   import ForecastSettings from "./ForecastSettings.svelte";
@@ -12,7 +13,7 @@
   // The Overview's first card: which cash the forecast shows (the account switcher is its label), whether it holds up
   // (the chip), today's balance, the forecast chart and the two facts that matter, the next money in and the lowest
   // point. What the forecast counts stays here too, behind "Forecast details". Display only: the figures are the
-  // forecast's own. The chart is green while the balance stays above zero and red when it dips below.
+  // forecast's own. The chart is in the accent while the balance stays above zero and red when it dips below.
   let { fc, days, shownDays, setDays, onchange }: {
     fc: Overview; days: number; shownDays: number; setDays: (v: string) => void; onchange: () => void;
   } = $props();
@@ -57,12 +58,12 @@
   const lowName = $derived(lowEvents.length ? (lowEvents[0].kind === "card" ? `${lowEvents[0].name.replace(/ statement$/, "")} payment` : lowEvents[0].name) : "");
 </script>
 
-<section class="rounded-2xl border border-edge bg-card p-4 md:p-5" style:--chart-1={lowBad ? "var(--destructive)" : "var(--good)"} data-testid="balance-card">
+<section class="rounded-2xl border border-edge bg-card p-4 md:p-5" style:--chart-1={lowBad ? "var(--destructive)" : undefined} data-testid="balance-card">
   <div class="flex items-center justify-between gap-3">
     <ForecastSettings label={fc.accounts.map((a) => a.name).join(" + ") || (allChecking ? "Checking" : "Cash")}
       onhorizon={(d) => setDays(String(d))} {onchange} />
     {#if low && fc.accounts.length}
-      <span class={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold", lowBad ? "bg-destructive/15 text-destructive" : "bg-good/15 text-good")}>{lowBad ? "Heads up" : "On track"}</span>
+      <span class={cn("pill shrink-0", lowBad ? "pill-bad" : "pill-good")}>{#if !lowBad}<Check class="size-3.5" aria-hidden="true" />{/if}{lowBad ? "Heads up" : "On track"}</span>
     {/if}
   </div>
 

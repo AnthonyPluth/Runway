@@ -83,7 +83,7 @@
     {#each TABS as item (item.page)}
       {@const on = current === item.page && !open}
       <a href={`#${item.page}`} aria-current={on ? "page" : undefined} aria-label={item.short && !item.label.startsWith(item.short) ? item.label : undefined}
-        class={cn("relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] tracking-tight min-[380px]:text-[11px] min-[380px]:tracking-normal", on ? "bg-foreground/12 text-foreground" : INACTIVE)}>
+        class={cn("relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] tracking-tight min-[380px]:text-[11px] min-[380px]:tracking-normal", on ? "bg-selected font-semibold text-selected-foreground" : INACTIVE)}>
         <item.icon class={cn("size-5", on && "stroke-[2.25]")} aria-hidden="true" />
         <!-- The short label shows ("Invest"); the rest of the name is read, so the name still starts with what's on screen. -->
         <span class="max-w-full truncate">{#if item.short && item.label.startsWith(item.short)}{item.short}<span class="sr-only">{item.label.slice(item.short.length)}</span>{:else}{item.short ?? item.label}{/if}</span>
@@ -93,7 +93,7 @@
       </a>
     {/each}
     <button type="button" bind:this={moreBtn} aria-expanded={open} aria-haspopup="dialog" onclick={() => (open = !open)}
-      class={cn("flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full text-[10px] tracking-tight min-[380px]:text-[11px] min-[380px]:tracking-normal", open || inMore ? "bg-foreground/12 text-foreground" : INACTIVE)}>
+      class={cn("flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full text-[10px] tracking-tight min-[380px]:text-[11px] min-[380px]:tracking-normal", open || inMore ? "bg-selected font-semibold text-selected-foreground" : INACTIVE)}>
       <span class="relative"><Ellipsis class="size-5" aria-hidden="true" />
         <!-- A sync problem shows here too, so it's seen without opening the sheet. -->
         {#if sync.href}<span class={cn("absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-popover", syncDot(sync.tone))} data-testid="sync-dot"></span>{/if}

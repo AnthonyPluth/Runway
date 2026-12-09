@@ -39,7 +39,21 @@
   const y0 = $derived(scale.y0), y1 = $derived(scale.y1);
   const x = (i: number) => xScale(v0, v1, m.left, iw)(i);
   const y = (v: number) => scale.y(v);
-  const path = (vals: number[]) => shown(vals).map((v, k) => `${x(v0 + k).toFixed(1)},${y(v).toFixed(1)}`).join(" L");
+  // A stepped line: a day's balance holds flat until the next day, then steps to that day's.
+  const path = (vals: number[]) => shown(vals).map((v, k) => {
+    const px = x(v0 + k).toFixed(1), py = y(v).toFixed(1);
+    return k === 0 ? `${px},${py}` : `${px},${y(vals[v0 + k - 1]).toFixed(1)} L${px},${py}`;
+  }).join(" L");
+  // The lowest day, marked with a ring and a small chip ("SEP 15 LOW"), above the point or, with no room there, below it.
+  // Left off when the forecast is a single day, and the compact chart leaves the chip off where the end's balance is written.
+  const lowMark = $derived.by(() => {
+    if (n < 2 || !inView(lowAt)) return null;
+    const label = `${parseDate(fc.dates[lowAt]).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase()} LOW`;
+    const cw = label.length * 6 + 12, ch = 16, cx = x(lowAt), cy = y(series[lowAt]);
+    const left = Math.min(Math.max(m.left, cx - cw / 2), W - m.right - cw);
+    const top = cy - 10 - ch >= 0 ? cy - 10 - ch : cy + 10;
+    return { cx, cy, label, chip: compact && lowAt === v1 ? null : { left, top, w: cw, h: ch } };
+  });
 
   const eventsByDate = $derived.by(() => {
     const by: Record<string, ForecastEvent[]> = {};
@@ -147,20 +161,31 @@
       role="slider" tabindex="0" aria-label={summary} aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={at}
       aria-valuetext={spoken(at)} aria-keyshortcuts="L" onkeydown={key} onfocus={focused} onblur={() => (pointed = null)} data-testid="forecast-chart">
       <defs>
-        <linearGradient id="fc-area" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stop-color="var(--chart-1)" stop-opacity="0.22" /><stop offset="1" stop-color="var(--chart-1)" stop-opacity="0" />
-        </linearGradient>
+        <!-- The area under the line: fine diagonal hatching in a dim tint of the line's colour. -->
+        <pattern id="fc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--chart-1)" stroke-width="1.5" stroke-opacity="0.3" />
+        </pattern>
       </defs>
       <YAxis {ticks} {y} left={m.left} right={W - m.right} />
       {#each months as ml (ml.i)}
-        <text x={x(ml.i)} y={H - (compact ? 4 : 8)} text-anchor={ml.i === 0 ? "start" : "middle"} fill="var(--muted-foreground)">{ml.label}</text>
+        <text x={x(ml.i)} y={H - (compact ? 4 : 8)} text-anchor={ml.i === 0 ? "start" : "middle"} fill="var(--muted-foreground)" class="font-mono">{ml.label}</text>
       {/each}
       {#if y0 < 0 && y1 > 0}<line x1={m.left} x2={W - m.right} y1={y(0)} y2={y(0)} stroke="var(--destructive)" stroke-dasharray="3 3" opacity="0.6" />{/if}
       {#each fc.dates as d, i (d)}
         {#if eventsByDate[d] && inView(i)}<line x1={x(i)} x2={x(i)} y1={m.top + ih} y2={m.top + ih + 5} stroke="var(--muted-foreground)" />{/if}
       {/each}
-      <path d={`M${path(series)} L${x(v1)},${y(y0)} L${x(v0)},${y(y0)} Z`} fill="url(#fc-area)" />
-      <path d={`M${path(series)}`} fill="none" stroke="var(--chart-1)" stroke-width="2.2" stroke-linejoin="round" />
+      <path d={`M${path(series)} L${x(v1)},${y(y0)} L${x(v0)},${y(y0)} Z`} fill="url(#fc-hatch)" />
+      <path d={`M${path(series)}`} fill="none" stroke="var(--chart-1)" stroke-width="3" stroke-linejoin="round" />
+      {#if lowMark}
+        <g aria-hidden="true" data-testid="forecast-low">
+          <circle cx={lowMark.cx} cy={lowMark.cy} r="5" fill="var(--card)" stroke="var(--chart-1)" stroke-width="2.5" />
+          {#if lowMark.chip}
+            <rect x={lowMark.chip.left} y={lowMark.chip.top} width={lowMark.chip.w} height={lowMark.chip.h} rx="4" fill="var(--chart-1)" />
+            <text x={lowMark.chip.left + lowMark.chip.w / 2} y={lowMark.chip.top + 11.5} text-anchor="middle" font-size="10" font-weight="600"
+              letter-spacing="0.04em" fill="var(--primary-foreground)" class="font-mono">{lowMark.label}</text>
+          {/if}
+        </g>
+      {/if}
       {#if compact}
         <text x={x(v1)} y={Math.max(11, y(series[v1]) - 8)} text-anchor="end" fill="var(--foreground)" font-weight="600" data-end>{fmt0(series[v1])}</text>
       {/if}
