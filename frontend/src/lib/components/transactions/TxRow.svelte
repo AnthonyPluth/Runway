@@ -111,9 +111,10 @@
      that can be pressed sits above it (z-[1]). -->
 {#snippet sep()}<span aria-hidden="true" class="shrink-0 px-1">·</span>{/snippet}
 {#snippet catText(text: string)}{#if !text}<span class="truncate text-warning">Choose category</span>{:else}<span class="truncate" title={categories.list.find((c) => c.name === text)?.path?.join(" > ") || undefined}>{text}</span>{/if}{/snippet}
-<div role="listitem" data-tx={t.id} data-focused={focused || undefined} onclickcapture={tapToSelect} class={cn("group relative",
-  selected ? "bg-primary/15" : "hover:bg-white/[0.03]", selecting && "cursor-pointer select-none", focused && "z-[1] rounded-md ring-2 ring-ring ring-inset")}>
-  <div class="flex min-h-[4.5rem] items-center gap-3 py-2.5 pr-4 pl-4">
+<div role="listitem" data-tx={t.id} data-focused={focused || undefined} onclickcapture={tapToSelect} class={cn("group",
+  selected ? "bg-primary/15" : "hover:bg-white/[0.03]", selecting && "cursor-pointer select-none", focused && "relative z-[1] rounded-md ring-2 ring-ring ring-inset")}>
+  <!-- `relative`: the name's stretched overlay covers this line only, never an editor or receipt open below it. -->
+  <div class="relative flex min-h-[4.5rem] items-center gap-3 py-2.5 pr-4 pl-4">
     <!-- On a phone (Select mode) a 20px box with padding round it; the whole row ticks it too. -->
     <label data-select class={cn("relative z-[1] flex shrink-0 items-center self-center", !selecting && "max-md:hidden",
       selecting && "max-md:-my-3 max-md:-ml-3 max-md:-mr-3 max-md:p-3",
@@ -139,7 +140,7 @@
         <button type="button" class="-my-3 min-w-[6ch] cursor-pointer truncate py-3 text-left font-semibold after:absolute after:inset-0 after:content-[''] hover:underline hover:underline-offset-4 focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           title={name} aria-haspopup="dialog" onclick={() => onopen?.()}>{name}</button>
         {#if picking}
-          <RecurringPicker {t} items={recurring} onclose={() => (picking = false)} {onchanged} />
+          <span class="relative z-[1] inline-flex min-w-0"><RecurringPicker {t} items={recurring} onclose={() => (picking = false)} {onchanged} /></span>
         {:else}
           <button type="button" onclick={() => (picking = true)}
             title={linked ? `Recurring: ${t.recurring_name} (click to change)` : "Link to a recurring item"}

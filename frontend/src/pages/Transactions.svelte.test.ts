@@ -279,6 +279,22 @@ describe("Transactions page", () => {
     expect(lastList()).toContain("kind=transfer");
   });
 
+  it("says so on the Scheduled tab too when a filter's reload fails, so the projected items don't look current", async () => {
+    let fail = false;
+    serve(rows(), 2, (path) => {
+      if (path.startsWith("/api/transactions?") && !path.includes("ignored=only") && fail) throw new Error("offline");
+      return path.startsWith("/api/overview") ? { events: [{ date: "2026-03-20", name: "Rent", amount: -1500, kind: "recurring", key: "k", balance_after: 1, account_id: "a1", account: "Checking" }] } : undefined;
+    });
+    render(Transactions);
+    await screen.findByText("Alpha");
+    await userEvent.click(await screen.findByRole("tab", { name: "Scheduled" }));
+    await screen.findByText("Rent");
+    fail = true;
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Category" }), "Groceries");
+    expect(await screen.findByText("Couldn’t refresh")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
   it("keeps the list and says so when loading it again fails", async () => {
     let fail = false;
     serve(rows(), 2, (path, o) => {

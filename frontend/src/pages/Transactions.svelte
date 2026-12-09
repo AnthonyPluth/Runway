@@ -397,13 +397,13 @@
     {/if}
   {/if}
 
-  {#if showPosted}
   {#if txs.refreshError && txs.list}
     <div role="alert" class="mb-3 flex flex-wrap items-center gap-x-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
       <span>Couldn’t refresh</span><span class="text-muted-foreground">· {txs.refreshError}</span>
       <Button variant="link" size="sm" class="ml-auto h-auto p-0" onclick={txs.load}>Retry</Button>
     </div>
   {/if}
+  {#if showPosted}
   {#if txs.listError && !txs.list}
     <Card.Root><Card.Content>
       <p class="text-sm">Something went wrong: {txs.listError}</p>

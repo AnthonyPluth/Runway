@@ -109,6 +109,14 @@ describe("TxRow", () => {
     expect(within(row()).queryByRole("button", { name: /^Details for/ })).not.toBeInTheDocument();
   });
 
+  it("keeps the stretched details overlay to the summary line, so an open split editor's controls stay clickable", async () => {
+    render(TxRow, props(tx()));
+    await userEvent.click(screen.getByRole("button", { name: "Split" }));
+    const editor = screen.getByText("Split $12.50");
+    const summary = within(row()).getByRole("button", { name: "Blue Bottle" }).closest(".relative")!;
+    expect(summary.contains(editor)).toBe(false);
+  });
+
   it("leaves a posted row unmarked: no Projected label or italic", () => {
     const { container } = render(TxRow, props(tx()));
     expect(screen.queryByText("Projected")).not.toBeInTheDocument();
