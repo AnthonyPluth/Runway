@@ -296,7 +296,7 @@ describe("InvestmentsView", () => {
         : { inv_accounts: 1, items: [invItem("i1", "Fidelity", "ITEM_LOGIN_REQUIRED"), invItem("i2", "Schwab", "INSTITUTION_DOWN")] });
       render(InvestmentsView);
       expect(await screen.findByText(/Fidelity: Your bank needs you to sign in again\./)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Reconnect in Settings" })).toHaveAttribute("href", "#setup/connections");
+      expect(screen.getByRole("link", { name: "Reconnect in Settings" })).toHaveAttribute("href", "#setup/accounts");
       expect(screen.getByText(/Schwab: The bank isn’t answering right now/)).toBeInTheDocument();
       expect(screen.queryByText(/ITEM_LOGIN_REQUIRED|INSTITUTION_DOWN/)).toBeNull();
     });

@@ -159,7 +159,7 @@
     {@const problem = plaidProblem(i.sides!.investments!.error!)}
     <Alert.Root variant="destructive" class="mb-3">
       <TriangleAlert />
-      <Alert.Description><p>{i.institution_name || "A connection"}: {problem.text}. <a class="font-medium underline underline-offset-4" href="#setup/connections">{problem.reconnect ? "Reconnect in Settings" : "See Settings"}</a></p></Alert.Description>
+      <Alert.Description><p>{i.institution_name || "A connection"}: {problem.text}. <a class="font-medium underline underline-offset-4" href="#setup/accounts">{problem.reconnect ? "Reconnect in Settings" : "See Settings"}</a></p></Alert.Description>
     </Alert.Root>
   {/each}
 
