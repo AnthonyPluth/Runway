@@ -295,6 +295,20 @@ describe("Transactions page", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
+  it("says so on the Scheduled tab when the first load of the list fails, with a way to try again", async () => {
+    let fail = true;
+    serve(rows(), 2, (path) => {
+      if (path.startsWith("/api/transactions?") && !path.includes("review=1") && fail) throw new Error("offline");
+      return path.startsWith("/api/overview") ? { events: [{ date: "2026-03-20", name: "Rent", amount: -1500, kind: "recurring", key: "k", balance_after: 1, account_id: "a1", account: "Checking" }] } : undefined;
+    });
+    render(Transactions);
+    await userEvent.click(await screen.findByRole("tab", { name: "Scheduled" }));
+    expect(await screen.findByText(/Something went wrong: offline/)).toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(/Something went wrong/)).not.toBeInTheDocument());
+  });
+
   it("keeps the list and says so when loading it again fails", async () => {
     let fail = false;
     serve(rows(), 2, (path, o) => {

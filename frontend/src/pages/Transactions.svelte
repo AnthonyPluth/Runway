@@ -403,12 +403,14 @@
       <Button variant="link" size="sm" class="ml-auto h-auto p-0" onclick={txs.load}>Retry</Button>
     </div>
   {/if}
-  {#if showPosted}
+  <!-- A failed load of the list says so in every view: the scheduled items are filtered by what loaded last. -->
   {#if txs.listError && !txs.list}
     <Card.Root><Card.Content>
       <p class="text-sm">Something went wrong: {txs.listError}</p>
       <Button class="mt-3" variant="outline" onclick={txs.load}>Try again</Button>
     </Card.Content></Card.Root>
+  {:else if !showPosted}
+    <!-- Scheduled only: the projected items above are the list. -->
   {:else if !txs.list}
     <div class="h-40 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" role="status" aria-busy="true"><span class="sr-only">Loading…</span></div>
   {:else if !txs.list.items.length}
@@ -437,7 +439,6 @@
       {/key}
     {/if}
     </div>
-  {/if}
   {/if}
   </div>
 
