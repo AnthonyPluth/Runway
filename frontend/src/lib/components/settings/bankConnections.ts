@@ -77,5 +77,18 @@ export function bankConnections(accounts: SettingsAccount[], plaid: PlaidStatus 
   return { connections: out, other: accounts.filter((a) => !owned.has(a.id) && !a.hidden).sort(byKind) };
 }
 
-/** The SimpleFIN messages about one bank: the ones that name it. The rest are about SimpleFIN as a whole. */
-export const warningsFor = (warnings: string[], bank: string) => warnings.filter((w) => w.toLowerCase().includes(bank.toLowerCase()));
+/** SimpleFIN's messages, each given to the bank it names as a whole word or words, the longest name where several do
+ *  ("Ally Bank: …" goes to Ally Bank, not Ally). The ones that name no bank (`general`) are about SimpleFIN as a whole;
+ *  so are all of them for the row of accounts with no bank ("SimpleFIN"), which is left out. */
+export function sortWarnings(warnings: string[], banks: string[]): { byBank: Record<string, string[]>; general: string[] } {
+  const named = banks.filter((b) => b !== "SimpleFIN").sort((a, b) => b.length - a.length);
+  const test = (w: string, bank: string) =>
+    new RegExp(`(^|[^\\p{L}\\p{N}])${bank.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "iu").test(w);
+  const byBank: Record<string, string[]> = {};
+  const general: string[] = [];
+  for (const w of warnings) {
+    const bank = named.find((b) => test(w, b));
+    if (bank) (byBank[bank] ??= []).push(w); else general.push(w);
+  }
+  return { byBank, general };
+}

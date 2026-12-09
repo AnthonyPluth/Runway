@@ -3,7 +3,7 @@
 This extension reads your Amazon, Target and Costco orders and your Carta grants with the sign-in already in your
 browser, and sends them to **your** Runway, which splits each card charge by what you bought.
 
-To install it: in Runway, open **Settings → Connections**, click **Make a key** and copy it. Then go to
+To install it: in Runway, open **Settings → Accounts**, click **Make a key** and copy it. Then go to
 `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose this folder. On the options page
 that opens, enter Runway's address and the key, then **Save and test**.
 

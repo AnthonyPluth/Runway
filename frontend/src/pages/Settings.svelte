@@ -9,6 +9,7 @@
   import { app, reload } from "$lib/app.svelte";
   import { loadCategories } from "$lib/categories.svelte";
   import SubTabs from "$lib/components/SubTabs.svelte";
+  import RowsSkeleton from "$lib/components/settings/RowsSkeleton.svelte";
   import AccountsSection from "$lib/components/settings/AccountsSection.svelte";
   import AdvancedSection from "$lib/components/settings/AdvancedSection.svelte";
   import CategoriesSection from "$lib/components/settings/CategoriesSection.svelte";
@@ -28,15 +29,14 @@
   const section = $derived(resolveSection(lastSection));
 
   // Each tab waits only for what it shows, so one request that fails (the rules, say) doesn't take the other tabs with
-  // it: Accounts the accounts, Rules the rules with the accounts and categories, Categories the categories.
-  // Notifications and Data show straight away, and load their own. Each request is made once per visit, however many tabs use it.
+  // it: Rules the rules with the accounts and categories, Categories the categories. Accounts, Notifications and Data
+  // show straight away, and load their own (Accounts with the request here, so it's made once). Each request is made once per visit, however many tabs use it.
   const once = <T,>(load: () => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= load()); };
   const accountsReq = once(() => loadAccounts());
   const rulesReq = once(() => api<Rule[]>("/api/rules"));
   const categoriesReq = once(() => loadCategories());
   type Data = { accounts: SettingsAccount[]; rules: Rule[] };
   const LOADS: Record<string, () => Promise<Partial<Data>>> = {
-    accounts: () => accountsReq().then((accounts) => ({ accounts })),
     rules: () => Promise.all([rulesReq(), accountsReq(), categoriesReq()]).then(([rules, accounts]) => ({ rules, accounts })),
     categories: () => categoriesReq().then(() => ({})),
   };
@@ -57,31 +57,18 @@
 
 {#if !data}
   <div class="flex flex-col gap-6">
-    {#if section === "notifications"}<NotificationsSection />
+    <!-- Accounts waits for nothing as a whole: connecting a bank and the optional services work even while (or if) the
+         accounts don't load; its rows wait for them themselves. -->
+    {#if section === "accounts"}<AccountsSection load={accountsReq} /><OptionalServices />
+    {:else if section === "notifications"}<NotificationsSection />
     {:else}<AdvancedSection />{/if}
   </div>
 {:else}
   {#await data}
-    <!-- Shaped like what's coming: a grouped list of rows. -->
-    <div role="status" aria-busy="true">
-      <span class="sr-only">Loading…</span>
-      <div class="group-list" aria-hidden="true" style:--inset="3.75rem">
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          <div class="cell">
-            <div class="size-8 shrink-0 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
-            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div class="h-3.5 animate-pulse rounded bg-muted motion-reduce:animate-none" style:width={`${[44, 36, 52, 30, 40][i]}%`}></div>
-              <div class="h-3 w-1/4 animate-pulse rounded bg-muted/60 motion-reduce:animate-none"></div>
-            </div>
-            <div class="h-3.5 w-16 shrink-0 animate-pulse rounded bg-muted motion-reduce:animate-none"></div>
-          </div>
-        {/each}
-      </div>
-    </div>
+    <RowsSkeleton />
   {:then d}
     <div class="flex flex-col gap-6">
-      {#if section === "accounts"}<AccountsSection accounts={d.accounts ?? []} /><OptionalServices />
-      {:else if section === "categories"}<CategoriesSection accounts={sideAccounts} />
+      {#if section === "categories"}<CategoriesSection accounts={sideAccounts} />
       {:else if section === "rules"}<RulesSection rules={d.rules ?? []} accounts={d.accounts ?? []} oncount={(n) => (ruleCount = n)} />{/if}
     </div>
   {:catch err}

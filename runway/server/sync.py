@@ -104,7 +104,8 @@ def run_sync(ask_plaid: bool = False) -> dict:
                 db.set_setting(conn, sk.LAST_SYNC_OK, datetime.now().isoformat(timespec="seconds"))
                 # The sync worked, but a bank may still need you (an expired login): kept apart, so the sidebar can say so.
                 db.set_setting(conn, sk.LAST_SYNC_WARNINGS, json.dumps(result["errors"]) if result["errors"] else None)
-                db.set_setting(conn, sk.LAST_SIMPLEFIN_WARNINGS, json.dumps(simplefin_errors) if simplefin_errors else None)
+                # Always written ("[]" for none): a missing key means a sync from before the split (state.py falls back).
+                db.set_setting(conn, sk.LAST_SIMPLEFIN_WARNINGS, json.dumps(simplefin_errors))
                 out = {"new": len(result["new"]), "categorized": counts, "bank_messages": result["errors"]}
             return out
         except ApiError:

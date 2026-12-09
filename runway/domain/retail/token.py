@@ -1,7 +1,7 @@
 """The browser extension's key: how the extension's calls to /api/ext/ prove they're yours, without a sign-in.
 
 Security-sensitive (see SECURITY.md): only a SHA-256 hash of the key is kept, it's compared in constant time, and it
-works until a new key replaces it, it's removed under Settings → Connections, or the person who made it can no longer
+works until a new key replaces it, it's removed under Settings → Accounts, or the person who made it can no longer
 sign in (oidc.access_lapsed). It doesn't expire with age: keys used to end 90 days after they were made, and one already
 past that when Runway was updated was removed then (migration 0048), so a key that had stopped working stays stopped."""
 from __future__ import annotations
@@ -80,6 +80,6 @@ def token_check(conn, authorization: str | None) -> str | None:
 
 
 REFUSALS = {
-    "owner_gone": "The person who made this key can no longer sign in to Runway. Make a new one under Settings → Connections.",
-    "unknown": "Runway doesn't know this key. Make a new one under Settings → Connections.",
+    "owner_gone": "The person who made this key can no longer sign in to Runway. Make a new one under Settings → Accounts.",
+    "unknown": "Runway doesn't know this key. Make a new one under Settings → Accounts.",
 }

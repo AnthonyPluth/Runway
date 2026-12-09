@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isBankKind, isCash, isPlaidStub, KIND_GROUPS } from "$lib/accounts";
   import { api } from "$lib/api";
-  import { app } from "$lib/app.svelte";
+  import { app, reload } from "$lib/app.svelte";
   import { Button } from "$lib/components/ui/button";
   import * as Card from "$lib/components/ui/card";
   import { plural } from "$lib/format";
@@ -10,9 +10,10 @@
   import Plus from "@lucide/svelte/icons/plus";
   import { accountFocus } from "./accountFocus.svelte";
   import AccountRow from "./AccountRow.svelte";
-  import { bankConnections, warningsFor } from "./bankConnections";
+  import { bankConnections, sortWarnings } from "./bankConnections";
   import ConnectionRow from "./ConnectionRow.svelte";
   import NewFromPlaid from "./NewFromPlaid.svelte";
+  import RowsSkeleton from "./RowsSkeleton.svelte";
   import PlaidCard from "./PlaidCard.svelte";
   import { ignoredAccounts, undecidedAccounts } from "./plaidAccounts";
   import SimpleFinCard from "./SimpleFinCard.svelte";
@@ -25,8 +26,14 @@
   // each with everything it can change; "Connect a bank" at its foot opens SimpleFIN's and Plaid's setup (the setup token,
   // Plaid's keys). Accounts no connection brings in, and the hidden and deleted ones, are listed under "Other accounts";
   // the optional services (OptionalServices: the browser extension, AI, ...) follow it on the tab. The forecast account can be chosen here or on
-  // Overview. Hiding or showing an account moves its row without loading the page again.
-  let { accounts }: { accounts: SettingsAccount[] } = $props();
+  // Overview. Hiding or showing an account moves its row without loading the page again. The accounts are given
+  // (`accounts`), or loaded (`load`): the page shows at once, and connecting a bank works even if they don't load.
+  let { accounts: given, load }: { accounts?: SettingsAccount[]; load?: () => Promise<SettingsAccount[]> } = $props();
+  let loaded = $state<SettingsAccount[] | null>(null);
+  let accountsFailed = $state<Error | null>(null);
+  // svelte-ignore state_referenced_locally
+  load?.().then((r) => (loaded = r), (e) => (accountsFailed = e instanceof Error ? e : new Error(String(e))));
+  const accounts = $derived(given ?? loaded ?? []);
   let hiddenNow = $state<Record<string, boolean>>({});
   const moved = (id: string, on: boolean) => { hiddenNow = { ...hiddenNow, [id]: on }; };
   const list = $derived(accounts.map((a) => (a.id in hiddenNow ? { ...a, hidden: hiddenNow[a.id] } : a)));
@@ -50,13 +57,13 @@
 
   // Which connection an account belongs to depends on Plaid's status, so the rows wait for it: drawn before, an account
   // would show under another row (or Other accounts) first, and a link to it would open it there, then lose it.
-  const ready = $derived(!!plaid || plaidFailed);
+  const ready = $derived((!!plaid || plaidFailed) && (!!given || !!loaded));
   const simplefin = $derived(!!app.state?.simplefin);
   const grouped = $derived(bankConnections(list, plaid, simplefin));
-  const sfWarnings = $derived(app.state?.simplefin_warnings ?? []);
-  const sfBanks = $derived(grouped.connections.filter((c) => c.provider === "simplefin").map((c) => c.name));
-  // SimpleFIN's messages that name none of its banks: about SimpleFIN as a whole, shown under the rows.
-  const sfGeneral = $derived(sfWarnings.filter((w) => !sfBanks.some((b) => warningsFor([w], b).length)));
+  // SimpleFIN's messages: each on the row of the bank it names; the rest, about SimpleFIN as a whole, under the rows.
+  const sfWarnings = $derived(sortWarnings(app.state?.simplefin_warnings ?? [],
+    grouped.connections.filter((c) => c.provider === "simplefin").map((c) => c.name)));
+  const sfGeneral = $derived(sfWarnings.general);
   const groups = $derived(KIND_GROUPS.map(([title, kinds]) => ({ title, list: grouped.other.filter((a) => (kinds as readonly string[]).includes(a.kind)) }))
     .filter((g) => g.list.length));
 
@@ -84,11 +91,17 @@
 <Card.Root class="gap-0 overflow-hidden py-0">
   <Card.Header class="px-4 pt-5 pb-3 sm:px-6"><Card.Title>Bank connections</Card.Title></Card.Header>
   <div class="divide-y border-t">
-    {#if !ready}<p class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6" role="status">Loading connections…</p>{/if}
+    {#if accountsFailed}
+      <div class="flex flex-col items-start gap-2 px-4 py-4 sm:px-6">
+        <p class="text-sm">Your accounts didn’t load, so the connections can’t be listed. Connecting a bank still works.</p>
+        <p class="text-xs text-muted-foreground">{accountsFailed.message}</p>
+        <Button variant="outline" size="sm" onclick={reload}>Try again</Button>
+      </div>
+    {:else if !ready}<div class="p-3"><RowsSkeleton /></div>{/if}
     {#each ready ? grouped.connections : [] as c (c.key)}
-      <ConnectionRow {c} items={plaid?.items ?? []} {mine} warnings={c.provider === "simplefin" ? warningsFor(sfWarnings, c.name) : []} account={row} />
+      <ConnectionRow {c} items={plaid?.items ?? []} {mine} warnings={c.provider === "simplefin" ? sfWarnings.byBank[c.name] ?? [] : []} account={row} />
     {:else}
-      {#if ready}<p class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">No banks connected yet.</p>{/if}
+      {#if ready && !accountsFailed}<p class="px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">No banks connected yet.</p>{/if}
     {/each}
     {#if plaidFailed}<p class="px-4 py-3 text-sm text-warning sm:px-6">Plaid’s connections didn’t load. Reload the page to try again.</p>{/if}
     {#if simplefin && sfGeneral.length}
@@ -110,10 +123,11 @@
   </div>
 </Card.Root>
 
-{#if ready && (groups.length || hiddenList.length || deleted.length)}
+{#if ready && !accountsFailed && (groups.length || hiddenList.length || deleted.length)}
   <Card.Root>
     <Card.Header class="px-4 sm:px-6"><Card.Title>Other accounts</Card.Title>
-      {#if groups.length}<Card.Description>Not brought in by any of the connections above.</Card.Description>{/if}</Card.Header>
+      {#if plaidFailed}<Card.Description>Plaid’s connections didn’t load, so the accounts Plaid brings in are listed here for now.</Card.Description>
+      {:else if groups.length}<Card.Description>Not brought in by any of the connections above.</Card.Description>{/if}</Card.Header>
     <Card.Content class="px-4 sm:px-6">
       {#each groups as g (g.title)}
         <section class="mb-4 last:mb-0" aria-label={g.title}>

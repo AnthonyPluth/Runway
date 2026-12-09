@@ -50,7 +50,7 @@ const badge = (name: string) => card(name).querySelector("summary [data-status]"
 beforeEach(() => {
   vi.mocked(api).mockReset(); vi.mocked(reload).mockClear(); vi.mocked(connectPlaid).mockClear(); vi.mocked(toast.error).mockClear();
   vi.mocked(refreshState).mockReset();
-  state.simplefin = false; state.last_log = null; state.sync_warnings = []; state.connected = false; statuses = {};
+  state.simplefin = false; state.last_log = null; state.sync_warnings = []; state.simplefin_warnings = []; state.connected = false; statuses = {};
   for (const k of ["has_api_key", "ai_configured", "ai_provider", "ollama_url", "ollama_model", "ollama_model_default", "finnhub_configured", "realie_configured", "logodev_configured", "last_llm_error", "llm_model",
     "llm_model_default", "card_ai_model", "card_ai_model_default"]) delete state[k];
 });
@@ -356,7 +356,7 @@ describe("Settings → Accounts, bank connections", () => {
     }) as never);
     accountFocus.id = "pl:a1";
     render(AccountsSection, { accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }] });
-    expect(screen.getByText("Loading connections…")).toBeInTheDocument();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
     expect(screen.queryByText("Joint Checking")).toBeNull();
     expect(accountFocus.id).toBe("pl:a1");
     answer(status([item({ item_id: "a", institution_name: "Sample Bank", accounts: [{ id: "a1", name: "Checking", type: "depository", account_id: "pl:a1" }] })]));
@@ -364,6 +364,17 @@ describe("Settings → Accounts, bank connections", () => {
     expect(row("plaid:a").open).toBe(true);
     await waitFor(() => expect(accountFocus.id).toBe(""));
     expect(screen.queryByText("Other accounts")).toBeNull();
+  });
+
+  it("says when Plaid's connections didn't load, and lists Plaid's accounts without claiming no connection brings them in", async () => {
+    state.connected = true;
+    serve(new Error("Plaid is down"));
+    render(AccountsSection, { accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }] });
+    expect(await screen.findByText("Plaid’s connections didn’t load. Reload the page to try again.")).toHaveClass("text-warning");
+    expect(screen.getByText("Joint Checking")).toBeInTheDocument();
+    expect(screen.getByText("Plaid’s connections didn’t load, so the accounts Plaid brings in are listed here for now.")).toBeInTheDocument();
+    expect(screen.queryByText("Not brought in by any of the connections above.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
   });
 
   it("starts with the ways to connect a bank open until one is connected, then folds them under Connect a bank", async () => {

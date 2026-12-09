@@ -54,6 +54,23 @@ describe("Settings, tab by tab", () => {
     expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("shows the ways to connect a bank and the optional services on Accounts without waiting for the accounts, and keeps them if those fail", async () => {
+    serve([], ["/api/accounts"]);
+    const { unmount } = render(Settings, { sub: "accounts" });
+    expect(await screen.findByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
+    expect(screen.getAllByText("Loading…").length).toBeGreaterThan(0);
+    unmount();
+    serve(["/api/accounts"]);
+    render(Settings, { sub: "accounts" });
+    expect(await screen.findByText(/Your accounts didn’t load/)).toBeInTheDocument();
+    expect(screen.getByText("/api/accounts broke")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
+    expect(screen.queryByText("This tab didn’t load. The others still work.")).toBeNull();
+  });
+
   it("asks only for what the tab shows", async () => {
     serve();
     render(Settings, { sub: "accounts" });

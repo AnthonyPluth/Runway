@@ -553,7 +553,7 @@ def refresh_default(types) -> bool:
 
 
 def refresh_on(conn, item) -> bool:
-    """Whether you want this connection refreshed (Settings → Connections): your choice, or refresh_default from its
+    """Whether you want this connection refreshed (Settings → Accounts): your choice, or refresh_default from its
     accounts until there's one. Paused or not."""
     if item["refresh"] is not None:
         return bool(item["refresh"])

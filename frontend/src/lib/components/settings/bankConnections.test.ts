@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankConnections, warningsFor } from "./bankConnections";
+import { bankConnections, sortWarnings } from "./bankConnections";
 import type { PlaidItem, PlaidStatus, SettingsAccount } from "./types";
 
 const acct = (id: string, over: Partial<SettingsAccount> = {}): SettingsAccount => ({ id, name: id, kind: "checking", provider: "simplefin", ...over });
@@ -52,7 +52,11 @@ describe("bank connections", () => {
     expect(withSf.connections.map((c) => c.name)).toEqual(["Sample Bank", "SimpleFIN"]);
   });
 
-  it("finds SimpleFIN's messages about a bank by its name", () => {
-    expect(warningsFor(["Sample Bank: log in again", "Bridge is slow"], "sample bank")).toEqual(["Sample Bank: log in again"]);
+  it("gives each of SimpleFIN's messages to the bank it names, the longest name first, and keeps the rest general", () => {
+    const { byBank, general } = sortWarnings(
+      ["Ally Bank: log in again", "Ally: renew", "Bridge is slow", "Allyson Credit: down", "SimpleFIN is slow"],
+      ["Ally", "Ally Bank", "SimpleFIN"]);
+    expect(byBank).toEqual({ "Ally Bank": ["Ally Bank: log in again"], Ally: ["Ally: renew"] });
+    expect(general).toEqual(["Bridge is slow", "Allyson Credit: down", "SimpleFIN is slow"]);
   });
 });

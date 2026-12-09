@@ -1,5 +1,6 @@
 """The API handlers for the Overview, Accounts, Budget, Transactions and push notifications, and the sync's own
 queries, called directly on the sample data (runway/domain/demo.py) plus the cases each one handles."""
+import json
 import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
@@ -586,6 +587,15 @@ class HandlerTests(DbCase):
                 sync.run_sync(ask_plaid=True)   # only Plaid has something to say now
             st = state.api_state(self.c, {}, {})
             self.assertEqual((st["sync_warnings"], st["simplefin_warnings"]), (["Card Co: Plaid: none (NO_ACCOUNTS)"], []))
+
+    def test_simplefin_warnings_from_before_they_were_kept_apart(self):
+        # Upgraded, before the next sync: only the two providers' messages together. SimpleFIN's are those not Plaid's.
+        db.set_setting(self.c, "last_sync_warnings", json.dumps(["Sample Bank: renew the login", "Card Co: Plaid: none (NO_ACCOUNTS)",
+                                                                  "Card Co: Couldn't reach Plaid: timed out"]))
+        db.set_setting(self.c, "last_simplefin_warnings", None)
+        self.assertEqual(state.api_state(self.c, {}, {})["simplefin_warnings"], ["Sample Bank: renew the login"])
+        db.set_setting(self.c, "last_simplefin_warnings", "[]")   # a sync since, where SimpleFIN said nothing
+        self.assertEqual(state.api_state(self.c, {}, {})["simplefin_warnings"], [])
 
     def test_simplefin_failing_doesnt_stop_plaid(self):
         db.set_setting(self.c, "simplefin_access_url", "https://u:p@bridge.example/simplefin")

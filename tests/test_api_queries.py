@@ -146,7 +146,8 @@ def old_api_state(conn):
         "last_sync_ok": state.with_offset(db.get_setting(conn, sk.LAST_SYNC_OK)),
         "last_log": {**dict(last_log), "at": state.with_offset(last_log["at"], utc=True)} if last_log else None,
         "sync_warnings": json.loads(db.get_setting(conn, sk.LAST_SYNC_WARNINGS) or "[]"),
-        "simplefin_warnings": json.loads(db.get_setting(conn, sk.LAST_SIMPLEFIN_WARNINGS) or "[]"),
+        "simplefin_warnings": state.simplefin_warnings({sk.LAST_SIMPLEFIN_WARNINGS: db.get_setting(conn, sk.LAST_SIMPLEFIN_WARNINGS),
+                                                        sk.LAST_SYNC_WARNINGS: db.get_setting(conn, sk.LAST_SYNC_WARNINGS)}),
         "last_llm_error": db.get_setting(conn, sk.LAST_LLM_ERROR),
         "last_backup": state.with_offset(db.get_setting(conn, sk.LAST_BACKUP)),
         "review_count": conn.execute(select(func.count()).select_from(Transaction)
