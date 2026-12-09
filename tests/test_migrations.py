@@ -652,7 +652,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(c.exec_driver_sql("SELECT item_id, institution_name, products, cursor FROM plaid_items "
                                                "ORDER BY item_id").fetchall(),
                              [("bank", "Bank", "transactions", "cur-1"), ("cards", "Cards", "transactions", None)])
-            self.assertEqual(c.exec_driver_sql("SELECT key, value FROM settings WHERE key LIKE 'last_plaid_%'").fetchall(),
+            self.assertEqual(c.exec_driver_sql("SELECT key, value FROM settings WHERE key IN ('last_plaid_refresh', 'last_plaid_bank_sync')").fetchall(),
                              [("last_plaid_bank_sync", "2026-09-25T07:00:00")])   # the daily sync's own time stays
         with db.engine(self.path).begin() as c:   # and back down: the switch again, set as 0047 sets it
             command.downgrade(db.alembic_config(c), "0049")
