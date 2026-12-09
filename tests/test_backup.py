@@ -191,6 +191,30 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(db.get_setting(dst, "retail_last_amazon"), "2026-01-01")
         src.close(); dst.close()
 
+    def test_a_backup_from_when_plaid_was_asked_to_refresh_restores_without_it(self):
+        # Made at 0049, with a connection's refresh switch (0047) and the last refresh's time: restored after 0050, the
+        # connection and the daily sync's own time come back, the refresh's columns and setting don't.
+        from alembic import command
+        with db.engine(self.a).begin() as c:
+            command.downgrade(db.alembic_config(c), "0049")
+            c.exec_driver_sql("INSERT INTO plaid_items(item_id, access_token, institution_name, products, refresh, "
+                              "refresh_failures, refresh_paused, refresh_paused_at) VALUES "
+                              "('item-1', 'access-1', 'Bank', 'transactions', 1, 3, 'Plaid: no (X)', '2026-09-01 10:30:00')")
+            c.exec_driver_sql("INSERT INTO settings(key, value) VALUES ('last_plaid_refresh', '2026-09-25T06:30:00'), "
+                              "('last_plaid_bank_sync', '2026-09-25T07:00:00')")
+        src = db.connect(self.a)
+        data = backup.load(backup.dump(src))
+        self.assertEqual(data["revision"], "0049")
+        self.assertIn("refresh_paused", data["tables"]["plaid_items"]["columns"])
+        dst = db.connect(self.b)
+        backup.restore(dst, data)
+        dst.commit()
+        self.assertEqual(dst.execute(select(PlaidItem.item_id, PlaidItem.institution_name, PlaidItem.products)).fetchall(),
+                         [("item-1", "Bank", "transactions")])
+        self.assertEqual(db.get_setting(dst, sk.LAST_PLAID_BANK_SYNC), "2026-09-25T07:00:00")
+        self.assertIsNone(db.get_setting(dst, "last_plaid_refresh"))
+        src.close(); dst.close()
+
     def test_a_backup_from_before_backups_recorded_their_revision(self):
         # Restored as it is (the migrations it may predate don't run), then the ones since run, with a warning.
         src = self.fill(self.a)

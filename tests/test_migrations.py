@@ -14,7 +14,7 @@ from runway import oidc
 from runway.storage import db, schema
 from runway.storage.models import (Account, CardStatement, Category, ChurnBenefit, ChurnCard, ChurnRate, ChurnScore,
                                    ChurnTask, ChurnWish, DeletedAccount, DeletedCharge, InvAccount, LoanTerms, ManualStatement,
-                                   MonthBudget, PlaidItem, Recurring, Rule, Setting, Transaction)
+                                   MonthBudget, Recurring, Rule, Setting, Transaction)
 from tests.shared import database_path, scratch_dir
 
 
@@ -628,6 +628,37 @@ class MigrationTests(unittest.TestCase):
             command.downgrade(db.alembic_config(c), "0048")
             self.assertEqual(c.execute(select(func.count()).select_from(schema.retail_charges)).scalar(), len(left))
 
+    def test_0050_drops_the_plaid_refresh_switch_and_its_setting(self):
+        from alembic import command
+        db.init(self.path)
+        cols = lambda c: {col["name"] for col in sa.inspect(c).get_columns("plaid_items")}
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0049")
+        with db.engine(self.path).begin() as c:
+            self.assertLessEqual({"refresh", "refresh_failures", "refresh_paused", "refresh_paused_at"}, cols(c))
+            c.exec_driver_sql("INSERT INTO plaid_items(item_id, access_token, institution_name, products, cursor, refresh, "
+                              "refresh_failures, refresh_paused, refresh_paused_at) VALUES "
+                              "('bank', 't1', 'Bank', 'transactions', 'cur-1', 1, 3, 'Plaid: no (X)', '2026-09-01 10:30:00'), "
+                              "('cards', 't2', 'Cards', 'transactions', NULL, 0, 0, NULL, NULL)")
+            c.exec_driver_sql("INSERT INTO plaid_accounts(plaid_account_id, item_id, type) VALUES "
+                              "('b1', 'bank', 'depository'), ('c1', 'cards', 'credit')")
+            c.exec_driver_sql("INSERT INTO settings(key, value) VALUES ('last_plaid_refresh', '2026-09-25T06:30:00'), "
+                              "('last_plaid_bank_sync', '2026-09-25T07:00:00')")
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:
+            self.assertFalse({"refresh", "refresh_failures", "refresh_paused", "refresh_paused_at"} & cols(c))
+            self.assertEqual(c.exec_driver_sql("SELECT item_id, institution_name, products, cursor FROM plaid_items "
+                                               "ORDER BY item_id").fetchall(),
+                             [("bank", "Bank", "transactions", "cur-1"), ("cards", "Cards", "transactions", None)])
+            self.assertEqual(c.exec_driver_sql("SELECT key, value FROM settings WHERE key LIKE 'last_plaid_%'").fetchall(),
+                             [("last_plaid_bank_sync", "2026-09-25T07:00:00")])   # the daily sync's own time stays
+        with db.engine(self.path).begin() as c:   # and back down: the switch again, set as 0047 sets it
+            command.downgrade(db.alembic_config(c), "0049")
+            self.assertEqual(c.exec_driver_sql("SELECT item_id, refresh, refresh_failures, refresh_paused FROM plaid_items "
+                                               "ORDER BY item_id").fetchall(), [("bank", 1, 0, None), ("cards", 0, 0, None)])
+
     def test_0047_plaid_refresh_switch_from_the_accounts_already_stored(self):
         from alembic import command
         db.init(self.path)
@@ -642,12 +673,10 @@ class MigrationTests(unittest.TestCase):
                               "('b1', 'bank', 'credit'), ('b2', 'bank', 'depository'), "   # a card and a checking account
                               "('c1', 'cards', 'credit'), ('c2', 'cards', 'credit'), "     # cards only
                               "('o1', 'odd', NULL)")                                        # Plaid didn't say
-        with db.engine(self.path).begin() as c:
-            command.upgrade(db.alembic_config(c), "head")
-        self.assertEqual(drift(self.path), [])
-        with db.session(self.path) as conn:
-            got = {r[0]: tuple(r[1:]) for r in conn.execute(select(
-                PlaidItem.item_id, PlaidItem.refresh, PlaidItem.refresh_failures, PlaidItem.refresh_paused, PlaidItem.refresh_paused_at))}
+        with db.engine(self.path).begin() as c:   # to 0047 only: 0050 drops these columns again
+            command.upgrade(db.alembic_config(c), "0047")
+            got = {r[0]: tuple(r[1:]) for r in c.exec_driver_sql(
+                "SELECT item_id, refresh, refresh_failures, refresh_paused, refresh_paused_at FROM plaid_items")}
             self.assertEqual(got, {"bank": (1, 0, None, None), "cards": (0, 0, None, None), "empty": (None, 0, None, None),
                                    "inv": (None, 0, None, None), "odd": (1, 0, None, None)})
         with db.engine(self.path).begin() as c:   # and back down, the connections as they were

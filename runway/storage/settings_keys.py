@@ -15,7 +15,6 @@ LAST_AUTO_SYNC_ATTEMPT = "last_auto_sync_attempt"  # the last sync started by it
 LAST_INV_SYNC = "last_inv_sync"
 LAST_PLAID_BANK_SYNC = "last_plaid_bank_sync"
 LAST_PLAID_INV_SYNC = "last_plaid_inv_sync"
-LAST_PLAID_REFRESH = "last_plaid_refresh"
 
 # SimpleFIN
 SIMPLEFIN_ACCESS_URL = "simplefin_access_url"
