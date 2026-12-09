@@ -60,23 +60,20 @@ describe("Budget page", () => {
   it("shows the month's totals across the budgeted categories", async () => {
     serve(month());
     render(Budget);
-    expect(await screen.findByText("Budgeted")).toBeInTheDocument();
-    expect(screen.getByText("$600")).toBeInTheDocument();
+    expect(await screen.findByText("Spent in budgeted categories")).toBeInTheDocument();
     expect(screen.getByText("$360")).toBeInTheDocument();
-    expect(screen.getByText("$300 left · ▲ $60 over in 1 budget")).toBeInTheDocument();
+    expect(screen.getByText("$300 left of $600 · ▲ $60 over in 1 budget · ahead of pace")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Budget" })).toBeInTheDocument();
     expect(screen.getByText("March 2026")).toBeInTheDocument();
-    expect(screen.getByText("each month")).toBeInTheDocument();
   });
 
   it("calls the total the month's when a budget has an amount of its own that month", async () => {
     serve(month({ categories: [cat("Groceries", { budget: 800, usual_budget: 500, month_budget: 800, spent: 200, left: 600 })] }));
     render(Budget);
-    expect(await screen.findByText("in Mar")).toBeInTheDocument();
-    expect(screen.getByText("Budgeted").closest("div")).toHaveTextContent("Budgeted $800");
+    expect(await screen.findByText(/^\$600 left of \$800 in Mar/)).toBeInTheDocument();
   });
 
-  it("puts each row's account on its emoji: its own, else its parent's, else the one used most", async () => {
+  it("puts each row's account in its editor: its own, else its parent's, else the one used most", async () => {
     app.state = { connected: true, brands: { c1: { initial: "V" }, c2: { initial: "A" }, b1: { initial: "C" } } };
     serve(month({
       pay_accounts: [{ id: "c1", name: "Visa", kind: "credit" }, { id: "c2", name: "Amex", kind: "credit" }, { id: "b1", name: "Checking", kind: "checking" }],
@@ -89,13 +86,18 @@ describe("Budget page", () => {
       ],
     }));
     const { container } = render(Budget);
-    await screen.findByText("Budgeted");
-    const badge = (name: string) => {
-      const link = screen.getByRole("link", { name });
-      return link.parentElement!.querySelector("[data-account-badge]")?.getAttribute("title") ?? null;
+    await screen.findByText("Spent in budgeted categories");
+    expect(container.querySelectorAll("[data-account-badge]")).toHaveLength(0);   // not on the rows
+    const accountOf = async (name: string) => {
+      await userEvent.click(field(name));
+      const title = document.querySelector("[data-budget-editor] [data-account-badge]")?.getAttribute("title") ?? null;
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(document.querySelector("[data-budget-editor]")).toBeNull());
+      return title;
     };
-    expect([badge("Groceries"), badge("Produce"), badge("Bakery"), badge("Gas"), badge("Pets")]).toEqual(["Visa", "Visa", "Amex", "Checking", null]);
-    expect(container.querySelectorAll("[data-account-badge]")).toHaveLength(4);
+    const got = [];
+    for (const name of ["Groceries", "Produce", "Bakery", "Gas", "Pets"]) got.push(await accountOf(name));
+    expect(got).toEqual(["Visa", "Visa", "Amex", "Checking", null]);
   });
 
   it("puts the even-pace marker halfway through today", async () => {
@@ -113,21 +115,20 @@ describe("Budget page", () => {
     unmount();
     vi.setSystemTime(new Date("2026-04-02T12:00:00"));
     render(Budget);
-    await screen.findByText("Budgeted");
+    await screen.findByText("Spent in budgeted categories");
     expect(screen.queryByTitle("Where you'd be at an even pace today")).not.toBeInTheDocument();
   });
 
   it("counts what's spent outside any budget as other spending, and mentions uncategorized", async () => {
     serve(month({ uncategorized: 25 }));
     render(Budget);
-    expect(await screen.findByText("$105")).toBeInTheDocument();
-    expect(screen.getByText("incl. $25 uncategorized")).toBeInTheDocument();
+    expect(await screen.findByText(/^\$105 other spending, incl\. \$25 uncategorized/)).toBeInTheDocument();
   });
 
   it("puts budgeted categories under Budgets and spending without a budget under Not budgeted", async () => {
     serve(month());
     render(Budget);
-    await screen.findByText("Budgeted");
+    await screen.findByText("Spent in budgeted categories");
     const budgets = screen.getByRole("heading", { name: "Budgets" }).closest("section")!;
     const not = screen.getByRole("heading", { name: "Not budgeted" }).closest("section")!;
     expect(within(budgets).getByRole("link", { name: "Groceries" })).toBeInTheDocument();
@@ -183,7 +184,7 @@ describe("Budget page", () => {
   it("wraps from January to the year before", async () => {
     serve((path) => month({ month: path.split("=")[1] }));
     render(Budget);
-    await screen.findByText("Budgeted");
+    await screen.findByText("Spent in budgeted categories");
     for (let i = 0; i < 3; i++) await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
     await screen.findByText("December 2025");
     for (let i = 0; i < 3; i++) await userEvent.click(screen.getByRole("button", { name: "Next month" }));
@@ -193,7 +194,7 @@ describe("Budget page", () => {
   it("saves a changed budget and shows the month again", async () => {
     serve(month());
     render(Budget);
-    await screen.findByText("Budgeted");
+    await screen.findByText("Spent in budgeted categories");
     vi.mocked(api).mockClear();
     await editBudget("Gas", "120");
     expect(api).toHaveBeenCalledWith("/api/budget", { method: "POST", body: { category: "Gas", amount: "120" } });
@@ -208,7 +209,7 @@ describe("Budget page", () => {
       return (path.startsWith("/api/budget?") ? month() : []) as never;
     });
     render(Budget);
-    await screen.findByText("Budgeted");
+    await screen.findByText("Spent in budgeted categories");
     await editBudget("Produce", "350");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Produce: usual amount $350 a month · Groceries usual amount raised to $550"));
     expect(toast.success).toHaveBeenCalledTimes(1);
@@ -221,31 +222,31 @@ describe("Budget page", () => {
         cat("Side gigs", { spent: 0 })],
     });
 
-    it("has its own group above the budgets, and the strip says what's come in of what's expected", async () => {
+    it("has its own card above the budgets, and the headline says what's come in of what's expected", async () => {
       serve(withIncome(6300));
       render(Budget);
       const group = await screen.findByRole("heading", { name: "Income" });
       expect(group.compareDocumentPosition(screen.getByRole("heading", { name: "Budgets" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(screen.getByText("$3,150 to come · $3,150 scheduled")).toBeInTheDocument();
-      expect(screen.getByText("of $6,300 expected")).toBeInTheDocument();
-      expect(screen.getByText("$600")).toBeInTheDocument();
-      expect(screen.getByText("$300 left · ▲ $60 over in 1 budget")).toBeInTheDocument();
+      expect(field("Income")).toHaveTextContent("$3,150 to come");
+      expect(screen.getByText(/\$3,150 money in of \$6,300 expected/)).toBeInTheDocument();
+      expect(screen.getByText(/^\$300 left of \$600 · ▲ \$60 over in 1 budget/)).toBeInTheDocument();
       const income = within(screen.getByLabelText("Category to budget")).getByRole("group", { name: "Income" });
       expect(within(income).getAllByRole("option").map((o) => o.textContent)).toEqual(["Side gigs"]);
     });
 
-    it("keeps the strip's money in as it was without an income budget", async () => {
+    it("says money in without an expected amount, and asks for the expected one on the Income row", async () => {
       serve(withIncome(null));
       render(Budget);
       await screen.findByRole("heading", { name: "Income" });
-      expect(field("Income")).toHaveTextContent("Expected");
+      expect(field("Income")).toHaveAccessibleName("Edit Income budget: Expected, not set, $3,150");
+      expect(screen.getByText(/\$3,150 money in/)).toBeInTheDocument();
       expect(screen.queryByText(/expected$/)).not.toBeInTheDocument();
     });
 
     it("isn't there with no income budget and nothing come in", async () => {
       serve(month({ income: 0, income_rows: [cat("Income")] }));
       render(Budget);
-      await screen.findByText("Budgeted");
+      await screen.findByText("Spent in budgeted categories");
       expect(screen.queryByRole("heading", { name: "Income" })).not.toBeInTheDocument();
     });
   });
@@ -253,7 +254,7 @@ describe("Budget page", () => {
   it("removes a budget when its box is emptied", async () => {
     serve(month());
     render(Budget);
-    await screen.findByText("Budgeted");
+    await screen.findByText("Spent in budgeted categories");
     await editBudget("Dining", "");
     expect(api).toHaveBeenCalledWith("/api/budget", { method: "POST", body: { category: "Dining", amount: "" } });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dining budget removed"));
@@ -262,7 +263,7 @@ describe("Budget page", () => {
   it("asks to pick a category before setting a budget for 'another category'", async () => {
     serve(month());
     render(Budget);
-    await screen.findByText("Budgeted");
+    await screen.findByText("Spent in budgeted categories");
     const box = screen.getByLabelText("Budget for the chosen category");
     await userEvent.type(box, "50");
     await userEvent.tab();
@@ -280,7 +281,7 @@ describe("Budget page", () => {
     expect(await screen.findByText("Something went wrong: Server down")).toBeInTheDocument();
     serve(month());
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Budgeted")).toBeInTheDocument();
+    expect(await screen.findByText("Spent in budgeted categories")).toBeInTheDocument();
   });
 
   describe("refreshing a month", () => {
@@ -314,11 +315,11 @@ describe("Budget page", () => {
     it("keeps the loaded month, labels it and locks edits while another month loads", async () => {
       const gates = gated();
       render(Budget);
-      await screen.findByText("Budgeted");
+      await screen.findByText("Spent in budgeted categories");
       await userEvent.click(screen.getByRole("button", { name: "Next month" }));
       expect(await screen.findByText("Loading April 2026…")).toBeInTheDocument();
       expect(screen.getByText("Showing March 2026")).toBeInTheDocument();
-      expect(screen.getByText("$600")).toBeInTheDocument();
+      expect(screen.getByText(/left of \$600/)).toBeInTheDocument();
       for (const el of mutationControls()) expect(el).toBeDisabled();
       expect(field("Groceries")).toBeDisabled();
       gates["2026-04"].resolve(month({ month: "2026-04" }));
@@ -331,13 +332,13 @@ describe("Budget page", () => {
     it("shows a failed month's alert over the old figures, and Retry asks for that month", async () => {
       const gates = gated();
       render(Budget);
-      await screen.findByText("Budgeted");
+      await screen.findByText("Spent in budgeted categories");
       await userEvent.click(screen.getByRole("button", { name: "Next month" }));
       await waitFor(() => expect(gates["2026-04"]).toBeDefined());
       gates["2026-04"].reject(new Error("Server down"));
       expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load April 2026. Showing March 2026.");
       expect(screen.getByText("March 2026")).toBeInTheDocument();
-      expect(screen.getByText("$600")).toBeInTheDocument();
+      expect(screen.getByText(/left of \$600/)).toBeInTheDocument();
       for (const el of mutationControls()) expect(el).toBeDisabled();
       vi.mocked(api).mockClear();
       await userEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -353,7 +354,7 @@ describe("Budget page", () => {
     it("clears the failure and unlocks when you go back to the displayed month", async () => {
       const gates = gated();
       render(Budget);
-      await screen.findByText("Budgeted");
+      await screen.findByText("Spent in budgeted categories");
       await userEvent.click(screen.getByRole("button", { name: "Next month" }));
       await waitFor(() => expect(gates["2026-04"]).toBeDefined());
       gates["2026-04"].reject(new Error("Server down"));
@@ -367,7 +368,7 @@ describe("Budget page", () => {
     it("ignores a request that answers after a later one", async () => {
       const gates = gated();
       render(Budget);
-      await screen.findByText("Budgeted");
+      await screen.findByText("Spent in budgeted categories");
       await userEvent.click(screen.getByRole("button", { name: "Next month" }));
       await waitFor(() => expect(gates["2026-04"]).toBeDefined());
       await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
@@ -389,7 +390,7 @@ describe("Budget page", () => {
     it("does not show an older request's failure after a newer one succeeded", async () => {
       const gates = gated();
       render(Budget);
-      await screen.findByText("Budgeted");
+      await screen.findByText("Spent in budgeted categories");
       await userEvent.click(screen.getByRole("button", { name: "Next month" }));
       await waitFor(() => expect(gates["2026-04"]).toBeDefined());
       await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
@@ -414,7 +415,7 @@ describe("Budget page", () => {
         return {} as never;
       });
       render(Budget);
-      await screen.findByText("Budgeted");
+      await screen.findByText("Spent in budgeted categories");
       await editBudget("Gas", "120");
       expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t refresh March 2026. Showing the last figures loaded.");
       for (const el of mutationControls()) expect(el).toBeDisabled();
@@ -425,11 +426,11 @@ describe("Budget page", () => {
     });
   });
 
-  it("puts the month's income in the strip with the totals", async () => {
+  it("puts the month's money in beside the other spending in the headline", async () => {
     serve(month());
     render(Budget);
-    const label = await screen.findByText("Money in");
-    expect(label.closest("div")).toHaveTextContent("Money in $4,000");
+    expect(await screen.findByText(/\$4,000 money in/)).toBeInTheDocument();
+    expect(screen.getByText(/\$4,000 money in/)).toHaveTextContent("$80 other spending");
     expect(screen.queryByText(/Money in this month/)).not.toBeInTheDocument();
   });
 });
@@ -450,6 +451,6 @@ describe("Budget page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Budget");
     expect(screen.getByText("Connect a bank to set a budget")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
-    expect(screen.queryByText("Budgeted")).not.toBeInTheDocument();
+    expect(screen.queryByText("Spent in budgeted categories")).not.toBeInTheDocument();
   });
 });

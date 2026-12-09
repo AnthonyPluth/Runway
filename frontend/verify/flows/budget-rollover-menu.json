@@ -2,11 +2,10 @@
   "name": "budget-rollover-menu",
   "page": "budget",
   "steps": [
-    { "press": { "selector": "button[aria-label^='Edit Coffee & Snacks budget']", "key": "Tab" } },
-    { "wait_for": "button[aria-label='Actions for Coffee & Snacks']:focus-visible" },
-    { "screenshot": "button" },
-    { "click": "button[aria-label='Actions for Coffee & Snacks']" },
-    { "wait_for": "button[aria-pressed]:has-text('Roll over')" },
-    { "screenshot": "menu-open" }
+    { "wait_for": "button[aria-label^='Edit Coffee & Snacks budget']" },
+    { "click": "button[aria-label^='Edit Coffee & Snacks budget']" },
+    { "wait_for": "[role=dialog]:has-text('Edit Coffee & Snacks budget') button[aria-pressed]:has-text('Roll over')" },
+    { "screenshot": "menu-open" },
+    { "click": "[role=dialog]:has-text('Edit Coffee & Snacks budget') button:text-is('Cancel')" }
   ]
 }

@@ -5,17 +5,16 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { apiCall } from "$lib/contract";
   import { loadCategories } from "$lib/categories.svelte";
   import BudgetRow from "$lib/components/budget/BudgetRow.svelte";
   import BudgetSuggest from "$lib/components/budget/BudgetSuggest.svelte";
   import type { BudgetCategory, BudgetMonth, Family } from "$lib/components/budget/types";
   import MonthPicker from "$lib/components/MonthPicker.svelte";
-  import StatStrip from "$lib/components/StatStrip.svelte";
   import { Button } from "$lib/components/ui/button";
   import * as Alert from "$lib/components/ui/alert";
   import * as Card from "$lib/components/ui/card";
-  import Group from "$lib/components/ui/group/Group.svelte";
   import { fmt0, monthLabel, monthShort, plural, thisMonth } from "$lib/format";
   import { cn } from "$lib/utils";
   import { tablet } from "$lib/rail.svelte";
@@ -117,9 +116,11 @@
     const income = familiesOf(incomeRows).filter((f) => [f.top, ...f.kids].some((c) => c.budget != null || c.spent > 0.005));
     const incomeExpected = counting(incomeRows).reduce((s, c) => s + c.budget!, 0);
     const incomeUnbudgeted = incomeRows.filter((c) => c.budget == null);
+    // The bars of rows without a budget are shares of the spending outside the budgets.
+    const otherTotal = notBudget.reduce((t, f) => t + Math.max(0, f.top.spent), 0);
     // A budget with an amount of its own this month makes the total this month's, not every month's.
     const varies = [...counted].some((c) => c.month_budget != null);
-    return { inBudget, notBudget, unusedTops, totBudget, varies, totCarried, totSpent, totLeft, totOver, overCount, otherSpent: allSpent - totSpent,
+    return { inBudget, notBudget, unusedTops, otherTotal, totBudget, varies, totCarried, totSpent, totLeft, totOver, overCount, otherSpent: allSpent - totSpent,
       income, incomeExpected, incomeUnbudgeted,
       // pace: the share of the month gone, counting today as half gone (at the end of today the marker would sit a
       // day ahead of the date all day long)
@@ -127,13 +128,23 @@
   });
 </script>
 
-{#snippet family(f: Family, budgets: boolean, bm: BudgetMonth, pace: number, income = false)}
-  <div class="group/family px-4 py-1">
-    {#each [f.top, ...f.kids.filter((k) => budgets || k.spent > 0.005)] as c (c.name)}
-      <BudgetRow {c} month={bm.month} sub={c !== f.top} {budgets} {income} {pace} payAccounts={bm.pay_accounts} account={income ? null : accountOf(c, bm)}
-        {locked} onchanged={refresh} />
-    {/each}
-  </div>
+{#snippet family(f: Family, budgets: boolean, bm: BudgetMonth, pace: number, income = false, total = 0)}
+  {#each [f.top, ...f.kids.filter((k) => budgets || k.spent > 0.005)] as c (c.name)}
+    <BudgetRow {c} month={bm.month} sub={c !== f.top} {budgets} {income} {pace} payAccounts={bm.pay_accounts} account={income ? null : accountOf(c, bm)}
+      share={!income && !budgets && total > 0 ? Math.max(0, c.spent) / total : undefined} {locked} onchanged={refresh} />
+  {/each}
+{/snippet}
+
+<!-- A card: a semibold title and a small chip with the period on the first line, then its rows (no separators). -->
+{#snippet card(title: string, period: string, body: Snippet, hint?: string)}
+  <section class="mb-5 min-w-0 rounded-2xl border border-[var(--edge)] bg-card px-4 pt-4 pb-3">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
+      <span class="rounded-md border px-2 py-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{period}</span>
+    </div>
+    {#if hint}<p class="mt-0.5 text-[13px] text-muted-foreground">{hint}</p>{/if}
+    <div class="mt-2">{@render body()}</div>
+  </section>
 {/snippet}
 
 <!-- On a tablet (lib/rail.svelte.ts) the month leads and the actions follow beside it when they fit, else on a row of their own (never
@@ -179,58 +190,56 @@
 {:else}
   {@const v = view}
   {@const over = v.totLeft < 0.005 && v.totOver > 0.005}
-  <!-- The hero is what's spent in the budgeted categories; the strip has what it's measured against and the rest. -->
-  <section class="mb-8">
+  {@const period = `${monthShort(b.month)} 1–${b.day > 0 ? b.day : b.days_in_month}`}
+  {@const paceWord = v.totBudget <= 0 || v.pace <= 0 || v.pace >= 1 ? "" : v.totSpent > v.totBudget * v.pace * 1.1 ? "ahead of pace" : v.totSpent < v.totBudget * v.pace * 0.9 ? "under pace" : "on pace"}
+  <!-- The headline: what's spent in the budgeted categories, what's left of the budgets and the pace, and the rest in one line. -->
+  <section class="mb-6">
     <div class="text-[15px] text-muted-foreground">Spent in budgeted categories</div>
     <div class={cn("text-[44px] leading-none font-extrabold tracking-[-0.04em] tabular-nums md:text-[56px]", over && "text-destructive")}>{fmt0(v.totSpent)}</div>
     <p class={cn("mt-2 text-[15px] tabular-nums", over ? "font-semibold text-destructive" : "text-muted-foreground")}>
-      {v.totBudget <= 0 ? "Set a budget below" : [v.totLeft > 0.005 || !v.totOver ? `${fmt0(v.totLeft)} left` : "",
-        v.totOver > 0.005 ? `▲ ${fmt0(v.totOver)} over in ${plural(v.overCount, "budget")}` : ""].filter(Boolean).join(" · ")}
+      {v.totBudget <= 0 ? "Set a budget below" : [v.totLeft > 0.005 || !v.totOver ? `${fmt0(v.totLeft)} left of ${fmt0(v.totBudget)}${v.varies ? ` in ${monthShort(b.month)}` : ""}` : "",
+        v.totOver > 0.005 ? `▲ ${fmt0(v.totOver)} over in ${plural(v.overCount, "budget")}` : "", paceWord].filter(Boolean).join(" · ")}
     </p>
-    <StatStrip class="mt-5" items={[
-      { label: "Budgeted", value: fmt0(v.totBudget), sub: (v.varies ? `in ${monthShort(b.month)}` : "each month") + (v.totCarried > 0.005 ? ` · plus ${fmt0(v.totCarried)} rolled over` : "") },
-      { label: "Other spending", value: fmt0(v.otherSpent + b.uncategorized),
-        sub: b.uncategorized > 0 ? `incl. ${fmt0(b.uncategorized)} uncategorized` : "in categories without a budget" },
-      ...(b.income || v.incomeExpected > 0.005 ? [{ label: "Money in", value: fmt0(b.income),
-        sub: v.incomeExpected > 0.005 ? `of ${fmt0(v.incomeExpected)} expected` : undefined }] : []),
-    ]} />
+    <p class="mt-1 text-[13px] text-muted-foreground tabular-nums">
+      {[`${fmt0(v.otherSpent + b.uncategorized)} other spending${b.uncategorized > 0 ? `, incl. ${fmt0(b.uncategorized)} uncategorized` : ""}`,
+        b.income || v.incomeExpected > 0.005 ? `${fmt0(b.income)} money in${v.incomeExpected > 0.005 ? ` of ${fmt0(v.incomeExpected)} expected` : ""}` : "",
+        v.totCarried > 0.005 ? `${fmt0(v.totCarried)} rolled over into the budgets` : ""].filter(Boolean).join(" · ")}
+    </p>
   </section>
 
-  {#if v.income.length}
-    <Group title="Income" inset="3.4rem" class="mb-8">
-      {#each v.income as f (f.top.name)}{@render family(f, true, b, v.pace, true)}{/each}
-    </Group>
-  {/if}
+  {#snippet incomeRows()}{#each v.income as f (f.top.name)}{@render family(f, true, b!, v.pace, true)}{/each}{/snippet}
+  {#snippet budgetRows()}
+    {#if v.inBudget.length}
+      {#each v.inBudget as f (f.top.name)}{@render family(f, true, b!, v.pace)}{/each}
+    {:else}
+      <p class="py-2 text-sm text-muted-foreground">No budgets yet. Set one below.</p>
+    {/if}
+  {/snippet}
+  {#snippet otherRows()}
+    {#each v.notBudget as f (f.top.name)}{@render family(f, false, b!, v.pace, false, v.otherTotal)}{/each}
+    {#if v.unusedTops.length || v.incomeUnbudgeted.length}
+      <div class="flex min-h-12 items-center gap-2.5 pt-1">
+        <select bind:value={newCat} disabled={locked} aria-label="Category to budget"
+          class="h-11 min-w-0 cursor-pointer sm:h-9 rounded-lg border border-transparent bg-transparent text-primary py-1 pr-8 pl-2.5 text-sm outline-none hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&_option]:bg-popover">
+          <option value="">Another category…</option>
+          {#snippet choice(c: BudgetCategory)}
+            <option value={c.name}>{c.parent ? `${c.parent} > ${c.name}` : c.name}</option>
+          {/snippet}
+          {#each v.unusedTops.flatMap((f) => [f.top, ...f.kids]) as c (c.name)}{@render choice(c)}{/each}
+          {#if v.incomeUnbudgeted.length}
+            <optgroup label="Income">{#each v.incomeUnbudgeted as c (c.name)}{@render choice(c)}{/each}</optgroup>
+          {/if}
+        </select>
+        <span class="group/money relative ml-auto inline-flex items-center">
+          <span aria-hidden="true" class="pointer-events-none absolute left-2 hidden text-sm text-muted-foreground group-focus-within/money:inline">$</span>
+          <input type="number" min="0" step="10" placeholder="Budget" aria-label="Budget for the chosen category" disabled={locked} {@attach commas} onchange={addBudget}
+            class="h-11 w-20 rounded-md border border-transparent bg-transparent py-1 pr-1 pl-2 sm:h-8 focus:pl-5 text-sm tabular-nums outline-none placeholder:text-primary hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-24" />
+        </span>
+      </div>
+    {/if}
+  {/snippet}
 
-  <Group title="Budgets" inset="3.4rem" class="mb-8">
-      {#if v.inBudget.length}
-        {#each v.inBudget as f (f.top.name)}{@render family(f, true, b, v.pace)}{/each}
-      {:else}
-        <p class="cell text-sm text-muted-foreground">No budgets yet. Set one below.</p>
-      {/if}
-  </Group>
-
-  <Group title="Not budgeted" inset="3.4rem" class="mb-4">
-      {#each v.notBudget as f (f.top.name)}{@render family(f, false, b, v.pace)}{/each}
-      {#if v.unusedTops.length || v.incomeUnbudgeted.length}
-        <div class="flex min-h-12 items-center gap-2.5 px-2 py-2">
-          <select bind:value={newCat} disabled={locked} aria-label="Category to budget"
-            class="h-10 min-w-0 cursor-pointer sm:h-9 rounded-lg border border-transparent bg-transparent text-primary py-1 pr-8 pl-2.5 text-sm outline-none hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&_option]:bg-popover">
-            <option value="">Another category…</option>
-            {#snippet choice(c: BudgetCategory)}
-              <option value={c.name}>{c.parent ? `${c.parent} > ${c.name}` : c.name}</option>
-            {/snippet}
-            {#each v.unusedTops.flatMap((f) => [f.top, ...f.kids]) as c (c.name)}{@render choice(c)}{/each}
-            {#if v.incomeUnbudgeted.length}
-              <optgroup label="Income">{#each v.incomeUnbudgeted as c (c.name)}{@render choice(c)}{/each}</optgroup>
-            {/if}
-          </select>
-          <span class="group/money relative ml-auto inline-flex items-center">
-            <span aria-hidden="true" class="pointer-events-none absolute left-2 hidden text-sm text-muted-foreground group-focus-within/money:inline">$</span>
-            <input type="number" min="0" step="10" placeholder="Budget" aria-label="Budget for the chosen category" disabled={locked} {@attach commas} onchange={addBudget}
-              class="h-10 w-20 rounded-md border border-transparent bg-transparent py-1 pr-1 pl-2 sm:h-8 focus:pl-5 text-sm tabular-nums outline-none placeholder:text-primary hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-24" />
-          </span>
-        </div>
-      {/if}
-  </Group>
+  {#if v.income.length}{@render card("Income", period, incomeRows)}{/if}
+  {@render card("Budgets", period, budgetRows, v.inBudget.length ? "Tap an amount to change a budget." : undefined)}
+  {@render card("Not budgeted", period, otherRows, v.notBudget.length ? "Tap an amount to set a budget." : undefined)}
 {/if}

@@ -11,19 +11,23 @@ A monthly budget per category, with how much of it is spent and what's still com
 
 ## Reading the page
 
-- Each budget's bar shows what's spent, then, shaded, what's still coming this month (recurring items not yet paid, on cards too), against a pace marker for how far through the month it is. Click a category to see its transactions, with what's still coming above them.
-- A subcategory's budget sits under its parent's bar, in red when it's over; a parent grows to cover its subcategories' budgets.
-- An income category can have a budget too, for what you expect to come in. It has its own green Income group and never counts toward what's budgeted or the forecast.
-- The card a category's spending goes on is set per category under Settings → Categories; its bank's logo shows on the category's emoji. The forecast spends each budget on that account or card.
+At the top, what you've spent in the budgeted categories, what's left of the budgets and, in the current month, whether that's ahead of, on or under pace; under it, one line with the spending outside the budgets and the money that came in. Then a card each for Income, Budgets and Not budgeted, each with the period it covers (for example **Jun 1–17**) beside its title.
+
+- Each category is one line: its name (click it to see its transactions, with what's still coming above them), a bar and one figure. The names share a column, so the bars line up.
+- A budget's bar shows what's spent against the budget, then, shaded, what's still coming this month (recurring items not yet paid, on cards too), with a tick for how far through the month it is. The figure says what's **left** (`$297 left`) or how far **over** it is (`$42 over`, with the bar turning red), so the state is never colour alone. A budget that would go over once what's still coming is paid says so with a ▲; hover the figure for the details, such as what's spent of the budget and what's still coming.
+- A subcategory's budget is its own line under its parent's, indented; a parent grows to cover its subcategories' budgets. A subcategory without a budget shows what's spent.
+- The Not budgeted card lists the categories with spending but no budget, with a bar for each one's share of that spending. **Another category…** at the bottom sets a budget for one that hasn't spent anything yet.
+- An income category can have a budget too, for what you expect to come in. It has its own green Income card, says what's still **to come**, and never counts toward what's budgeted or the forecast.
 
 ## Editing a budget
 
-Click a budget's amount (the field with a pencil) to open its editor: the **Amount** and, for a budget that already has one, whether it's for **This month only** or the **Usual monthly amount**. Nothing changes until **Save**. Saving no amount as the usual amount removes the budget.
+Click a line's figure to open its editor (a sheet from the bottom on a phone): what's spent so far against the budget, the **Amount** and, for a budget that already has one, whether it's for **This month only** or the **Usual monthly amount**. Nothing changes until **Save**. Saving no amount as the usual amount removes the budget. Setting one for a category in Not budgeted works the same way.
 
 ![Editing a budget: the amount and whether it's for this month only](../../../../../screenshots/flow-budget-edit-this-month-desktop.png)
 
-- **A month of its own:** gifts in December or a trip in the summer. The months before and after keep the usual amount, and a note under the row says so. **Reset to usual** takes the month back, with Undo.
-- **Rollover**, budget by budget, from the ⋯ menu on a row: what's left at the end of a month is added to the next (going over isn't carried). A budget that rolls over says **Rolls over** beside its name.
+- **A month of its own:** gifts in December or a trip in the summer. The months before and after keep the usual amount; a small calendar before the figure marks the month that has one. **Reset this month to usual** in the editor takes the month back, with Undo.
+- **Rollover**, budget by budget, in the editor: what's left at the end of a month is added to the next (going over isn't carried). A budget that rolls over has a small repeat icon before its figure, and the editor says what rolled over from earlier months.
+- **Where it's spent:** the card or account a category's spending goes on is set per category under Settings → Categories; the editor shows it with its bank's logo. The forecast spends each budget on that account or card.
 - **Suggest budgets** works out a monthly amount for each category that has a budget, and for each top-level category without one, from the median of the last six full months' spending or the recurring bills the forecast has for it, whichever is more, rounded up to the next $5. Each suggestion shows what it's from; apply them one by one or all at once.
 
 ## Moving between months
