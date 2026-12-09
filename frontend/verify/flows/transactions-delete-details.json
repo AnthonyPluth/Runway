@@ -9,7 +9,7 @@
       "goto": "#review"
     },
     {
-      "click": "[data-tx] button[aria-label^=\"Details for \"]"
+      "click": "[data-tx] button[aria-haspopup=\"dialog\"]"
     },
     {
       "click": "button:has-text(\"Delete transaction\")"

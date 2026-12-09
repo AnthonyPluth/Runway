@@ -40,21 +40,21 @@ describe("TxRow delete button", () => {
 });
 
 describe("TxRow", () => {
-  it("shows a subcategory as a pill of its emoji and own name, no chevron, the whole path as the tooltip, and names it with its parent", () => {
+  it("shows a subcategory as plain text of its own name, no emoji, the whole path as the tooltip, and names it with its parent", () => {
     categories.list = [...categories.list, category("Dining", { icon: "🍽️" }),
       category("Takeout", { icon: "🥡", parent: "Dining", path: ["Dining", "Takeout"], depth: 1, top: "Dining" })];
     render(TxRow, props(tx({ category: "Takeout" })));
     const button = screen.getByRole("combobox", { name: "Category for Blue Bottle: Takeout, in Dining" });
-    expect(button).toHaveTextContent(/^🥡 Takeout$/);
+    expect(button).toHaveTextContent(/^Takeout$/);
     expect(within(button).getByText("Takeout")).toHaveAttribute("title", "Dining > Takeout");
     expect(button.querySelector("svg")).toBeNull();
-    expect(button.className).toContain("phone:before:-inset-y-2");
+    expect(button).toHaveClass("phone:h-11");   // a 44 px tap target on a phone
   });
 
-  it("keeps the dashed amber 'Choose category' pill for an uncategorized row", () => {
+  it("keeps an amber 'Choose category' for an uncategorized row", () => {
     render(TxRow, props(tx({ category: null })));
     const button = screen.getByRole("combobox", { name: "Category for Blue Bottle" });
-    expect(button.firstElementChild).toHaveClass("border-dashed", "text-warning");
+    expect(within(button).getByText("Choose category")).toHaveClass("text-warning");
     expect(button.querySelector("svg")).toBeNull();
   });
 
@@ -100,21 +100,13 @@ describe("TxRow", () => {
     expect(within(row()).getByText("ACH TRANSFER")).toBeInTheDocument();
   });
 
-  it("shows the bank's own text only when it says more than the merchant does", () => {
-    const { unmount } = render(TxRow, props(tx()));
-    expect(screen.getByTitle("BLUE BOTTLE #123")).toBeInTheDocument();
-    unmount();
-    render(TxRow, props(tx({ payee: "Blue Bottle", description: "BLUE  BOTTLE" })));
-    expect(screen.queryByTitle("BLUE  BOTTLE")).not.toBeInTheDocument();
-  });
-
-  it("opens the details (the sheet) from the name and from the chevron, at every width", async () => {
+  it("opens the details (the sheet) from the name, which is stretched over the row; there is no chevron", async () => {
     const onopen = vi.fn();
     render(TxRow, props(tx(), { onopen }));
     await userEvent.click(within(row()).getByRole("button", { name: "Blue Bottle" }));
-    await userEvent.click(within(row()).getByRole("button", { name: "Details for Blue Bottle" }));
-    expect(onopen).toHaveBeenCalledTimes(2);
-    expect(within(row()).getByRole("button", { name: "Details for Blue Bottle" })).not.toHaveClass("hidden");
+    expect(onopen).toHaveBeenCalledTimes(1);
+    expect(within(row()).getByRole("button", { name: "Blue Bottle" })).toHaveClass("after:absolute", "after:inset-0");
+    expect(within(row()).queryByRole("button", { name: /^Details for/ })).not.toBeInTheDocument();
   });
 
   it("leaves a posted row unmarked: no Projected label or italic", () => {
@@ -190,17 +182,17 @@ describe("TxRow", () => {
   });
 
   describe("badges", () => {
-    it("flags a pending charge", () => {
+    it("says Pending first in the muted line", () => {
       render(TxRow, props(tx({ pending: 1 })));
       expect(screen.getByText("Pending")).toBeInTheDocument();
     });
 
-    it("flags what needs review, except on the Review tab where everything does", () => {
+    it("says Needs review under the amount, except on the Review tab where everything does", () => {
       const { unmount } = render(TxRow, props(tx({ needs_review: 1 })));
-      expect(screen.getByText("Review")).toBeInTheDocument();
+      expect(screen.getByText("Needs review")).toBeInTheDocument();
       unmount();
       render(TxRow, props(tx({ needs_review: 1 }), { review: true }));
-      expect(screen.queryByText("Review")).not.toBeInTheDocument();
+      expect(screen.queryByText("Needs review")).not.toBeInTheDocument();
     });
   });
 
@@ -224,18 +216,16 @@ describe("TxRow", () => {
       expect(p.onsave).not.toHaveBeenCalled();
     });
 
-    it("shows the AI's confidence and lets you accept its suggestion, with a ✓ and (phones) the word", async () => {
+    it("shows the AI's confidence and lets you accept its suggestion with a ✓", async () => {
       const onaccept = vi.fn();
       const p = props(tx({ needs_review: 1, category_source: "ai", confidence: 0.87 }), { onaccept });
       render(TxRow, p);
       expect(screen.getByText("87%")).toBeInTheDocument();
       const check = screen.getByRole("button", { name: "Accept Coffee for Blue Bottle" });
-      expect(check).toHaveClass("lg:size-9", "max-md:hidden");
+      expect(check).toHaveClass("phone:size-11");
       expect(check).toHaveAttribute("title", "Accept Coffee · set by the AI (87%)");
       await userEvent.click(check);
-      await userEvent.click(screen.getByRole("button", { name: "Accept" }));
-      expect(onaccept).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("button", { name: "Accept" })).toHaveClass("md:hidden");
+      expect(onaccept).toHaveBeenCalledTimes(1);
       expect(p.onsave).not.toHaveBeenCalled();
     });
 
@@ -272,19 +262,17 @@ describe("TxRow", () => {
   describe("split", () => {
     const split = tx({ is_split: 1, category: null, amount: -30, splits: [txSplit("Groceries", -20), txSplit("Coffee", -10, { note: "beans" })] });
 
-    it("lists each part's category and amount instead of a single category, without a split badge", () => {
+    it("says Split · N parts, with each part's category and amount as its tooltip, instead of a category", () => {
       render(TxRow, props(split));
       expect(screen.queryByText("split")).not.toBeInTheDocument();
-      expect(screen.getByText("2 parts").closest("span")).toHaveClass("lg:hidden");
-      expect(screen.getByText("Groceries $20.00").parentElement).toHaveClass("max-lg:hidden");
-      expect(screen.getByText("Groceries $20.00")).toBeInTheDocument();
-      expect(screen.getByText("Coffee $10.00")).toHaveAttribute("title", "beans");
+      const button = screen.getByRole("button", { name: "Split · 2 parts" });
+      expect(button).toHaveAttribute("title", "Groceries $20.00, Coffee $10.00");
       expect(screen.queryByRole("combobox", { name: /Category for/ })).not.toBeInTheDocument();
     });
 
     it("opens the split editor when clicked", async () => {
       render(TxRow, props(split));
-      await userEvent.click(screen.getByTitle("Edit the split"));
+      await userEvent.click(screen.getByRole("button", { name: "Split · 2 parts" }));
       expect(screen.getByText("Split $30.00")).toBeInTheDocument();
     });
 
@@ -331,7 +319,9 @@ describe("TxRow", () => {
   describe("recurring link", () => {
     it("names the recurring item a transaction is linked to", () => {
       render(TxRow, props(tx({ recurring_id: 5, recurring_name: "Coffee club" })));
-      expect(screen.getByRole("button", { name: "Recurring: Coffee club (click to change)" })).toHaveTextContent("Coffee club");
+      const link = screen.getByRole("button", { name: "Recurring: Coffee club (click to change)" });
+      expect(link).toHaveClass("text-primary");
+      expect(link).toHaveAttribute("title", "Recurring: Coffee club (click to change)");
     });
 
     it("opens the picker to link one, and saves the choice", async () => {
@@ -351,7 +341,6 @@ describe("TxRow", () => {
       vi.mocked(api).mockResolvedValue({ id: "o1", retailer: "amazon", order_number: "111", items: [], charges: [], url: "" });
       render(TxRow, props(withOrder));
       const toggle = screen.getByRole("button", { name: "Receipt: Amazon · 3 items" });
-      expect(within(toggle).getByText("receipt")).toBeInTheDocument();
       expect(toggle).toHaveAttribute("aria-expanded", "false");
       expect(api).not.toHaveBeenCalled();
       await userEvent.click(toggle);
@@ -362,63 +351,28 @@ describe("TxRow", () => {
     });
   });
 
-  describe("narrow rows", () => {
-    it("hides the account name and recurring name in phone landscape only below lg, not on short desktop windows", () => {
-      const landscape = "max-lg:[@media(max-height:500px)]";
-      render(TxRow, props(tx({ account_name: "Shared Checking", recurring_id: 2, recurring_name: "Rent" })));
-      expect(within(row()).getByText("Rent")).toHaveClass(`${landscape}:hidden!`);
-      for (const e of within(row()).getAllByText("Shared Checking")) expect(e.className).not.toMatch(/(^|\s)\[@media\(max-height:500px\)\]/);
+  describe("quiet row", () => {
+    it("puts date · account · category on one muted line, with the year only when it isn't this year's", () => {
+      const { unmount } = render(TxRow, props(tx({ posted: "2026-12-08", account_name: "Shared Checking" }), { today: "2026-12-09" }));
+      const line = screen.getByText("Shared Checking").closest("div")!;
+      expect(line).toHaveTextContent(/Dec 8 ·\s*Account:\s*Shared Checking · Coffee/);
+      expect(line).toHaveClass("text-muted-foreground");
+      unmount();
+      render(TxRow, props(tx({ posted: "2025-12-08" }), { today: "2026-12-09" }));
+      expect(screen.getByText("Dec 8, 2025")).toBeInTheDocument();
     });
 
-    it("shows the receipt badge as just its icon unless the cell has room for the word", () => {
-      render(TxRow, props(tx({ retail: txOrder({ retailer: "target", channel: "store", items: 3 }) })));
-      const chip = screen.getByRole("button", { name: "Receipt: Target in store · 3 items" });
-      expect(chip).toHaveClass("shrink-0");
-      expect(within(chip).getByText("receipt")).toHaveClass("hidden", "@sm/title:inline", "max-sm:inline");
-      expect(within(row()).getByText("Blue Bottle")).toHaveClass("min-w-[6ch]", "truncate");
-    });
-
-    it("shows the pending and review badges as an icon (labelled) unless the cell has room for the word", () => {
-      render(TxRow, props(tx({ pending: 1, needs_review: 1 })));
-      for (const word of ["Pending", "Review"]) {
-        const badge = within(row()).getByTitle(word);
-        expect(within(badge).getByLabelText(word)).toHaveClass("@sm/title:hidden");
-        expect(within(badge).getByText(word)).toHaveClass("hidden", "@sm/title:inline");
-        expect(badge).toHaveClass("shrink-0");
-      }
-    });
-
-    it("lets the account and the bank's text share a line, hiding the text until its cell has room", () => {
-      render(TxRow, props(tx({ account_name: "Shared Checking" })));
-      const account = within(row()).getAllByText("Shared Checking").map((e) => e.parentElement!.parentElement!).find((e) => e.classList.contains("shrink-[4]"))!;
-      expect(account).toHaveClass("min-w-0", "shrink-[4]");
-      const bankText = within(row()).getByTitle("BLUE BOTTLE #123");
-      expect(bankText).toHaveClass("hidden", "min-w-0", "truncate", "@sm/acct:block");
-      expect(bankText.parentElement).toHaveClass("@container/acct", "min-w-0");
-    });
-
-    it("shows the account as a small badge on the merchant's logo below lg, where the account column replaces it", () => {
+    it("has no bank badge, chevron or category emoji", () => {
       app.state = { connected: true, brands: { a1: { institution: "SimpleFIN Bridge", initial: "S" } } };
       render(TxRow, props(tx({ account_name: "Shared Checking" })));
-      const badge = row().querySelector("[data-account-badge]")!;
-      expect(badge).toHaveClass("absolute", "lg:hidden");
-      expect(badge).not.toHaveClass("md:hidden");
-      expect(badge.className).not.toMatch(/\bring-/);
-      expect(badge).toHaveAttribute("title", "Shared Checking");
-      expect(badge).not.toHaveTextContent("Shared Checking");
-      expect(within(badge as HTMLElement).getByText("S")).toHaveClass("size-4", "lg:size-3");
-      expect(within(row()).getAllByText("S").filter((e) => !badge.contains(e)).every((e) => e.classList.contains("hidden"))).toBe(true);
+      expect(row().querySelector("[data-account-badge]")).toBeNull();
+      expect(within(row()).queryByText("☕")).not.toBeInTheDocument();
+      expect(row().querySelector("svg.lucide-chevron-right")).toBeNull();
     });
 
     it("has no badge when the list is filtered to one account", () => {
       render(TxRow, props(tx(), { oneAccount: true }));
       expect(row().querySelector("[data-account-badge]")).toBeNull();
-    });
-
-    it("shows the category as a pill: its emoji (hidden from screen readers), then its name", () => {
-      render(TxRow, props(tx()));
-      expect(within(row()).getByText("☕")).toHaveAttribute("aria-hidden", "true");
-      expect(within(row()).getByText("Coffee")).toBeInTheDocument();
     });
 
     it("on a touch screen, shows the repeat icon only once it's linked (linking is in the sheet)", () => {

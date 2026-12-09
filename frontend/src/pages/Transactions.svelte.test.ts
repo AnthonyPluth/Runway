@@ -17,6 +17,8 @@ import Transactions from "./Transactions.svelte";
 
 beforeEach(resetTxPage);
 
+const allActivity = async () => userEvent.click(await screen.findByRole("tab", { name: "All activity" }));
+
 describe("Transactions page", () => {
   it("lists the transactions with their count, and the review tab's badge", async () => {
     serve(rows(), 2);
@@ -306,11 +308,11 @@ describe("Transactions page", () => {
     expect(await screen.findByText("Alpha")).toBeInTheDocument();
   });
 
-  it("opens a transaction's details in the sheet from its row", async () => {
+  it("opens a transaction's details in the sheet from its row (the name, stretched over it)", async () => {
     serve();
     render(Transactions);
     await screen.findByText("Alpha");
-    await userEvent.click(screen.getByRole("button", { name: "Details for Alpha" }));
+    await userEvent.click(screen.getByRole("button", { name: "Alpha" }));
     expect(await screen.findByRole("dialog", { name: "Alpha" })).toBeInTheDocument();
   });
 
@@ -327,6 +329,8 @@ describe("Transactions page", () => {
     it("shows projected items that match the filters, on the All tab only", async () => {
       serve(rows(), 2, (path) => (path.startsWith("/api/overview") ? { events: [{ date: "2026-03-20", name: "Rent", amount: -1500, kind: "recurring", key: "k", balance_after: 1, account_id: "a1", account: "Checking" }] } : undefined));
       render(Transactions);
+      expect(screen.queryByRole("heading", { name: "Upcoming · projected" })).not.toBeInTheDocument();   // Posted is the first tab
+      await allActivity();
       expect(await screen.findByRole("heading", { name: "Upcoming · projected" })).toBeInTheDocument();
       expect(screen.getByText("Rent")).toBeInTheDocument();
     });
@@ -336,6 +340,7 @@ describe("Transactions page", () => {
       const ev = { events: [{ date: "2026-03-20", name: "Rent", amount: -1500, kind: "recurring", key: "k", balance_after: 1, account_id: "a1", account: "Checking" }] };
       serve(rows(), 2, (path) => { if (path.startsWith("/api/overview")) { if (fail) throw new Error("Down"); return ev; } return undefined; });
       render(Transactions);
+      await allActivity();
       await userEvent.click(await screen.findByRole("button", { name: "−$1,500.00" }));
       fail = true;
       const input = screen.getByRole("spinbutton", { name: "Amount" });
@@ -355,6 +360,7 @@ describe("Transactions page", () => {
         : path === "/api/overrides" && o?.method === "POST" ? (amount = -1400, { ok: true }) : undefined));
       const version = app.version;
       render(Transactions);
+      await allActivity();
       await userEvent.click(await screen.findByRole("button", { name: "−$1,500.00" }));
       const input = screen.getByRole("spinbutton", { name: "Amount" });
       await userEvent.clear(input);
@@ -377,14 +383,41 @@ describe("Transactions page", () => {
             ev("2026-04-22", "Meal kit", "Food", { account_id: "c1", account: "Travel Card" })],
         } : undefined);
       render(Transactions);
+      await allActivity();
       const group = (await screen.findByRole("heading", { name: "Upcoming · projected" })).closest("section") ?? document.body;
       await within(group as HTMLElement).findByText("Farm box");
       const kit = within(group as HTMLElement).getByText("Meal kit");
       expect(within(group as HTMLElement).getAllByText("Meal kit")).toHaveLength(1);
       expect(within(group as HTMLElement).queryByText("Beans")).not.toBeInTheDocument();
-      expect(kit.closest(".cell")!.querySelector("[data-account-badge]")).toHaveAttribute("title", "Travel Card");
+      expect(kit.closest(".cell")!.querySelector("[data-account-badge]")).toBeNull();   // quiet rows: no bank badge
       expect(kit.closest(".cell")).not.toHaveTextContent("Travel Card");
       expect(within(group as HTMLElement).getAllByText(/projected balance/)).toHaveLength(1);
+    });
+
+    it("has three views: Posted (the default) shows only transactions, Scheduled only the projected items, All activity both", async () => {
+      serve(rows(), 2, (path) => (path.startsWith("/api/overview") ? { events: [{ date: "2026-03-20", name: "Rent", amount: -1500, kind: "recurring", key: "k", balance_after: 1, account_id: "a1", account: "Checking" }] } : undefined));
+      render(Transactions);
+      const tab = (name: string) => screen.findByRole("tab", { name });
+      expect(await tab("Posted")).toHaveAttribute("aria-selected", "true");
+      await screen.findByText("Alpha");
+      expect(screen.queryByText("Rent")).not.toBeInTheDocument();
+      await userEvent.click(await tab("Scheduled"));
+      expect(await screen.findByText("Rent")).toBeInTheDocument();
+      expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
+      expect(screen.queryByText(/transactions · /)).not.toBeInTheDocument();
+      await userEvent.click(await tab("All activity"));
+      expect(screen.getByText("Rent")).toBeInTheDocument();
+      expect(await screen.findByText("Alpha")).toBeInTheDocument();
+      await userEvent.click(await tab("Posted"));
+      expect(screen.queryByText("Rent")).not.toBeInTheDocument();
+      expect(await screen.findByText("Alpha")).toBeInTheDocument();
+    });
+
+    it("says so when nothing is scheduled", async () => {
+      serve(rows(), 2, (path) => (path.startsWith("/api/overview") ? { events: [] } : undefined));
+      render(Transactions);
+      await userEvent.click(await screen.findByRole("tab", { name: "Scheduled" }));
+      expect(await screen.findByTestId("nothing-scheduled")).toHaveTextContent("Nothing scheduled");
     });
 
     it("leaves out projected items from other accounts when filtered to one", async () => {
@@ -392,6 +425,8 @@ describe("Transactions page", () => {
       serve(rows(), 2, (path) => (path.startsWith("/api/overview") ? { events: [{ date: "2026-03-20", name: "Other rent", amount: -5, kind: "recurring", key: "k", balance_after: 1, account_id: "zzz" }] } : undefined));
       render(Transactions);
       await screen.findByText("Alpha");
+      await allActivity();
+      await screen.findByRole("tab", { name: "All activity", selected: true });
       expect(screen.queryByText("Other rent")).not.toBeInTheDocument();
     });
   });

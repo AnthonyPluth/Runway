@@ -5,15 +5,16 @@ sidebar:
   order: 2
 ---
 
-Every transaction from your banks, grouped by day, with a **To review** tab for the ones waiting on a category.
+Every transaction from your banks, one quiet list, with a **To review** tab for the ones waiting on a category.
 
-![Runway's Transactions page on a desktop: the filters, a transaction waiting for review, the projected upcoming ones and the list by day](../../../../../screenshots/transactions-top-desktop.png)
+![Runway's Transactions page on a desktop: the filters, a transaction waiting for review, the Posted, Scheduled and All activity tabs and the list](../../../../../screenshots/transactions-top-desktop.png)
 
 ## The list
 
 - **Search and filters.** The search matches the merchant, the bank's text, the category, your note, or an amount typed as a number. Beside it are the account, the category and the dates (This month, Last 3 months, This year, All time, or your own range, which can reach ahead of today); under **More**, the kind (money in, out or transfers) and an amount range. On a phone, the account, category, dates and More sit behind one **Filters** button, which shows how many are on. Active filters show as chips you can remove, and **Clear filters** clears them all. The filters are part of the page's address, so a reload, Back or a bookmark keeps them.
-- **Grouped by day**, under Today, Yesterday and then dates, each with the day's net total (transfers left out), and the line under the filters says how many transactions match and what they add up to. **Upcoming · projected** at the top lists what the forecast expects, in italics.
-- **Details:** click a transaction's name (or the › at the end of its row) for a panel on the right, a sheet from the bottom on a phone. Change the name, category, date, amount or note; each saves when you leave the field, with Undo. It also shows the account, the bank's own text, who set the category, and the split, recurring item or receipt. **Exclude from reports and budgets** marks it Ignore; **This is a transfer** gives it the Transfer category. A date or amount you change on a synced transaction stays yours.
+- **Posted, Scheduled, All activity.** Three tabs above the list: **Posted** (the transactions, and the first one you see), **Scheduled** (what the forecast expects, in italics) and **All activity** (the scheduled ones above the posted ones). The line under the filters says how many transactions match and what they add up to.
+- **One row each, newest first, in a single card.** A tile with the merchant's logo (or its first letter), the merchant's name in bold, and under it one muted line, "Dec 8 · Checking · Household": the date (with the year when it isn't this year's), the account (left out when the list is filtered to one) and the category. On the right, the amount (spending with a minus; money in green with a plus) and, when it's waiting for review, **Needs review** beneath it. **Pending** comes first in the muted line and dims the amount; a transfer or card payment has a small ⇄ before its category; a split one says "Split · 3 parts". There are no day headings, category emoji or bank badges here; emoji stay in the category picker and in Settings.
+- **Details:** click a transaction (its name, or anywhere on its row that isn't a button) for a panel on the right, a sheet from the bottom on a phone. Change the name, category, date, amount or note; each saves when you leave the field, with Undo. It also shows the account, the bank's own text, who set the category, and the split, recurring item or receipt. **Exclude from reports and budgets** marks it Ignore; **This is a transfer** gives it the Transfer category. A date or amount you change on a synced transaction stays yours.
 - **Merchant names** are tidied from the bank's text: processor prefixes ("SQ *", "TST*"), store numbers and ACH words come off, and big brands get their own name ("AMZN Mktp US*2K3AB1" is Amazon). The bank's text stays under the details, with **Use the bank's name** to put it back, for one transaction or for the brand.
 - **Logos** come from Plaid, and with a free Logo.dev key (Settings → Connections) from Logo.dev for the rest. Click a logo to choose another, or none.
 - **Add** records a transaction the bank doesn't have, such as cash. It counts in reports and budgets; the account's balance still comes from the bank.
@@ -33,7 +34,7 @@ On a phone the review card starts as one line with **Review next**, and when you
 
 ## Categories
 
-Categories have one level of subcategories, each with an emoji and a colour, under Settings → Categories. Pick a category from a row's pill: type to narrow the list ("gro" for Groceries), arrows move, Enter picks. A subcategory is indented under its parent, and searching writes it as "Snacks & Sweets · Groceries". Hover a pill for the whole path.
+Categories have one level of subcategories, each with an emoji and a colour, under Settings → Categories. Pick a category from the category on a row's muted line (or from the details): type to narrow the list ("gro" for Groceries), arrows move, Enter picks. A subcategory is indented under its parent, and searching writes it as "Snacks & Sweets · Groceries". Hover a category for the whole path.
 
 ![The category picker open on a phone](../../../../../screenshots/flow-transactions-category-picker-open-phone.png)
 
