@@ -191,7 +191,7 @@
   {@const v = view}
   {@const over = v.totLeft < 0.005 && v.totOver > 0.005}
   {@const period = `${monthShort(b.month)} 1–${b.day > 0 ? b.day : b.days_in_month}`}
-  {@const paceWord = v.totBudget <= 0 || v.pace <= 0 || v.pace >= 1 ? "" : v.totSpent > v.totBudget * v.pace * 1.1 ? "ahead of pace" : v.totSpent < v.totBudget * v.pace * 0.9 ? "under pace" : "on pace"}
+  {@const paceWord = v.totBudget <= 0 || v.pace <= 0 || v.pace >= 1 ? "" : v.totSpent > (v.totBudget + v.totCarried) * v.pace * 1.1 ? "ahead of pace" : v.totSpent < (v.totBudget + v.totCarried) * v.pace * 0.9 ? "under pace" : "on pace"}
   <!-- The headline: what's spent in the budgeted categories, what's left of the budgets and the pace, and the rest in one line. -->
   <section class="mb-6">
     <div class="text-[15px] text-muted-foreground">Spent in budgeted categories</div>

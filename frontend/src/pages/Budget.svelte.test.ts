@@ -100,6 +100,12 @@ describe("Budget page", () => {
     expect(got).toEqual(["Visa", "Visa", "Amex", "Checking", null]);
   });
 
+  it("measures the headline's pace against the budgets plus what rolled over, like each row", async () => {
+    serve(month({ categories: [cat("Groceries", { budget: 100, carried: 900, available: 1000, spent: 150, left: 850, rollover_from: "2026-01" })] }));
+    render(Budget);
+    expect(await screen.findByText(/under pace$/)).toBeInTheDocument();
+  });
+
   it("puts the even-pace marker halfway through today", async () => {
     serve(month({ day: 2 }));
     render(Budget);
