@@ -270,9 +270,9 @@ describe("MobileNav", () => {
     const bar = screen.getByRole("navigation", { name: "Main" });
     expect(within(bar).getByRole("link", { name: "Transactions" })).toHaveClass("text-[var(--nav-inactive)]");
     expect(within(bar).getByRole("button", { name: /More/ })).toHaveClass("text-[var(--nav-inactive)]");
-    expect(within(bar).getByRole("link", { name: "Overview" })).toHaveClass("bg-foreground/12", "text-foreground");
-    // The colour is set once, in app.css: #b9bec7 in the dark theme (the only one the app shows), which measures 4.5:1 or better over the glass.
-    expect(readFileSync(resolve(__dirname, "../../app.css"), "utf8")).toMatch(/\.dark \{[^}]*--nav-inactive: #b9bec7;/s);
+    expect(within(bar).getByRole("link", { name: "Overview" })).toHaveClass("bg-selected", "text-selected-foreground");
+    // The colour is set once, in app.css: #bdbcd0 in the dark theme (the only one the app shows), which measures 4.5:1 or better over the glass.
+    expect(readFileSync(resolve(__dirname, "../../app.css"), "utf8")).toMatch(/\.dark \{[^}]*--nav-inactive: #bdbcd0;/s);
   });
 
   it("starts the page below the status bar with a small gap, and adds nothing where there is no inset", () => {
@@ -345,14 +345,14 @@ describe("MobileNav", () => {
     app.state = state();
     route.page = "networth";
     render(MobileNav);
-    expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-foreground");
+    expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-selected-foreground");
   });
 
   it("lights up More on Recurring, which lives in the sheet, with no tab lit", () => {
     app.state = state();
     route.page = "recurring"; route.sub = "";
     render(MobileNav);
-    expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-foreground");
+    expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-selected-foreground");
     expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").some((l) => l.hasAttribute("aria-current"))).toBe(false);
   });
 

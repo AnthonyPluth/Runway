@@ -13,13 +13,15 @@
    hoverable:group-hover:opacity-100`), so on a touch screen, which can't hover, they're simply always there. */
 @custom-variant hoverable (@media (hover: hover));
 
-/* Geist and Inter, both bundled with Runway (runway/static/fonts, SIL Open Font License). Geist leads; Inter, a variable
+/* Geist, Geist Mono and Inter, all bundled with Runway (runway/static/fonts, SIL Open Font License). Geist leads; Inter, a variable
    font with an optical-size axis, sits behind it for any glyph Geist lacks. */
 @font-face { font-family: "Inter"; src: url("/fonts/Inter-latin-Variable.woff2") format("woff2-variations"); font-weight: 100 900; font-style: normal; font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Inter"; src: url("/fonts/Inter-latin-ext-Variable.woff2") format("woff2-variations"); font-weight: 100 900; font-style: normal; font-display: swap;
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "Geist"; src: url("/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+/* Geist Mono (the same licence, Geist-LICENSE.txt): eyebrow labels, chart axes and account-number fragments. */
+@font-face { font-family: "Geist Mono"; src: url("/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 /* How far the phone tab bar's top is from the screen's bottom (MobileNav): the floating pill's 1px border on each side and
    56px of tabs, over the 12px it is lifted and the safe-area inset (the home indicator). What sits above the bar (page padding,
@@ -51,6 +53,8 @@
   --nav-inactive: var(--muted-foreground);   /* the phone tab bar's inactive labels and icons (MobileNav); the dark theme lightens them */
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
+  --selected: var(--background);   /* a chosen segment or tab (the dark theme gives it a violet-grey fill) */
+  --selected-foreground: var(--foreground);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
@@ -67,43 +71,48 @@
   --sidebar-border: oklch(0.922 0 0);
 }
 
-/* Dark: near-black behind, slightly raised surfaces with a hairline edge, blue for actions. */
+/* Dark: a near-black ground with a faint blue-violet cast, indigo-tinted panels edged in a slate-violet hairline, and a soft
+   lavender for links, the chart line and focus. A chosen item (a segmented control's option, the tab bar's page) is a
+   muted violet-grey fill with white text, not the lavender at full strength. */
 .dark {
-  --radius: 1rem;   /* cards land around 20px, controls 10-14px */
+  --radius: 0.75rem;   /* cards land at 16px, controls 10-12px */
   color-scheme: dark;   /* the browser's own controls (number arrows, scrollbars, menus) drawn light on dark, not black */
-  --background: #0b0c0e;
-  --foreground: #ffffff;
-  --card: #15171b;
-  --card-foreground: #ffffff;
-  --popover: #23262c;
-  --popover-foreground: #ffffff;
-  --primary: #6e9bff;
-  --primary-foreground: #0b0c0e;
-  --secondary: #1d2025;
-  --secondary-foreground: #ffffff;
-  --muted: #1d2025;
-  --muted-foreground: #9aa0aa;
-  --nav-inactive: #b9bec7;   /* lighter than muted-foreground, so the tab bar's labels stay at 4.5:1 or better over the glass (docs: contributing/development, "The phone tab bar") */
-  --accent: #1d2025;
-  --accent-foreground: #ffffff;
-  --destructive: #ff8a7a;
-  --border: rgb(255 255 255 / 7%);
-  --input: rgb(255 255 255 / 12%);
-  --ring: #6e9bff;
-  --chart-1: #6e9bff;
+  --background: #0e0f14;
+  --foreground: #e8e7f0;
+  --card: #1a1b26;
+  --card-foreground: #e8e7f0;
+  --popover: #242536;
+  --popover-foreground: #e8e7f0;
+  --primary: #b4a7f5;
+  --primary-foreground: #0e0f14;
+  --secondary: #22233a;
+  --secondary-foreground: #e8e7f0;
+  --muted: #22233a;
+  --muted-foreground: #9c9bb3;
+  --nav-inactive: #bdbcd0;   /* lighter than muted-foreground, so the tab bar's labels stay at 4.5:1 or better over the glass (docs: contributing/development, "The phone tab bar") */
+  --accent: #22233a;
+  --accent-foreground: #e8e7f0;
+  --selected: #3b3a55;
+  --selected-foreground: #ffffff;
+  --destructive: #ff8f85;
+  --border: #34364a;
+  --input: #2e3044;
+  --ring: #b4a7f5;
+  --chart-1: #b4a7f5;
   --chart-2: #3fc6b4;
-  --chart-3: #ffb23e;
-  --chart-4: #b49cff;
-  --chart-5: #ff8a7a;
-  --sidebar: #0b0c0e;
-  --sidebar-foreground: #ffffff;
-  --sidebar-accent: #1d2025;
+  --chart-3: #f5c06a;
+  --chart-4: #6e9bff;
+  --chart-5: #ff8f85;
+  --sidebar: #0e0f14;
+  --sidebar-foreground: #e8e7f0;
+  --sidebar-accent: #3b3a55;
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 7%);
+  --sidebar-border: #34364a;
 }
 
 @theme inline {
   --font-sans: "Geist", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -122,6 +131,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--selected);
+  --color-selected-foreground: var(--selected-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -172,11 +183,17 @@ input[type="date"]::-webkit-date-and-time-value { min-width: 0; min-height: 1.4e
   --loss: #ff8a7a;   /* a loss: coral, softer than a pure red */
   --edge: rgb(255 255 255 / 7%);   /* the hairline around cards and grouped lists */
 }
+/* The dark theme's tones: mint for money in and for success, retuned amber and coral, and the slate-violet hairline. */
+.dark {
+  --good: #a6e3b8; --warning: #f5c06a; --low: #f39a62; --loss: #ff8f85;
+  --flow-in: #a6e3b8; --flow-out: #b4a7f5;
+  --edge: #34364a;
+}
 
 /* Grouped lists, as in iOS Settings: a rounded surface of rows split by inset hairlines. `.cell` is a row;
    rows with an icon set --inset to where the hairline should start. */
 @layer components {
-  .group-list { background: var(--card); border: 1px solid var(--edge); border-radius: 0.875rem; overflow: hidden; }
+  .group-list { background: var(--card); border: 1px solid var(--edge); border-radius: 1rem; overflow: hidden; }
   .group-list > * + * { position: relative; }
   .group-list > * + *::before {
     content: ""; position: absolute; top: 0; right: 0; left: var(--inset, 1rem); border-top: 0.5px solid var(--border); pointer-events: none;
@@ -190,9 +207,14 @@ input[type="date"]::-webkit-date-and-time-value { min-width: 0; min-height: 1.4e
     display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.5rem; padding: 0.375rem 0.75rem; text-align: left;
     border-radius: 0.75rem; background: color-mix(in oklab, var(--warning) 14%, var(--card)); border: 1px solid color-mix(in oklab, var(--warning) 25%, transparent);
   }
-  .tile { background: var(--card); border: 1px solid var(--edge); border-radius: 0.875rem; padding: 0.75rem 1rem; }
-  /* A section title, in sentence case. */
-  .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--muted-foreground); }
+  .tile { background: var(--card); border: 1px solid var(--edge); border-radius: 1rem; padding: 0.75rem 1rem; }
+  /* A section title or a page's date line: monospace, uppercase and letter-spaced, in the secondary text colour. */
+  .eyebrow { font-family: var(--font-mono); font-size: 12px; font-weight: 500; line-height: 1.4; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground); }
+  /* A status pill: the tone's text on a dim fill of it, edged in it (✓ On track, ✓ Up to date). */
+  .pill { display: inline-flex; align-items: center; gap: 0.3rem; border-radius: 9999px; border: 1px solid; padding: 0.125rem 0.625rem; font-size: 12px; font-weight: 600; }
+  .pill-good { color: var(--good); background: color-mix(in oklab, var(--good) 12%, var(--card)); border-color: color-mix(in oklab, var(--good) 35%, var(--card)); }
+  .pill-bad { color: var(--destructive); background: color-mix(in oklab, var(--destructive) 12%, var(--card)); border-color: color-mix(in oklab, var(--destructive) 35%, var(--card)); }
+  .pill-warn { color: var(--warning); background: color-mix(in oklab, var(--warning) 12%, var(--card)); border-color: color-mix(in oklab, var(--warning) 35%, var(--card)); }
 }
 /* Cards: a faint hairline edge instead of a heavy outline. */
 [data-slot="card"] { border-color: var(--edge); box-shadow: none; }

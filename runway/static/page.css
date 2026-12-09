@@ -2,23 +2,23 @@
 @font-face { font-family: "Geist"; src: url("/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
-body { margin: 0; padding: 0 16px; background: #0a0a0a; color: #fafafa; line-height: 1.5; -webkit-font-smoothing: antialiased;
+body { margin: 0; padding: 0 16px; background: #0e0f14; color: #e8e7f0; line-height: 1.5; -webkit-font-smoothing: antialiased;
   font-family: "Geist", ui-sans-serif, system-ui, sans-serif; }
 h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 8px; text-wrap: balance; }
-.card { background: #171717; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 28px 24px; }
-.help { color: #a1a1a1; font-size: 14px; max-width: 42ch; }
+.card { background: #1a1b26; border: 1px solid #34364a; border-radius: 16px; padding: 28px 24px; }
+.help { color: #9c9bb3; font-size: 14px; max-width: 42ch; }
 .btn { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 500;
   text-decoration: none; }
 button.btn { border: 1px solid rgba(255, 255, 255, 0.15); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.btn.primary { background: #e5e5e5; color: #171717; }
-.btn.primary:hover { background: #d4d4d4; }
-:focus-visible { outline: 2px solid #737373; outline-offset: 2px; }
+.btn.primary { background: #b4a7f5; color: #0e0f14; }
+.btn.primary:hover { background: #c5bbf8; }
+:focus-visible { outline: 2px solid #b4a7f5; outline-offset: 2px; }
 /* The consent page for connecting an assistant (/oauth/authorize). */
-.choice { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; padding: 12px; border: 1px solid rgba(255, 255, 255, 0.1);
+.choice { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; padding: 12px; border: 1px solid #34364a;
   border-radius: 10px; font-size: 14px; }
 .choice input { margin-top: 3px; width: 16px; height: 16px; }
 .choice .help { display: block; }
 .actions { display: flex; gap: 8px; margin-top: 16px; }
 .actions.center { flex-wrap: wrap; justify-content: center; margin-top: 0; }
-.btn:not(.primary) { border: 1px solid rgba(255, 255, 255, 0.15); color: #fafafa; }
+.btn:not(.primary) { border: 1px solid #3a3c52; color: #e8e7f0; }
 .btn:not(.primary):hover { background: rgba(255, 255, 255, 0.06); }

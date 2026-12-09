@@ -27,6 +27,7 @@
   import { syncDot, syncStatus } from "$lib/nav.svelte";
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
+  import Check from "@lucide/svelte/icons/check";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Group from "$lib/components/ui/group/Group.svelte";
@@ -144,14 +145,15 @@
 
     <header class="mb-4 flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <div class="text-[13px] text-muted-foreground">
+        <div class="eyebrow">
           {parseDate(fc.today).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
         </div>
         <h1 class="text-[30px] leading-[1.1] font-extrabold tracking-[-0.03em]">Overview</h1>
       </div>
       {#if sync.text}
-        {@const pill = "mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-edge bg-card px-2.5 py-1 text-[12px] text-muted-foreground"}
-        {#snippet inner()}<span class={cn("size-1.5 rounded-full", syncDot(sync.tone))} aria-hidden="true"></span>{sync.text}{/snippet}
+        <!-- Up to date shows as a green status pill; anything else (syncing, a warning, a failure) keeps the quiet one with its dot. -->
+        {@const pill = sync.tone === "" ? "pill pill-good mt-1 shrink-0 py-1 font-medium" : "mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-edge bg-card px-2.5 py-1 text-[12px] text-muted-foreground"}
+        {#snippet inner()}{#if sync.tone === ""}<Check class="size-3.5" aria-hidden="true" />{:else}<span class={cn("size-1.5 rounded-full", syncDot(sync.tone))} aria-hidden="true"></span>{/if}{sync.text}{/snippet}
         {#if sync.href}<a class={cn(pill, "hover:text-foreground")} href={sync.href} title={sync.title || undefined}>{@render inner()}</a>
         {:else}<span class={pill} title={sync.title || undefined}>{@render inner()}</span>{/if}
       {/if}
