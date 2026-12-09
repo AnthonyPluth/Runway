@@ -5,13 +5,13 @@
   import { balanceAsOf } from "$lib/nav.svelte";
   import type { Overview } from "$lib/types";
   import { cn } from "$lib/utils";
-  import Settings2 from "@lucide/svelte/icons/settings-2";
+  import ForecastBreakdown from "./ForecastBreakdown.svelte";
   import ForecastChart from "./ForecastChart.svelte";
   import ForecastSettings from "./ForecastSettings.svelte";
 
   // The Overview's first card: which cash the forecast shows (the account switcher is its label) and for how long, today's
   // balance with whether it holds up, the forecast chart and the two facts that matter, the next money in and the lowest
-  // point. What the forecast counts stays here too, behind "Forecast details". Display only: the figures are the
+  // point. "What the forecast counts" opens how its last balance is reached (ForecastBreakdown). Display only: the figures are the
   // forecast's own. The chart is green while the balance stays above zero and red when it dips below.
   let { fc, days, shownDays, setDays, onchange }: {
     fc: Overview; days: number; shownDays: number; setDays: (v: string) => void; onchange: () => void;
@@ -89,7 +89,7 @@
   <div class="mt-3"><ForecastChart {fc} compact /></div>
 
   <!-- The two facts that matter, on a line, and what the line spends besides scheduled items (your budgets, and nothing
-       else) behind "Forecast details", which takes the whole width once it's open. -->
+       else) behind "What the forecast counts", a sheet. -->
   <div class="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1.5 border-t border-border pt-3 text-[13px] text-muted-foreground">
     {#if low && fc.accounts.length}
       <dl class="contents">
@@ -107,14 +107,6 @@
         </div>
       </dl>
     {/if}
-    <details class="group ml-auto open:ml-0 open:basis-full">
-      <summary class="flex cursor-pointer list-none items-center gap-1.5 hover:text-foreground">
-        <Settings2 class="size-4" aria-hidden="true" />Forecast details
-      </summary>
-      <p class="mt-2 text-xs" title={fc.budget ? budgetSkipped(fc.budget.skipped).trim() || undefined : undefined}>
-        {#if fc.budget?.used.length}Recurring bills and income, plus {fmt0(fc.budget.monthly)} a month of budgeted spending.
-        {:else}Recurring bills and income only: <a class="font-medium text-foreground underline underline-offset-4" href="#budget">set budgets</a> to include everyday spending.{/if}
-      </p>
-    </details>
+    <ForecastBreakdown {fc} skipped={fc.budget ? budgetSkipped(fc.budget.skipped).trim() : ""} />
   </div>
 </section>

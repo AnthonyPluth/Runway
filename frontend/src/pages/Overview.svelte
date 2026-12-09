@@ -28,6 +28,7 @@
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Group from "$lib/components/ui/group/Group.svelte";
 
@@ -142,6 +143,7 @@
       ...(fc.accounts.length ? [] : [{ id: "no-account", w: null, m: null }])]}
     {@const expanded = moreOpen || showDismissed}
     {@const sync = syncStatus(app.state)}
+    {@const coming = comingUp(fc)}
 
     <header class="mb-4 flex items-center justify-between gap-3">
       <div class="flex min-w-0 flex-col desktop:flex-row desktop:items-baseline desktop:gap-3">
@@ -205,8 +207,14 @@
 
     <div class="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
       <Group title="Coming up" inset="1rem">
-        {#snippet action()}<span class="w-24 text-right text-[12px] text-muted-foreground max-sm:hidden">Balance after</span>{/snippet}
-        <EventsList events={comingUp(fc)} limit={6} compact bind:all={comingAll} onchanged={refresh} />
+        {#snippet action()}
+          {#if coming.length > 6 && !comingAll}
+            <button type="button" class="inline-flex items-center gap-1 text-[13px] font-medium text-primary phone:-my-3 phone:min-h-11" onclick={() => (comingAll = true)}>
+              Full schedule<span class="sr-only">, all {coming.length}</span><ArrowRight class="size-4" aria-hidden="true" />
+            </button>
+          {/if}
+        {/snippet}
+        <EventsList events={coming} limit={6} compact bind:all={comingAll} onchanged={refresh} />
       </Group>
       <div class="flex min-w-0 flex-col gap-6">
         <Budgets {spend} />

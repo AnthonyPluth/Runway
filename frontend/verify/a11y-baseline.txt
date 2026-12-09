@@ -75,7 +75,6 @@ flow budget-suggest @ desktop | meta-viewport: meta[name="viewport"] (Zooming an
 flow budget-suggest @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow budget-suggest @ phone | tap-target: a.hover:underline | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow budget-suggest @ phone | tap-target: a.max-w-full.min-w-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow budget-suggest @ phone | tap-target: button#bits-c*.text-muted-foreground.hover:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow budget-suggest @ phone | tap-target: button.-my-2.ml-1 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow budget-suggest @ phone | tap-target: button.inline-flex.h-9 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow budget-suggest @ phone | tap-target: input.h-10.w-20 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
@@ -128,7 +127,6 @@ flow more-sheet-focus @ phone | tap-target: a.text-[13px].text-primary | a contr
 flow more-sheet-focus @ phone | tap-target: a.truncate.hover:underline | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow more-sheet-focus @ phone | tap-target: button#bits-c*.-mx-1.5.inline-flex | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow more-sheet-focus @ phone | tap-target: button#bits-c*.data-[state=on]:bg-background.dark:data-[state=on]:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow more-sheet-focus @ phone | tap-target: button#bits-c*.text-muted-foreground.hover:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow more-sheet-focus @ phone | tap-target: button.cursor-pointer.rounded-md | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow more-sheet-focus @ phone | tap-target: button.focus-visible:border-ring.focus-visible:ring-ring/50 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow notifications-extension-signin @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
@@ -164,7 +162,6 @@ flow recurring-sheet @ desktop | meta-viewport: meta[name="viewport"] (Zooming a
 flow recurring-sheet @ desktop | target-size: li[data-index="1"] > .right-1.\[\&_svg\]\:size-5[data-close-button=""] (All touch targets must be 24px large, or leave sufficient space) | a close button or inline link under axe's 24 px target size; fix in its own change
 flow recurring-sheet @ desktop | target-size: li[data-index="2"] > .right-1.\[\&_svg\]\:size-5[data-close-button=""] (All touch targets must be 24px large, or leave sufficient space) | a close button or inline link under axe's 24 px target size; fix in its own change
 flow recurring-sheet-phone @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
-flow recurring-sheet-phone @ phone | tap-target: button#bits-c*.text-muted-foreground.hover:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow recurring-sheet-phone @ phone | tap-target: button.absolute.top-1 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow recurring-sheet-phone @ phone | tap-target: button.block.cursor-pointer | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow recurring-sheet-phone @ phone | tap-target: button.focus-visible:border-ring.focus-visible:ring-ring/50 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
@@ -195,7 +192,6 @@ flow transactions-bulk-delete-phone @ phone | tap-target: input.size-4.cursor-po
 flow transactions-category-picker @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow transactions-category-picker @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow transactions-category-picker @ phone | tap-target: a.flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow transactions-category-picker @ phone | tap-target: button#bits-c*.text-muted-foreground.hover:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-category-picker @ phone | tap-target: button.block.cursor-pointer | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-category-picker @ phone | tap-target: button.cursor-pointer.outline-none | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-category-picker @ phone | tap-target: button.inline-flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
@@ -207,7 +203,6 @@ flow transactions-delete-details @ desktop | meta-viewport: meta[name="viewport"
 flow transactions-delete-phone @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow transactions-delete-phone @ phone | tap-target: a.flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-delete-phone @ phone | tap-target: button#bits-c*.data-[state=on]:bg-background.dark:data-[state=on]:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow transactions-delete-phone @ phone | tap-target: button#bits-c*.text-muted-foreground.hover:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-delete-phone @ phone | tap-target: button.block.cursor-pointer | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-delete-phone @ phone | tap-target: button.cursor-pointer.outline-none | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-delete-phone @ phone | tap-target: button.inline-flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
@@ -220,7 +215,6 @@ flow transactions-detail-subcategory @ desktop | meta-viewport: meta[name="viewp
 flow transactions-detail-subcategory @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow transactions-detail-subcategory @ phone | tap-target: a.flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-detail-subcategory @ phone | tap-target: button#bits-c*.data-[state=on]:bg-background.dark:data-[state=on]:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow transactions-detail-subcategory @ phone | tap-target: button#bits-c*.text-muted-foreground.hover:text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-detail-subcategory @ phone | tap-target: button.block.cursor-pointer | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-detail-subcategory @ phone | tap-target: button.cursor-pointer.outline-none | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow transactions-detail-subcategory @ phone | tap-target: button.inline-flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)

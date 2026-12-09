@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +44,9 @@ const alerts = (dismissed: string[] = []): Partial<OverviewData> => ({
   warning_links: [{ text: W1, href: "#setup/accounts?account=visa" }, { text: W2, href: "#setup/accounts" }],
   dismissed_warnings: dismissed,
 });
+
+// "What the forecast counts" is a sheet: open it.
+const openCounts = async () => userEvent.click(await screen.findByRole("button", { name: "What the forecast counts" }));
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
@@ -161,15 +164,64 @@ describe("Overview", () => {
     serve(() => fc({ events: [{ date: "2026-10-01", account_id: "chk", name: "Rent", amount: -200, kind: "recurring", key: "r", balance_after: 800 }],
       budget: { monthly: 500, used: [{ category: "Groceries", amount: 500, account_id: "chk", account: "Checking", chosen: true }], skipped: [] } }));
     render(Overview);
+    await openCounts();
     expect(await screen.findByText(/Recurring bills and income, plus \$500 a month of budgeted spending/)).toBeInTheDocument();
     expect(screen.queryByText("If you stick to your budget")).not.toBeInTheDocument();
     expect(screen.queryByText(/on budget/)).not.toBeInTheDocument();
     expect(screen.queryByText("Day by day")).not.toBeInTheDocument();
   });
 
+  it("adds the forecast up in What the forecast counts: today's balance, money in, payments by kind, the last balance", async () => {
+    serve(() => fc({
+      dates: [TODAY, "2026-10-01", "2026-10-09"], total: [1000, 900, 2550], low: { date: "2026-10-01", balance: 900 },
+      events: [
+        { date: "2026-10-01", name: "Rent", amount: -100, kind: "recurring", key: "r", balance_after: 900 },
+        { date: "2026-10-05", name: "Paycheck", amount: 2000, kind: "recurring", key: "p", balance_after: 2900 },
+        { date: "2026-10-08", name: "Visa statement", amount: -300, kind: "card", key: "c", balance_after: 2600, estimated: true },
+      ],
+      spend: { "2026-10-02": 30, "2026-10-03": 20 },
+      unlinked_cards: [{ id: "amex", name: "Amex" }] as OverviewData["unlinked_cards"],
+    }));
+    render(Overview);
+    await openCounts();
+    const sheet = await screen.findByRole("dialog", { name: "What the forecast counts" });
+    const row = (label: RegExp) => within(sheet).getByText(label).closest("div")!;
+    expect(row(/^Balance today$/)).toHaveTextContent("$1,000.00");
+    expect(row(/^Money in · 1 item$/)).toHaveTextContent("+$2,000.00");
+    expect(row(/^Bills and other payments · 1 item$/)).toHaveTextContent("−$100.00");
+    expect(row(/^Card payments · 1 payment$/)).toHaveTextContent("−$300.00");
+    expect(row(/^Budgeted spending from the account$/)).toHaveTextContent("−$50.00");
+    expect(within(sheet).queryByText("Other adjustments")).not.toBeInTheDocument();   // the lines add up
+    expect(row(/^Balance on Oct\s9$/)).toHaveTextContent("$2,550.00");
+    expect(row(/^Lowest on the way/)).toHaveTextContent("$900.00");
+    expect(within(sheet).getByText(/Amex: not in the forecast until it has a paying account/)).toBeInTheDocument();
+    // every scheduled item, behind a disclosure
+    await userEvent.click(within(sheet).getByText("See each scheduled item"));
+    expect(within(sheet).getByText(/Visa statement/)).toHaveTextContent(/Visa statement\s*· estimate/);
+  });
+
+  it("says what the parts don't explain, so the lines still add up", async () => {
+    serve(() => fc({ total: [1000, 880] }));   // Rent is −100, the last balance 880
+    render(Overview);
+    await openCounts();
+    expect((await screen.findByText("Other adjustments")).closest("div")).toHaveTextContent("−$20.00");
+  });
+
+  it("offers the full schedule from Coming up's heading, and fewer again", async () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ date: `2026-10-0${i + 1}`, name: `Bill ${i}`, amount: -10, kind: "recurring", key: `k${i}`, balance_after: 900 }));
+    serve(() => fc({ events: many }));
+    render(Overview);
+    await userEvent.click(await screen.findByRole("button", { name: "Full schedule, all 8" }));
+    expect(screen.getAllByText(/^Bill \d$/)).toHaveLength(8);
+    expect(screen.queryByRole("button", { name: /Full schedule/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(screen.getAllByText(/^Bill \d$/)).toHaveLength(6);
+  });
+
   it("points to Budget when there are no budgets for the forecast to spend", async () => {
     serve(() => fc({ budget: null }));
     render(Overview);
+    await openCounts();
     expect(await screen.findByRole("link", { name: "set budgets" })).toHaveAttribute("href", "#budget");
   });
 
@@ -177,7 +229,8 @@ describe("Overview", () => {
     serve(() => fc({ budget: { monthly: 0, used: [],
       skipped: [{ category: "Groceries", reason: "its card isn't paid from a forecast account" }] } }));
     render(Overview);
-    expect(await screen.findByTitle(/Left out: Groceries, whose card isn't paid from a forecast account\./)).toBeInTheDocument();
+    await openCounts();
+    expect(await screen.findByText(/Left out: Groceries, whose card isn't paid from a forecast account\./)).toBeInTheDocument();
   });
 
   it("rounds a low the balance stays above down, and says a negative low to the cent", async () => {

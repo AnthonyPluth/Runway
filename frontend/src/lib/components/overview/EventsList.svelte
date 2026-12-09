@@ -24,8 +24,9 @@
   // changes, `onchanged` loads the page's forecast again (in place: the page isn't drawn afresh).
   // `marked`: set each row apart from a posted transaction (Transactions lists them above real ones, under
   // a heading that already says they're projected): an italic name. Amounts are untouched.
-  // `compact` (Overview): a line an item, with the day in a column before it instead of a heading above, and, from sm up,
-  // the balance after the day's last item in a column at the end instead of a line below.
+  // `compact` (Overview): a row an item, each with its date on a tile where the logo would be and its category and account
+  // on a line under the name; no day headings, and the balance after an item is its amount's tooltip. "Show all" is the
+  // caller's to offer (Overview's "Full schedule").
   let { events, limit = 8, accounts = false, marked = false, compact = false, all = $bindable(false), onchanged }: {
     events: (ForecastEvent & { late_from?: string | null })[];
     limit?: number; accounts?: boolean; marked?: boolean; compact?: boolean; all?: boolean; onchanged: () => void;
@@ -118,15 +119,19 @@
     <!-- A statement estimate's breakdown also opens from the row's text, not only its asterisk (a recurring item's name is a
          link, so that one keeps the asterisk alone). -->
     {@const clickable = !!(e.estimate && !e.overridden && !e.recurring_id)}
+    {@const after = compact ? d.balances.find((x) => x.after === e) : undefined}
     <!-- An estimate's breakdown, opened, takes a line of its own under the name (the icon and amount stay with the name). -->
     <!-- On a phone the row is the same height as a Recent transaction's (the .cell default), so the day's projected balance
          isn't shown there; from sm up the rows are tighter and the balance is the day's line below. -->
-    <div class={["cell flex-wrap sm:min-h-12 sm:py-2", open && "items-start"]} data-projected={marked || undefined}>
+    <div class={["cell flex-wrap", compact ? ["py-3", n > 0 && "relative before:pointer-events-none before:absolute before:top-0 before:right-0 before:left-(--inset) before:border-t-[0.5px] before:border-border before:content-['']"] : "sm:min-h-12 sm:py-2", open && "items-start"]} data-projected={marked || undefined}>
       {#if compact}
-        <!-- The day, once: on its first item. The rest of the day's items say it to a screen reader only. -->
-        <span class={["w-12 shrink-0 text-[13px] text-muted-foreground tabular-nums", n > 0 && "sr-only"]} title={fmtDow(d.date)}>{d.date === todayIso ? "Today" : fmtDate(d.date)}</span>
-        {#if n > 0}<span class="w-12 shrink-0" aria-hidden="true"></span>{/if}
-      {/if}
+        <!-- The date where a logo would be: the month over the day. -->
+        <time class="flex size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[10px] border border-edge bg-foreground/5 leading-none" datetime={d.date} title={fmtDow(d.date)}>
+          <span class="sr-only">{d.date === todayIso ? "Today" : fmtDow(d.date)}</span>
+          <span class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase" aria-hidden="true">{fmtDate(d.date, { month: "short" })}</span>
+          <span class="text-[17px] font-bold tabular-nums" aria-hidden="true">{fmtDate(d.date, { day: "numeric" })}</span>
+        </time>
+      {:else}
       <!-- Logos as they are, with nothing behind them, as in Transactions; with several accounts' items together, the
            item's account is its bank on the logo's corner, as there, not a line of its own. -->
       <span class="relative shrink-0">
@@ -139,12 +144,13 @@
         {/if}
         {#if accounts && e.account_id}<BankBadge accountId={e.account_id} name={e.account ?? ""} />{/if}
       </span>
+      {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (a button only when `clickable`) -->
       <div class={["min-w-0 flex-1", clickable && "cursor-pointer"]}
         role={clickable ? "button" : undefined} tabindex={clickable ? 0 : undefined}
         aria-expanded={clickable ? open : undefined} aria-controls={clickable ? `${uid}-${rid}` : undefined}
         onclick={clickable ? () => toggle(rid) : undefined} onkeydown={clickable ? (ev) => onKey(ev, rid) : undefined}>
-        <div class="flex flex-wrap items-center gap-1.5 text-[15px]">
+        <div class={["flex flex-wrap items-center gap-1.5 text-[15px]", compact && "font-semibold"]}>
           {#if e.recurring_id}
             <!-- A recurring item's name opens it in Recurring, to change every one. -->
             <a class={["truncate hover:underline", marked && "italic pr-0.5"]} href={`#recurring?item=${e.recurring_id}`} title="Open in Recurring">{e.name}</a>
@@ -162,9 +168,13 @@
             {:else if e.paid_on}on {e.account}, paid with its {fmtDate(e.paid_on)} payment
             {:else}on {e.account}; its payment isn’t in the forecast{/if}
           </div>
+        {:else if compact}
+          {@const about = [e.kind === "card" ? "Card payment" : e.category, e.account].filter(Boolean).join(" · ")}
+          {#if about}<div class="truncate text-[13px] text-muted-foreground">{about}</div>{/if}
         {/if}
       </div>
-      <div class={["flex shrink-0 flex-col items-end text-[15px] tabular-nums", e.amount > 0 && "text-good"]}>
+      <div class={["flex shrink-0 flex-col items-end text-[15px] tabular-nums", e.amount > 0 && "text-good", compact && "font-semibold"]}
+        title={after ? `Balance after: ${fmt(after.amount)}` : undefined}>
         <!-- An estimate is marked with an asterisk after its amount; what it's based on is in its tooltip. A card statement's
              asterisk is a button: its tooltip lists what the estimate is made of, and a tap shows the same under the row.
              An amount you've changed is yours, not an estimate: no asterisk. -->
@@ -179,14 +189,9 @@
           <Button variant="link" size="sm" class="h-auto p-0 text-xs" title="Go back to the usual amount" onclick={() => reset(e)}>reset</Button>
         {/if}
       </div>
-      {#if compact}
-        {@const b = d.balances.find((x) => x.after === e)}
-        <span class={["w-24 shrink-0 text-right text-[13px] tabular-nums max-sm:hidden", b && b.amount < 0 ? "font-medium text-destructive" : "text-muted-foreground"]}
-          title={b?.account ?? undefined}>{#if b}<span class="sr-only">balance after </span>{fmt(b.amount)}{/if}</span>
-      {/if}
       {#if open && e.estimate}
         <!-- under the name (past the icon), its amounts lined up under the row's -->
-        <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class={compact ? "-mt-2 basis-full pl-26 sm:pr-27" : "-mt-2 basis-full pl-11"} />
+        <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class={compact ? "-mt-1 basis-full pl-14" : "-mt-2 basis-full pl-11"} />
       {/if}
     </div>
   {/each}
@@ -198,7 +203,7 @@
   {/each}
   </div>
   {/each}
-  {#if events.length > shown.length}
+  {#if events.length > shown.length && !compact}
     <button type="button" class="cell justify-between text-[15px] text-primary" onclick={() => (all = true)}>
       Show all {events.length}<ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
     </button>

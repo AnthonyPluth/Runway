@@ -14,9 +14,9 @@ Overview is the forecast: your chosen account's balance, day by day, for the nex
 ## The forecast
 
 - **The chart** draws the forecast account's projected balance, with the end balance written out. Hover over it (drag sideways on a phone) for a day's balance and what happens that day. From the keyboard, Tab to the chart, then the arrow keys step a day, Home and End go to the first and last day, **L** goes to the lowest day, and Escape puts the readout away. **Lowest point** beside the headline names that day.
-- **The headline** says it in words beside the balance: "On track · stays above $2,084 for 120 days", or "Heads up" with the day it dips below zero. **Next money in** and **Lowest point** are on a line under the chart, and **Forecast details** at its end opens what the forecast counts.
+- **The headline** says it in words beside the balance: "On track · stays above $2,084 for 120 days", or "Heads up" with the day it dips below zero. **Next money in** and **Lowest point** are on a line under the chart. **What the forecast counts** at its end opens the sum behind the forecast: today’s balance, the money coming in, bills and card payments going out, what your budgets take from the account, and the balance that leaves on the last day, with every scheduled item listed and what the forecast leaves out.
 - **Length:** 1M, 2M, 3M or 6M at the top of the card. Click the account name above the balance to choose the forecast account and the default length. An account can also be chosen under Settings → Accounts (**Use for the forecast**); it's marked **Forecast** there.
-- **Coming up** is a line an item, with its date before it and, from tablet width up, the balance after the day's last item at the end. The same list, a day at a time under its date, is **Upcoming · projected** at the top of Transactions, in italics so projected rows aren't mistaken for posted ones.
+- **Coming up** is a row an item: its date on a tile, its name, and its category and account under the name. Hover an amount for the balance after it, and **Full schedule** lists every item. The same list, a day at a time under its date, is **Upcoming · projected** at the top of Transactions, in italics so projected rows aren't mistaken for posted ones.
 
 ### What moves the balance
 
