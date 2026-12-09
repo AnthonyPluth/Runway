@@ -20,5 +20,5 @@ button.btn { border: 1px solid rgba(255, 255, 255, 0.15); background: transparen
 .choice .help { display: block; }
 .actions { display: flex; gap: 8px; margin-top: 16px; }
 .actions.center { flex-wrap: wrap; justify-content: center; margin-top: 0; }
-.btn:not(.primary) { border: 1px solid #45475e; color: #e8e7f0; }
+.btn:not(.primary) { border: 1px solid #3a3c52; color: #e8e7f0; }
 .btn:not(.primary):hover { background: rgba(255, 255, 255, 0.06); }
