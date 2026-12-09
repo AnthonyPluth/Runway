@@ -366,6 +366,20 @@ describe("Settings → Accounts, bank connections", () => {
     expect(screen.queryByText("Other accounts")).toBeNull();
   });
 
+  it("holds New from Plaid back until your accounts are known, so it never offers only adding new ones", async () => {
+    state.connected = true;
+    serve(status([item({ item_id: "a", institution_name: "Sample Bank", accounts: [{ id: "a1", name: "Checking", type: "depository", account_id: null }] })]));
+    let fail: (e: Error) => void = () => {};
+    render(AccountsSection, { load: () => new Promise((_res, rej) => { fail = rej; }) });
+    await waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith("/api/plaid/status"));
+    await Promise.resolve();
+    expect(screen.queryByText("New from Plaid")).toBeNull();
+    fail(new Error("accounts down"));
+    expect(await screen.findByText(/Your accounts didn’t load/)).toBeInTheDocument();
+    expect(screen.queryByText("New from Plaid")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("says when Plaid's connections didn't load, and lists Plaid's accounts without claiming no connection brings them in", async () => {
     state.connected = true;
     serve(new Error("Plaid is down"));

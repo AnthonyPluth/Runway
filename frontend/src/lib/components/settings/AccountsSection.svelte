@@ -86,7 +86,8 @@
 
 {#snippet row(a: SettingsAccount)}<AccountRow {a} {cash} {byName} {plaid} {mine} onhidden={moved} />{/snippet}
 
-<NewFromPlaid {waiting} left={ignoredAccounts(plaid)} {mine} />
+<!-- Its choices include "Same as" one of your accounts, so it waits for them: without, it could only add new ones. -->
+{#if given || loaded}<NewFromPlaid {waiting} left={ignoredAccounts(plaid)} {mine} />{/if}
 
 <Card.Root class="gap-0 overflow-hidden py-0">
   <Card.Header class="px-4 pt-5 pb-3 sm:px-6"><Card.Title>Bank connections</Card.Title></Card.Header>
