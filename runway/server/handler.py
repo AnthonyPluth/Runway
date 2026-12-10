@@ -277,9 +277,9 @@ class Handler(BaseHTTPRequestHandler):
     def _app_session(self) -> None:
         """POST /auth/app-session from Runway for iPhone: its OAuth access token (Authorization: Bearer, for the app's
         own resource and scope: mcp_oauth.app_grant; an assistant's never is) for a web session for whoever approved
-        it, which the app puts in its web view. The session is a sign-in's like any other (the same cookie, the app
-        lock's rules for a new one) but tied to the grant (it ends with it) and lasting APP_SESSION_SECONDS, never
-        renewed: the app asks for a new one each time it opens.
+        it, which the app puts in its web view. The session is a sign-in's like any other (the same cookie) but tied
+        to the grant (it ends with it) and lasting APP_SESSION_SECONDS, never renewed: the app asks for a new one each
+        time it opens, which replaces the grant's earlier one and takes over its app lock, locked (oidc.create_session).
 
         Like every change, it needs X-Runway: 1 (a page on another site can't send that without CORS approval, which
         Runway never gives) and passes the same-site check: the app sends no Origin, and a browser would need CORS
@@ -297,9 +297,10 @@ class Handler(BaseHTTPRequestHandler):
         if iss is not None and oidc.enabled():
             with db.session() as conn:
                 grant = mcp_oauth.app_grant(conn, self.headers.get("Authorization"), iss)
-                if grant is not None:
-                    made = oidc.create_session(conn, grant["sub"], grant["email"], oidc.user_name(conn, grant["sub"]),
-                                               APP_SESSION_SECONDS, grant["id"])
+                name = oidc.user_name(conn, grant["sub"]) if grant is not None else None
+            if grant is not None:
+                with db.session() as conn:   # a transaction of its own, which create_session starts (see there)
+                    made = oidc.create_session(conn, grant["sub"], grant["email"], name, APP_SESSION_SECONDS, grant["id"])
         if made is None:
             self.close_connection = True
             return self._json(401, {"error": "Sign in to Runway again.", "login": "/auth/login"})
