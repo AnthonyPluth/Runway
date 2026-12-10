@@ -60,6 +60,23 @@ describe("Stores card", () => {
     expect(screen.getByLabelText("Read Carta")).toHaveValue("7");
   });
 
+  it("shows why a sign-in didn't open for a store not set up", async () => {
+    // Signing out left the store's data on the phone (WebKit refused to delete it yet): the sheet doesn't open on it.
+    const refused = status({ stores: [
+      st("amazon", "Amazon", "notSetUp", { last: { ok: false, at: iso(10e3), message: "Couldn't finish signing out of Amazon on this phone yet. Try again in a moment." } }),
+      st("target", "Target", "notSetUp"), st("costco", "Costco", "notSetUp"), st("carta", "Carta", "notSetUp"),
+    ] });
+    bridge(status({ stores: [st("amazon", "Amazon", "notSetUp"), st("target", "Target", "notSetUp"), st("costco", "Costco", "notSetUp"), st("carta", "Carta", "notSetUp")] }));
+    render(StoresCard);
+    await waitFor(() => expect(row("amazon")).not.toBeNull());
+    const button = within(row("amazon")).getByRole("button", { name: "Sign in" });
+    post.mockResolvedValueOnce(refused);
+    await userEvent.click(button);
+    await waitFor(() => expect(row("amazon").textContent).toContain("Couldn't finish signing out of Amazon on this phone yet. Try again in a moment."));
+    expect(row("amazon").textContent).toContain("Not set up");
+    expect(sent()).toContainEqual({ op: "signIn", store: "amazon" });
+  });
+
   it("says a signed-in store has nothing yet, and shows a failed import as an error", async () => {
     bridge(status({ stores: [
       st("amazon", "Amazon", "signedIn"),

@@ -45,7 +45,7 @@
           <div class="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
             <b class="text-sm">{s.name}</b>
             <span class="text-xs text-muted-foreground">
-              {#if s.state === "notSetUp"}Not set up
+              {#if s.state === "notSetUp"}Not set up{#if s.last && !s.last.ok} · <span class="text-destructive">{s.last.message}</span>{/if}
               {:else if s.state === "importing"}{s.progress || "Importing…"}
               {:else if s.state === "needsSignIn"}<span class={warnText}>Needs sign-in</span>{s.last ? ` · ${s.last.message}` : ""}
               {:else if !s.last}Signed in, not imported yet
