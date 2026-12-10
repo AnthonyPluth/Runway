@@ -409,8 +409,10 @@ def session_user(conn, token: str | None, cut_off=None) -> dict | None:
     why = access_lapsed(conn, row["sub"], row["email"]) if app else None
     if why and cut_off is not None:
         cut_off(conn, row["grant_id"], why)
-    if why or row["expires"] < time.time() or not still_allowed(row["email"]) or not _grant_live(conn, row["grant_id"]):
-        conn.execute(delete(AuthSession).where(AuthSession.token_hash == row["token_hash"]))
+    ended = why or not still_allowed(row["email"]) or not _grant_live(conn, row["grant_id"])
+    if ended or row["expires"] < time.time():
+        if ended or not app:   # an app session that merely ran out is kept, with its lock, for the next one to take over
+            conn.execute(delete(AuthSession).where(AuthSession.token_hash == row["token_hash"]))
         return None
     return {"sub": row["sub"], "email": row["email"], "name": row["name"]}
 
@@ -504,7 +506,9 @@ def logout(conn, token: str | None) -> str:
         except secretbox.SecretError:
             id_token = None   # only a hint for the provider's sign-out page
         conn.execute(delete(AuthSession).where(AuthSession.token_hash == _hash(token)))
-    conn.execute(delete(AuthSession).where(AuthSession.expires < time.time()))
+    # The iPhone app's sessions that ran out stay until the app's next one replaces them (create_session), so their
+    # app lock carries over; they end with their grant (mcp_oauth.revoke_grant).
+    conn.execute(delete(AuthSession).where(AuthSession.expires < time.time(), AuthSession.grant_id.is_(None)))
     end = provider_sign_out()
     if end and id_token:
         end += "&" + urllib.parse.urlencode({"id_token_hint": id_token})
