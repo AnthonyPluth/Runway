@@ -685,30 +685,56 @@ class MigrationTests(unittest.TestCase):
                              & {col["name"] for col in sa.inspect(c).get_columns("plaid_items")})
             self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM plaid_items").scalar(), 5)
 
+    def test_0051_drops_app_locks_and_keeps_the_sign_ins(self):
+        from alembic import command
+        db.init(self.path)
+        tables = lambda c: set(sa.inspect(c).get_table_names())
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0050")
+        with db.engine(self.path).begin() as c:
+            self.assertIn("app_locks", tables(c))
+            c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
+                              "VALUES ('h1', 'u1', 'me@example.com', 1, 2), ('h2', 'u1', 'me@example.com', 1, 2)")
+            c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, unlocked_until, "
+                              "created, key_share) VALUES ('dev_1', 'h1', 'Y3JlZA', 'a2V5', -7, 60, 5.5, 1, 'enc:v1:x')")
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:
+            self.assertNotIn("app_locks", tables(c))   # the lock and its key share go...
+            self.assertEqual(c.exec_driver_sql("SELECT token_hash FROM auth_sessions ORDER BY token_hash").fetchall(),
+                             [("h1",), ("h2",)])     # ... the sign-ins stay, as if it had never been on
+        with db.engine(self.path).begin() as c:   # and back down: the table again, empty, as 0044 left it
+            command.downgrade(db.alembic_config(c), "0050")
+            self.assertIn("key_share", {col["name"] for col in sa.inspect(c).get_columns("app_locks")})
+            self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM app_locks").scalar(), 0)
+            c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, created) "
+                              "VALUES ('dev_2', 'h2', 'Y3JlZA', 'a2V5', -7, 60, 1)")
+            c.exec_driver_sql("DELETE FROM auth_sessions WHERE token_hash = 'h2'")   # and it goes with its sign-in again
+            self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM app_locks").scalar(), 0)
+
     def test_0044_adds_the_key_share_to_app_locks_and_it_goes_with_the_row(self):
         from alembic import command
         db.init(self.path)
+        cols = lambda c: {col["name"] for col in sa.inspect(c).get_columns("app_locks")}
         with db.engine(self.path).begin() as c:
             command.downgrade(db.alembic_config(c), "0043")
         with db.engine(self.path).begin() as c:
-            self.assertNotIn("key_share", {col["name"] for col in sa.inspect(c).get_columns("app_locks")})
+            self.assertNotIn("key_share", cols(c))
             c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
                               "VALUES ('h1', 'u1', 'me@example.com', 1, 2)")
             c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, unlocked_until, "
                               "created) VALUES ('dev_1', 'h1', 'Y3JlZA', 'a2V5', -7, 60, 5.5, 1)")
-        with db.engine(self.path).begin() as c:
-            command.upgrade(db.alembic_config(c), "head")
-        self.assertEqual(drift(self.path), [])
-        with db.session(self.path) as conn:
-            row = conn.execute(select(schema.app_locks)).fetchone()
-            self.assertEqual((row["id"], row["credential_id"], row["unlocked_until"], row["key_share"]),
-                             ("dev_1", "Y3JlZA", 5.5, None))   # the lock as it was, without a share until asked
-            conn.execute(sa.update(schema.app_locks).values(key_share="enc:v1:x"))
-            conn.execute(sa.delete(schema.auth_sessions))   # the share goes with the row, which goes with the sign-in
-            self.assertEqual(conn.execute(select(func.count()).select_from(schema.app_locks)).scalar(), 0)
+        with db.engine(self.path).begin() as c:   # to 0044 only: 0051 drops the table
+            command.upgrade(db.alembic_config(c), "0044")
+            self.assertEqual(c.exec_driver_sql("SELECT id, credential_id, unlocked_until, key_share FROM app_locks").fetchall(),
+                             [("dev_1", "Y3JlZA", 5.5, None)])   # the lock as it was, without a share until asked
+            c.exec_driver_sql("UPDATE app_locks SET key_share = 'enc:v1:x'")
+            c.exec_driver_sql("DELETE FROM auth_sessions")   # the share goes with the row, which goes with the sign-in
+            self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM app_locks").scalar(), 0)
         with db.engine(self.path).begin() as c:   # and back down
             command.downgrade(db.alembic_config(c), "0043")
-            self.assertNotIn("key_share", {col["name"] for col in sa.inspect(c).get_columns("app_locks")})
+            self.assertNotIn("key_share", cols(c))
             self.assertIn("app_locks", sa.inspect(c).get_table_names())
 
     def test_0043_adds_app_locks_that_go_with_their_sign_in(self):
@@ -720,23 +746,23 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn("app_locks", sa.inspect(c).get_table_names())
             c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
                               "VALUES ('h1', 'u1', 'me@example.com', 1, 2), ('h2', 'u1', 'me@example.com', 1, 2)")
+        with db.engine(self.path).begin() as c:   # to 0043 only: 0051 drops the table
+            command.upgrade(db.alembic_config(c), "0043")
         with db.engine(self.path).begin() as c:
-            command.upgrade(db.alembic_config(c), "head")
-        self.assertEqual(drift(self.path), [])
-        with db.session(self.path) as conn:
-            self.assertEqual(conn.execute(select(func.count()).select_from(schema.auth_sessions)).scalar(), 2)   # sign-ins stay
-            lock = {"credential_id": "Y3JlZA", "public_key": "a2V5", "alg": -7, "idle": 60, "created": 1.0}
-            conn.execute(insert(schema.app_locks).values(id="dev_1", session="h1", **lock))
-            self.assertEqual(conn.execute(select(schema.app_locks.c.sign_count, schema.app_locks.c.unlocked_until)).fetchone()[:],
+            self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM auth_sessions").scalar(), 2)   # sign-ins stay
+            ins = ("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, created) "
+                   "VALUES ('{}', '{}', 'Y3JlZA', 'a2V5', -7, 60, 1)")
+            c.exec_driver_sql(ins.format("dev_1", "h1"))
+            self.assertEqual(c.exec_driver_sql("SELECT sign_count, unlocked_until FROM app_locks").fetchone()[:],
                              (0, None))   # a new lock: no counter yet, and locked
             with self.assertRaises(sa.exc.IntegrityError):   # a lock belongs to a sign-in that's there
-                with conn.sa.begin_nested():
-                    conn.execute(insert(schema.app_locks).values(id="dev_2", session="nobody", **lock))
+                with c.begin_nested():
+                    c.exec_driver_sql(ins.format("dev_2", "nobody"))
             with self.assertRaises(sa.exc.IntegrityError):   # and a sign-in has one at most
-                with conn.sa.begin_nested():
-                    conn.execute(insert(schema.app_locks).values(id="dev_3", session="h1", **lock))
-            conn.execute(sa.delete(schema.auth_sessions).where(schema.auth_sessions.c.token_hash == "h1"))   # and goes with it
-            self.assertEqual(conn.execute(select(func.count()).select_from(schema.app_locks)).scalar(), 0)
+                with c.begin_nested():
+                    c.exec_driver_sql(ins.format("dev_3", "h1"))
+            c.exec_driver_sql("DELETE FROM auth_sessions WHERE token_hash = 'h1'")   # and goes with it
+            self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM app_locks").scalar(), 0)
         with db.engine(self.path).begin() as c:   # and back down
             command.downgrade(db.alembic_config(c), "0042")
             self.assertNotIn("app_locks", sa.inspect(c).get_table_names())
