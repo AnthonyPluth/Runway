@@ -6,6 +6,8 @@ import io
 import os
 import threading
 import zipfile
+from dataclasses import dataclass
+from typing import Literal
 
 from sqlalchemy import select
 
@@ -146,8 +148,19 @@ def api_retail_candidates(conn, _q, _b, charge_id):
         raise ApiError(str(e), 404) from e
 
 
-# The browser extension's calls (/api/ext/...), signed with its key rather than a sign-in. Each takes one page the
-# extension read from the store, and says what to fetch next.
+# The browser extension's calls (/api/ext/...), signed with its key rather than a sign-in, or Runway for iPhone's, signed
+# with its OAuth access token (Handler._extension). Each takes one page the extension (or the app) read from the store,
+# and says what to fetch next.
+
+@dataclass(frozen=True)
+class ExtCaller:
+    """Who made an /api/ext/ call: the extension's key ("key"; `sub` is the key's maker with sign-in, None without it
+    or for a key made before keys had owners: key_owner) or Runway for iPhone ("app"; `sub` is whoever approved it).
+    Both may do the same; only who hears about it and what Settings says did the import differ."""
+    via: Literal["key", "app"]
+    sub: str | None
+
+
 TARGET_DETAIL_URLS = {
     # {base} is Target's order API as the extension found it on target.com, {key} its API key, {order} the order.
     "store": ["{base}/{order}/store_order_details?key={key}"],
@@ -197,7 +210,7 @@ TARGET_HISTORY = {
 }
 
 
-def ext_start(conn, body):
+def ext_start(conn, body, _caller: ExtCaller):
     r = body.get("retailer")
     if r not in retail.RETAILERS:
         raise retail.RetailError("Unknown store")
@@ -208,27 +221,27 @@ def ext_start(conn, body):
             "version": os.environ.get("RUNWAY_VERSION") or "dev"}
 
 
-def ext_amazon_transactions(conn, body):
+def ext_amazon_transactions(conn, body, _caller: ExtCaller):
     seen, data, page = body.get("seen"), body.get("data"), body.get("page")
     return retail.amazon_transactions(conn, str(body.get("html") or ""), seen if isinstance(seen, dict) else None,
                                       data=data if isinstance(data, dict) else None,
                                       page=page if isinstance(page, dict) else None)
 
 
-def ext_amazon_order(conn, body):
+def ext_amazon_order(conn, body, _caller: ExtCaller):
     return retail.amazon_order(conn, str(body.get("order_number") or ""), str(body.get("html") or ""),
                                final=body.get("final", True) is not False)
 
 
-def ext_costco_history(conn, body):
+def ext_costco_history(conn, body, _caller: ExtCaller):
     return retail.costco_history(conn, body.get("data"))
 
 
-def ext_target_history(conn, body):
+def ext_target_history(conn, body, _caller: ExtCaller):
     return retail.target_history(conn, body.get("data"), body.get("purchase_type"))
 
 
-def ext_target_order(conn, body):
+def ext_target_order(conn, body, _caller: ExtCaller):
     return retail.target_order(conn, str(body.get("order_number") or ""), body.get("data"),
                                final=body.get("final", True) is not False)
 
@@ -264,53 +277,71 @@ def _categorize_later(retailer: str) -> None:
 EXT_SIGNIN_STORES = {**retail.NAMES, "carta": "Carta"}   # the stores the extension may need you to sign in to
 
 
-def _key_owner(conn) -> str | None:
+def key_owner(conn) -> str | None:
     """Whose devices hear about the extension: the key's maker with sign-in (their key ends with their access, so a
     call here is still theirs), and every device without it (notify.person)."""
     owner = retail.token_owner(conn)
     return owner["sub"] if owner and oidc.enabled() else None
 
 
-def ext_signin(conn, body):
+def _via(caller: ExtCaller) -> str | None:
+    """What an import notes did it (sk.retail_last_via): "app" for Runway for iPhone, nothing for the extension."""
+    return "app" if caller.via == "app" else None
+
+
+def ext_signin(conn, body, caller: ExtCaller):
     """The extension's import out of sight stopped for a sign-in to a store, and opened that store's sign-in page:
     tell the key's maker on their devices (once until the import carries on: notify.ext_signin). The reply says
-    whether anything was delivered, so the extension doesn't say it was when it wasn't."""
+    whether anything was delivered, so the extension doesn't say it was when it wasn't. Runway for iPhone shows its
+    own prompt, so its call sends nothing ("why": "app")."""
     retailer = body.get("retailer")
     if not isinstance(retailer, str) or retailer not in EXT_SIGNIN_STORES:
         raise retail.RetailError("Unknown store")
-    r = notify.ext_signin(conn, retailer, EXT_SIGNIN_STORES[retailer], _key_owner(conn))
+    if caller.via == "app":
+        return {"notified": False, "why": "app"}
+    r = notify.ext_signin(conn, retailer, EXT_SIGNIN_STORES[retailer], caller.sub)
     return {"notified": r["sent"] > 0, "why": r["why"]}
 
 
-def ext_finish(conn, body):
+def ext_finish(conn, body, caller: ExtCaller):
     """Matches and answers straight away; categorizing the new items (the AI model can take a while, longer than
-    the browser lets the extension wait) carries on after the answer, once this request's writes are saved."""
+    the browser lets the extension wait) carries on after the answer, once this request's writes are saved. A
+    complete import notes whether Runway for iPhone did it (retail.finish's `via`)."""
     retailer = body.get("retailer")
-    out = retail.finish(conn, retailer, complete=body.get("complete", True) is not False, categorize_now=False)
-    notify.ext_resumed(conn, retailer, _key_owner(conn))
+    out = retail.finish(conn, retailer, complete=body.get("complete", True) is not False, categorize_now=False,
+                        via=_via(caller))
+    notify.ext_resumed(conn, retailer, caller.sub)
     conn.commit()
     _categorize_later(retailer)
     return out
 
 
-def ext_carta_data(conn, body):
+def ext_carta_data(conn, body, _caller: ExtCaller):
     try:
         return carta_web.ingest(conn, str(body.get("url") or ""), body.get("data"))
     except carta_web.CartaWebError as e:
         raise retail.RetailError(str(e)) from e
 
 
-def ext_carta_finish(conn, body):
-    out = carta_web.finish(conn)
-    notify.ext_resumed(conn, "carta", _key_owner(conn))
+def ext_carta_finish(conn, body, caller: ExtCaller):
+    out = carta_web.finish(conn, via=_via(caller))
+    notify.ext_resumed(conn, "carta", caller.sub)
     return out
 
 
+def ext_status(conn, body, _caller: ExtCaller):
+    """Charges still without a transaction, now (you may have matched some yourself since the last import), and when
+    each store (and Carta) was last imported in full: a local date and time for a store, a day for Carta, or None."""
+    return {"unmatched": {r: retail.unmatched_count(conn, r) for r in retail.RETAILERS},
+            "last": {**{r: db.get_setting(conn, sk.retail_last(r)) for r in retail.RETAILERS},
+                     "carta": db.get_setting(conn, sk.CARTA_WEB_LAST)}}
+
+
+# Each takes (conn, body, caller: ExtCaller).
 EXT_ROUTES = {
-    "/api/ext/ping": lambda conn, body: {"ok": True},
-    # Charges still without a transaction, now (you may have matched some yourself since the last import).
-    "/api/ext/status": lambda conn, body: {"unmatched": {r: retail.unmatched_count(conn, r) for r in retail.RETAILERS}},
-    "/api/ext/carta/start": lambda conn, body: carta_web.start(conn),
+    "/api/ext/ping": lambda conn, body, _caller: {"ok": True},
+    "/api/ext/status": ext_status,
+    "/api/ext/carta/start": lambda conn, body, _caller: carta_web.start(conn),
     "/api/ext/carta/data": ext_carta_data,
     "/api/ext/carta/finish": ext_carta_finish,
     "/api/ext/start": ext_start,
