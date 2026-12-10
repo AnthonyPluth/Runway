@@ -215,7 +215,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#budget`.
 - **Widths:** phone, desktop.
-- **Touches:** `Edit Coffee & Snacks budget`, `This month only`, `Cancel`, `Edit Shopping budget`.
+- **Touches:** `Show Groceries subcategories`, `Hide Groceries subcategories`, `Edit Coffee & Snacks budget`, `This month only`, `Cancel`, `Edit Shopping budget`.
 - **Expects to see:** `Used in months without their own amount`, `only. Other months keep $`, `This month only`.
 - **Drive it:** `tools/control flow budget-edit`; or `make verify PAGES="budget-edit"`.
 

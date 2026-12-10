@@ -47,7 +47,10 @@ async function editBudget(name: string, amount: string) {
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
 }
 
+const showSubs = async (name: string) => { await userEvent.click(screen.getByRole("button", { name: `Show ${name} subcategories` })); };
+
 beforeEach(() => {
+  try { localStorage.removeItem("runway.budget.open"); } catch { /* none */ }
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-15T12:00:00") });
   vi.mocked(api).mockReset();
   vi.mocked(toast.error).mockClear();
@@ -96,6 +99,7 @@ describe("Budget page", () => {
       return title;
     };
     const got = [];
+    await showSubs("Groceries");
     for (const name of ["Groceries", "Produce", "Bakery", "Gas", "Pets"]) got.push(await accountOf(name));
     expect(got).toEqual(["Visa", "Visa", "Amex", "Checking", null]);
   });
@@ -104,6 +108,78 @@ describe("Budget page", () => {
     serve(month({ categories: [cat("Groceries", { budget: 100, carried: 900, available: 1000, spent: 150, left: 850, rollover_from: "2026-01" })] }));
     render(Budget);
     expect(await screen.findByText(/under pace$/)).toBeInTheDocument();
+  });
+
+  describe("subcategories under their parent", () => {
+    const open = () => { try { return JSON.parse(localStorage.getItem("runway.budget.open") ?? "[]") as string[]; } catch { return []; } };
+
+    it("are collapsed by default, and open and close from the parent's button, which keeps its place in the list", async () => {
+      serve(month());
+      render(Budget);
+      await screen.findByText("Spent in budgeted categories");
+      expect(screen.queryByRole("link", { name: "Produce" })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Groceries" })).toBeInTheDocument();
+      await showSubs("Groceries");
+      expect(screen.getByRole("link", { name: "Produce" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Hide Groceries subcategories" })).toHaveAttribute("aria-expanded", "true");
+      await userEvent.click(screen.getByRole("button", { name: "Hide Groceries subcategories" }));
+      expect(screen.queryByRole("link", { name: "Produce" })).not.toBeInTheDocument();
+    });
+
+    it("keep the parent's rolled-up figures while collapsed (its spent already includes theirs)", async () => {
+      serve(month());
+      render(Budget);
+      await screen.findByText("Spent in budgeted categories");
+      expect(field("Groceries")).toHaveTextContent("$300 left");
+      expect(field("Groceries")).toHaveAttribute("title", expect.stringContaining("$200 spent of $500"));
+    });
+
+    it("say so on the parent while collapsed when one is over budget", async () => {
+      serve(month({ categories: [
+        cat("Groceries", { budget: 500, spent: 200, left: 300, has_children: true }),
+        cat("Produce", { parent: "Groceries", path: ["Groceries", "Produce"], depth: 1, top: "Groceries", budget: 30, spent: 50, left: -20 }),
+      ] }));
+      render(Budget);
+      const b = await screen.findByRole("button", { name: "Show Groceries subcategories, 1 subcategory over budget" });
+      expect(b.querySelector("[data-subs-over]")).not.toBeNull();
+    });
+
+    it("group under the parent's name when the parent has no budget of its own", async () => {
+      serve(month({ categories: [
+        cat("Groceries", { spent: 80, has_children: true }),
+        cat("Produce", { parent: "Groceries", path: ["Groceries", "Produce"], depth: 1, top: "Groceries", budget: 30, spent: 20, left: 10 }),
+      ] }));
+      render(Budget);
+      await screen.findByText("Spent in budgeted categories");
+      const budgets = screen.getByRole("heading", { name: "Budgets" }).closest("section")!;
+      expect(within(budgets).getByRole("link", { name: "Groceries" })).toBeInTheDocument();
+      expect(within(budgets).queryByRole("link", { name: "Produce" })).not.toBeInTheDocument();
+      await showSubs("Groceries");
+      expect(within(budgets).getByRole("link", { name: "Produce" })).toBeInTheDocument();
+    });
+
+    it("are remembered on the device, per parent", async () => {
+      serve(month());
+      const { unmount } = render(Budget);
+      await screen.findByText("Spent in budgeted categories");
+      await showSubs("Groceries");
+      expect(open()).toEqual(["Groceries"]);
+      unmount();
+      render(Budget);
+      expect(await screen.findByRole("link", { name: "Produce" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Hide Groceries subcategories" }));
+      expect(open()).toEqual([]);
+    });
+
+    it("still work when the device keeps nothing", async () => {
+      const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+      serve(month());
+      render(Budget);
+      await screen.findByText("Spent in budgeted categories");
+      await showSubs("Groceries");
+      expect(screen.getByRole("link", { name: "Produce" })).toBeInTheDocument();
+      spy.mockRestore();
+    });
   });
 
   it("puts the even-pace marker halfway through today", async () => {
@@ -216,6 +292,7 @@ describe("Budget page", () => {
     });
     render(Budget);
     await screen.findByText("Spent in budgeted categories");
+    await showSubs("Groceries");
     await editBudget("Produce", "350");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Produce: usual amount $350 a month · Groceries usual amount raised to $550"));
     expect(toast.success).toHaveBeenCalledTimes(1);

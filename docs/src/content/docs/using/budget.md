@@ -15,7 +15,9 @@ At the top, what you've spent in the budgeted categories, what's left of the bud
 
 - Each category is one line: its name (click it to see its transactions, with what's still coming above them), a bar and one figure. The names share a column, so the bars line up.
 - A budget's bar shows what's spent against the budget, then, shaded, what's still coming this month (recurring items not yet paid, on cards too), with a tick for how far through the month it is. The figure says what's **left** (`$297 left`) or how far **over** it is (`$42 over`, with the bar turning red), so the state is never colour alone. A budget that would go over once what's still coming is paid says so with a ▲; hover the figure for the details, such as what's spent of the budget and what's still coming.
-- A subcategory's budget is its own line under its parent's, indented; a parent grows to cover its subcategories' budgets. A subcategory without a budget shows what's spent.
+- A category with subcategories has a chevron button after its name. Its subcategories are folded into it, so the line shows the whole category (what's spent in it already includes them); press the button, or Enter or Space, to show their lines, indented under it. If one of them is over its budget, a red ▲ sits beside the chevron while they're folded. Which categories are open is remembered on that device. A parent grows to cover its subcategories' budgets; a subcategory without a budget shows what's spent, and one whose parent has no budget of its own still sits under the parent's name.
+
+![The Budgets card with Groceries open to show its subcategories](../../../../../screenshots/flow-budget-edit-subcategories-desktop.png)
 - The Not budgeted card lists the categories with spending but no budget, with a bar for each one's share of that spending. **Another category…** at the bottom sets a budget for one that hasn't spent anything yet.
 - An income category can have a budget too, for what you expect to come in. It has its own green Income card, says what's still **to come**, and never counts toward what's budgeted or the forecast.
 

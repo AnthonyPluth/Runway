@@ -10,6 +10,7 @@
   import { barWidth, fmt, fmt0, monthLabel, monthShort } from "$lib/format";
   import { viewport } from "$lib/phone.svelte";
   import Repeat from "@lucide/svelte/icons/repeat";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import { cn } from "$lib/utils";
   import { commas } from "$lib/commas";
@@ -30,11 +31,13 @@
   // `income`: an income category, whose budget is what's expected to come in and `spent` what has. More is good: its
   // bar is green, going over isn't a warning, and it has no rollover or card.
   // `share`: a row without a budget gets a muted bar of this share (0–1) of the spending in the same card, none when it's undefined.
+  // `toggle`: a category with subcategories has a button after its name that shows or hides them (`expanded`); `over` is how
+  // many of them are over budget, said beside the button while they are hidden.
   // `locked`: the page isn't sure these figures are the month it's showing (another month is loading, or a reload
   // failed), so every control that changes a budget is off until it is.
   // `onchanged` reloads the page after a change (and after a failed reset, so the row shows what's saved).
-  let { c, month, sub = false, budgets = false, income = false, share, pace, payAccounts, account = null, locked = false, onchanged }: {
-    c: BudgetCategory; month: string; sub?: boolean; budgets?: boolean; income?: boolean; share?: number; pace: number; payAccounts: PayAccount[];
+  let { c, month, sub = false, budgets = false, income = false, share, toggle, pace, payAccounts, account = null, locked = false, onchanged }: {
+    c: BudgetCategory; month: string; sub?: boolean; budgets?: boolean; income?: boolean; share?: number; toggle?: { expanded: boolean; over: number; onclick: () => void }; pace: number; payAccounts: PayAccount[];
     account?: string | null; locked?: boolean; onchanged: () => void;
   } = $props();
 
@@ -206,8 +209,18 @@
 </script>
 
 <div class="flex h-10 items-center gap-3 phone:gap-2.5" data-budget-row>
-  <a href="#transactions" onclick={open} title={c.name}
-    class={cn("-my-0.5 flex h-11 w-32 shrink-0 items-center rounded-md hover:underline sm:my-0 sm:h-9 sm:w-36", sub ? "pl-3 text-muted-foreground" : "text-foreground")}><span class="truncate">{c.name}</span></a>
+  <div class="flex w-32 shrink-0 items-center sm:w-40">
+    <a href="#transactions" onclick={open} title={c.name}
+      class={cn("-my-0.5 flex h-11 min-w-0 flex-1 items-center rounded-md hover:underline sm:my-0 sm:h-9", sub ? "pl-3 text-muted-foreground" : "text-foreground")}><span class="truncate">{c.name}</span></a>
+    {#if toggle}
+      <button type="button" onclick={toggle.onclick} aria-expanded={toggle.expanded} data-subs-toggle
+        aria-label={`${toggle.expanded ? "Hide" : "Show"} ${c.name} subcategories${!toggle.expanded && toggle.over ? `, ${toggle.over} ${toggle.over === 1 ? "subcategory" : "subcategories"} over budget` : ""}`}
+        class="-my-0.5 -mr-1.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:my-0 sm:h-9 sm:w-9">
+        {#if !toggle.expanded && toggle.over}<span class="text-xs text-destructive" aria-hidden="true" data-subs-over>▲</span>{/if}
+        <ChevronRight class={cn("size-4 transition-transform motion-reduce:transition-none", toggle.expanded && "rotate-90")} aria-hidden="true" />
+      </button>
+    {/if}
+  </div>
   {#if c.budget != null}
     <div class="relative h-2.5 min-w-0 flex-1 rounded-full bg-foreground/10" role="img" title={detail}
       aria-label={income ? `${Math.round(pct * 100)}% of expected income received${coming ? `, ${Math.round(expShare * 100)}% more scheduled` : ""}`

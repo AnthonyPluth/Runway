@@ -2,6 +2,14 @@
   import { actGet, errMsg } from "$lib/act";
   // The month you're looking at survives redraws (a sync, moving to Transactions and back), like the classic app.
   let budgetMonth: string | null = null;
+  // Which categories have their subcategories showing: collapsed unless opened, remembered on this device.
+  const OPEN_KEY = "runway.budget.open";
+  function loadOpen(): Set<string> {
+    try {
+      const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as unknown;
+      return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    } catch { return new Set(); }   // storage unavailable or not ours: everything collapsed
+  }
 </script>
 
 <script lang="ts">
@@ -27,6 +35,13 @@
   let b = $state<BudgetMonth | null>(null);
   let failure = $state<{ month: string; message: string } | null>(null);
   let loading = $state(false);
+  let opened = $state(loadOpen());
+  function toggleOpen(name: string) {
+    const next = new Set(opened);
+    if (!next.delete(name)) next.add(name);
+    opened = next;
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify([...next])); } catch { /* not remembered: it still works until the page is left */ }
+  }
 
   // Load the month again after every change; what's on screen stays until the new numbers arrive
   // (and only the latest request draws, if you click through months quickly).
@@ -129,8 +144,12 @@
 </script>
 
 {#snippet family(f: Family, budgets: boolean, bm: BudgetMonth, pace: number, income = false, total = 0)}
-  {#each [f.top, ...f.kids.filter((k) => budgets || k.spent > 0.005)] as c (c.name)}
+  {@const kids = f.kids.filter((k) => budgets || k.spent > 0.005)}
+  {@const expanded = opened.has(f.top.name)}
+  {@const overKids = kids.filter((k) => k.budget != null && k.spent > (k.available ?? k.budget) + 0.005).length}
+  {#each [f.top, ...(kids.length && !expanded ? [] : kids)] as c (c.name)}
     <BudgetRow {c} month={bm.month} sub={c !== f.top} {budgets} {income} {pace} payAccounts={bm.pay_accounts} account={income ? null : accountOf(c, bm)}
+      toggle={c === f.top && kids.length ? { expanded, over: income ? 0 : overKids, onclick: () => toggleOpen(f.top.name) } : undefined}
       share={!income && !budgets && total > 0 ? Math.max(0, c.spent) / total : undefined} {locked} onchanged={refresh} />
   {/each}
 {/snippet}

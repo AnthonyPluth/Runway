@@ -48,7 +48,41 @@ describe("BudgetRow", () => {
   it("has no emoji: just the category's name, in a column of fixed width so the bars line up", () => {
     const { container } = render(BudgetRow, { c: cat(), month: "2026-03", pace: 0.5, payAccounts: pay, onchanged: vi.fn() });
     expect(container.querySelector("span[aria-hidden]")).toBeNull();
-    expect(screen.getByRole("link", { name: "Groceries" })).toHaveClass("w-32", "sm:w-36", "shrink-0");
+    expect(screen.getByRole("link", { name: "Groceries" }).parentElement).toHaveClass("w-32", "sm:w-40", "shrink-0");
+  });
+
+  describe("a category with subcategories", () => {
+    const toggle = (over = 0, expanded = false) => ({ expanded, over, onclick: vi.fn() });
+
+    it("has a button after its name that says whether they show, and is operable from the keyboard", async () => {
+      const t = toggle();
+      setup(cat(), { toggle: t });
+      const b = screen.getByRole("button", { name: "Show Groceries subcategories" });
+      expect(b).toHaveAttribute("aria-expanded", "false");
+      expect(b).toHaveClass("h-11", "w-11");
+      b.focus();
+      await userEvent.keyboard("{Enter}");
+      await userEvent.keyboard(" ");
+      expect(t.onclick).toHaveBeenCalledTimes(2);
+    });
+
+    it("says Hide once open, and has no ▲ then", () => {
+      setup(cat(), { toggle: toggle(2, true) });
+      const b = screen.getByRole("button", { name: "Hide Groceries subcategories" });
+      expect(b).toHaveAttribute("aria-expanded", "true");
+      expect(b.querySelector("[data-subs-over]")).toBeNull();
+    });
+
+    it("shows a red ▲, and says how many are over, while they are hidden", () => {
+      setup(cat(), { toggle: toggle(2) });
+      const b = screen.getByRole("button", { name: "Show Groceries subcategories, 2 subcategories over budget" });
+      expect(b.querySelector("[data-subs-over]")).toHaveClass("text-destructive");
+    });
+
+    it("has no button without subcategories", () => {
+      setup();
+      expect(screen.queryByRole("button", { name: /subcategories/ })).not.toBeInTheDocument();
+    });
   });
 
   it("shows what's left as a button, named with the budget's amount, its scope and what it says", () => {
@@ -62,7 +96,7 @@ describe("BudgetRow", () => {
   it("is a single line of fixed height, with the figure after the bar", () => {
     setup(cat({ budget: 12000, left: 11800 }), { budgets: true });
     expect(field()).toHaveTextContent("$11,800 left");
-    const line = screen.getByRole("link", { name: "Groceries" }).parentElement!;
+    const line = screen.getByRole("link", { name: "Groceries" }).parentElement!.parentElement!;
     expect(line).toHaveClass("h-10");
     expect(line.className).not.toMatch(/flex-wrap/);
     expect(line.lastElementChild).toBe(field());
