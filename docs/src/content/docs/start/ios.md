@@ -29,6 +29,21 @@ Each time the app opens, it calls `POST /auth/app-session` with its access token
 
 The same token also opens the store imports the [browser extension](/Runway/using/browser-extension/) uses (`/api/ext/*`), for the app's own imports from Amazon, Target, Costco and Carta, and nothing else; a proxy in front of Runway must let those calls through, as it does for the extension.
 
+## Store imports (Amazon, Target, Costco, Carta)
+
+The app can do what the [browser extension](/Runway/using/browser-extension/) does, without a computer: it reads your Amazon, Target and Costco orders and your Carta grants with your sign-in to each store, and sends them to your Runway, which reads them exactly as it reads the extension's.
+
+:::caution[Not tried on a phone yet]
+None of the store imports has run on a phone or against a real store yet: they are built and unit-tested in CI only. Bot checks at Costco and Amazon are the main unknown. Until they have been tried on a phone (through TestFlight), keep the extension for your imports. They also need a Runway with sign-in turned on, of a version that takes the app's sign-in on the extension's routes (`/api/ext/`); an older one makes the Stores card say Runway needs an update.
+:::
+
+In the app, open **Settings → Connections**: the **Stores** card (shown only in the app) lists each store with its state, **Sign in**, **Import now** and **Sign out**, and how often Carta is read.
+
+- **Signing in.** **Sign in** opens the store's own page in a sheet titled "Sign in to <store>", showing the address you are on. You type your password into the store's page, as in Safari; Password AutoFill and text-message codes should work as in any app's web page. Once the page is past the store's sign-in, the sheet closes itself and the import starts. The app never reads the page's fields and never sends your store sign-in to Runway: only the pages the extension also sends. "Sign in with Google" inside an app's web page is refused by Google, and passkeys may not work there, so sign in to the store with its own password.
+- **When imports run.** iOS gives apps no dependable time in the background, so imports run only while the app is open: when you open it, each store you signed in to whose last import is more than about a day old is imported, one at a time (Carta: every day, about once a week or about once a month, as you choose). **Import now** imports one at once. Leaving the app stops an import cleanly; it carries on the next time you open it.
+- **When a store asks you to sign in again.** The store shows **Needs sign-in**. The first time, the sheet comes up by itself; after that, tap **Sign in**. Once you are through, the import carries on.
+- **Where your store sign-ins live.** Each store has its own website data on the phone, apart from Runway's and from every other store's. **Sign out** on a store deletes it. Signing out of Runway and back in to the same Runway keeps them; **Use another Runway**, or signing in to a different Runway, deletes them all.
+
 ## Signing out
 
 **Sign out** in the web app signs the app out too: the app revokes its refresh token, deletes the web view's data for your server and shows **You are signed out of Runway.** with a **Sign in** button. **Use another Runway**, on the screen the app shows when it can't reach your server, does the same. While the web app is showing, a `401` from your server's `/api/` makes the app ask for a new web session first (the old one may only have expired while the app was in the background) and reload; if your server refuses that, the app signs out the same way. So revoking the app's access on the server signs the app out the next time it asks for data. Signing out in a browser ends only that browser's session, not the app's. A revocation that can't reach the server is kept and tried again the next time the app opens.

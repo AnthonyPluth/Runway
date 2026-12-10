@@ -24,10 +24,10 @@ A matched transaction has a **receipt** badge on Transactions: click it to see w
 
 It sends pages only to the Runway address you set, and never sees your passwords.
 
-Once its version with store imports is out, [Runway for iPhone](/Runway/start/ios/) can do these imports instead, signed in as you rather than with a key (it's connected and
+[Runway for iPhone](/Runway/start/ios/#store-imports-amazon-target-costco-carta) can do these imports instead, signed in to each store inside the app so no browser has to stay open on a computer, and to Runway as you rather than with a key (it's connected and
 disconnected like an assistant: see [AI assistants](/Runway/using/mcp/#connecting)). When it did a store's last import,
 Settings says so: **imported … with Runway for iPhone**. It asks you to sign in to a store itself, so no notification is
-sent for it.
+sent for it. It runs the extension's own importers. It hasn't been tried on a phone or against a real store yet, so this extension is still the way to import.
 
 ## Install
 

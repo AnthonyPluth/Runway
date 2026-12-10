@@ -1,8 +1,8 @@
 // Where a store is read: a hidden frame (Chrome's offscreen document, Firefox's background page) or, failing that, a
 // background tab. HiddenPage and TabPage answer the same calls, so the importers don't care which they got. And
 // waiting for you to sign in to a store, in a tab, so its import can carry on.
-/* global withTimeout, storeUrl, PAGE_COMMANDS, checkedArgs, sleep, STORE_HOSTS, STORE_MATCHES, store, runway, signedInAt -- from the other files here (see background.js) */
-/* exported stopsImport, importStore, waitForSignIn, forgetSignIns, tabLoaded */
+/* global withTimeout, HiddenUnavailable, storeUrl, PAGE_COMMANDS, checkedArgs, sleep, STORE_HOSTS, STORE_MATCHES, store, runway, signedInAt -- from the other files here (see background.js) */
+/* exported importStore, waitForSignIn, forgetSignIns, tabLoaded */
 
 // ------------------------------------------------------------------------------------------------ pages
 //
@@ -19,14 +19,6 @@ const HIDDEN_RULE = 7101;
 const PAGE_CALL_MS = 90000;     // longest a store page may take to answer the extension (its own fetches stop at 45s)
 
 
-
-// Errors that end a store's import rather than skipping one order: signed out, a robot check, the store refusing
-// more reads for now, or the hidden page giving out (the import starts again in a tab).
-const stopsImport = (e) => e instanceof HiddenUnavailable || !!(e && (e.signin || e.limited || e.code === "signin" || e.code === "robot"));
-
-
-
-class HiddenUnavailable extends Error {}
 
 function waitForLoad(tabId, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {

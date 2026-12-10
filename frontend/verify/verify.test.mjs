@@ -41,6 +41,8 @@ describe("flowProblems", () => {
     expect(flowProblems({ ...ok, steps: [{ authenticator: "verified" }] })).toEqual(['step 1: authenticator needs "signed_in": true']);
     expect(flowProblems({ ...ok, signed_in: true, steps: [{ authenticator: "maybe" }] })).toEqual(["step 1: authenticator is verified or unverified"]);
     expect(flowProblems({ ...ok, signed_in: "yes" })).toEqual(["signed_in is true or false"]);
+    expect(flowProblems({ ...ok, fake_stores: true })).toEqual([]);
+    expect(flowProblems({ ...ok, fake_stores: "yes" })).toEqual(["fake_stores is true or false"]);
   });
 
   it("accepts a bank step with one of the stand-in bank's modes", () => {
