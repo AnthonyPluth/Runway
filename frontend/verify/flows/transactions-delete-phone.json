@@ -9,10 +9,10 @@
       "goto": "#transactions"
     },
     {
-      "wait_for": "[data-tx] button[aria-label^=\"Details for \"]"
+      "wait_for": "[data-tx] button[aria-haspopup=\"dialog\"]"
     },
     {
-      "click": "[data-tx] button[aria-label^=\"Details for \"]"
+      "click": "[data-tx] button[aria-haspopup=\"dialog\"]"
     },
     {
       "click": "button:has-text(\"Delete transaction\")"
@@ -33,10 +33,10 @@
       "goto": "#review"
     },
     {
-      "wait_for": "[data-tx] button[aria-label^=\"Details for \"]"
+      "wait_for": "[data-tx] button[aria-haspopup=\"dialog\"]"
     },
     {
-      "click": "[data-tx] button[aria-label^=\"Details for \"]"
+      "click": "[data-tx] button[aria-haspopup=\"dialog\"]"
     },
     {
       "click": "button:has-text(\"Delete transaction\")"

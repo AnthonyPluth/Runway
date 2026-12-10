@@ -32,11 +32,22 @@ const open = (list = [tx({ id: "z", payee: "Zulu" })], queue = [] as ReturnType<
   });
 const card = () => document.querySelector<HTMLElement>("[data-review-card]");
 
+const allActivity = async () => userEvent.click(await screen.findByRole("tab", { name: "All activity" }));
+
 describe("Transactions on a phone: Upcoming", () => {
+  it("on the Scheduled tab the projected items are the list, not a collapsed line", async () => {
+    open();
+    render(Transactions);
+    await userEvent.click(await screen.findByRole("tab", { name: "Scheduled" }));
+    expect(await screen.findByText("Bill 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Show upcoming/ })).not.toBeInTheDocument();
+  });
+
   it("is one 'Upcoming · N' line, collapsed, with the transactions in view", async () => {
     open();
     render(Transactions);
     await screen.findByText("Zulu");
+    await allActivity();
     const toggle = await screen.findByRole("button", { name: "Show upcoming, 3" });
     expect(screen.getByText("Upcoming · 3")).toBeInTheDocument();
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -46,6 +57,7 @@ describe("Transactions on a phone: Upcoming", () => {
   it("opens and closes with the button", async () => {
     open();
     render(Transactions);
+    await allActivity();
     await userEvent.click(await screen.findByRole("button", { name: "Show upcoming, 3" }));
     expect(screen.getByRole("button", { name: "Hide upcoming, 3" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Bill 1")).toBeInTheDocument();
@@ -56,6 +68,7 @@ describe("Transactions on a phone: Upcoming", () => {
   it("keeps the 'couldn’t load' notice and its Retry in view while nothing is shown", async () => {
     open(undefined, undefined, () => { throw new Error("down"); });
     render(Transactions);
+    await allActivity();
     const note = await screen.findByTestId("upcoming-failed");
     expect(within(note).getByRole("button", { name: "Retry" })).toBeVisible();
     expect(screen.queryByText(/^Upcoming · /)).not.toBeInTheDocument();
