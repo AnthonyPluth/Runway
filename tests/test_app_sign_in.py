@@ -121,7 +121,7 @@ class SignInFlowTests(AppServer):
         self.assertEqual(page.status, 200)
         self.assertIn(b"<title>Runway for iPhone wants to sign in as you", page.body)
         self.assertIn(b"signed in as <b>me@example.com</b>", page.body)
-        self.assertIn(b"Approving sends you back to the Runway app on your iPhone.", page.body)
+        self.assertIn(b"Only allow this if you just started signing in from the Runway app", page.body)
         for box in (b'name="churning"', b'name="categorize"', b'name="write"'):   # nothing to opt in to
             self.assertNotIn(box, page.body)
         self.assertIn("form-action 'self' runway:;", page.headers["Content-Security-Policy"])
@@ -196,7 +196,9 @@ class SignInFlowTests(AppServer):
 
     def test_registering_cant_take_or_change_the_apps_client(self):
         self.app_tokens()   # the built-in client is there
-        r = self.register(client_id=mcp_oauth.APP_CLIENT, client_name=mcp_oauth.APP_NAME, token_endpoint_auth_method="client_secret_post")
+        r = self.register(client_id=mcp_oauth.APP_CLIENT, client_name="Runway  for IPHONE", token_endpoint_auth_method="client_secret_post")
+        self.assertEqual((r.status, r.json["error"]), (400, "invalid_client_metadata"))   # nor borrow its name
+        r = self.register(client_id=mcp_oauth.APP_CLIENT, token_endpoint_auth_method="client_secret_post")
         self.assertEqual(r.status, 201)
         self.assertNotEqual(r.json["client_id"], mcp_oauth.APP_CLIENT)
         with db.session() as conn:
@@ -249,7 +251,9 @@ class TokenTests(AppServer):
         self.assertEqual(r.status, 200, r.body)
         self.assertEqual(r.json["scope"], "app")
         self.assertTrue(r.json["access_token"].startswith("rwa_") and r.json["refresh_token"].startswith("rwr_"))
-        self.assertEqual(self.app_session(r.json["access_token"]).status, 200)
+        s = self.app_session(r.json["access_token"])
+        self.assertEqual(s.status, 200)
+        cookie = {"runway_session": s.json["value"]}                               # (it replaced the earlier one)
         self.assertEqual(self.state(cookie).status, 200)
         again = self.refresh(t["refresh_token"])                                   # the old one, used again
         self.assertEqual((again.status, again.json["error"]), (400, "invalid_grant"))
@@ -308,8 +312,8 @@ class AppSessionTests(AppServer):
             row = conn.execute(select(AuthSession).where(AuthSession.token_hash == oidc.session_key(r.json["value"]))).fetchone()
         self.assertEqual((row["grant_id"], row["sub"], row["email"], row["id_token"]), (self.app_grant(), "user-1", "me@example.com", None))
         self.assertAlmostEqual(row["expires"] - row["created"], handler.APP_SESSION_SECONDS, delta=1)
-        self.assertEqual(self.app_session(t["access_token"]).status, 200)      # each launch asks again: a new session
-        self.assertEqual(self.app_sessions(), 2)
+        self.assertEqual(self.app_session(t["access_token"]).status, 200)      # each launch asks again: a new session,
+        self.assertEqual(self.app_sessions(), 1)                                # which replaces the earlier one
 
     def test_it_needs_post_the_app_header_and_a_live_app_token(self):
         t = self.app_tokens()["access_token"]
@@ -446,6 +450,30 @@ class AppSessionTests(AppServer):
         with db.session() as conn:
             mcp_oauth.revoke_grant(conn, self.app_grant(), "test")
             self.assertEqual(conn.execute(select(func.count()).select_from(AppLock).where(AppLock.session == key)).scalar(), 0)
+
+    def test_opening_the_app_again_keeps_its_lock_locked(self):
+        t, cookie = self.minted()
+        key = oidc.session_key(cookie["runway_session"])
+        with db.session() as conn:
+            conn.execute(insert(AppLock).values(id="dev_" + tag(), session=key, credential_id="Y3JlZA", public_key="a2V5",
+                                                alg=-7, idle=60, created=time.time(), unlocked_until=time.time() + 600))
+        self.assertEqual(self.state(cookie).status, 200)                         # unlocked for now
+        r = self.app_session(t["access_token"])                                 # the app opened again
+        self.assertEqual(r.status, 200, r.body)
+        again = {"runway_session": r.json["value"]}
+        r = self.state(again)
+        self.assertEqual((r.status, r.json.get("locked")), (423, True))         # the lock came along, locked
+        self.assertEqual(self.state(cookie).status, 401)                         # and the earlier session is gone
+        self.assertEqual(self.app_sessions(), 1)                                 # no pile of them
+
+    def test_a_new_app_session_replaces_the_earlier_one(self):
+        t, cookie = self.minted()
+        r = self.app_session(t["access_token"])
+        self.assertEqual(r.status, 200, r.body)
+        self.assertEqual(self.state(cookie).status, 401)
+        self.assertEqual(self.state({"runway_session": r.json["value"]}).status, 200)
+        self.assertEqual(self.state(self.session).status, 200)                  # a browser's own sign-in is untouched
+        self.assertEqual(self.app_sessions(), 1)
 
 
 class WithoutAnIssuer(AppServer):

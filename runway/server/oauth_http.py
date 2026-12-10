@@ -168,7 +168,8 @@ def app_consent_page(token: str, user: dict) -> str:
     who = user.get("email") or user.get("name") or user.get("sub")
     signed_in = (f"You're signed in as <b>{html.escape(who)}</b>." if who else
                  "This Runway has no sign-in of its own, so anyone who can open it can approve apps.")
-    return f"""<p class="help">{signed_in} Approving sends you back to the Runway app on your iPhone.</p>
+    return f"""<p class="help">{signed_in} Only allow this if you just started signing in from the Runway app on your
+iPhone: approving sends you back to it.</p>
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="consent" value="{html.escape(token)}">
 <label class="choice"><input type="checkbox" checked disabled><span><b>Use Runway as you</b><span class="help">The app

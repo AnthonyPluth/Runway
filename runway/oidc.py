@@ -39,7 +39,7 @@ from sqlalchemy import delete, insert, select, update
 
 from .storage import db, secretbox
 from . import tls
-from .storage.models import AuthPending, AuthSession, OAuthGrant, User
+from .storage.models import AppLock, AuthPending, AuthSession, OAuthGrant, User
 
 
 LOGIN_TTL = 600            # seconds to finish signing in at the provider
@@ -262,8 +262,13 @@ def create_session(conn, sub: str | None, email: str | None, name: str | None, m
     """A session for the iPhone app's web view, for whoever approved its grant (the server's POST /auth/app-session):
     the same kind of row a sign-in makes, tied to the grant (it ends with it: mcp_oauth.revoke_grant) and lasting
     `max_life` seconds at most, never renewed (renew_session). With OIDC_ALLOWED_GROUPS, where who may sign in is known
-    only at sign-in, it ends with that person's last sign-in's window too, as their browser's session would. Returns
+    only at sign-in, it ends with that person's last sign-in's window too, as their browser's session would.
+
+    It replaces the grant's earlier sessions (they end here, so they don't pile up or stay usable), and takes over
+    their app lock (runway/applock.py), locked: opening the app again must not get past a lock turned on in it. The
+    lock moves as it is (the same device row, passkey and cache key share), so the person unlocks as before. Returns
     (the token for the cookie, its Max-Age in seconds)."""
+    earlier = [r[0] for r in conn.execute(select(AuthSession.token_hash).where(AuthSession.grant_id == grant_id))]
     token = secrets.token_urlsafe(32)
     now = time.time()
     life = min(config()["session_days"] * 86400, max_life)
@@ -272,6 +277,12 @@ def create_session(conn, sub: str | None, email: str | None, name: str | None, m
         life = min(life, max(0, int((seen or 0) + config()["session_days"] * 86400 - now)))
     conn.execute(insert(AuthSession).values(token_hash=_hash(token), sub=sub, email=email, name=name, created=now,
                                             expires=now + life, id_token=None, grant_id=grant_id))
+    if earlier:
+        lock = conn.execute(select(AppLock.id).where(AppLock.session.in_(earlier))
+                            .order_by(AppLock.created.desc()).limit(1)).scalar()
+        if lock is not None:
+            conn.execute(update(AppLock).where(AppLock.id == lock).values(session=_hash(token), unlocked_until=None))
+        conn.execute(delete(AuthSession).where(AuthSession.token_hash.in_(earlier)))
     return token, int(life)
 
 

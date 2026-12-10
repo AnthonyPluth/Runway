@@ -277,9 +277,9 @@ class Handler(BaseHTTPRequestHandler):
     def _app_session(self) -> None:
         """POST /auth/app-session from Runway for iPhone: its OAuth access token (Authorization: Bearer, for the app's
         own resource and scope: mcp_oauth.app_grant; an assistant's never is) for a web session for whoever approved
-        it, which the app puts in its web view. The session is a sign-in's like any other (the same cookie, the app
-        lock's rules for a new one) but tied to the grant (it ends with it) and lasting APP_SESSION_SECONDS, never
-        renewed: the app asks for a new one each time it opens.
+        it, which the app puts in its web view. The session is a sign-in's like any other (the same cookie) but tied
+        to the grant (it ends with it) and lasting APP_SESSION_SECONDS, never renewed: the app asks for a new one each
+        time it opens, which replaces the grant's earlier one and takes over its app lock, locked (oidc.create_session).
 
         Like every change, it needs X-Runway: 1 (a page on another site can't send that without CORS approval, which
         Runway never gives) and passes the same-site check: the app sends no Origin, and a browser would need CORS

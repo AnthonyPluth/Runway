@@ -506,7 +506,7 @@ oauth_clients = Table(
     Column('redirect_uris', Text, nullable=False, doc='JSON list'),
     Column('auth_method', Text, nullable=False, doc='none | client_secret_post | client_secret_basic'),
     Column('secret_hash', Text, doc='sha256 of the client secret, for the two secret methods'),
-    Column('kind', Text, nullable=False, server_default=text("'dcr'"), doc='dcr: registered at /oauth/register'),
+    Column('kind', Text, nullable=False, server_default=text("'dcr'"), doc='dcr: registered at /oauth/register | app: the built-in Runway for iPhone (mcp_oauth.APP_CLIENT)'),
     Column('metadata_url', Text, doc='reserved for client ID metadata documents; unused'),
     Column('created', Float, nullable=False),
     Column('last_used', Float),

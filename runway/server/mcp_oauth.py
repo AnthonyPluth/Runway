@@ -300,6 +300,8 @@ def register(conn, meta: Any, now: float | None = None) -> dict:
     if name is not None:
         if not isinstance(name, str) or len(name) > MAX_NAME or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
             raise bad(f"client_name must be text of at most {MAX_NAME} characters.")
+        if " ".join(name.split()).casefold() == APP_NAME.casefold():   # the consent page and Settings vouch for that name
+            raise bad(f"client_name can't be {APP_NAME}: that's Runway's own app.")
         name = name.strip() or None
     method = meta.get("token_endpoint_auth_method", "none")
     if method not in AUTH_METHODS:
