@@ -7,7 +7,7 @@ description: Every API route, with its handler, the web app files that call it, 
 
 Where each feature lives. Every route in `runway/server/routes.py` is listed with its handler, the web app files that call it, the tests that exercise it and the docs page that describes it. The same data, for tools and agents, is in [`docs/feature-map.json`](https://github.com/AnthonyPluth/Runway/blob/main/docs/feature-map.json). `make feature-map` regenerates both; `make check` and CI fail when they are out of date, or when a route has no test and isn't on `tools/feature_map_allowlist.txt` (a list that only shrinks).
 
-189 routes; 27 have no test yet.
+188 routes; 26 have no test yet.
 
 A route counts as tested when a file in `tests/` names its handler, or calls its address (with its method, when the test writes one). A web app caller is an `api(` or `apiCall(` call with a literal address; one built in a variable isn't seen.
 
@@ -22,8 +22,8 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `GET /api/investments/stream` | `investments.py:api_quote_stream` | `lib/components/investments/live.ts` | `test_http_pinned.py`, `test_investments.py` | [using/investments](/Runway/using/investments/) |
 | `GET /api/merchants/{id}/logo` | `merchants.py:api_merchant_logo_file` | - | `test_brands.py`, `test_categorize.py`, `test_hardening.py`, `test_http_pinned.py`, `test_merchants.py`, `test_monitoring.py`, `test_recurring.py` | [using/transactions](/Runway/using/transactions/) |
 | `GET /api/carta/capture` | `equity.py:api_carta_capture` | - | `test_http_pinned.py` | [using/net-worth](/Runway/using/net-worth/) |
-| `GET /api/retail/extension.zip` | `retail.py:api_extension_zip` | - | `test_http_pinned.py` | [using/browser-extension](/Runway/using/browser-extension/) |
-| `GET /api/state` | `state.py:api_state` | `lib/app.svelte.ts` | `test_agent_review_paths.py`, `test_api_handlers.py`, `test_api_queries.py`, `test_api_validation.py`, `test_applock.py`, `test_backup.py`, `test_categorize.py`, `test_churn_found.py`, `test_finnhub.py`, `test_http_pinned.py`, `test_http_server.py`, `test_mcp.py`, `test_monitoring.py`, `test_security.py`, `test_server.py`, `test_verify_fakes.py` | [using/overview](/Runway/using/overview/) |
+| `GET /api/retail/extension.zip` | `retail.py:api_extension_zip` | - | `test_app_store_import.py`, `test_http_pinned.py` | [using/browser-extension](/Runway/using/browser-extension/) |
+| `GET /api/state` | `state.py:api_state` | `lib/app.svelte.ts` | `test_agent_review_paths.py`, `test_api_handlers.py`, `test_api_queries.py`, `test_api_validation.py`, `test_app_sign_in.py`, `test_applock.py`, `test_backup.py`, `test_categorize.py`, `test_churn_found.py`, `test_finnhub.py`, `test_http_pinned.py`, `test_http_server.py`, `test_mcp.py`, `test_monitoring.py`, `test_security.py`, `test_server.py`, `test_verify_fakes.py` | [using/overview](/Runway/using/overview/) |
 | `GET /api/overview` | `state.py:api_overview` | `lib/prefetch.ts`, `pages/Transactions.svelte` | `test_api_handlers.py`, `test_api_validation.py`, `test_applock.py`, `test_categorize.py`, `test_forecast_cycles.py`, `test_http_pinned.py`, `test_http_server.py` | [using/overview](/Runway/using/overview/) |
 | `GET /api/accounts` | `accounts.py:api_accounts` | `lib/accounts.ts` | `test_api_contract.py`, `test_api_handlers.py`, `test_api_queries.py`, `test_http_pinned.py`, `test_routes.py`, `test_statements.py`, `test_verify_fakes.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/accounts/{id}` | `accounts.py:api_account_update` | `lib/components/settings/AccountRow.svelte`, `lib/components/settings/LoanTerms.svelte`, `lib/components/settings/PlaidLink.svelte`, `pages/NetWorth.svelte` | `test_api_handlers.py`, `test_api_validation.py`, `test_mcp.py`, `test_networth.py` | [using/settings](/Runway/using/settings/) |
@@ -54,7 +54,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/push/unsubscribe` | `notifications.py:api_push_unsubscribe` | `lib/components/settings/NotificationsSection.svelte` | `test_notify.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/push/prefs` | `notifications.py:api_push_prefs` | `lib/components/settings/NotificationsSection.svelte` | `test_notify.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/push/test` | `notifications.py:api_push_test` | `lib/components/settings/NotificationsSection.svelte` | `test_mcp.py`, `test_notify.py`, `test_routes.py` | [using/settings](/Runway/using/settings/) |
-| `GET /api/lock` | `lock.py:api_lock` | `lib/components/settings/AppLockCard.svelte` | `test_api_contract.py`, `test_applock.py`, `test_mcp.py` | [contributing/development](/Runway/contributing/development/), [reference/architecture](/Runway/reference/architecture/) |
+| `GET /api/lock` | `lock.py:api_lock` | `lib/components/settings/AppLockCard.svelte` | `test_api_contract.py`, `test_app_sign_in.py`, `test_applock.py`, `test_mcp.py` | [contributing/development](/Runway/contributing/development/), [reference/architecture](/Runway/reference/architecture/) |
 | `POST /api/lock/challenge` | `lock.py:api_lock_challenge` | `lib/components/settings/AppLockCard.svelte`, `lib/lock.svelte.ts` | `test_api_contract.py`, `test_applock.py` | [start/deployment](/Runway/start/deployment/) |
 | `POST /api/lock/register` | `lock.py:api_lock_register` | `lib/components/settings/AppLockCard.svelte` | `test_api_contract.py`, `test_applock.py`, `test_mcp.py` | [start/deployment](/Runway/start/deployment/) |
 | `POST /api/lock/unlock` | `lock.py:api_lock_unlock` | `lib/lock.svelte.ts` | `test_api_contract.py`, `test_applock.py`, `test_mcp.py` | [start/deployment](/Runway/start/deployment/) |
@@ -112,7 +112,6 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/plaid/exchange` | `connections.py:api_plaid_exchange` | `lib/components/settings/plaid.svelte.ts` | `test_investments.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/plaid/items/{id}/sync` | `connections.py:api_plaid_item_sync` | `lib/components/settings/PlaidItemRow.svelte`, `lib/components/settings/plaid.svelte.ts` | `test_plaidbank.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/plaid/items/{id}/remove` | `connections.py:api_plaid_item_remove` | `lib/components/settings/PlaidItemRow.svelte` | `test_mcp.py` | [using/settings](/Runway/using/settings/) |
-| `POST /api/plaid/items/{id}/refresh` | `connections.py:api_plaid_item_refresh` | `lib/components/settings/PlaidItemRow.svelte` | `test_api_contract.py`, `test_plaidbank.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/plaid/match` | `connections.py:api_plaid_match` | `lib/components/settings/plaid.svelte.ts` | `test_plaidbank.py` | [using/settings](/Runway/using/settings/) |
 | `GET /api/plaid/oauth_resume` | `connections.py:api_plaid_oauth_resume` | `lib/components/settings/plaid.svelte.ts` | `test_plaidbank.py` | [using/settings](/Runway/using/settings/) |
 | `GET /api/investments` | `investments.py:api_investments` | `lib/components/investments/InvestmentsView.svelte`, `lib/components/networth/RetirementView.svelte` | none (allowed) | [using/investments](/Runway/using/investments/) |
@@ -139,7 +138,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/tracked/{id}` | `investments.py:api_tracked_save` | `lib/components/investments/TrackedEditor.svelte` | none (allowed) | [using/investments](/Runway/using/investments/) |
 | `POST /api/investments/cost` | `investments.py:api_cost_basis` | `lib/components/investments/CostBasisEditor.svelte` | `test_simplefin_invest.py` | [using/investments](/Runway/using/investments/) |
 | `POST /api/settings` | `state.py:api_settings` | `lib/components/overview/ForecastSettings.svelte`, `lib/components/overview/SetupChecklist.svelte`, `lib/components/settings/AccountRow.svelte`, `lib/components/settings/AiCard.svelte`, `pages/Overview.svelte` | `test_api_handlers.py`, `test_api_validation.py`, `test_categorize.py`, `test_churn_found.py`, `test_http_pinned.py`, `test_http_server.py`, `test_mcp.py`, `test_security.py` | [using/settings](/Runway/using/settings/) |
-| `GET /api/equity` | `equity.py:api_equity` | `lib/components/networth/EquityView.svelte`, `lib/components/settings/CartaCard.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
+| `GET /api/equity` | `equity.py:api_equity` | `lib/components/networth/EquityView.svelte`, `lib/components/settings/CartaCard.svelte` | `test_app_store_import.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/equity/companies` | `equity.py:api_equity_company_add` | `lib/components/networth/EquityView.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/equity/companies/{id}` | `equity.py:api_equity_company_update` | - | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/equity/companies/{id}/remove` | `equity.py:api_equity_company_remove` | - | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
@@ -182,13 +181,13 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/carta/connect` | `equity.py:api_carta_connect` | `lib/components/settings/CartaCard.svelte` | `test_mcp.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/carta/sync` | `equity.py:api_carta_sync` | `lib/components/networth/EquityView.svelte`, `lib/components/settings/CartaCard.svelte` | `test_routes.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/carta/disconnect` | `equity.py:api_carta_disconnect` | `lib/components/settings/CartaCard.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
-| `GET /api/retail` | `retail.py:api_retail` | `lib/components/settings/RetailCard.svelte` | `test_retail.py`, `test_retail_tokens.py` | [using/browser-extension](/Runway/using/browser-extension/) |
-| `GET /api/mcp-settings` | `mcp.py:api_mcp_settings` | `lib/components/settings/McpCard.svelte` | `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
+| `GET /api/retail` | `retail.py:api_retail` | `lib/components/settings/RetailCard.svelte` | `test_app_store_import.py`, `test_retail.py`, `test_retail_tokens.py` | [using/browser-extension](/Runway/using/browser-extension/) |
+| `GET /api/mcp-settings` | `mcp.py:api_mcp_settings` | `lib/components/settings/McpCard.svelte` | `test_app_sign_in.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
 | `POST /api/mcp-settings/writes` | `mcp.py:api_mcp_writes` | `lib/components/settings/McpCard.svelte` | `test_api_validation.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
 | `POST /api/mcp-settings/categorize` | `mcp.py:api_mcp_categorize` | `lib/components/settings/McpCard.svelte` | `test_api_validation.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
 | `POST /api/mcp-settings/all` | `mcp.py:api_mcp_all` | `lib/components/settings/McpCard.svelte` | `test_api_validation.py`, `test_mcp.py`, `test_mcp_protocol.py` | [using/mcp](/Runway/using/mcp/) |
 | `POST /api/mcp-settings/connections/{id}/revoke` | `mcp.py:api_mcp_revoke` | `lib/components/settings/McpCard.svelte` | `test_api_validation.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
-| `POST /api/retail/token` | `retail.py:api_retail_token` | `lib/components/settings/RetailCard.svelte` | `test_agent_review_paths.py`, `test_mcp.py`, `test_retail_tokens.py` | [using/browser-extension](/Runway/using/browser-extension/) |
+| `POST /api/retail/token` | `retail.py:api_retail_token` | `lib/components/settings/RetailCard.svelte` | `test_agent_review_paths.py`, `test_app_store_import.py`, `test_mcp.py`, `test_retail_tokens.py` | [using/browser-extension](/Runway/using/browser-extension/) |
 | `POST /api/retail/token/remove` | `retail.py:api_retail_token_remove` | `lib/components/settings/RetailCard.svelte` | `test_mcp.py`, `test_retail_tokens.py` | [using/browser-extension](/Runway/using/browser-extension/) |
 | `POST /api/retail/settings` | `retail.py:api_retail_settings` | `lib/components/settings/RetailCard.svelte` | `test_mcp.py` | [using/browser-extension](/Runway/using/browser-extension/) |
 | `POST /api/retail/match` | `retail.py:api_retail_match` | `lib/components/settings/RetailCard.svelte` | `test_mcp.py` | [using/browser-extension](/Runway/using/browser-extension/) |

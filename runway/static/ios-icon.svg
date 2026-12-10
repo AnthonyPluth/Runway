@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The iPhone app's icon: the Runway logo (logo.svg) full bleed, with no rounded corners or transparency (iOS rounds
+       the corners itself). The source of ios-icon-1024.png; regenerate the PNG after changing it (ios/README.md). -->
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6aaaf6"/><stop offset="1" stop-color="#3a7bdc"/></linearGradient></defs>
+  <rect width="64" height="64" fill="url(#bg)"/>
+  <g transform="translate(32 32) scale(0.86) translate(-32 -32)">
+    <path d="M11 47.5h7.5M24.5 47.5h7.5M38 47.5h7.5" stroke="#cfe1fb" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M11 38.5h15.5c10 0 14.5-17.5 27-22.5" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

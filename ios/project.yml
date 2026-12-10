@@ -1,0 +1,75 @@
+name: Runway
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+options:
+  # The app icon is committed once, under runway/static/ (one of the places `fleet checks` allows raster images, image-homes in pyproject.toml); this copies it
+  # into the asset catalog, where it is not committed (ios/.gitignore). It also copies the browser extension's importers and the
+  # files they need into the store imports' engine page (StoreEngine/extension/, not committed either): one importer codebase
+  # for both. page.js is what runs in a store's page; the rest run in the engine page (engine.html lists them).
+  preGenCommand: >-
+    cp ../runway/static/ios-icon-1024.png Runway/Assets.xcassets/AppIcon.appiconset/icon-1024.png &&
+    mkdir -p Runway/StoreEngine/extension &&
+    cp ../extension/page.js ../extension/util.js ../extension/stores.js ../extension/amazon.js ../extension/target.js
+    ../extension/costco.js ../extension/carta.js Runway/StoreEngine/extension/
+  bundleIdPrefix: com.anthonypluth
+  deploymentTarget:
+    # 17: WKWebsiteDataStore(forIdentifier:), which the store sign-in web views need (WebDataStores.swift).
+    iOS: "17.0"
+packages:
+  # Capacitor 8.6.0, pinned to the tag's commit rather than the tag (which could be moved): Runway.xcodeproj is not committed,
+  # so there is no committed Package.resolved to pin it. The package has no dependencies, and its manifest at that commit pins
+  # the two binary frameworks by checksum. To update: `git ls-remote <url> refs/tags/<version>` and change the comment too.
+  Capacitor:
+    url: https://github.com/ionic-team/capacitor-swift-pm.git
+    revision: e9e932f7748d3b948bc47f5791c761ac5221ec6a   # 8.6.0
+targets:
+  Runway:
+    type: application
+    platform: iOS
+    sources:
+      - path: Runway
+        excludes:
+          - public
+          - StoreEngine
+      # Capacitor's CAPBridgeViewController exits the app at launch (even with a remote serverURL) unless the bundle holds
+      # public/ and capacitor.config.json. XcodeGen's target spec has no `resources:` key (it would be ignored), so both
+      # go here as resources; the ios workflow checks they land in the built app.
+      - path: Runway/public
+        type: folder
+        buildPhase: resources
+      - path: capacitor.config.json
+        buildPhase: resources
+      # The store imports' engine page, its adapter and the extension's files, kept as one folder (StoreEngine/ in the app).
+      - path: Runway/StoreEngine
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Capacitor
+        product: Capacitor
+      - package: Capacitor
+        product: Cordova
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(RUNWAY_BUNDLE_ID)
+        INFOPLIST_FILE: Runway/Info.plist
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+  RunwayTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Runway
+schemes:
+  Runway:
+    build:
+      targets:
+        Runway: all
+        RunwayTests: [test]
+    test:
+      targets:
+        - RunwayTests

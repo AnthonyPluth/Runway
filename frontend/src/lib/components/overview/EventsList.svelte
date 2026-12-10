@@ -22,14 +22,15 @@
   // `limit` is how many show before
   // "Show all"; `accounts` adds each one's account (Transactions shows several accounts' items together). After an amount
   // changes, `onchanged` loads the page's forecast again (in place: the page isn't drawn afresh).
+  // `quiet`: no category emoji or bank badge on the logo (Transactions's quieter rows): the item's first letter in a tile instead.
   // `marked`: set each row apart from a posted transaction (Transactions lists them above real ones, under
   // a heading that already says they're projected): an italic name. Amounts are untouched.
   // `compact` (Overview): a row an item, each with its date on a tile where the logo would be and its category and account
   // on a line under the name; no day headings, and the balance after an item is its amount's tooltip. "Show all" is the
   // caller's to offer (Overview's "Full schedule").
-  let { events, limit = 8, accounts = false, marked = false, compact = false, all = $bindable(false), onchanged }: {
+  let { events, limit = 8, accounts = false, marked = false, quiet = false, compact = false, all = $bindable(false), onchanged }: {
     events: (ForecastEvent & { late_from?: string | null })[];
-    limit?: number; accounts?: boolean; marked?: boolean; compact?: boolean; all?: boolean; onchanged: () => void;
+    limit?: number; accounts?: boolean; marked?: boolean; quiet?: boolean; compact?: boolean; all?: boolean; onchanged: () => void;
   } = $props();
   const todayIso = isoDay();
   const shown = $derived(all ? events : events.slice(0, limit));
@@ -139,10 +140,12 @@
           <Logo src={e.logo} />
         {:else if bank?.src}
           <img class="size-8 shrink-0 rounded-lg object-contain" src={bank.src} alt="" title={bank.institution ?? ""} loading="lazy" width="32" height="32" />
+        {:else if quiet}
+          <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold text-muted-foreground" aria-hidden="true">{(e.name.replace(/^[^A-Za-z0-9]+/, "")[0] || "?").toUpperCase()}</span>
         {:else}
           <CatIcon name={e.kind === "card" ? "Credit Card Payment" : e.category} size={32} />
         {/if}
-        {#if accounts && e.account_id}<BankBadge accountId={e.account_id} name={e.account ?? ""} />{/if}
+        {#if accounts && !quiet && e.account_id}<BankBadge accountId={e.account_id} name={e.account ?? ""} />{/if}
       </span>
       {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (a button only when `clickable`) -->
@@ -181,7 +184,7 @@
         <!-- The asterisk hangs past the amount, so amounts line up on the right with or without one. -->
         <span class="relative flex items-baseline">{#if e.key}<AmountEdit amount={e.amount} signed label="Amount" title="Change this amount for this date only"
             save={(v) => change(e, v)} />{:else}<span class={e.amount > 0 ? "font-semibold" : undefined}>{fmtSigned(e.amount)}</span>{/if}{#if e.estimated && !e.overridden}{#if e.estimate}{@const est = e.estimate}<button type="button"
-            class="absolute top-0 left-full ml-0.5 cursor-pointer text-muted-foreground after:absolute after:-inset-y-3 after:left-0 after:-right-3 hover:text-foreground"
+            class={["absolute top-0 left-full ml-0.5 cursor-pointer text-muted-foreground after:absolute after:-inset-y-3 after:left-0 after:-right-3 hover:text-foreground", quiet && "min-h-6 min-w-6 text-center"]}
             aria-label="What this estimate is made of" aria-expanded={open} aria-controls={`${uid}-${rid}`}
             title={estimateTitle(est)} onclick={() => toggle(rid)}>*</button>{:else}<span class="absolute top-0 left-full ml-0.5 cursor-help text-muted-foreground" role="img" aria-label="estimate" title={`Estimate: ${e.kind !== "card" ? "based on recent payments"
               : "the statement hasn't closed yet; what's on the card so far, plus your budgets paid with it and its recurring charges"}`}>*</span>{/if}{/if}</span>
