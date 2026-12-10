@@ -1,6 +1,6 @@
 ## Runway
 
-Runway is a self-hosted personal finance app: a Python backend in `runway/` (the HTTP handlers and the MCP server in `server/`, what Runway works out from your data in `domain/`, the outside services in `providers/`, the database in `storage/`), a Svelte web app in `frontend/`, a browser extension in `extension/`, backend tests in `tests/` (run with `unittest`) and the documentation site in `docs/`. It holds bank access and financial history, so a change to sign-in, the app lock, encryption, backups or anything that handles bank credentials is read against `SECURITY.md` as well as `AGENTS.md`.
+Runway is a self-hosted personal finance app: a Python backend in `runway/` (the HTTP handlers and the MCP server in `server/`, what Runway works out from your data in `domain/`, the outside services in `providers/`, the database in `storage/`), a Svelte web app in `frontend/`, backend tests in `tests/` (run with `unittest`) and the documentation site in `docs/`. It holds bank access and financial history, so a change to sign-in, the app lock, encryption, backups or anything that handles bank credentials is read against `SECURITY.md` as well as `AGENTS.md`.
 
 ## Private data here
 
