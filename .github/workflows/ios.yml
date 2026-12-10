@@ -37,14 +37,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: ios/package-lock.json
-      - name: Install the packages
-        working-directory: ios
-        run: npm ci --no-audit --no-fund
       - name: Select Xcode 27.2 and require the iOS 27 SDK
         # App Store Connect requires the iOS 27 SDK from April 2027 (ITMS-90725). Xcode 27.2 is a release, not a beta;
         # the image's default Xcode.app is 27.1. If an upload is refused with ITMS-90534 on 27.2, try Xcode_27.1.app.
@@ -58,10 +50,24 @@ jobs:
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           [[ "$sdk" == 27.* ]] || { echo "::error::The iOS SDK is $sdk, not 27.x."; exit 1; }
       - name: Install XcodeGen
-        run: brew install xcodegen
+        # A fixed release checked against its SHA-256 (of that release's xcodegen.zip), not whatever Homebrew has that day.
+        # To update: download the new release's xcodegen.zip, and change both values to its version and `shasum -a 256` of it.
+        env:
+          XCODEGEN_VERSION: 2.49.0
+          XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          rm -f "$RUNNER_TEMP/xcodegen.zip"
+          # Run from the unpacked folder: it finds its setting presets in ../share/xcodegen next to bin/.
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Generate the Xcode project
         working-directory: ios
-        run: xcodegen
+        run: |
+          xcodegen --version
+          xcodegen
       - name: Pick an iPhone simulator
         run: |
           xcrun simctl list devices available

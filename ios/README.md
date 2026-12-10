@@ -6,14 +6,15 @@ A native shell around the Runway web app, ported from Waypoint's (`AnthonyPluth/
 
 ## Build
 
-Needs a Mac with Xcode 27+ (App Store Connect requires the iOS 27 SDK for uploads from April 2027, ITMS-90725), Node 22+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Needs a Mac with Xcode 27+ (App Store Connect requires the iOS 27 SDK for uploads from April 2027, ITMS-90725) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (the workflows use 2.49.0, a release download checked against its SHA-256).
 
 ```sh
 cd ios
-npm ci            # Capacitor 8.6.0
 xcodegen          # writes Runway.xcodeproj from project.yml (not committed)
 open Runway.xcodeproj
 ```
+
+Capacitor 8.6.0 comes from Swift Package Manager (`capacitor-swift-pm`, pinned to the tag's commit in `project.yml`, since the project and so its `Package.resolved` are not committed). The build doesn't use `package.json`: `npm ci` only puts Capacitor's JavaScript and Swift sources in `node_modules/` to read (nothing runs `cap sync`). Keep its versions the same as the Swift package's.
 
 Set `RUNWAY_BUNDLE_ID` and `DEVELOPMENT_TEAM` in `Config.xcconfig` (placeholders: `com.anthonypluth.runway`, empty). The bundle identifier must match the one registered in the Apple developer account. The app needs iOS 17 or later (`WKWebsiteDataStore(forIdentifier:)`, see `WebDataStores.swift`).
 

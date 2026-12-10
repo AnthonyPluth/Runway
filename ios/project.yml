@@ -17,9 +17,12 @@ options:
     # 17: WKWebsiteDataStore(forIdentifier:), which the store sign-in web views need (WebDataStores.swift).
     iOS: "17.0"
 packages:
+  # Capacitor 8.6.0, pinned to the tag's commit rather than the tag (which could be moved): Runway.xcodeproj is not committed,
+  # so there is no committed Package.resolved to pin it. The package has no dependencies, and its manifest at that commit pins
+  # the two binary frameworks by checksum. To update: `git ls-remote <url> refs/tags/<version>` and change the comment too.
   Capacitor:
     url: https://github.com/ionic-team/capacitor-swift-pm.git
-    exactVersion: 8.6.0
+    revision: e9e932f7748d3b948bc47f5791c761ac5221ec6a   # 8.6.0
 targets:
   Runway:
     type: application
