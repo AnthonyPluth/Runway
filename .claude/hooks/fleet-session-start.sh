@@ -1,5 +1,5 @@
 #!/bin/bash
-# vendored from fleet v7.3.0 (plugins/fleet/hooks/session-start.sh) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v7.4.0 (plugins/fleet/hooks/session-start.sh) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 # Claude Code on the web: get a fresh session's container ready to run what CI runs (make check), before the session
 # starts. The union of Waypoint's and Runway's hooks (docs/drift.md), configured by the app's .claude/hooks/fleet.conf:
 #   PYTHON_VERSION  the Python Poetry's environment runs on (uv fetches a build if the container has none); empty skips
@@ -9,6 +9,8 @@
 #   NODE_CHECK      what must be in a complete node_modules, space-separated: a package name (it must import) or a
 #                   file under node_modules (esrap/types/public.d.ts: it must exist); missing, the directory is
 #                   reinstalled from its lockfile
+# Then, with a fleet.conf, in a git checkout whose tools/fleet runs a fleet that has `prepush`, it installs that fast
+# local gate as git's pre-push hook; an older fleet has no such command, and the session starts without the hook.
 # .claude/hooks/session-start.local.sh, when present, is sourced last, for the app's own steps. Safe to run again: each
 # step is quick when there's nothing to do.
 set -euo pipefail
@@ -97,6 +99,15 @@ for dir in $FRONTEND_DIRS; do
     node_modules_ok "$dir" || echo "$dir/node_modules is still incomplete: lint or type checks will fail" >&2
   fi
 done
+
+# fleet prepush is the fast local gate (fleet checks, fleet drift and the app's [tool.fleet.prepush] commands); as git's
+# pre-push hook it runs before every push. The probe keeps an app pinned to a fleet from before the command quiet: that
+# fleet answers that prepush is an invalid choice.
+if [ -f .claude/hooks/fleet.conf ] && [ -e .git ] && [ -x tools/fleet ] \
+    && tools/fleet prepush --help >/dev/null 2>&1; then
+  tools/fleet prepush --install-hook >/dev/null \
+    || echo "session-start: tools/fleet prepush --install-hook failed; run tools/fleet prepush by hand before pushing" >&2
+fi
 
 if [ -f .claude/hooks/session-start.local.sh ]; then
   # shellcheck source=/dev/null
