@@ -113,7 +113,6 @@ jobs:
         runway/server/api/lock.py
         runway/server/mcp_oauth.py
         runway/server/mcp_access.py
-        runway/domain/retail/token.py
         runway/domain/notify.py
         runway/domain/categorize.py
         runway/domain/churn_found.py

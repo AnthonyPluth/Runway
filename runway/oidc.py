@@ -469,7 +469,7 @@ def still_allowed(email: str | None) -> bool:
 
 
 def access_lapsed(conn, sub: str | None, email: str | None, now: float | None = None) -> str | None:
-    """Why something a person made (an assistant's approval, the browser extension's key, a device's notifications) must
+    """Why something a person made (an assistant's or the iPhone app's approval, a device's notifications) must
     end because of who made it, or None. It lasts only as long as they may sign in, judged the way their browser
     sessions are (still_allowed): taken off OIDC_ALLOWED_EMAILS, it ends at once ("user_removed"). With
     OIDC_ALLOWED_GROUPS, where that can be known only at sign-in, it ends RUNWAY_SESSION_DAYS after they last signed

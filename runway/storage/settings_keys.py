@@ -125,7 +125,7 @@ CARTA_LAST_ERROR = "carta_last_error"
 # Carta (read from the website)
 CARTA_WEB_CAPTURE = "carta_web_capture"   # JSON: what was read so far
 CARTA_WEB_LAST = "carta_web_last"
-CARTA_WEB_LAST_VIA = "carta_web_last_via"   # "app": that last read came from Runway for iPhone (nothing: the extension)
+CARTA_WEB_LAST_VIA = "carta_web_last_via"   # "app": that last read came from Runway for iPhone (nothing: from before it, the browser extension)
 CARTA_WEB_LAST_ERROR = "carta_web_last_error"
 
 # Realie (home values)
@@ -148,11 +148,8 @@ LOGODEV_LAST_ERROR = "logodev_last_error"            # why the last lookup by we
 LOGODEV_LAST_ERROR_NAME = "logodev_last_error_name"  # ... and by name
 LOGODEV_THEME = "logodev_theme"     # the theme (merchants.THEME) the stored Logo.dev logos were fetched for
 
-# Retailer order import: the browser extension's key (runway/domain/retail/token.py), who made it and when it was last used
-RETAIL_TOKEN_HASH = "retail_token_hash"
-RETAIL_TOKEN_CREATED = "retail_token_created"
-RETAIL_TOKEN_OWNER = "retail_token_owner"       # JSON: {"sub", "email"} of the person who made it (nothing without sign-in)
-RETAIL_TOKEN_USED = "retail_token_used"         # ISO timestamp of the last call that carried it
+# Retailer order import. ("retail_token_hash", "retail_token_created", "retail_token_owner" and "retail_token_used", the
+# browser extension's key, were removed by migration 0052.)
 RETAIL_AI = "retail_ai"   # "1"/"0"; on unless switched off
 
 # MCP (runway/server/mcp_access.py). ("mcp_token_hash" and "mcp_token_created", the old key's, were removed by migration 0024.)
@@ -166,7 +163,8 @@ def retail_last(retailer: str) -> str:
 
 
 def retail_last_via(retailer: str) -> str:
-    """"app" when the store's last complete import (retail_last) came from Runway for iPhone; nothing: the extension."""
+    """"app" when the store's last complete import (retail_last) came from Runway for iPhone; nothing: from before it (the
+    browser extension)."""
     return f"retail_last_via_{retailer}"
 
 

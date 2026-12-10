@@ -11,9 +11,9 @@
   import { fieldCls, inputCls, linkCls, rowCls, selectCls } from "./ui";
   import { act, errMsg } from "$lib/act";
 
-  // Carta (stock options, RSUs and shares) as a row of the browser extension's list: read by the extension, or through
+  // Carta (stock options, RSUs and shares) as a row of the store imports' list: read by Runway for iPhone, or through
   // Carta's Portfolio API (which needs Carta to approve your app), or Carta's sample data. `onproblem` tells the
-  // extension's row whether the last read went wrong, so it shows that it needs attention.
+  // store imports' row whether the last read went wrong, so it shows that it needs attention.
   let { onproblem }: { onproblem?: (on: boolean) => void } = $props();
   let c = $state<CartaStatus | null>(null);
   $effect(() => { onproblem?.(!!(c?.web_error || c?.last_error)); });
@@ -55,10 +55,10 @@
     <b class="text-sm">Carta</b>
     <span class="text-xs text-muted-foreground">
       {c.web_last ? `last read ${fmtDate(c.web_last)}${c.web_via === "app" ? " with Runway for iPhone" : ""}` : "not read yet"}
-      {#if c.web_capture}{" · "}<a class={linkCls} href="/api/carta/capture" download>Download what the extension read</a> (to see why something's missing){/if}
+      {#if c.web_capture}{" · "}<a class={linkCls} href="/api/carta/capture" download>Download what the app read</a> (to see why something's missing){/if}
     </span>
   </div>
-  {#if c.web_error}<ProblemNote class="my-2" text="The extension couldn’t read Carta last time." detail={c.web_error} />{/if}
+  {#if c.web_error}<ProblemNote class="my-2" text="Runway for iPhone couldn’t read Carta last time." detail={c.web_error} />{/if}
   <details class="group mt-1" open={c.connected || !!c.client_id}>
     <summary class="flex cursor-pointer list-none items-center gap-1.5 py-1 text-sm text-muted-foreground select-none [&::-webkit-details-marker]:hidden"
       title="Carta's Portfolio API works only for apps Carta approves. An app made in Carta's developer portal is a Playground app (Carta's test environment, dummy data) until Carta grants it production access. Carta's sample data works without any of that, to see how it looks.">

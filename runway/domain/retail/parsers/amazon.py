@@ -60,9 +60,9 @@ def amazon_transactions(conn, html: str, seen: dict | None = None, data: dict | 
     """One page of Amazon's Payments → Transactions. Saves each charge and refund against its order.
 
     The first page is always the page's HTML. Amazon's newer Transactions page then gives further pages as data: the
-    extension sends that reply as `data`, with `page`, the `next_form` it asked for it with.
+    app sends that reply as `data`, with `page`, the `next_form` it asked for it with.
 
-    Returns what the extension should do next: `next_form` (what to ask for the next page with: posted back to the
+    Returns what the app should do next: `next_form` (what to ask for the next page with: posted back to the
     same page, or, when it has an `exclusiveStartKey`, sent to Amazon's transactions data address; None when this
     page reaches back past `since`), `orders`, the order numbers whose details it should send, `repeated` when this
     page was one already read (and nothing on it is saved again), and `seen`, which it sends back with the next page
@@ -87,8 +87,8 @@ def amazon_transactions(conn, html: str, seen: dict | None = None, data: dict | 
     seen = {str(k): int(v) for k, v in (seen or {}).items() if isinstance(v, int)}
     key = _page_key(txs, next_form)
     if key in seen:   # read already in this import: saving it again would count each of its charges twice
-        # `next_form` stays as the page gave it: an extension older than 1.4.1 doesn't look at `repeated`, and would
-        # take None for the end of the history and mark the import complete after reading only its first page.
+        # `next_form` stays as the page gave it: an importer older than 1.4.1 (the browser extension's) doesn't look at
+        # `repeated`, and would take None for the end of the history and mark the import complete after reading only its first page.
         return {"next_form": next_form, "orders": [], "read": len(txs), "seen": seen, "repeated": True}
     seen[key] = 1
     start = store.since(conn, "amazon")
@@ -123,7 +123,7 @@ def _data_page(cfg, data: dict, page: dict | None):
         raise RetailError("Runway couldn't read Amazon's transactions: that page wasn't one it asked for")
     try:
         display = data["displayResponse"]
-        # amazon-orders reads this reply in `get_page`, which fetches it too; Runway's extension does the fetching. The
+        # amazon-orders reads this reply in `get_page`, which fetches it too; Runway for iPhone does the fetching. The
         # method is private, so a release that renames it is read as a changed page (AttributeError), not a crash.
         txs = TransactionsPage(cfg)._parse_transaction_list(display["transactionsList"])
     except (AmazonOrdersError, AttributeError, KeyError, TypeError, ValueError) as e:

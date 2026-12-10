@@ -67,8 +67,7 @@ from .api.reports import (
 )
 from .api.retail import (
     api_retail, api_retail_apply, api_retail_candidates, api_retail_charge_restore, api_retail_item, api_retail_item_restore,
-    api_extension_zip, api_retail_link, api_retail_match,
-    api_retail_order, api_retail_settings, api_retail_suggest, api_retail_token, api_retail_token_remove, api_retail_unlink
+    api_retail_link, api_retail_match, api_retail_order, api_retail_settings, api_retail_suggest, api_retail_unlink
 )
 from .api.state import api_override_delete, api_override_set, api_overview, api_settings, api_state
 from .api.transactions import (
@@ -89,7 +88,6 @@ ROUTES: list[tuple[str, str, Callable[..., Any]]] = [
     ("GET", "/api/investments/stream", api_quote_stream),
     ("GET", "/api/merchants/{id}/logo", api_merchant_logo_file),
     ("GET", "/api/carta/capture", api_carta_capture),
-    ("GET", "/api/retail/extension.zip", api_extension_zip),
     ("GET", "/api/state", api_state),
     ("GET", "/api/overview", api_overview),
     ("GET", "/api/accounts", api_accounts),
@@ -254,8 +252,6 @@ ROUTES: list[tuple[str, str, Callable[..., Any]]] = [
     ("POST", "/api/mcp-settings/categorize", api_mcp_categorize),
     ("POST", "/api/mcp-settings/all", api_mcp_all),
     ("POST", "/api/mcp-settings/connections/{id}/revoke", api_mcp_revoke),
-    ("POST", "/api/retail/token", api_retail_token),
-    ("POST", "/api/retail/token/remove", api_retail_token_remove),
     ("POST", "/api/retail/settings", api_retail_settings),
     ("POST", "/api/retail/match", api_retail_match),
     ("GET", "/api/retail/orders/{id}", api_retail_order),

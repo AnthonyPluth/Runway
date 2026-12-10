@@ -90,7 +90,7 @@ class MonitoringTests(unittest.TestCase):
                  "/api/merchants/starbucks/logo": "/api/merchants/{id}/logo", "/oauth/token": "/oauth/token",
                  "/oauth/authorize": "/oauth/authorize", "/.well-known/oauth-protected-resource/mcp": "/.well-known/oauth-protected-resource/mcp",
                  "/oauth/whatever-1234": "/oauth/*", "/.well-known/security.txt": "/.well-known/*",
-                 "/api/sync": "/api/sync", "/api/ext/ping": "/api/ext/ping", "/api/nope/secret-name": "/api/*",
+                 "/api/sync": "/api/sync", "/api/ext/status": "/api/ext/status", "/api/ext/ping": "/api/*", "/api/nope/secret-name": "/api/*",
                  "/": "/", "/plaid/oauth": "/", "/auth/callback": "/auth/callback", "/auth/whatever": "/"}
         for path, name in cases.items():
             self.assertEqual(trace_name(path), name, path)
