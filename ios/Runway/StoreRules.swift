@@ -1,6 +1,6 @@
 import Foundation
 
-/// The stores the app imports from, as the browser extension knows them (`StoreEngine/importers/`).
+/// The stores the app imports from, as the importers know them (`StoreEngine/importers/`).
 enum StoreID: String, CaseIterable, Codable, Sendable {
     case amazon, target, costco, carta
 
