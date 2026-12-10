@@ -258,7 +258,8 @@ def user_name(conn, sub: str | None) -> str | None:
     return conn.execute(select(User.name).where(User.sub == sub)).scalar() if sub else None
 
 
-def create_session(conn, sub: str | None, email: str | None, name: str | None, max_life: int, grant_id: int) -> tuple[str, int]:
+def create_session(conn, sub: str | None, email: str | None, name: str | None, max_life: int,
+                   grant_id: int) -> tuple[str, int] | None:
     """A session for the iPhone app's web view, for whoever approved its grant (the server's POST /auth/app-session):
     the same kind of row a sign-in makes, tied to the grant (it ends with it: mcp_oauth.revoke_grant) and lasting
     `max_life` seconds at most, never renewed (renew_session). With OIDC_ALLOWED_GROUPS, where who may sign in is known
@@ -266,11 +267,19 @@ def create_session(conn, sub: str | None, email: str | None, name: str | None, m
 
     It replaces the grant's earlier sessions (they end here, so they don't pile up or stay usable), and takes over
     their app lock (runway/applock.py), locked: opening the app again must not get past a lock turned on in it. The
-    lock moves as it is (the same device row, passkey and cache key share), so the person unlocks as before. Returns
-    (the token for the cookie, its Max-Age in seconds)."""
+    lock moves as it is (the same device row, passkey and cache key share), so the person unlocks as before.
+
+    Two at once for the same grant (a launch and a retry) take turns: the first statement writes the grant's row, which
+    waits for the other's transaction (a row lock on Postgres, the write lock on SQLite), so the second sees the
+    first's session as an earlier one and takes the lock over from it. Call it first in its transaction, so what it
+    reads isn't from before that wait. Returns (the token for the cookie, its Max-Age in seconds), or None if the grant
+    has ended meanwhile."""
+    now = time.time()
+    if conn.execute(update(OAuthGrant).where(OAuthGrant.id == grant_id, OAuthGrant.revoked.is_(None))
+                    .values(last_used=now)).rowcount != 1:
+        return None
     earlier = [r[0] for r in conn.execute(select(AuthSession.token_hash).where(AuthSession.grant_id == grant_id))]
     token = secrets.token_urlsafe(32)
-    now = time.time()
     life = min(config()["session_days"] * 86400, max_life)
     if known_only_at_sign_in():
         seen = conn.execute(select(User.last_seen).where(User.sub == sub)).scalar() if sub else None

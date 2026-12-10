@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 import urllib.parse
 from http.server import HTTPServer
@@ -482,6 +483,19 @@ class AppSessionTests(AppServer):
         r = self.state({"runway_session": r.json["value"]})
         self.assertEqual((r.status, r.json.get("locked")), (423, True))         # still locked
         self.assertEqual(self.app_sessions(), 1)
+
+    def test_launches_at_once_leave_one_session_and_it_is_locked(self):
+        t, cookie = self.minted()
+        with db.session() as conn:
+            conn.execute(insert(AppLock).values(id="dev_" + tag(), session=oidc.session_key(cookie["runway_session"]),
+                                                credential_id="Y3JlZA", public_key="a2V5", alg=-7, idle=60, created=time.time()))
+        with ThreadPoolExecutor(6) as pool:
+            got = list(pool.map(lambda _: self.app_session(t["access_token"]), range(6)))
+        made = [r.json["value"] for r in got if r.status == 200]
+        self.assertTrue(made)
+        self.assertEqual(self.app_sessions(), 1)                                 # one survives ...
+        for value in made:                                                       # ... and none of them opens unlocked
+            self.assertIn(self.state({"runway_session": value}).status, (401, 423))
 
     def test_a_new_app_session_replaces_the_earlier_one(self):
         t, cookie = self.minted()
