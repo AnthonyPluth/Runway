@@ -280,7 +280,7 @@ final class WebLaunchTests: XCTestCase {
         let first = await session.recoverWebSession(pageStarted: oldPage, now: start)
         XCTAssertEqual(first, .renewed)
         let stale = await session.recoverWebSession(pageStarted: oldPage, now: start.addingTimeInterval(1))
-        XCTAssertEqual(stale, .unchanged, "the old page's request still carried the expired cookie")
+        XCTAssertEqual(stale, .renewed, "the old page's request still carried the expired cookie: reload it, ask nothing")
         let server = await session.server
         XCTAssertEqual(server, home)
         XCTAssertEqual(cleared.all, [])
@@ -297,9 +297,51 @@ final class WebLaunchTests: XCTestCase {
         let first = await session.recoverWebSession(pageStarted: start.addingTimeInterval(-600), now: start)
         XCTAssertEqual(first, .renewed)
         let during = await session.recoverWebSession(pageStarted: start.addingTimeInterval(0.1), now: start.addingTimeInterval(1))
-        XCTAssertEqual(during, .unchanged, "it started before the new cookie was installed")
+        XCTAssertEqual(during, .renewed, "it started before the new cookie was installed: reloaded, not signed out")
         let server = await session.server
         XCTAssertEqual(server, home)
+        XCTAssertEqual(api.cookieRequests.all.count, 1)
+    }
+
+    func testTheForegroundRenewalIsTheSameSingleRenewal() async throws {
+        api.cookie = { _ in
+            try await Task.sleep(nanoseconds: 300_000_000)
+            return FakeServerAPI.sample
+        }
+        let session = makeSession()
+        let start = Date()
+        async let foreground = session.renewWebSessionIfNeeded(now: start)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        async let refused = session.recoverWebSession(pageStarted: start.addingTimeInterval(-600), now: start)
+        let outcomes = await [foreground, refused]
+        XCTAssertEqual(outcomes, [.renewed, .renewed])
+        XCTAssertEqual(api.cookieRequests.all.count, 1, "each /auth/app-session replaces the last, so it is asked once")
+        let late = await session.recoverWebSession(pageStarted: start.addingTimeInterval(0.1), now: start.addingTimeInterval(2))
+        XCTAssertEqual(late, .renewed, "a request that raced the foreground renewal is stale")
+        let fresh = await session.renewWebSessionIfNeeded(now: start.addingTimeInterval(2))
+        XCTAssertEqual(fresh, .unchanged, "a fresh cookie is not renewed again")
+        XCTAssertEqual(api.cookieRequests.all.count, 1)
+    }
+
+    func testACookieThatCouldNotBeInstalledIsRenewedAgainNextTime() async {
+        final class Flaky: @unchecked Sendable { var fail = true }
+        let flaky = Flaky()
+        let installed = installed!
+        let session = ServerSession(api: api, restoring: (home, Tokens(accessToken: "rwa_held", refreshToken: "rwr_held", expiresAt: Date().addingTimeInterval(3600))),
+                                    installCookie: { cookie, _ in
+                                        if flaky.fail { throw ServerError.notRunway }
+                                        installed.add(cookie.value)
+                                    },
+                                    clearWebData: { _ in })
+        sessions.append(session)
+        let first = await session.recoverWebSession()
+        XCTAssertEqual(first, .unchanged, "the server answered but the cookie isn't in place: no reload onto a dead cookie, no sign-out")
+        let stillDue = await session.webSessionNeedsRenewal()
+        XCTAssertTrue(stillDue)
+        flaky.fail = false
+        let second = await session.recoverWebSession()
+        XCTAssertEqual(second, .renewed, "the next 401 renews again")
+        XCTAssertEqual(installed.all, ["session-value"])
     }
 
     func testAReportWithNoPageTimeIsTakenAsFromTheCurrentPage() async {

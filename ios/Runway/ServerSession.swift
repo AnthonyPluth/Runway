@@ -189,12 +189,29 @@ actor ServerSession {
     /// when the server refuses that, or when the page is refused again just after a renewal. Overlapping reports share one renewal.
     /// `pageStarted` is when the reporting page started loading: a late 401 from a page that started before the last renewal (the
     /// old page, its requests still carrying the expired cookie) says nothing about the renewed session and is ignored.
+    /// Such a page is reloaded (`.renewed`) without asking the server again: the new cookie is already installed.
     func recoverWebSession(pageStarted: Date? = nil, now: Date = Date()) async -> Recovery {
         if let recovering { return await recovering.value }
         if let lastRecovery, now.timeIntervalSince(lastRecovery) < Self.recoveryCooldown {
-            if let pageStarted, pageStarted < lastRecovery { return .unchanged }
+            if let pageStarted, pageStarted < lastRecovery { return .renewed }
             return .signedOut
         }
+        return await renewWebSession(now: now)
+    }
+
+    /// Coming back to the front: renew the web session when its cookie is near or past `max_age` (the server never extends it).
+    /// The same single renewal as a refused page's, so the two never ask `/auth/app-session` twice (each answer replaces the last
+    /// session, which would kill the cookie just installed), and a 401 from a page that started before it is taken as stale.
+    func renewWebSessionIfNeeded(now: Date = Date()) async -> Recovery {
+        if let recovering { return await recovering.value }
+        guard webSessionNeedsRenewal(now: now) else { return .unchanged }
+        return await renewWebSession(now: now)
+    }
+
+    /// One renewal at a time: refresh the access token if needed, ask `/auth/app-session` (which replaces the grant's earlier session),
+    /// and install the new cookie before anything else is told it is done. A failure after the server answered (the cookie couldn't be
+    /// installed) is `.unchanged` and leaves the session marked as needing renewal, so the next 401 or return renews again.
+    private func renewWebSession(now: Date) async -> Recovery {
         let task = Task { [self] () -> Recovery in
             guard server != nil, !open else { return .signedOut }
             do {

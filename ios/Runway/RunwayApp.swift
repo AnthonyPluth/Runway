@@ -122,17 +122,11 @@ struct RunwayApp: App {
         await ServerSession.shared.signOut()
     }
 
-    /// Coming back to the app: renew the web view's session cookie when it is close to expiring.
+    /// Coming back to the app: renew the web view's session cookie when it is close to expiring (the page keeps going with the new
+    /// cookie; a request of the page's that raced the renewal comes back as a stale 401 and reloads it).
     @MainActor
     private func renewWebSession() async {
-        guard phase == .shell, await ServerSession.shared.webSessionNeedsRenewal() else { return }
-        do {
-            _ = try await ServerSession.shared.prepareWebView()
-        } catch ServerError.signedOut {
-            await ServerSession.shared.signOut()
-            phase = .signedOut
-        } catch {
-            return
-        }
+        guard phase == .shell else { return }
+        if await ServerSession.shared.renewWebSessionIfNeeded() == .signedOut { await endSession() }
     }
 }
