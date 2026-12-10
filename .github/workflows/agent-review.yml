@@ -91,8 +91,8 @@ jobs:
       # typed into Settings), or are handed one already decrypted, since they hold an access URL, client secret, token
       # or API key in the clear and could log or return it (1, decided on #581); sign-in and its sessions, what
       # assistants can never reach, assistants' OAuth grants, the retail tokens and devices' notifications (2); money
-      # (3); the forecast (4); log scrubbing (5); outbound HTTP (6); and the lint rules and the import-linter contract
-      # (pyproject.toml) that hold 3 and 6. Exact
+      # (3); the forecast (4); log scrubbing (6); outbound HTTP (7); and the lint rules and the import-linter contract
+      # (pyproject.toml) that hold 3 and 7 (5 is retired: the app lock was removed). Exact
       # files only, never a directory: any other change gets Codex's review alone (the first review is off). Label a
       # pull request `security` to have it reviewed by Claude anyway. tests/test_agent_review_paths.py checks that every
       # entry is a file that exists, so a renamed module doesn't leave a dead entry behind, that every module under
