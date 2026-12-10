@@ -473,6 +473,9 @@ auth_sessions = Table(
     Column('created', Float),
     Column('expires', Float),
     Column('id_token', Text),
+    Column('grant_id', Integer, refers('auth_sessions', 'grant_id', 'oauth_grants.id', 'CASCADE'),
+           doc='the iPhone app grant that asked for this session (POST /auth/app-session); such a session ends with the '
+               'grant and is never renewed. NULL: a browser signed in itself'),
     info={'doc': 'signed-in browsers (only a hash of each session token is kept)'},
 )
 
@@ -516,8 +519,8 @@ oauth_grants = Table(
     Column('client_id', Text, nullable=False),
     Column('sub', Text, doc='who approved it'),
     Column('email', Text),
-    Column('scope', Text, nullable=False, doc='space-separated: read, churning:write, categorize:write'),
-    Column('resource', Text, nullable=False, doc='the /mcp address its tokens are for'),
+    Column('scope', Text, nullable=False, doc='space-separated: read, churning:write, categorize:write, write; or app (the iPhone app)'),
+    Column('resource', Text, nullable=False, doc='the address its tokens are for: /mcp, or /app for the iPhone app'),
     Column('created', Float, nullable=False),
     Column('last_used', Float),
     Column('revoked', Float),
