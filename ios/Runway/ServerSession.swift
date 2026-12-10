@@ -146,6 +146,14 @@ actor ServerSession {
         }
     }
 
+    /// For the store imports' calls to `/api/ext/` (`RunwayExt`): the server, and the access token (renewed first when it is
+    /// about to expire, through the same single renewal as everything else), or no token for a server without a sign-in.
+    func importCredentials() async throws -> (server: URL, token: String?) {
+        guard let server else { throw ServerError.signedOut }
+        if open { return (server, nil) }
+        return (server, try await accessToken())
+    }
+
     /// Gives the web view its session cookie (`POST /auth/app-session` with the access token) and returns the address to load.
     func prepareWebView() async throws -> URL {
         guard let server else { throw ServerError.signedOut }

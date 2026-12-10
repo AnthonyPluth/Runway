@@ -4,8 +4,14 @@ configFiles:
   Release: Config.xcconfig
 options:
   # The app icon is committed once, under runway/static/ (one of the places `fleet checks` allows raster images, image-homes in pyproject.toml); this copies it
-  # into the asset catalog, where it is not committed (ios/.gitignore).
-  preGenCommand: cp ../runway/static/ios-icon-1024.png Runway/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+  # into the asset catalog, where it is not committed (ios/.gitignore). It also copies the browser extension's importers and the
+  # files they need into the store imports' engine page (StoreEngine/extension/, not committed either): one importer codebase
+  # for both. page.js is what runs in a store's page; the rest run in the engine page (engine.html lists them).
+  preGenCommand: >-
+    cp ../runway/static/ios-icon-1024.png Runway/Assets.xcassets/AppIcon.appiconset/icon-1024.png &&
+    mkdir -p Runway/StoreEngine/extension &&
+    cp ../extension/page.js ../extension/util.js ../extension/stores.js ../extension/amazon.js ../extension/target.js
+    ../extension/costco.js ../extension/carta.js Runway/StoreEngine/extension/
   bundleIdPrefix: com.anthonypluth
   deploymentTarget:
     # 17: WKWebsiteDataStore(forIdentifier:), which the store sign-in web views need (WebDataStores.swift).
@@ -22,6 +28,7 @@ targets:
       - path: Runway
         excludes:
           - public
+          - StoreEngine
       # Capacitor's CAPBridgeViewController exits the app at launch (even with a remote serverURL) unless the bundle holds
       # public/ and capacitor.config.json. XcodeGen's target spec has no `resources:` key (it would be ignored), so both
       # go here as resources; the ios workflow checks they land in the built app.
@@ -29,6 +36,10 @@ targets:
         type: folder
         buildPhase: resources
       - path: capacitor.config.json
+        buildPhase: resources
+      # The store imports' engine page, its adapter and the extension's files, kept as one folder (StoreEngine/ in the app).
+      - path: Runway/StoreEngine
+        type: folder
         buildPhase: resources
     dependencies:
       - package: Capacitor

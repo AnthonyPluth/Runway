@@ -6,9 +6,9 @@ import WebKit
 final class ShellViewController: CAPBridgeViewController {
     static var serverURL: URL?
 
-    /// The native bridges the web app can call (`WebBridge`), each answering only the main frame of `serverURL`. Empty for
-    /// now; a bridge is added here.
-    @MainActor static var bridges: () -> [WebBridge] = { [] }
+    /// The native bridges the web app can call (`WebBridge`), each answering only the main frame of `serverURL`: the Stores
+    /// card's `runwayStores` (`StoresBridge`).
+    @MainActor static var bridges: () -> [WebBridge] = { [StoresBridge()] }
 
     override func instanceDescriptor() -> InstanceDescriptor {
         let descriptor = super.instanceDescriptor()
@@ -42,6 +42,8 @@ final class ShellViewController: CAPBridgeViewController {
         }
         let webView = super.webView(with: frame, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
+        // The Stores card hears of every change to the store imports while the page is the person's own server.
+        StoreImports.shared.onChange = { [weak webView] status in StoresEvent.send(status, to: webView, server: Self.serverURL) }
         return webView
     }
 }

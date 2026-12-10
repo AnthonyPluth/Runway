@@ -24,6 +24,17 @@ struct RunwayApp: App {
                 if newPhase == .active {
                     Task { await openIfAllowed(active: true) }
                     Task { await renewWebSession() }
+                    if phase == .shell { StoreImports.shared.foregrounded() }
+                } else if newPhase == .background {
+                    StoreImports.shared.backgrounded()
+                }
+            }
+            // Store imports run only while the web app is showing, in front (StoreImports).
+            .onChange(of: phase) { _, newPhase in
+                if newPhase == .shell, UIApplication.shared.applicationState == .active {
+                    StoreImports.shared.foregrounded()
+                } else if newPhase != .shell {
+                    StoreImports.shared.backgrounded()
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .webViewUnauthorized)) { note in
@@ -51,6 +62,8 @@ struct RunwayApp: App {
                 Button("Try again") { phase = .starting }
                 Button("Use another Runway", role: .destructive) {
                     Task {
+                        // The stores' sign-ins were for this Runway: they go too (a sign-out and back in to the same one keeps them).
+                        await StoreImports.shared.forgetAll()
                         await ServerSession.shared.signOut()
                         phase = .signedOut
                     }
