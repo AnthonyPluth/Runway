@@ -43,6 +43,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `Dismiss `, `Show dismissed`, `Show again `.
 - **Drive it:** `tools/control flow overview-dismiss`; or `make verify PAGES="overview-dismiss"`.
 
+#### `settings-stores`
+
+- **Starts at:** `#overview`; goes to: `#setup/connections`.
+- **Widths:** phone, desktop.
+- **Expects to see:** `38 orders · 4 newly matched`, `Needs sign-in`, `Reading Costco receipts, 2 of 6…`, `Not set up`.
+- **Drive it:** `tools/control flow settings-stores`; or `make verify PAGES="settings-stores"`.
+
 #### `simplefin-connect-phone`
 
 - **Starts at:** `#overview`; goes to: `#setup/connections`, `#setup/accounts`.
