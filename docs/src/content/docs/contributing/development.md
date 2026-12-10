@@ -63,7 +63,7 @@ Svelte 5 and TypeScript in `frontend/` (Vite, Tailwind CSS, shadcn-svelte-style 
 cd frontend && npm ci
 npm run dev        # http://localhost:5173/, reloading as you edit (start Runway on 8765 too)
 npm run check      # type-check
-npm run lint       # ESLint over the web app, the browser extension and the service worker
+npm run lint       # ESLint over the web app, the iPhone app's store importers and the service worker
 npm test           # Vitest
 npm run build      # into runway/static/app/
 ```
@@ -156,7 +156,7 @@ before its last push and commits what changed. It's `make verify` followed by `t
 
 The report is uploaded as an artifact that is not zipped (`archive: false`), kept 14 days, so GitHub serves the link only to someone logged in to GitHub with access to the repository. If the browser downloads the file instead of showing it, open the saved `report.html` from your downloads. `summary.json` (the facts for each file) is uploaded the same way, next to it; no PNG images are made. Nothing is hosted anywhere else. Locally, from a checkout of [fleet](https://github.com/AnthonyPluth/fleet) with Pillow installed (`pip install "fleet[images]"`), `python3 -m fleet_tools.cli screenshot-diff --repo /path/to/Runway --dir screenshots/ --base origin/main --head HEAD --out artifacts/screenshot-diff` writes the report, `summary.md` and `summary.json` (and `--dry-run` prints just the comment).
 
-Commit every change in the directory, including pages you didn't mean to touch: an unexpected diff is a leak, or a nondeterminism bug to report. The only images a change ever commits are these (`make fleet-checks` fails any other raster image, except the icons and logos in `extension/icons/`, `runway/static/` and `docs/src/assets/logo.png`), so a before and after is shown through their diff, never a hand-made comparison. `make verify` captures the dark theme only; check the light theme yourself for a change that depends on it, and say so.
+Commit every change in the directory, including pages you didn't mean to touch: an unexpected diff is a leak, or a nondeterminism bug to report. The only images a change ever commits are these (`make fleet-checks` fails any other raster image, except the icons and logos in `runway/static/` and `docs/src/assets/logo.png`), so a before and after is shown through their diff, never a hand-made comparison. `make verify` captures the dark theme only; check the light theme yourself for a change that depends on it, and say so.
 
 ## Changing the database
 
@@ -188,13 +188,13 @@ Every query, in the app and the tests, is a SQLAlchemy statement over the models
 |---|---|
 | `run.py` | Starts the server; the `backup`, `restore`, `demo` and `verify` commands |
 | `runway/server/` | The web server: `handler.py` (who may reach what, security headers, limits), `routes.py` (the route table, for the web app and `/mcp` alike), `api/` (one module per area), `oauth_http.py` and `mcp_*.py` (assistants), `static.py`, `sync.py` (the background sync) |
-| `runway/domain/` | What Runway works out from your data: `forecast.py`, `statements.py`, `recurring.py`, `bankdays.py`; `categorize.py`, `rules.py`, `payees.py`, `splits.py`; `budgets.py`, `reports.py`; `networth.py`, `loans.py`, `equity.py`, `portfolio.py`, `planner.py`; `churning.py` and `churn_*.py`; `notify.py`, `deleted_accounts.py`, `demo.py`; `retail/` (store orders: the extension's key, one parser per store, matching and splitting) |
+| `runway/domain/` | What Runway works out from your data: `forecast.py`, `statements.py`, `recurring.py`, `bankdays.py`; `categorize.py`, `rules.py`, `payees.py`, `splits.py`; `budgets.py`, `reports.py`; `networth.py`, `loans.py`, `equity.py`, `portfolio.py`, `planner.py`; `churning.py` and `churn_*.py`; `notify.py`, `deleted_accounts.py`, `demo.py`; `retail/` (store orders: one parser per store, matching and splitting) |
 | `runway/providers/` | Each outside service: `simplefin.py`, `plaid*.py`, `carta*.py`, `prices.py`, `finnhub.py`, `realie.py`, `webpush.py`; `banktx.py` and `banks.py` are what the bank providers share |
 | `runway/storage/` | The database: `db.py`, `schema.py`, `models.py`, `settings_keys.py`, `secretbox.py` (secrets encrypted at rest), `backup.py`, and `migrations/` |
 | `runway/tls.py`, `validate.py`, `dates.py`, `money.py`, `monitoring.py`, `oidc.py`, `applock.py` | Shared by everything: the one module that opens outbound connections; checking input; month arithmetic; amounts to the cent; the log, scrubbed; sign-in; the app lock |
 | `runway/static/` | The service worker, manifest, fonts and icons; the web app builds into `runway/static/app/` |
 | `frontend/` | The web app: `src/pages/` one file per page, `src/lib/` the API client, formatting and components; `verify/` the browser check |
-| `extension/` | The browser extension, plain scripts with no build step; its pure helpers are tested from `frontend/src/extension/` |
+| `ios/` | Runway for iPhone, and the store importers it runs (`ios/Runway/StoreEngine/importers/`, plain scripts with no build step, their pure helpers tested from `frontend/src/importers/`); see `ios/README.md` |
 | `tests/` | The Python tests, including a mock OIDC provider |
 | `tools/` | Scripts for the repository: the feature map, the API contract, Runway's own fleet checks (`app_checks.py`) and the `fleet` shim, the screenshot sync |
 
