@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+from datetime import datetime
 import threading
 import zipfile
 from dataclasses import dataclass
@@ -329,14 +330,23 @@ def ext_carta_finish(conn, body, caller: ExtCaller):
     return out
 
 
+def _zoned(when: str | None) -> str | None:
+    """A last-import time as saved (the machine's local time, no zone) with the machine's offset, so the app can tell
+    when it was wherever it is (AGENTS.md, "Time zones"); None for none or one that doesn't read as a time."""
+    try:
+        return datetime.fromisoformat(when).astimezone().isoformat(timespec="seconds") if when else None
+    except ValueError:
+        return None
+
+
 def ext_status(conn, body, caller: ExtCaller):
     """Charges still without a transaction, now (you may have matched some yourself since the last import), and, for
-    Runway for iPhone only, when each store (and Carta) was last imported in full: a local date and time for a store, a
-    day for Carta, or None. The extension's key gets the counts alone, as it always has: a long-lived key held outside
-    Runway reads no more than it did."""
+    Runway for iPhone only, when each store (and Carta) was last imported in full: a store's local date and time with
+    the machine's UTC offset, a day for Carta, or None. The extension's key gets the counts alone, as it always has: a
+    long-lived key held outside Runway reads no more than it did."""
     out: dict = {"unmatched": {r: retail.unmatched_count(conn, r) for r in retail.RETAILERS}}
     if caller.via == "app":
-        out["last"] = {**{r: db.get_setting(conn, sk.retail_last(r)) for r in retail.RETAILERS},
+        out["last"] = {**{r: _zoned(db.get_setting(conn, sk.retail_last(r))) for r in retail.RETAILERS},
                        "carta": db.get_setting(conn, sk.CARTA_WEB_LAST)}
     return out
 

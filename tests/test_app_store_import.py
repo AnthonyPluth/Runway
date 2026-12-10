@@ -3,6 +3,7 @@
 never as the extension's key; what each kind of token gets and doesn't; and what an import by the app records (who
 hears about it, and Settings' "with Runway for iPhone"). Against a real Runway with sign-in, on a database of its own
 for the class (ServerCase's own_database); each test removes what it made."""
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -203,7 +204,9 @@ class AttributionTests(StoreImportServer):
         st = self.http("GET", "/api/retail", cookies=self.session).json["stores"]
         self.assertEqual((st["amazon"]["last"], st["amazon"]["via"], st["target"]["via"]), (last, "app", None))
         r = self.ext("/api/ext/status", {}, self.app)
-        self.assertEqual(r.json["last"], {"amazon": last, "target": None, "costco": None, "carta": None})
+        zoned = datetime.fromisoformat(last).astimezone().isoformat(timespec="seconds")   # the machine's offset added
+        self.assertEqual(r.json["last"], {"amazon": zoned, "target": None, "costco": None, "carta": None})
+        self.assertIsNotNone(datetime.fromisoformat(r.json["last"]["amazon"]).tzinfo)
         # An import that couldn't read everything leaves the last one, and what did it, as they were.
         with db.session() as conn:
             self.key = retail.new_token(conn, {"sub": "user-1", "email": "me@example.com"})
