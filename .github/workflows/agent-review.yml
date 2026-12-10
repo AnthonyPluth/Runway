@@ -89,10 +89,10 @@ jobs:
       # decrypts its token and the one that encrypts it on write, and backups (1); the modules that read a secret
       # setting (a key in settings_keys.SECRETS, which db.get_setting decrypts), that store one they were given (a key
       # typed into Settings), or are handed one already decrypted, since they hold an access URL, client secret, token
-      # or API key in the clear and could log or return it (1, decided on #581); sign-in and its sessions, the app lock
-      # and the schema's foreign key that ends it with its session, what assistants can never reach, assistants' OAuth
-      # grants, the retail tokens and devices' notifications (2, 5); money (3); the forecast (4); log scrubbing (6);
-      # outbound HTTP (7); and the lint rules and the import-linter contract (pyproject.toml) that hold 3 and 7. Exact
+      # or API key in the clear and could log or return it (1, decided on #581); sign-in and its sessions, what
+      # assistants can never reach, assistants' OAuth grants, the retail tokens and devices' notifications (2); money
+      # (3); the forecast (4); log scrubbing (6); outbound HTTP (7); and the lint rules and the import-linter contract
+      # (pyproject.toml) that hold 3 and 7 (5 is retired: the app lock was removed). Exact
       # files only, never a directory: any other change gets Codex's review alone (the first review is off). Label a
       # pull request `security` to have it reviewed by Claude anyway. tests/test_agent_review_paths.py checks that every
       # entry is a file that exists, so a renamed module doesn't leave a dead entry behind, that every module under
@@ -108,9 +108,7 @@ jobs:
         runway/storage/schema.py
         runway/storage/backup.py
         runway/oidc.py
-        runway/applock.py
         runway/server/handler.py
-        runway/server/api/lock.py
         runway/server/mcp_oauth.py
         runway/server/mcp_access.py
         runway/domain/retail/token.py

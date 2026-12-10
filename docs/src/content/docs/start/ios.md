@@ -25,7 +25,7 @@ This needs `RUNWAY_PUBLIC_URL` set: the app reads the server's `/.well-known/oau
 
 Once the server supports it, the app is the built-in client `rwc_runway_ios`, with the `app` scope, for `<RUNWAY_PUBLIC_URL>/app` only. Its access token is short-lived and its refresh token changes on every renewal; using an old refresh token again ends the whole grant. Both are kept in the iPhone's Keychain, on this device only.
 
-Each time the app opens, it calls `POST /auth/app-session` with its access token, and your server gives the app's web view a normal web session. Everything else is the web app itself, as in a browser, with one exception: the [app lock](/Runway/start/deployment/) can't be used in the app. It needs a passkey, and iOS lets an app's web view use passkeys only for websites named in the app's own associated domains, which can't name your server. The app lock is per device, so a lock you turned on in Safari doesn't apply to the app (and doesn't stop it); the phone's own lock is what guards the app.
+Each time the app opens, it calls `POST /auth/app-session` with its access token, and your server gives the app's web view a normal web session. Everything else is the web app itself, as in a browser.
 
 The same token also opens the store imports the [browser extension](/Runway/using/browser-extension/) uses (`/api/ext/*`), for the app's own imports from Amazon, Target, Costco and Carta, and nothing else; a proxy in front of Runway must let those calls through, as it does for the extension.
 

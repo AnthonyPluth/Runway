@@ -4,8 +4,6 @@ import { loadCategories } from "./categories.svelte";
 import { toast } from "svelte-sonner";
 import type { AppState, Overview } from "./types";
 import { errMsg } from "./act";
-import { afterUnlock, isLocked } from "./lock.svelte";
-import { dataVersionOf, noteDataVersion } from "./deviceCache";
 
 /** What Overview keeps across redraws (a sync, an edited amount): the forecast length you last chose that arrived, and the
  *  forecast last on screen, drawn at once until the new one arrives. Plain, not reactive: the page reads it as it opens. */
@@ -23,7 +21,6 @@ export const app = $state({
 /** background: Runway checking in on its own (see api's `background`), rather than for something you did. */
 export async function refreshState(background = false): Promise<void> {
   app.state = await api<AppState>("/api/state", background ? { keep: true, background } : { keep: true });
-  noteDataVersion(dataVersionOf(app.state));   // what the device's encrypted cache kept under another one goes
 }
 
 /** Load the page's data again (after a change, or when a sync brings new data). The page is drawn afresh, so this
@@ -114,7 +111,7 @@ export async function syncOnVisit(): Promise<void> {
   try {
     const r = await api<{ started: boolean }>("/api/sync/auto", { method: "POST", background: true });
     if (r.started) watchSync();
-  } catch (err) { if (!isLocked()) console.error(err); }
+  } catch (err) { console.error(err); }
 }
 
 /** Watch a sync that's running on the server until it ends, then say how it went and load the page again. */
@@ -125,8 +122,7 @@ function watchSync(sayFailure = false): void {
   const beforeLog = app.state?.last_log?.at;
   syncWatch = setInterval(async () => {
     try { await refreshState(true); }
-    catch (err) {   // keep checking through a blip, but not once signed out (or locked: the unlock loads it all again)
-      if (isLocked()) { clearInterval(syncWatch!); syncWatch = null; return; }
+    catch (err) {   // keep checking through a blip, but not once signed out
       console.error(err);
       if (app.sessionExpired) { clearInterval(syncWatch!); syncWatch = null; }
       return;
@@ -179,20 +175,13 @@ export async function boot(): Promise<void> {
   onBoot.splice(0).forEach((fn) => fn());
   syncOnVisit();
 }
-// While the app lock is locked (lib/lock.svelte.ts) Runway is asked for nothing: it would refuse anyway (423), and the
-// first boot waits for the unlock (main.ts).
-window.addEventListener("online", () => { if (!booted && !isLocked()) boot(); });
+window.addEventListener("online", () => { if (!booted) boot(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && booted && !app.sessionExpired && !isLocked()) syncOnVisit();
-});
-// Unlocked again: the page is drawn afresh (App.svelte), and the state catches up on what happened while it was locked.
-afterUnlock(() => {
-  if (!booted) { boot(); return; }   // it locked before Runway first answered (the device had forgotten the lock: a 423)
-  refreshState(true).then(() => { if (app.state?.syncing) watchSync(); }).catch((err) => console.error(err));
+  if (document.visibilityState === "visible" && booted && !app.sessionExpired) syncOnVisit();
 });
 /** Every minute: pick up what changed meanwhile (or try to boot again, if Runway hasn't answered yet). */
 export function checkIn(): void {
-  if (app.sessionExpired || isLocked()) return;   // nothing more to ask until you've signed in again, or unlocked
-  if (booted) refreshState(true).catch((err) => { if (!isLocked()) console.error(err); }); else boot();
+  if (app.sessionExpired) return;   // nothing more to ask until you've signed in again
+  if (booted) refreshState(true).catch((err) => console.error(err)); else boot();
 }
 setInterval(checkIn, 60_000);

@@ -5,9 +5,9 @@
 //   node verify/verify.mjs --seed <seeded data folder> --work <folder> --python <python> --out ../artifacts/verify [--jobs 4]
 //        [--time-scale 2] [--only page:budget,flow:x] [--reverse] [page or flow…]
 //   node verify/verify.mjs --url http://127.0.0.1:8765 --out ../artifacts/verify [page or flow…]   (by hand, on a server already
-//        running: one item at a time on it; the signed-in flows and the device cache check are skipped)
+//        running: one item at a time on it; the signed-in flows are skipped)
 //
-// Each page, flow and the device cache check is an item. With --seed every item gets a demo server and a copy of the
+// Each page and flow is an item. With --seed every item gets a demo server and a copy of the
 // seeded data of its own (runway/verify.py's `serve`), started for it and stopped after it, so what an item shows never
 // depends on what another did; --jobs items run at once, each worker a browser of its own (jobs.mjs). With --url every
 // item uses that one server, one at a time. report.json says, item by item, whether it passed and what it wrote
@@ -54,7 +54,7 @@ export function findChromium(env = process.env, exists = existsSync, list = read
 export const launchOptions = () => ({ executablePath: findChromium(), args: ["--num-raster-threads=1", "--disable-partial-raster"] });
 
 /** The moment the browser's clock starts at for a run frozen at `day` (YYYY-MM-DD): noon local time, as runway/verify.py's
- *  FROZEN_TIME is for the server (both read in the machine's time zone). The browser keeps it fixed for every visit but the device cache check, which installs a running clock from it so it can jump ahead. */
+ *  FROZEN_TIME is for the server (both read in the machine's time zone). The browser keeps it fixed for every visit. */
 export const frozenTime = (day) => new Date(`${day}T12:00:00`);
 
 /** Run in the page before a screenshot: waits for the fonts, and writes the demo servers' port (a free one each run) as a
@@ -188,37 +188,30 @@ export function timeScale(base = 1, attempt = 1, load = loadavg()[0], cores = cp
   return Math.max(base, Math.min(8, Math.max(1, load / Math.max(1, cores))) * attempt);
 }
 
-/** The device cache check's item (it isn't a page or a flow, so its name can't be one). */
-export const DEVICE_CACHE = "device-cache";
-
-/** The items a run covers: every page, flow and the device cache check, or, given names, those pages (with the flows
- *  that start on them; Transactions also brings the device cache check), flows by name and the device cache check by
- *  its. `only` (ids, from a retry) narrows that. Returns { items } or { unknown } (the names that are none of those). */
+/** The items a run covers: every page and flow, or, given names, those pages (with the flows that start on them) and
+ *  flows by name. `only` (ids, from a retry) narrows that. Returns { items } or { unknown } (the names that are none of those). */
 export function selectItems(names, flows, only) {
   const flowNames = new Set(flows.map((f) => f.name));
-  const unknown = names.filter((n) => !PAGES.includes(n) && !flowNames.has(n) && n !== DEVICE_CACHE);
+  const unknown = names.filter((n) => !PAGES.includes(n) && !flowNames.has(n));
   if (unknown.length) return { unknown };
   const all = !names.length, items = [];
   for (const p of PAGES) if (all || names.includes(p)) items.push({ id: `page:${p}`, page: p });
   for (const f of flows) if (all || names.includes(f.name) || names.includes(f.page ?? "overview")) items.push({ id: `flow:${f.name}`, flow: f });
-  if (all || names.includes("transactions") || names.includes(DEVICE_CACHE)) items.push({ id: DEVICE_CACHE });
   return { items: only ? items.filter((i) => only.includes(i.id)) : items };
 }
 
-/** Whether an item runs signed in (on the signed-in demo server): a flow with "signed_in": true, and the device cache check. */
-export const signedInItem = (item) => (item.flow ? !!item.flow.signed_in : !item.page);
+/** Whether an item runs signed in (on the signed-in demo server): a flow with "signed_in": true. */
+export const signedInItem = (item) => !!item.flow?.signed_in;
 
 // A flow's steps that check what's on screen, whose check is made again after a screenshot taken since the last action:
 // a state that falls apart while it's captured (a panel that closes again) fails the screenshot instead of being kept.
 const CHECKS = ["expect_text", "expect_focus"];
-const ACTS = ["goto", "click", "fill", "press", "tab", "reload", "scroll_to", "authenticator"];
+const ACTS = ["goto", "click", "fill", "press", "tab", "reload", "scroll_to"];
 
-/** A flow is { name, page?, inherits_page_baseline?, viewports?, signed_in?, expected_errors?, steps: [ { goto | click | fill | press | wait_for | scroll_to | expect_text | expect_above | tab | expect_focus | expect_inert | screenshot | reload | authenticator | bank } ] }:
+/** A flow is { name, page?, inherits_page_baseline?, viewports?, signed_in?, expected_errors?, steps: [ { goto | click | fill | press | wait_for | scroll_to | expect_text | expect_above | tab | expect_focus | expect_inert | screenshot | reload | bank } ] }:
  *  see frontend/verify/flows/README.md. Returns the problems with it, [] when it's well formed. */
 const ACTIONS = { goto: "string", click: "string", fill: "object", press: "object", wait_for: "string", scroll_to: "string", expect_text: "object", expect_above: "object", screenshot: "string", tab: "object", expect_focus: "string", expect_inert: "string",
-  reload: "boolean", authenticator: "string", bank: "string" };
-// The virtual authenticator's states an `authenticator` step sets (a signed_in flow's): Face ID that works, or that fails.
-const AUTHENTICATOR = ["verified", "unverified"];
+  reload: "boolean", bank: "string" };
 export const unknownPages = (names) => names.filter((n) => !PAGES.includes(n));
 
 // A flow's "expected_errors": the server errors it sets off on purpose (a sync the stand-in bank fails answers 502), each
@@ -256,8 +249,6 @@ export function flowProblems(flow) {
     const keys = Object.keys(s).filter((k) => k !== "timeout");
     if (keys.length !== 1 || !(keys[0] in ACTIONS)) out.push(`step ${i + 1} must have exactly one of ${Object.keys(ACTIONS).join(", ")}`);
     else if (typeof s[keys[0]] !== ACTIONS[keys[0]]) out.push(`step ${i + 1}: ${keys[0]} takes a ${ACTIONS[keys[0]]}`);
-    else if (keys[0] === "authenticator" && !flow.signed_in) out.push(`step ${i + 1}: authenticator needs "signed_in": true`);
-    else if (keys[0] === "authenticator" && !AUTHENTICATOR.includes(s.authenticator)) out.push(`step ${i + 1}: authenticator is ${AUTHENTICATOR.join(" or ")}`);
     else if (keys[0] === "bank" && !BANK_MODES.includes(s.bank)) out.push(`step ${i + 1}: bank is one of ${BANK_MODES.join(", ")}`);
   }
   if (flow?.expected_errors !== undefined) {
@@ -269,7 +260,7 @@ export function flowProblems(flow) {
   if (flow?.page !== undefined && !PAGES.includes(flow.page)) out.push(`unknown page ${flow.page}`);
   out.push(...inheritProblems(flow, PAGES, DEFAULT_VIEWPORTS));
   // A flow's name is how a run picks it (`make verify PAGES=budget-edit`), so it can't also be a page's.
-  if (typeof flow?.name === "string" && (PAGES.includes(flow.name) || flow.name === DEVICE_CACHE)) out.push(`the name ${flow.name} is taken (a page, or the device cache check)`);
+  if (typeof flow?.name === "string" && PAGES.includes(flow.name)) out.push(`the name ${flow.name} is taken (a page)`);
   for (const v of flow?.viewports ?? []) if (!(v in VIEWPORTS) && !(v in LANDSCAPE)) out.push(`unknown viewport ${v}`);
   return out;
 }
@@ -392,125 +383,24 @@ async function doStep(page, step, shot, timeout) {
     await shot(step.screenshot);
   } else if ("reload" in step) {   // opening the app again (a launch), not just another route
     await page.reload({ waitUntil: "networkidle", timeout });
-  } else if ("authenticator" in step) {
-    const { cdp, authenticatorId } = page.authenticator;
-    await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: step.authenticator === "verified" });
   }
 }
 
-/** A signed_in flow's browser: the signed-in demo server's session cookie, and a virtual platform authenticator (Chrome's
- *  DevTools WebAuthn domain) standing in for Face ID or Touch ID, which verifies the person until a step says otherwise.
- *  `prf`: the authenticator gives a PRF secret (as a passkey on a current iPhone, Android or Mac would), so the app keeps
- *  its encrypted cache; without it (the flows), it's a passkey without PRF, and the app keeps none. */
-export async function signIn(ctx, page, url, token, { prf = false } = {}) {
+/** A signed_in flow's browser (control.mjs's signed-in session's too): the signed-in demo server's session cookie. */
+export async function signIn(ctx, url, token) {
   await ctx.addCookies([{ name: "runway_session", value: token, url }]);
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
-    protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-    automaticPresenceSimulation: true, ...(prf ? { hasPrf: true } : {}) } });
-  page.authenticator = { cdp, authenticatorId };
 }
 
-/** What's in the device cache's IndexedDB (lib/idb.ts) in this page: each row, its bytes as latin1 text, so a test can
- *  look for plaintext in it; null when there's no such database. */
-const cacheRows = (page) => page.evaluate(async () => {
-  if (!(await globalThis.indexedDB.databases()).some((d) => d.name === "runway-cache")) return null;
-  const db = await new Promise((ok, no) => { const r = globalThis.indexedDB.open("runway-cache"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-  try {
-    if (!db.objectStoreNames.contains("rows")) return [];
-    const rows = await new Promise((ok, no) => { const r = db.transaction("rows").objectStore("rows").getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-    const text = (b) => { const u = b instanceof ArrayBuffer ? new Uint8Array(b) : b; let s = ""; for (const x of u) s += String.fromCharCode(x); return s; };
-    return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? text(v) : v])));
-  } finally { db.close(); }
-});
-
-/** Polls `test` (async) until it's true, or fails with `what` after `timeout` ms. */
-async function until(test, what, timeout = 10000) {
-  const end = Date.now() + timeout;
-  while (!(await test())) {
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-/** The encrypted cache on the device (#379), end to end, with a passkey that gives a PRF secret: after an unlock the
- *  Transactions list is kept sealed (none of its text readable in IndexedDB); a cold start (a reload, then the unlock)
- *  paints it from the device before the server's list arrives (held back here), then the server's replaces it; past the
- *  72-hour window it isn't painted (it's wiped at launch); signing out leaves nothing in IndexedDB. It signs the session
- *  out at the end: on a server and data of its own, like every item, so no flow is left signed out. */
-async function cacheCheck(page, base) {
-  const HOLD_MS = page.t(60000);
-  // The lock screen offers the unlock on its own; should the browser want a tap first, the button.
-  const launch = async () => {
-    await page.reload({ waitUntil: "load" });
-    void page.locator("button:text-is('Unlock'):not([disabled])").click({ timeout: page.t(8000) }).catch(() => { /* unlocked on its own */ });
-  };
-  if (!page.frozen) await page.clock.install();   // (time runs as usual; jumped ahead below; a frozen run installed it at the context)
-  await page.goto(`${base}/#setup/data`, { waitUntil: "networkidle" });
-  await page.locator("button:text-is('Turn on app lock')").first().click();
-  await page.locator("text=On for this device").first().waitFor();
-  // A launch: the lock screen, and the unlock it offers on its own (the authenticator verifies).
-  await page.goto(`${base}/#transactions`);
-  await launch();
-  await page.locator("[data-testid=tx-rows][aria-busy=false] [data-tx-list]").waitFor({ timeout: page.t(20000) });
-  await until(async () => (await cacheRows(page))?.some((r) => r.k.startsWith("r:transactions?")), "the Transactions list kept on the device", page.t(10000));
-  const rows = await cacheRows(page);
-  if (!rows.some((r) => r.k === "share")) throw new Error("no sealed copy of the share on the device");
-  const words = [...new Set((await page.locator("[data-tx-list]").innerText()).split(/\s+/).filter((w) => /^[A-Za-z]{5,}$/.test(w)))].slice(0, 20);
-  const stored = JSON.stringify(rows);
-  const readable = words.filter((w) => stored.includes(w));
-  if (!words.length || readable.length) throw new Error(`the cache isn't sealed: ${readable.join(", ") || "no words to look for"}`);
-  for (const r of rows) for (const f of Object.keys(r)) if (!["k", "v", "version", "at", "iv", "ct", "device", "fetchedAt", "expiresAt"].includes(f)) throw new Error(`unexpected field ${f} in a stored row`);
-
-  // Cold start, the server slow to send the list: painted from the device (marked as not yet current), then replaced.
-  // The server's list is held until the check has seen what it looks for (not for a fixed time, which a slow machine
-  // outlasts: the list then arrived first and the check failed), or HOLD_MS at most.
-  let held = 0, released = 0, open = () => {};
-  let gate = new Promise((r) => { open = r; });
-  await page.route(/\/api\/transactions\?/, async (route) => {
-    held++;
-    await Promise.race([gate, new Promise((r) => setTimeout(r, HOLD_MS))]);
-    released++;
-    await route.continue().catch(() => { /* the page moved on */ });
-  });
-  await launch();
-  await page.locator("[data-testid=tx-rows][aria-busy=true] [data-tx-list]").waitFor({ timeout: page.t(20000) });
-  if (!held || released) throw new Error("the list wasn't painted from the device before the server's arrived");
-  open();
-  await page.locator("[data-testid=tx-rows][aria-busy=false] [data-tx-list]").waitFor({ timeout: page.t(20000) });
-
-  // Past the window: the copy of the share is out of date at launch, so the cache goes, and nothing is painted from it.
-  await page.clock.setSystemTime(Date.now() + 73 * 3600 * 1000);
-  gate = new Promise((r) => { open = r; });
-  await launch();
-  // Either the page's loading placeholder (from the server: right) or rows painted from the device (wrong) comes first.
-  await page.locator("[role=status][aria-busy=true], [data-testid=tx-rows][aria-busy=true]").first().waitFor({ timeout: page.t(20000) });
-  if (await page.locator("[data-testid=tx-rows][aria-busy=true]").count()) throw new Error("painted from a cache past its window");
-  open();
-  await page.locator("[data-testid=tx-rows][aria-busy=false] [data-tx-list]").waitFor({ timeout: page.t(20000) });
-  await page.unroute(/\/api\/transactions\?/);
-
-  // Signing out deletes it.
-  await page.locator("a[aria-label='Sign out']").click();
-  await page.waitForURL((u) => !u.hash.includes("transactions"), { timeout: page.t(15000) }).catch(() => { /* the page may already have moved on: the rows left are checked below */ });
-  await page.goto(`${base}/auth/signed-out`).catch(() => { /* signing out may navigate meanwhile: the rows left are checked below */ });
-  const left = await cacheRows(page);
-  if (left && left.length) throw new Error(`signing out left ${left.length} row(s) in IndexedDB`);
-}
-
-/** A new browser context made ready the way every visit is (control.mjs's session too): the browser's clock at the frozen
- *  `day` (fixed, or running from it when the visit `moves` it itself), the app's minute timers off (unless it `moves`),
- *  PAGE_STYLE in every page from the start and holdLayout. */
-export async function prepareContext(ctx, { day, moves = false, fakeStores = false } = {}) {
-  // The device cache check moves the clock itself (setSystemTime), so it gets a running one; every other visit's clock is
-  // fixed, so a time of day ("as of 12:00:18 PM") doesn't change from one run to the next.
-  if (day) await (moves ? ctx.clock.install({ time: frozenTime(day) }) : ctx.clock.setFixedTime(frozenTime(day)));
+/** A new browser context made ready the way every visit is (control.mjs's session too): the browser's clock fixed at the
+ *  frozen `day`, the app's minute timers off, PAGE_STYLE in every page from the start and holdLayout. */
+export async function prepareContext(ctx, { day, fakeStores = false } = {}) {
+  // The clock is fixed, so a time of day ("as of 12:00:18 PM") doesn't change from one run to the next.
+  if (day) await ctx.clock.setFixedTime(frozenTime(day));
   // PAGE_STYLE in the page from the start (the capture also stops the endless animations, STILL).
   // Nor the app's check-in every minute (setInterval(checkIn, 60_000) in lib/app.svelte.ts): its refresh re-renders the lists, which
   // drops an open confirm dialog or an expanded row wherever in a flow it lands (a guess at the transactions-delete flake, and the card
-  // projection that's sometimes collapsed in its shot). The device cache check keeps it: it tests the app as it runs.
-  if (!moves) await ctx.addInitScript(() => {
+  // projection that's sometimes collapsed in its shot).
+  await ctx.addInitScript(() => {
     const real = globalThis.setInterval.bind(globalThis);
     globalThis.setInterval = (fn, ms, ...rest) => (ms >= 30000 ? 0 : real(fn, ms, ...rest));
   });
@@ -548,7 +438,7 @@ async function main() {
   const here = dirname(fileURLToPath(import.meta.url));
   const out = opt("--out", join(here, "../../artifacts/verify"));
   const flowsDir = opt("--flows", join(here, "flows"));
-  // The signed-in demo session's token (runway/verify.py), for flows with "signed_in": true and the device cache check.
+  // The signed-in demo session's token (runway/verify.py), for flows with "signed_in": true.
   const session = process.env.RUNWAY_VERIFY_SESSION;
   // The day runway/verify.py froze the server and the demo seed at (libfaketime): the browser's clock is set to it too, so
   // the dates a page shows, and so its image, don't depend on the day it was taken. Run alone, with no --day, the clock is real.
@@ -571,7 +461,7 @@ async function main() {
   if (error) { console.error(`verify: ${error}`); process.exit(2); }
   const { items, unknown } = selectItems(args, flows, only);
   if (unknown) {
-    console.error(`verify: no such page or flow: ${unknown.join(", ")} (pages: ${PAGES.join(", ")}; flows: the names in ${flowsDir}; ${DEVICE_CACHE})`);
+    console.error(`verify: no such page or flow: ${unknown.join(", ")} (pages: ${PAGES.join(", ")}; flows: the names in ${flowsDir})`);
     process.exit(2);
   }
 
@@ -586,19 +476,17 @@ async function main() {
   const save = () => writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
   save();
 
-  async function visit(browser, urls, result, label, viewport, work, signedIn = false, authenticator = {}, inheritFrom = undefined, expected = [], fakeStores = false) {
+  async function visit(browser, urls, result, label, viewport, work, signedIn = false, inheritFrom = undefined, expected = [], fakeStores = false) {
     const ctx = await browser.newContext(viewport in LANDSCAPE ? { viewport: LANDSCAPE[viewport], hasTouch: true } : { viewport: VIEWPORTS[viewport] });
-    const moves = label === DEVICE_CACHE;
-    await prepareContext(ctx, { day, moves, fakeStores });
+    await prepareContext(ctx, { day, fakeStores });
     const page = await ctx.newPage();
     // Every limit stretched by the load (each wait still ends as soon as what it waits for is there).
     const scale = timeScale(baseScale, attempt);
     page.t = (ms) => Math.round(ms * scale);
     page.setDefaultTimeout(page.t(30000));
     page.setDefaultNavigationTimeout(page.t(30000));
-    page.frozen = !!day && moves;
     page.fakes = urls.fakes ?? null;   // the stand-ins beside this item's server, for a flow's `bank` step
-    if (signedIn) await signIn(ctx, page, urls.signedIn, session, authenticator);
+    if (signedIn) await signIn(ctx, urls.signedIn, session);
     const where = `${label} @ ${viewport}`;
     const consoleErrors = [];
     const tolerated = [];   // the flow's expected_errors that did come, one entry for each response
@@ -647,10 +535,8 @@ async function main() {
     try {
       await work(page, shot);
       // Every page and flow, at the end of its steps (a11y.mjs): axe, tap targets on the phone, a focus ring on each tab stop.
-      if (label !== DEVICE_CACHE) {
-        const { found, overlay } = await auditVisit(page, viewport);
-        result.problems.push(...visitProblems(found, where, a11yBaseline.entries, inheritFrom, overlay));
-      }
+      const { found, overlay } = await auditVisit(page, viewport);
+      result.problems.push(...visitProblems(found, where, a11yBaseline.entries, inheritFrom, overlay));
     } catch (e) {
       result.problems.push(`${where}: ${String(e.message).split("\n")[0]}`);
       console.error(`${where}: ${e.message}`);   // the whole message, with Playwright's call log, for finding why
@@ -683,10 +569,8 @@ async function main() {
           page.checks = [];
           for (const step of flow.steps) await runStep(page, step, (n) => shot(`flow-${flow.name}-${n}`));
           await shot(`flow-${flow.name}`);
-        }, !!flow.signed_in, {}, inheritedWhere(flow, viewport, PAGES, DEFAULT_VIEWPORTS), expectedErrors(flow), !!flow.fake_stores);
+        }, !!flow.signed_in, inheritedWhere(flow, viewport, PAGES, DEFAULT_VIEWPORTS), expectedErrors(flow), !!flow.fake_stores);
       }
-    } else {
-      await visit(browser, urls, result, DEVICE_CACHE, "desktop", (page) => cacheCheck(page, urls.signedIn), true, { prf: true });
     }
   }
 

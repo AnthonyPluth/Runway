@@ -86,7 +86,7 @@ Options:
   --receipt  seed a store purchase with its receipt
   --subcategories  seed subcategories with transactions in them
   --plain  only the plain demo data (none of the above)
-  --signed-in  sign-in on, the browser signed in (for the app lock and signed_in flows)
+  --signed-in  sign-in on, the browser signed in (for signed_in flows)
   --viewport <phone|desktop>  the browser's size to start at (default phone)
   --idle-minutes <number>  stop by itself after this long with no command (default 30)
   --anyway  start even though the machine is busy (waits stretch with the load)

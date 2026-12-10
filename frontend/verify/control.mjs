@@ -91,7 +91,7 @@ export const COMMANDS = {
       receipt: { type: "boolean", help: "seed a store purchase with its receipt" },
       subcategories: { type: "boolean", help: "seed subcategories with transactions in them" },
       plain: { type: "boolean", help: "only the plain demo data (none of the above)" },
-      "signed-in": { type: "boolean", help: "sign-in on, the browser signed in (for the app lock and signed_in flows)" },
+      "signed-in": { type: "boolean", help: "sign-in on, the browser signed in (for signed_in flows)" },
       viewport: { type: "string", values: VIEWPORT_NAMES, default: "phone", help: "the browser's size to start at" },
       "idle-minutes": { type: "number", default: DEFAULT_IDLE_MINUTES, help: "stop by itself after this long with no command" },
       anyway: { type: "boolean", help: "start even though the machine is busy (waits stretch with the load)" },

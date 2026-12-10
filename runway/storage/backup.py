@@ -44,10 +44,12 @@ from .models import PlaidItem, Setting
 
 FORMAT = "runway-backup"
 VERSION = 2   # 2: it records its schema (revision); a Runway that reads only 1 refuses it rather than lose what's new
-# Sign-ins (with the app locks on them), and the assistants connected with OAuth: neither travels (reconnect them after
-# a restore).
-SKIP = {"auth_sessions", "auth_pending", "app_locks", "oauth_clients", "oauth_grants", "oauth_codes", "oauth_tokens",
+# Sign-ins, and the assistants connected with OAuth: neither travels (reconnect them after a restore).
+SKIP = {"auth_sessions", "auth_pending", "oauth_clients", "oauth_grants", "oauth_codes", "oauth_tokens",
         "oauth_consents"}
+# Tables an older Runway had and this one doesn't: a backup holding rows in them restores without those rows (they're
+# left out before its migrations run, so a row whose sign-in didn't travel can't hold the restore up on Postgres).
+GONE = {"app_locks"}   # the app lock (removed by 0052)
 UNVERSIONED = "0036"   # backups made before they recorded their revision were made at this revision or an earlier one...
 UNVERSIONED_PLAID_SIDES = "0037"   # ... or at this one, which gave a Plaid connection's investment sync its own columns
 OLD_BACKUP = ("This backup is from an older version of Runway that didn’t record its database version, so some of "
@@ -336,7 +338,7 @@ def _upgraded(conn, data: dict) -> Rows:
         given: Rows = {}
         for t in order:
             payload = data["tables"].get(t.name)
-            if not isinstance(payload, dict):
+            if not isinstance(payload, dict) or t.name in GONE:
                 continue
             there = set(t.c.keys())
             # A column only the backup's database had (one from long ago) comes along if this database has it too.

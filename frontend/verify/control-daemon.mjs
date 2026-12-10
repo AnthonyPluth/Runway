@@ -159,7 +159,7 @@ async function main() {
     page.t = (ms) => Math.round(ms * scale);
     page.setDefaultTimeout(page.t(30000));
     page.setDefaultNavigationTimeout(page.t(30000));
-    if (opt.signedIn) await signIn(ctx, page, base, sessionToken);
+    if (opt.signedIn) await signIn(ctx, base, sessionToken);
     // What console and network report (scrubbed: no query strings, amounts or ids).
     const keep = (list, entry) => { list.push(entry); if (list.length > BUFFER) list.shift(); };
     // (`from`: the path of the address a line is about, on the session's own server: a failed request's line names it.)
