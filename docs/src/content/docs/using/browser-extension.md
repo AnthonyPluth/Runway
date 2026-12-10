@@ -24,7 +24,7 @@ A matched transaction has a **receipt** badge on Transactions: click it to see w
 
 It sends pages only to the Runway address you set, and never sees your passwords.
 
-[Runway for iPhone](/Runway/start/ios/) can do these imports instead, signed in as you rather than with a key (it's connected and
+Once its version with store imports is out, [Runway for iPhone](/Runway/start/ios/) can do these imports instead, signed in as you rather than with a key (it's connected and
 disconnected like an assistant: see [AI assistants](/Runway/using/mcp/#connecting)). When it did a store's last import,
 Settings says so: **imported … with Runway for iPhone**. It asks you to sign in to a store itself, so no notification is
 sent for it.
