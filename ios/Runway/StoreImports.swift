@@ -337,6 +337,19 @@ final class StoreImports {
         changed()
         runTask = Task { [weak self] in
             guard let self else { return }
+            // Gone to the background (or the store signed out) between scheduling and starting: the runner had nothing to
+            // cancel yet, so don't start; keep it for the next time.
+            guard self.foreground, self.running == next.store, self.state.record(next.store).setUp else {
+                if self.running == next.store {
+                    self.running = nil
+                    self.progress = nil
+                }
+                if self.state.record(next.store).setUp, !self.queue.contains(where: { $0.store == next.store }) {
+                    self.queue.insert(next, at: 0)
+                }
+                self.changed()
+                return
+            }
             let outcome = await self.runner.run(next.store) { [weak self] line in
                 guard let self, self.running == next.store else { return }
                 self.progress = line

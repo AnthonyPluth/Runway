@@ -536,6 +536,22 @@ final class StoreImportsTests: XCTestCase {
         XCTAssertTrue(imports.queue.isEmpty)
     }
 
+    func testGoingToTheBackgroundBeforeTheImportStartsKeepsItForNextTime() async {
+        let imports = make()
+        imports.foregrounded()
+        // Signed in and to the background in one go: the import was scheduled but hadn't started.
+        imports.signedIn(.amazon)
+        imports.backgrounded()
+        await settle()
+        XCTAssertEqual(runner.started, [], "nothing started in the background")
+        XCTAssertNil(imports.running)
+        XCTAssertEqual(imports.queue.map(\.store), [.amazon])
+        imports.foregrounded()
+        await settle()
+        XCTAssertEqual(runner.started, [.amazon])
+        XCTAssertTrue(imports.queue.isEmpty)
+    }
+
     func testNothingRunsInTheBackground() async {
         let imports = make()
         imports.foregrounded()
