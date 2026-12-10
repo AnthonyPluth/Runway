@@ -263,6 +263,26 @@ final class RefusedTokenTests: XCTestCase {
         XCTAssertEqual(api.refreshes, 1)
     }
 
+    func testAnExpiringTokenWhoseRenewalIsRefusedEndsTheSignInAndTellsTheShell() async {
+        let api = RenewingAPI()
+        api.refuse = true
+        let session = ServerSession(api: api, restoring: (server, Tokens(accessToken: "rwa_old", refreshToken: "rwr_old",
+                                                                         expiresAt: Date().addingTimeInterval(30))),
+                                    installCookie: { _, _ in }, clearWebData: { _ in })
+        do {
+            _ = try await session.importCredentials()
+            XCTFail("an expiring token whose renewal is refused still worked")
+        } catch {
+            XCTAssertEqual(error as? ServerError, .signedOut)
+        }
+        XCTAssertEqual(api.refreshes, 1)
+        let told = expectation(forNotification: .webViewUnauthorized, object: nil) { note in
+            note.object as? WebSessionReport == .refused(pageStarted: nil)
+        }
+        StoreEngine.reportSignInEnded()
+        await fulfillment(of: [told], timeout: 1)
+    }
+
     func testARefusedRenewalEndsTheSignIn() async {
         let api = RenewingAPI()
         api.refuse = true

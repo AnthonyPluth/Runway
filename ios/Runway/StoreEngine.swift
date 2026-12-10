@@ -128,6 +128,11 @@ final class StoreEngine: NSObject, ImportRunning {
         pageScript = ""
     }
 
+    /// Tells the shell Runway refused the app's sign-in, as the web view's 401 report does (`RunwayApp.sessionReported`).
+    nonisolated static func reportSignInEnded() {
+        NotificationCenter.default.post(name: .webViewUnauthorized, object: WebSessionReport.refused(pageStarted: nil))
+    }
+
     nonisolated static func outcome(_ result: Any?) -> ImportOutcome {
         guard let reply = result as? [String: Any], let message = reply["message"] as? String else {
             return .failed("The import ended without a result. Try again.")
@@ -157,7 +162,11 @@ final class StoreEngine: NSObject, ImportRunning {
         } catch let refusal as EngineRefusal {
             return (nil, refusal.description)
         } catch let failure as ServerError {
-            return (nil, failure == .signedOut ? "Sign in to Runway in the app first." : failure.localizedDescription)
+            // Runway refused the app's sign-in (a renewal of an expiring token refused, or no sign-in left): the shell ends it as
+            // it does for a refused web page, so the person gets its sign-in screen rather than an import that keeps failing.
+            guard failure == .signedOut else { return (nil, failure.localizedDescription) }
+            Self.reportSignInEnded()
+            return (nil, "Sign in to Runway again.")
         } catch {
             return (nil, "Couldn't reach Runway (\(error.localizedDescription)).")
         }
@@ -179,7 +188,7 @@ final class StoreEngine: NSObject, ImportRunning {
             do {
                 fresh = try await ServerSession.shared.renewedAccessToken(replacing: token)
             } catch ServerError.signedOut {
-                NotificationCenter.default.post(name: .webViewUnauthorized, object: WebSessionReport.refused(pageStarted: nil))
+                Self.reportSignInEnded()
                 throw EngineRefusal("Sign in to Runway again.")
             }
             return try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: fresh))
