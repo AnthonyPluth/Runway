@@ -91,7 +91,7 @@ describe("runway()", () => {
 
   it("says what a refused sign-in means for the app, not the extension's key", async () => {
     const { e } = load(() => ({ status: 401, data: { error: "Runway doesn't know this key. Make a new one under Settings → Connections." } }));
-    await expect(e.runway("/api/ext/start", {})).rejects.toThrow("This Runway didn't accept the app's sign-in for store imports. It may need an update.");
+    await expect(e.runway("/api/ext/start", {})).rejects.toThrow("Runway didn't accept the app's sign-in for store imports. Sign in again; if that doesn't help, Runway may need an update.");
   });
 
   it("calls nothing but /api/ext/", async () => {

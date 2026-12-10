@@ -166,8 +166,19 @@ final class StoreEngine: NSObject, ImportRunning {
         case .runway(let path, let body):
             let (server, token) = try await ServerSession.shared.importCredentials()
             // Runway takes the app's store imports only with its sign-in (its access token): a Runway without one refuses them.
-            guard token != nil else { throw EngineRefusal("Store imports from the app need a Runway with sign-in turned on.") }
-            return try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: token))
+            guard let token else { throw EngineRefusal("Store imports from the app need a Runway with sign-in turned on.") }
+            let reply = try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: token))
+            guard reply["status"] as? Int == 401 else { return reply }
+            // Refused before its expiry: renew the token once and ask again. A refused renewal is the end of the app's sign-in,
+            // which the shell handles as it does a refused web page (renewal first, then sign-out).
+            let fresh: String
+            do {
+                fresh = try await ServerSession.shared.renewedAccessToken(replacing: token)
+            } catch ServerError.signedOut {
+                NotificationCenter.default.post(name: .webViewUnauthorized, object: WebSessionReport.refused(pageStarted: nil))
+                throw EngineRefusal("Sign in to Runway again.")
+            }
+            return try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: fresh))
         case .open(let url):
             let page = StorePage(store: store)
             nextPage += 1

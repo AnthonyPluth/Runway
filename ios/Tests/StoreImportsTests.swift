@@ -199,6 +199,69 @@ final class RunwayExtTests: XCTestCase {
     }
 }
 
+private final class RenewingAPI: ServerAPI, @unchecked Sendable {
+    var refreshes = 0
+    var refuse = false
+
+    func endpoints(_ server: URL) async throws -> Endpoints {
+        let base = server.absoluteString
+        return Endpoints(issuer: base, authorizationEndpoint: URL(string: base + "/oauth/authorize")!,
+                         tokenEndpoint: URL(string: base + "/oauth/token")!, revocationEndpoint: URL(string: base + "/oauth/revoke")!)
+    }
+
+    func refresh(_ refreshToken: String, endpoints: Endpoints) async throws -> Tokens {
+        refreshes += 1
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        if refuse { throw ServerError.signedOut }
+        return Tokens(accessToken: "rwa_new\(refreshes)", refreshToken: "rwr_new\(refreshes)", expiresAt: Date().addingTimeInterval(3600))
+    }
+
+    func webCookie(_ server: URL, accessToken: String) async throws -> WebCookie { throw ServerError.notRunway }
+    func revoke(_ refreshToken: String, endpoints: Endpoints) async -> Bool { true }
+}
+
+/// Runway refused an import's token before its expiry: renewed once for everyone, then the sign-in ends if that is refused too.
+final class RefusedTokenTests: XCTestCase {
+    private let server = URL(string: "https://runway.example.com")!
+
+    private func session(_ api: RenewingAPI) -> ServerSession {
+        ServerSession(api: api, restoring: (server, Tokens(accessToken: "rwa_old", refreshToken: "rwr_old", expiresAt: Date().addingTimeInterval(3600))),
+                      installCookie: { _, _ in }, clearWebData: { _ in })
+    }
+
+    func testARefusedTokenIsRenewedOnceForEveryone() async throws {
+        let api = RenewingAPI()
+        let session = session(api)
+        async let first = session.renewedAccessToken(replacing: "rwa_old")
+        async let second = session.renewedAccessToken(replacing: "rwa_old")
+        let tokens = try await [first, second]
+        XCTAssertEqual(tokens, ["rwa_new1", "rwa_new1"])
+        XCTAssertEqual(api.refreshes, 1)
+        // A caller still holding the old token gets the new one without another renewal.
+        let late = try await session.renewedAccessToken(replacing: "rwa_old")
+        XCTAssertEqual(late, "rwa_new1")
+        XCTAssertEqual(api.refreshes, 1)
+    }
+
+    func testARefusedRenewalEndsTheSignIn() async {
+        let api = RenewingAPI()
+        api.refuse = true
+        let session = session(api)
+        do {
+            _ = try await session.renewedAccessToken(replacing: "rwa_old")
+            XCTFail("renewed")
+        } catch {
+            XCTAssertEqual(error as? ServerError, .signedOut)
+        }
+        do {
+            _ = try await session.importCredentials()
+            XCTFail("still signed in")
+        } catch {
+            XCTAssertEqual(error as? ServerError, .signedOut)
+        }
+    }
+}
+
 // MARK: - When imports run
 
 @MainActor

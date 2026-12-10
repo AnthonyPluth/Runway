@@ -131,9 +131,22 @@ actor ServerSession {
         return try await renewals.run { [self] in try await renewAccessToken() }
     }
 
-    private func renewAccessToken() async throws -> String {
+    /// A new access token after the server refused `refused` before its expiry (a store import's `/api/ext/` call): renewed once,
+    /// through the same single renewal, unless another caller already replaced it. `ServerError.signedOut` if the server refuses
+    /// the renewal too.
+    func renewedAccessToken(replacing refused: String) async throws -> String {
+        guard server != nil, let current = tokens else { throw ServerError.signedOut }
+        if current.accessToken != refused { return current.accessToken }
+        return try await renewals.run { [self] in try await renewAccessToken(replacing: refused) }
+    }
+
+    private func renewAccessToken(replacing refused: String? = nil) async throws -> String {
         guard let server, let current = tokens else { throw ServerError.signedOut }
-        if current.expiresAt.timeIntervalSinceNow > 60 { return current.accessToken }
+        if let refused {
+            if current.accessToken != refused { return current.accessToken }
+        } else if current.expiresAt.timeIntervalSinceNow > 60 {
+            return current.accessToken
+        }
         let endpoints = try await api.endpoints(server)
         do {
             let renewed = try await api.refresh(current.refreshToken, endpoints: endpoints)
