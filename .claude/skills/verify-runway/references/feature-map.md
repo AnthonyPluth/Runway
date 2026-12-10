@@ -351,7 +351,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#setup`; goes to: `#setup/connections`.
 - **Widths:** phone, desktop.
-- **Touches:** `Browser extension`, `Recent orders`, `111-0000000-0000001`, `Suggest categories`.
+- **Touches:** `Store imports`, `Recent orders`, `111-0000000-0000001`, `Suggest categories`.
 - **Drive it:** `tools/control flow ai-order-items`; or `make verify PAGES="ai-order-items"`.
 
 #### `app-lock`
@@ -370,13 +370,6 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Touches:** `Emoji for `.
 - **Drive it:** `tools/control flow categories-emoji`; or `make verify PAGES="categories-emoji"`.
-
-#### `notifications-extension-signin`
-
-- **Starts at:** `#setup`; goes to: `#setup/notifications`.
-- **Widths:** phone, desktop.
-- **Expects to see:** `Browser extension needs a sign-in`.
-- **Drive it:** `tools/control flow notifications-extension-signin`; or `make verify PAGES="notifications-extension-signin"`.
 
 #### `setup-account-delete`
 
