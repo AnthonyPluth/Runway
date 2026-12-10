@@ -10,15 +10,23 @@ final class ShellViewController: CAPBridgeViewController {
     /// card's `runwayStores` (`StoresBridge`).
     @MainActor static var bridges: () -> [WebBridge] = { [StoresBridge()] }
 
+    /// Cancels off-server navigations once the page has reported its Sign out, instead of Capacitor opening them in Safari.
+    let navigationGuard = NavigationGuard()
+
     override func instanceDescriptor() -> InstanceDescriptor {
         let descriptor = super.instanceDescriptor()
         descriptor.handleApplicationNotifications = false
         if let url = Self.serverURL {
             descriptor.serverURL = url.absoluteString
-            // Only the server's own pages open in the web view; Capacitor hands any other address to Safari.
+            // Only the server's own pages open in the web view; Capacitor hands any other address to Safari (but not after the
+            // page's Sign out: NavigationGuard).
             if let host = url.host { descriptor.allowedNavigationHostnames = [host] }
         }
         return descriptor
+    }
+
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(navigationGuard)
     }
 
     override func viewDidLoad() {
@@ -32,7 +40,8 @@ final class ShellViewController: CAPBridgeViewController {
     }
 
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
-        configuration.userContentController.add(UnauthorizedHandler(), name: UnauthorizedReport.handlerName)
+        let handler = UnauthorizedHandler { [weak self] in self?.navigationGuard.signedOut = true }
+        configuration.userContentController.add(handler, name: UnauthorizedReport.handlerName)
         configuration.userContentController.addUserScript(
             WKUserScript(source: UnauthorizedReport.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let server = Self.serverURL {

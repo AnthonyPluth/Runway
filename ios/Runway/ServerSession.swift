@@ -210,8 +210,8 @@ actor ServerSession {
     /// to the front and the page asked first), so renew the access token if needed and ask for a new web session; sign out only
     /// when the server refuses that, or when the page is refused again just after a renewal. Overlapping reports share one renewal.
     /// `pageStarted` is when the reporting page started loading: a late 401 from a page that started before the last renewal (the
-    /// old page, its requests still carrying the expired cookie) says nothing about the renewed session and is ignored.
-    /// Such a page is reloaded (`.renewed`) without asking the server again: the new cookie is already installed.
+    /// old page, its requests still carrying the expired cookie) says nothing about the renewed session, so it neither signs out nor
+    /// asks the server again: the page is reloaded (`.renewed`) onto the new cookie, which is already installed.
     func recoverWebSession(pageStarted: Date? = nil, now: Date = Date()) async -> Recovery {
         if let recovering { return await recovering.value }
         if let lastRecovery, now.timeIntervalSince(lastRecovery) < Self.recoveryCooldown {
@@ -231,8 +231,9 @@ actor ServerSession {
     }
 
     /// One renewal at a time: refresh the access token if needed, ask `/auth/app-session` (which replaces the grant's earlier session),
-    /// and install the new cookie before anything else is told it is done. A failure after the server answered (the cookie couldn't be
-    /// installed) is `.unchanged` and leaves the session marked as needing renewal, so the next 401 or return renews again.
+    /// and install the new cookie before anything else is told it is done. A renewal that fails without a refusal (the server couldn't
+    /// be reached, or it answered but the cookie couldn't be installed) is `.unchanged` and marks the web session as needing renewal,
+    /// so the next 401 or return renews again: the old cookie's `max_age` may still be far off, but the 401 already said it is dead.
     private func renewWebSession(now: Date) async -> Recovery {
         let task = Task { [self] () -> Recovery in
             guard server != nil, !open else { return .signedOut }
@@ -251,6 +252,7 @@ actor ServerSession {
         recovering = nil
         // When the new cookie was in place: a page that started loading before then (even during the renewal) sent the old one.
         if outcome == .renewed { lastRecovery = now.addingTimeInterval(Date().timeIntervalSince(began)) }
+        if outcome == .unchanged { webSessionExpiresAt = nil }
         return outcome
     }
 

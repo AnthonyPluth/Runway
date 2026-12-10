@@ -85,6 +85,14 @@ enum WebSessionReport: Equatable {
 }
 
 final class UnauthorizedHandler: NSObject, WKScriptMessageHandler {
+    /// Told at once, on the main thread, of the page's Sign out, before the page can go on to the provider's sign-out page
+    /// (`NavigationGuard`); the report below takes a few hops to reach the app.
+    private let onSignOut: @MainActor () -> Void
+
+    init(onSignOut: @escaping @MainActor () -> Void = {}) {
+        self.onSignOut = onSignOut
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
         let scheme = origin.`protocol`
@@ -92,6 +100,11 @@ final class UnauthorizedHandler: NSObject, WKScriptMessageHandler {
         let port = origin.port
         let isMain = message.frameInfo.isMainFrame
         let body = message.body
+        // Checked against the server the web view loaded; this only stops navigations, so it needn't wait for the session.
+        if UnauthorizedReport.report(body: body, scheme: scheme, host: host, port: port, server: ShellViewController.serverURL,
+                                     isMainFrame: isMain) == .signedOut {
+            MainActor.assumeIsolated { onSignOut() }
+        }
         Task {
             let server = await ServerSession.shared.server
             guard let report = UnauthorizedReport.report(body: body, scheme: scheme, host: host, port: port, server: server, isMainFrame: isMain) else {
