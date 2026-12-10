@@ -3,7 +3,7 @@ import WebKit
 
 /// Shows a store's sign-in in a sheet: the store's own page, in its own web view (its own data store), where the person types
 /// their password into the store's page as in Safari. The app never reads the page's fields; it only watches the address,
-/// and once the page is past the sign-in (`StoreRules.signedIn(at:)`, the extension's `signedInAt`) the sheet closes itself
+/// and once the page is past the sign-in (`StoreRules.signedIn(at:)`, the importers' `signedInAt`) the sheet closes itself
 /// and the store's import starts again.
 @MainActor
 final class StoreSignInPresenter: SignInPresenting {

@@ -33,7 +33,7 @@ SEMGREP ?= pipx run semgrep==1.146.0
 check: lint feature-map-check api-contract-check fleet-checks test-parallel frontend-check docs-build
 
 # Ruff, mypy and import-linter's boundaries (the contracts in pyproject.toml) for Python, ESLint over the web app, the
-# extension and runway/static (the same lint CI runs), and Runway's own Semgrep rules.
+# iPhone app's store importers and runway/static (the same lint CI runs), and Runway's own Semgrep rules.
 lint: python-lint frontend-lint semgrep
 
 python-lint:

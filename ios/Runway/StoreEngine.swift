@@ -1,16 +1,16 @@
 import UIKit
 import WebKit
 
-/// Runs the browser extension's importers (`extension/amazon.js`, `target.js`, `costco.js`, `carta.js`, unchanged) in the app.
+/// Runs the store importers (`StoreEngine/importers/amazon.js`, `target.js`, `costco.js`, `carta.js`) in the app.
 ///
 /// - The engine: a web view, never shown, on a page bundled with the app (`StoreEngine/engine.html`, served from the
-///   `runway-engine:` scheme by `EngineFiles`) that loads the extension's files and `engine.js`. It has no network of its own:
+///   `runway-engine:` scheme by `EngineFiles`) that loads the importers and `engine.js`. It has no network of its own:
 ///   its CSP refuses every request, its navigation is held to its own page, and its data store is not persistent. Everything
 ///   it does outside the page is a request to the app (`EngineRequest`), which the app checks and carries out.
 /// - A store's pages: web views with that store's own persistent data store (`WebDataStores`), so its sign-in is the store's
 ///   cookies and storage, never the Runway session (which is in the main web view's store) and never another store's. They
 ///   load only `storeUrl` addresses on the store's own site; the store's own redirects and links stay on that site. The
-///   extension's in-page functions (`extension/page.js`) run in them with `callAsyncJavaScript`, in the world each asks for.
+///   importers' in-page functions (`importers/page.js`) run in them with `callAsyncJavaScript`, in the world each asks for.
 /// - Runway: `runway(path, body)` is a POST from the app to the person's own server, `/api/ext/...` only, with the app's
 ///   access token, never following a redirect (`RunwayExt`). No store page ever sees the token.
 /// Nothing here writes a page, a reply or an address to the log.
@@ -21,7 +21,7 @@ final class StoreEngine: NSObject, ImportRunning {
     nonisolated static let scheme = "runway-engine"
     nonisolated static let handlerName = "runwayEngine"
     nonisolated static let engineURL = URL(string: "runway-engine://app/engine.html")!
-    /// Where the extension's in-page functions run when they don't need the page's own world (as the extension's ISOLATED).
+    /// Where the importers' in-page functions run when they don't need the page's own world.
     static let importWorld = WKContentWorld.world(name: "runway-import")
     nonisolated static let pageCallTimeout: TimeInterval = 90
     nonisolated static let loadTimeout: TimeInterval = 45
@@ -40,7 +40,7 @@ final class StoreEngine: NSObject, ImportRunning {
 
     func run(_ store: StoreID, progress: @escaping @MainActor (String) -> Void) async -> ImportOutcome {
         guard self.store == nil else { return .failed("Another import is running.") }
-        guard let script = Self.bundled("extension/page.js").flatMap({ String(data: $0, encoding: .utf8) }) else {
+        guard let script = Self.bundled("importers/page.js").flatMap({ String(data: $0, encoding: .utf8) }) else {
             return .failed("This build of the app is missing its import files.")
         }
         self.store = store
@@ -251,11 +251,11 @@ final class EngineNavigation: NSObject, WKNavigationDelegate {
     }
 }
 
-/// Serves the engine page and the extension's files from the app's bundle (`StoreEngine/` in the built app), nothing else.
+/// Serves the engine page and the importers from the app's bundle (`StoreEngine/` in the built app), nothing else.
 @MainActor
 final class EngineFiles: NSObject, WKURLSchemeHandler {
     nonisolated static let files: Set<String> = Set(["engine.html", "engine.js"]).union(
-        ["util", "stores", "amazon", "target", "costco", "carta"].map { "extension/\($0).js" })
+        ["util", "stores", "amazon", "target", "costco", "carta"].map { "importers/\($0).js" })
     nonisolated static let policy = "default-src 'none'; script-src runway-engine:; base-uri 'none'; form-action 'none'"
 
     /// The bundled file a `runway-engine://app/...` address names, if it is one the engine page may load.
@@ -284,12 +284,12 @@ final class EngineFiles: NSObject, WKURLSchemeHandler {
 
 // MARK: - The engine page's requests
 
-/// The extension's in-page functions (`PAGE_COMMANDS` in `extension/page.js`) and the world each runs in.
+/// The importers' in-page functions (`PAGE_COMMANDS` in `importers/page.js`) and the world each runs in.
 enum PageCommand: String, CaseIterable {
     case html, fetch, go, discover, calls, look, costcoState, costcoFetch
 
-    /// Target's two read the page's own JavaScript state (its cookie, its list of requests): the page's world, as the
-    /// extension's MAIN. The rest run in a world of the app's own, as the extension's ISOLATED.
+    /// Target's two read the page's own JavaScript state (its cookie, its list of requests): the page's world
+    /// (a browser's MAIN). The rest run in a world of the app's own (a browser's ISOLATED).
     var inPageWorld: Bool { self == .discover || self == .calls }
     /// The commands whose first argument is an address to fetch or go to.
     var takesAddress: Bool { self == .fetch || self == .go || self == .costcoFetch }
@@ -492,7 +492,7 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     var onFail: (() -> Void)?
     private var waiters: [LoadWaiter] = []
 
-    /// Target's busy orders page fills WebKit's default list of the requests it made (the extension watches them with
+    /// Target's busy orders page fills WebKit's default list of the requests it made (a browser's extension would watch them with
     /// webRequest instead): a longer list, on target.com only. Nothing else is put in a store's page.
     static let longerRequestList = """
     try { if (location.hostname === "www.target.com") performance.setResourceTimingBufferSize(2000); } catch (_) {}
