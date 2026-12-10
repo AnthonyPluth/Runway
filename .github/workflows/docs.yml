@@ -39,4 +39,4 @@ jobs:
       contents: read
       pages: write      # publish the site
       id-token: write   # prove to Pages the artifact came from this workflow
-    uses: AnthonyPluth/fleet/.github/workflows/docs.yml@0ad4efba7e0c50ebbdc10830de8100ac01834659   # v7.3.0
+    uses: AnthonyPluth/fleet/.github/workflows/docs.yml@46ec842b02204ad2dec391ee5250414e6985af32   # v7.4.0
