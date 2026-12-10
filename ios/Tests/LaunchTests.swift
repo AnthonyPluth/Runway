@@ -273,7 +273,7 @@ final class WebLaunchTests: XCTestCase {
         XCTAssertEqual(api.cookieRequests.all.count, 2)
     }
 
-    func testALate401FromThePageBeforeTheRenewalIsIgnored() async {
+    func testALate401FromThePageBeforeTheRenewalIsReloadedWithoutAskingAgain() async {
         let session = makeSession()
         let start = Date()
         let oldPage = start.addingTimeInterval(-600)
@@ -342,6 +342,30 @@ final class WebLaunchTests: XCTestCase {
         let second = await session.recoverWebSession()
         XCTAssertEqual(second, .renewed, "the next 401 renews again")
         XCTAssertEqual(installed.all, ["session-value"])
+    }
+
+    func testAnUnexpiredCookieThatCouldNotBeReplacedIsRenewedOnTheNextReturn() async throws {
+        final class Flaky: @unchecked Sendable { var fail = false }
+        let flaky = Flaky()
+        let installed = installed!
+        let session = ServerSession(api: api, restoring: (home, Tokens(accessToken: "rwa_held", refreshToken: "rwr_held", expiresAt: Date().addingTimeInterval(3600))),
+                                    installCookie: { cookie, _ in
+                                        if flaky.fail { throw ServerError.notRunway }
+                                        installed.add(cookie.value)
+                                    },
+                                    clearWebData: { _ in })
+        sessions.append(session)
+        _ = try await session.prepareWebView()
+        let fresh = await session.webSessionNeedsRenewal()
+        XCTAssertFalse(fresh, "the launch's cookie has an hour left")
+        flaky.fail = true
+        let refused = await session.recoverWebSession()
+        XCTAssertEqual(refused, .unchanged)
+        flaky.fail = false
+        let back = await session.renewWebSessionIfNeeded()
+        XCTAssertEqual(back, .renewed, "the 401 said the cookie is dead, whatever its max_age: coming back renews it")
+        XCTAssertEqual(installed.all, ["session-value", "session-value"])
+        XCTAssertEqual(api.cookieRequests.all.count, 3)
     }
 
     func testAReportWithNoPageTimeIsTakenAsFromTheCurrentPage() async {
