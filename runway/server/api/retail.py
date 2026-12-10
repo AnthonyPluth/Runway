@@ -1,39 +1,26 @@
-"""Amazon, Target and Costco orders: the Settings page's calls, and the browser extension's (/api/ext/...), which bring the
+"""Amazon, Target and Costco orders: the Settings page's calls, and Runway for iPhone's (/api/ext/...), which bring the
 orders in."""
 from __future__ import annotations
 
-import io
 import os
 from datetime import datetime
 import threading
-import zipfile
 from dataclasses import dataclass
-from typing import Literal
 
 from sqlalchemy import select
 
 from ...providers import carta_web
-from ...domain import categorize, notify, retail
+from ...domain import categorize, retail
 from ...storage import db
-from ... import monitoring, oidc, validate
+from ... import monitoring, validate
 from ...storage import settings_keys as sk
 from ...storage.models import RetailCharge
-from ..common import ApiError, Response, _current, download, own_session, row_id, text
+from ..common import ApiError, row_id, text
 from . import transactions
 
 
 def api_retail(conn, _q, _b):
     return retail.status(conn)
-
-
-def api_retail_token(conn, _q, _b):
-    """A new key for the browser extension; shown once. It's the signed-in person's: it ends with their access."""
-    return {"token": retail.new_token(conn, getattr(_current, "user", None))}
-
-
-def api_retail_token_remove(conn, _q, _b):
-    retail.remove_token(conn)
-    return {"ok": True}
 
 
 def api_retail_settings(conn, _q, body):
@@ -149,27 +136,24 @@ def api_retail_candidates(conn, _q, _b, charge_id):
         raise ApiError(str(e), 404) from e
 
 
-# The browser extension's calls (/api/ext/...), signed with its key rather than a sign-in, or Runway for iPhone's, signed
-# with its OAuth access token (Handler._extension). Each takes one page the extension (or the app) read from the store,
-# and says what to fetch next.
+# Runway for iPhone's calls (/api/ext/...), signed with its OAuth access token rather than a sign-in (Handler._extension).
+# Each takes one page the app read from the store, and says what to fetch next. (They were the browser extension's
+# first: the app runs the same importers, so the routes and their answers are the ones the extension had.)
 
 @dataclass(frozen=True)
 class ExtCaller:
-    """Who made an /api/ext/ call: the extension's key ("key"; `sub` is the key's maker with sign-in, None without it
-    or for a key made before keys had owners: key_owner) or Runway for iPhone ("app"; `sub` is whoever approved it).
-    Both may do the same; only who hears about it and what Settings says did the import differ."""
-    via: Literal["key", "app"]
-    sub: str | None
+    """Who made an /api/ext/ call: Runway for iPhone, approved by `sub` (Handler._ext_caller)."""
+    sub: str
 
 
 TARGET_DETAIL_URLS = {
-    # {base} is Target's order API as the extension found it on target.com, {key} its API key, {order} the order.
+    # {base} is Target's order API as the app found it on target.com, {key} its API key, {order} the order.
     "store": ["{base}/{order}/store_order_details?key={key}"],
     # An online order's details, as its page on target.com reads them (with its items in packages[].order_lines).
     "online": ["https://api.target.com/post_orders/v1/{order}?key={key}", "https://api.target.com/post_orders/v1/{order}",
                "{base}/{order}/orders?key={key}", "{base}/orders/{order}?key={key}"],
 }
-# The order's own page on target.com, for orders none of those addresses answer: the extension loads it, sees which
+# The order's own page on target.com, for orders none of those addresses answer: the app loads it, sees which
 # addresses it called for the order's items, reads them, and remembers them for the next orders.
 TARGET_ORDER_PAGES = {
     "store": "https://www.target.com/orders/stores/{order}",
@@ -177,11 +161,11 @@ TARGET_ORDER_PAGES = {
 }
 
 
-# Costco's receipts come from one GraphQL service, which the extension asks for `max_days` of receipts at a time,
+# Costco's receipts come from one GraphQL service, which the app asks for `max_days` of receipts at a time,
 # from `since` to today. The requests are made from costco.com's own account page, so they're the site's own kind of
 # request: the page keeps its sign-in in localStorage, and `storage_headers` says which header each stored value goes
 # in ({header: [localStorage key, text put before the value]}). The sign-in itself never leaves the page: each reply
-# is posted to /api/ext/costco/history. If costco.com's page changes, this is what to change (the extension only
+# is posted to /api/ext/costco/history. If costco.com's page changes, this is what to change (the app only
 # does as it's told here).
 COSTCO_GRAPHQL_CONFIG = {
     "url": retail.COSTCO_GRAPHQL,
@@ -189,7 +173,7 @@ COSTCO_GRAPHQL_CONFIG = {
     "max_days": retail.COSTCO_MAX_DAYS,
     "variables": {"documentType": "all", "documentSubType": "all"},   # warehouse, gas station and car wash receipts
     # The page that sets up the sign-in in localStorage (costco.com's account app; its own address for Orders &
-    # Purchases is .../myaccount/#/app/<id>/ordersandpurchases, which the extension follows a link to if needed).
+    # Purchases is .../myaccount/#/app/<id>/ordersandpurchases, which the app follows a link to if needed).
     "page": "https://www.costco.com/myaccount/",
     "headers": {"Content-Type": "application/json-patch+json", "costco.env": "ecom", "costco.service": "restOrders",
                 "client-identifier": "481b1aec-aa3b-454b-b81b-48187e28f205"},   # the site's own, the same for everyone
@@ -199,8 +183,8 @@ COSTCO_GRAPHQL_CONFIG = {
 
 # Target's order history: the address its orders page uses for online orders, which answers for store purchases too,
 # 100 orders a page. (The older address, which the page's In-store tab still uses, takes 10 a page and gives a store
-# purchase no order number, only a receipt id.) The extension tries `url` first and falls back to `fallback_url` if
-# that isn't answered. {base} is the older API's address as the extension found it, {key} its API key.
+# purchase no order number, only a receipt id.) The app tries `url` first and falls back to `fallback_url` if
+# that isn't answered. {base} is the older API's address as the app found it, {key} its API key.
 TARGET_HISTORY = {
     "url": "https://api.target.com/post_orders/v1/orders/history?page_number={page}&page_size={size}"
            "&order_purchase_type={type}&key={key}",
@@ -275,43 +259,17 @@ def _categorize_later(retailer: str) -> None:
     threading.Thread(target=_categorize_retail, args=(retailer,), daemon=True).start()
 
 
-EXT_SIGNIN_STORES = {**retail.NAMES, "carta": "Carta"}   # the stores the extension may need you to sign in to
+# What a complete import notes did it (sk.retail_last_via, sk.CARTA_WEB_LAST_VIA), for Settings: Runway for iPhone. One
+# from before the app has nothing there (the browser extension's), and is left as it is.
+VIA = "app"
 
 
-def key_owner(conn) -> str | None:
-    """Whose devices hear about the extension: the key's maker with sign-in (their key ends with their access, so a
-    call here is still theirs), and every device without it (notify.person)."""
-    owner = retail.token_owner(conn)
-    return owner["sub"] if owner and oidc.enabled() else None
-
-
-def _via(caller: ExtCaller) -> str | None:
-    """What an import notes did it (sk.retail_last_via): "app" for Runway for iPhone, nothing for the extension."""
-    return "app" if caller.via == "app" else None
-
-
-def ext_signin(conn, body, caller: ExtCaller):
-    """The extension's import out of sight stopped for a sign-in to a store, and opened that store's sign-in page:
-    tell the key's maker on their devices (once until the import carries on: notify.ext_signin). The reply says
-    whether anything was delivered, so the extension doesn't say it was when it wasn't. Runway for iPhone shows its
-    own prompt, so its call sends nothing ("why": "app")."""
-    retailer = body.get("retailer")
-    if not isinstance(retailer, str) or retailer not in EXT_SIGNIN_STORES:
-        raise retail.RetailError("Unknown store")
-    if caller.via == "app":
-        return {"notified": False, "why": "app"}
-    r = notify.ext_signin(conn, retailer, EXT_SIGNIN_STORES[retailer], caller.sub)
-    return {"notified": r["sent"] > 0, "why": r["why"]}
-
-
-def ext_finish(conn, body, caller: ExtCaller):
+def ext_finish(conn, body, _caller: ExtCaller):
     """Matches and answers straight away; categorizing the new items (the AI model can take a while, longer than
-    the browser lets the extension wait) carries on after the answer, once this request's writes are saved. A
-    complete import notes whether Runway for iPhone did it (retail.finish's `via`)."""
+    the app should wait) carries on after the answer, once this request's writes are saved. A complete import notes
+    that Runway for iPhone did it (retail.finish's `via`)."""
     retailer = body.get("retailer")
-    out = retail.finish(conn, retailer, complete=body.get("complete", True) is not False, categorize_now=False,
-                        via=_via(caller))
-    notify.ext_resumed(conn, retailer, caller.sub)
+    out = retail.finish(conn, retailer, complete=body.get("complete", True) is not False, categorize_now=False, via=VIA)
     conn.commit()
     _categorize_later(retailer)
     return out
@@ -324,10 +282,8 @@ def ext_carta_data(conn, body, _caller: ExtCaller):
         raise retail.RetailError(str(e)) from e
 
 
-def ext_carta_finish(conn, body, caller: ExtCaller):
-    out = carta_web.finish(conn, via=_via(caller))
-    notify.ext_resumed(conn, "carta", caller.sub)
-    return out
+def ext_carta_finish(conn, body, _caller: ExtCaller):
+    return carta_web.finish(conn, via=VIA)
 
 
 def _zoned(when: str | None) -> str | None:
@@ -339,21 +295,17 @@ def _zoned(when: str | None) -> str | None:
         return None
 
 
-def ext_status(conn, body, caller: ExtCaller):
-    """Charges still without a transaction, now (you may have matched some yourself since the last import), and, for
-    Runway for iPhone only, when each store (and Carta) was last imported in full: a store's local date and time with
-    the machine's UTC offset, a day for Carta, or None. The extension's key gets the counts alone, as it always has: a
-    long-lived key held outside Runway reads no more than it did."""
-    out: dict = {"unmatched": {r: retail.unmatched_count(conn, r) for r in retail.RETAILERS}}
-    if caller.via == "app":
-        out["last"] = {**{r: _zoned(db.get_setting(conn, sk.retail_last(r))) for r in retail.RETAILERS},
-                       "carta": db.get_setting(conn, sk.CARTA_WEB_LAST)}
-    return out
+def ext_status(conn, body, _caller: ExtCaller):
+    """Charges still without a transaction, now (you may have matched some yourself since the last import), and when
+    each store (and Carta) was last imported in full: a store's local date and time with the machine's UTC offset, a
+    day for Carta, or None."""
+    return {"unmatched": {r: retail.unmatched_count(conn, r) for r in retail.RETAILERS},
+            "last": {**{r: _zoned(db.get_setting(conn, sk.retail_last(r))) for r in retail.RETAILERS},
+                     "carta": db.get_setting(conn, sk.CARTA_WEB_LAST)}}
 
 
 # Each takes (conn, body, caller: ExtCaller).
 EXT_ROUTES = {
-    "/api/ext/ping": lambda conn, body, _caller: {"ok": True},
     "/api/ext/status": ext_status,
     "/api/ext/carta/start": lambda conn, body, _caller: carta_web.start(conn),
     "/api/ext/carta/data": ext_carta_data,
@@ -365,32 +317,5 @@ EXT_ROUTES = {
     "/api/ext/target/order": ext_target_order,
     "/api/ext/costco/history": ext_costco_history,
     "/api/ext/finish": ext_finish,
-    "/api/ext/signin": ext_signin,
 }
 MAX_EXT_BODY = 16 * 1024 * 1024      # one store page (Amazon's order pages are large)
-EXTENSION_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "extension")
-
-
-def extension_zip() -> bytes | None:
-    """The browser extension (extension/ next to runway/), zipped into a folder to load unpacked."""
-    if not os.path.isfile(os.path.join(EXTENSION_DIR, "manifest.json")):
-        return None
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for root, dirs, files in os.walk(EXTENSION_DIR):
-            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
-            for f in sorted(files):
-                if f.startswith("."):
-                    continue
-                full = os.path.join(root, f)
-                z.write(full, os.path.join("runway-orders", os.path.relpath(full, EXTENSION_DIR)))
-    return buf.getvalue()
-
-
-@own_session
-def api_extension_zip(_conn, _q, _b) -> Response:
-    """The browser extension, to download and load unpacked."""
-    zipped = extension_zip()
-    if zipped is None:
-        raise ApiError("The extension isn't included with this copy of Runway.", 404)
-    return download(zipped, "application/zip", "runway-orders-extension.zip")

@@ -444,7 +444,7 @@ class AllowlistTests(unittest.TestCase):
     def test_the_blocked_set(self):
         for p in ("/api/mcp-settings", "/api/mcp-settings/all", "/api/mcp-settings/connections/{id}/revoke", "/api/settings",
                   "/api/connect", "/api/plaid/items/{id}/remove", "/api/carta/connect", "/api/finnhub/settings", "/api/logodev/fetch",
-                  "/api/realie/settings", "/api/retail/token", "/api/retail/token/remove", "/api/retail/settings", "/api/push",
+                  "/api/realie/settings", "/api/retail/settings", "/api/push",
                   "/api/push/test", "/api/accounts/{id}/logo", "/api/merchants/logo", "/api/investments/logo", "/api/state",
                   "/api/lock", "/api/lock/unlock", "/api/lock/register", "/api/lock/engage"):
             self.assertTrue(mcp_access.blocked(p), p)

@@ -56,7 +56,7 @@ def settings(conn) -> dict:
             "connected": bool(db.get_setting(conn, sk.CARTA_ACCESS_TOKEN)) or (db.get_setting(conn, sk.CARTA_ENV) == "mock"
                                                                                and bool(db.get_setting(conn, sk.CARTA_MOCK_ON))),
             "last_sync": db.get_setting(conn, sk.CARTA_LAST_SYNC), "last_error": db.get_setting(conn, sk.CARTA_LAST_ERROR),
-            # through the browser extension
+            # through Runway for iPhone
             "web_last": db.get_setting(conn, sk.CARTA_WEB_LAST), "web_via": db.get_setting(conn, sk.CARTA_WEB_LAST_VIA),
             "web_error": db.get_setting(conn, sk.CARTA_WEB_LAST_ERROR),
             "web_capture": bool(db.get_setting(conn, sk.CARTA_WEB_CAPTURE) not in (None, "[]"))}

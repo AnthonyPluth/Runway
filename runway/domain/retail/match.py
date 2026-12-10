@@ -1,5 +1,5 @@
 """Pairing each store charge with its bank transaction (the same amount a few days later, from a merchant that looks
-like the store), by itself or as you pick, and what an import does once the extension has sent everything."""
+like the store), by itself or as you pick, and what an import does once the app has sent everything."""
 from __future__ import annotations
 
 import json
@@ -126,12 +126,12 @@ def match_and_apply(conn) -> dict:
 
 def finish(conn, retailer: str, caller=None, complete: bool = True, categorize_now: bool = True,
            via: str | None = None) -> dict:
-    """The extension has sent everything: categorize the new items, then match and split.
+    """The app has sent everything: categorize the new items, then match and split.
 
-    `complete` is False when the extension couldn't read all of the store's history (the store stopped answering,
+    `complete` is False when the app couldn't read all of the store's history (the store stopped answering,
     or there were more pages than it reads): then the last import's date stays where it was, so the next import
-    reads the same stretch again. A complete one also notes what did it (`via`: "app" for Runway for iPhone, None for
-    the extension), for Settings. With `categorize_now` False only the matching is done here, and
+    reads the same stretch again. A complete one also notes what did it (`via`: "app" for Runway for iPhone, None was
+    the browser extension), for Settings. With `categorize_now` False only the matching is done here, and
     categorize_and_apply does the rest (the server runs it after answering, as the AI model can take a while)."""
     if retailer not in RETAILERS:
         raise RetailError("Unknown store")

@@ -8,20 +8,22 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 from sqlalchemy import func, insert, select, update
 
 from runway.storage import backup, db
-from runway.domain import networth
+from runway.domain import networth, notify
 from runway import server
 from runway.storage import settings_keys as sk
 from runway.storage.models import (Account, AuthSession, Budget, Category, DeletedCharge, MonthBudget, OAuthClient, OAuthGrant,
-                                   OAuthToken, PlaidItem, Rule, Transaction)
+                                   NotifyLog, OAuthToken, PlaidItem, Rule, Transaction)
 from tests.shared import add_database, fetch, own_database, serve
 
 db_session = db.session
+# The browser extension's key, in settings until migration 0052 removed it.
+EXTENSION_KEY = ["retail_token_hash", "retail_token_created", "retail_token_owner", "retail_token_used"]
 
 
 class BackupTests(unittest.TestCase):
@@ -170,14 +172,13 @@ class BackupTests(unittest.TestCase):
     def test_an_older_backup_doesnt_bring_back_an_extension_key_past_its_90_days(self):
         # Made at 0047, when the browser extension's key ended 90 days after it was made: restored after 0048, a key
         # that had passed them stays gone (it had stopped working), as on an update; nothing else in the settings changes.
-        from datetime import timedelta
         from alembic import command
         with db.engine(self.a).begin() as c:
             command.downgrade(db.alembic_config(c), "0047")
         src = db.connect(self.a)
         old = (datetime.now() - timedelta(days=91)).isoformat(timespec="seconds")
-        for key, value in ((sk.RETAIL_TOKEN_HASH, "0" * 64), (sk.RETAIL_TOKEN_CREATED, old),
-                           (sk.RETAIL_TOKEN_OWNER, '{"sub": "u1", "email": null}'), (sk.RETAIL_TOKEN_USED, old),
+        for key, value in (("retail_token_hash", "0" * 64), ("retail_token_created", old),
+                           ("retail_token_owner", '{"sub": "u1", "email": null}'), ("retail_token_used", old),
                            ("retail_last_amazon", "2026-01-01")):
             db.set_setting(src, key, value)
         src.commit()
@@ -186,9 +187,43 @@ class BackupTests(unittest.TestCase):
         dst = db.connect(self.b)
         backup.restore(dst, data)
         dst.commit()
-        self.assertEqual(db.get_settings(dst, [sk.RETAIL_TOKEN_HASH, sk.RETAIL_TOKEN_CREATED, sk.RETAIL_TOKEN_OWNER, sk.RETAIL_TOKEN_USED]),
-                         dict.fromkeys([sk.RETAIL_TOKEN_HASH, sk.RETAIL_TOKEN_CREATED, sk.RETAIL_TOKEN_OWNER, sk.RETAIL_TOKEN_USED]))
+        self.assertEqual(db.get_settings(dst, EXTENSION_KEY), dict.fromkeys(EXTENSION_KEY))
         self.assertEqual(db.get_setting(dst, "retail_last_amazon"), "2026-01-01")
+        src.close(); dst.close()
+
+    def test_a_backup_from_when_there_was_a_browser_extension_restores_without_its_key_or_notifications(self):
+        # Made at 0051 with a working extension key (made yesterday, with an owner) and its "sign in to the store"
+        # notifications: restored after 0052 the key doesn't come back to life, the notifications log keeps the rest, and
+        # which imports the iPhone app did stays as it was.
+        from alembic import command
+        with db.engine(self.a).begin() as c:
+            command.downgrade(db.alembic_config(c), "0051")
+        src = db.connect(self.a)
+        made = (datetime.now() - timedelta(days=1)).isoformat(timespec="seconds")
+        for key, value in (("retail_token_hash", "0" * 64), ("retail_token_created", made),
+                           ("retail_token_owner", '{"sub": "u1", "email": null}'), ("retail_token_used", made),
+                           ("retail_last_amazon", "2026-12-01T09:00:00"), ("retail_last_via_amazon", "app"),
+                           ("retail_last_target", "2026-11-20T09:00:00"),
+                           ("notify_prefs:u1", '{"card_due": false, "ext_signin": false}')):
+            db.set_setting(src, key, value)
+        src.execute(insert(NotifyLog), [{"key": "extsignin:amazon", "sent": 1.0, "title": "Sign in to Amazon for Runway"},
+                                        {"key": "@0123456789abcdef:extsignin:carta:resumed", "sent": 2.0,
+                                         "title": "Sign in to Carta for Runway"},
+                                        {"key": "@0123456789abcdef:card:visa:2026-12-15", "sent": 3.0, "title": "Visa payment due"}])
+        src.commit()
+        data = backup.load(backup.dump(src))
+        self.assertEqual(data["revision"], "0051")
+        dst = db.connect(self.b)
+        backup.restore(dst, data)
+        dst.commit()
+        self.assertEqual(db.get_settings(dst, EXTENSION_KEY), dict.fromkeys(EXTENSION_KEY))
+        self.assertEqual(db.get_settings(dst, ["retail_last_amazon", "retail_last_via_amazon", "retail_last_target",
+                                               "retail_last_via_target"]),
+                         {"retail_last_amazon": "2026-12-01T09:00:00", "retail_last_via_amazon": "app",
+                          "retail_last_target": "2026-11-20T09:00:00", "retail_last_via_target": None})
+        self.assertEqual(dst.execute(select(NotifyLog.key)).scalars(), ["@0123456789abcdef:card:visa:2026-12-15"])
+        self.assertNotIn("ext_signin", notify.prefs(dst, "u1"))   # left in the saved choices, and not read
+        self.assertFalse(notify.prefs(dst, "u1")["card_due"])
         src.close(); dst.close()
 
     def test_a_backup_from_when_plaid_was_asked_to_refresh_restores_without_it(self):

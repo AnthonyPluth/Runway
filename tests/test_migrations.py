@@ -10,7 +10,6 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import func, insert, select
 
-from runway import oidc
 from runway.storage import db, schema
 from runway.storage.models import (Account, CardStatement, Category, ChurnBenefit, ChurnCard, ChurnRate, ChurnScore,
                                    ChurnTask, ChurnWish, DeletedAccount, DeletedCharge, InvAccount, LoanTerms, ManualStatement,
@@ -557,7 +556,6 @@ class MigrationTests(unittest.TestCase):
         import hashlib
         from datetime import datetime, timedelta
         from alembic import command
-        from runway.domain import retail
         keys = ("retail_token_hash", "retail_token_created", "retail_token_owner", "retail_token_used")
         token = "rwx_made-up-key-for-the-test"
         now = datetime.now()
@@ -579,21 +577,22 @@ class MigrationTests(unittest.TestCase):
                                                 {"key": "retail_token_owner", "value": '{"sub": "u1", "email": "a@example.com"}'},
                                                 {"key": "retail_token_used", "value": at(1)},
                                                 {"key": "retail_last_amazon", "value": "2026-01-01"}])
-                with db.engine(self.path).begin() as c:
-                    command.upgrade(db.alembic_config(c), "head")
+                with db.engine(self.path).begin() as c:   # to 0048 only: 0052 removes every key (the extension is gone)
+                    command.upgrade(db.alembic_config(c), "0048")
                 with db.session(self.path) as conn:
                     got = db.get_settings(conn, keys)
                     self.assertEqual(all(v is None for v in got.values()), not kept, got)
                     if kept:
+                        self.assertEqual(got["retail_token_hash"], hashlib.sha256(token.encode()).hexdigest())
                         self.assertEqual(got["retail_token_created"], made)   # left exactly as it was
                         self.assertEqual(got["retail_token_used"], at(1))
                     self.assertEqual(db.get_setting(conn, "retail_last_amazon"), "2026-01-01")   # nothing else changes
-                    with mock.patch.object(oidc, "access_lapsed", return_value=False):
-                        self.assertEqual(retail.token_check(conn, f"Bearer {token}"), None if kept else "unknown")
-        self.assertEqual(drift(self.path), [])
         with db.engine(self.path).begin() as c:   # and back down, nothing changed
             command.downgrade(db.alembic_config(c), "0047")
             self.assertEqual(c.execute(select(func.count()).select_from(Setting).where(Setting.key.in_(keys))).scalar(), 4)
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
 
     def test_0049_removes_the_copies_of_an_amazon_charge_the_repeated_page_saved(self):
         from alembic import command
@@ -697,6 +696,44 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn("grant_id", {col["name"] for col in sa.inspect(c).get_columns("auth_sessions")})
             self.assertEqual(c.exec_driver_sql("SELECT token_hash FROM auth_sessions").fetchall(), [("h1",)])
             self.assertEqual(c.exec_driver_sql("SELECT id FROM app_locks").fetchall(), [("dev_1",)])
+
+    def test_0052_removes_the_browser_extensions_key_and_sign_in_notifications_and_keeps_the_rest(self):
+        from alembic import command
+        db.init(self.path)
+        who = "@0123456789abcdef"   # notify._log_key's prefix for a person, with sign-in (made up)
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0051")
+            c.execute(insert(Setting), [
+                {"key": "retail_token_hash", "value": "0" * 64}, {"key": "retail_token_created", "value": "2026-11-01T09:00:00"},
+                {"key": "retail_token_owner", "value": '{"sub": "u1", "email": null}'},
+                {"key": "retail_token_used", "value": "2026-12-01T09:00:00"},
+                {"key": "retail_last_amazon", "value": "2026-12-01T09:00:00"}, {"key": "retail_last_via_amazon", "value": "app"},
+                {"key": "retail_last_target", "value": "2026-11-20T09:00:00"},   # the extension's: no via, and it stays so
+                {"key": "carta_web_last", "value": "2026-12-01"}, {"key": "carta_web_last_via", "value": "app"},
+                {"key": "notify_prefs:u1", "value": json.dumps({"card_due": False, "ext_signin": False})}])
+            c.execute(insert(schema.notify_log), [
+                {"key": "extsignin:amazon", "sent": 1.0, "title": "Sign in to Amazon for Runway"},
+                {"key": "extsignin:carta:resumed", "sent": 2.0, "title": "Sign in to Carta for Runway"},
+                {"key": f"{who}:extsignin:target", "sent": 3.0, "title": "Sign in to Target for Runway"},
+                {"key": f"{who}:extsignin:costco:resumed", "sent": 4.0, "title": "Sign in to Costco for Runway"},
+                {"key": f"{who}:card:visa:2026-12-15", "sent": 5.0, "title": "Visa payment due"},
+                {"key": "syncfail:2026-12-01", "sent": 6.0, "title": "Runway can't sync with your bank"},
+                {"key": "card:extsignin:2026-12-15", "sent": 7.0, "title": "A card named like it"}])
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.session(self.path) as conn:
+            self.assertEqual(conn.execute(select(Setting.key, Setting.value).where(Setting.key.like("retail_%") | Setting.key.like("carta_web_%")
+                                                 | (Setting.key == "notify_prefs:u1")).order_by(Setting.key)).fetchall(),
+                             [("carta_web_last", "2026-12-01"), ("carta_web_last_via", "app"),
+                              ("notify_prefs:u1", json.dumps({"card_due": False, "ext_signin": False})),   # left: prefs ignores it
+                              ("retail_last_amazon", "2026-12-01T09:00:00"), ("retail_last_target", "2026-11-20T09:00:00"),
+                              ("retail_last_via_amazon", "app")])
+            self.assertEqual(conn.execute(select(schema.notify_log.c.key).order_by(schema.notify_log.c.sent)).scalars(),
+                             [f"{who}:card:visa:2026-12-15", "syncfail:2026-12-01", "card:extsignin:2026-12-15"])
+        with db.engine(self.path).begin() as c:   # and back down, nothing comes back
+            command.downgrade(db.alembic_config(c), "0051")
+            self.assertEqual(c.execute(select(func.count()).select_from(Setting).where(Setting.key.like("retail_token_%"))).scalar(), 0)
 
     def test_0047_plaid_refresh_switch_from_the_accounts_already_stored(self):
         from alembic import command
@@ -835,7 +872,6 @@ class MigrationTests(unittest.TestCase):
         import contextlib
         import io
         import stat
-        from unittest import mock
         from alembic import command
         from runway.storage import backup
         data = scratch_dir(self)   # where a Postgres database's copy goes (RUNWAY_DATA); a SQLite one's is beside it
@@ -932,7 +968,6 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual([fk for t in ("transactions", "churn_cards") for fk in sa.inspect(c).get_foreign_keys(t)], [])
 
     def test_0040_saves_no_copy_when_nothing_refers_to_nothing(self):
-        from unittest import mock
         from alembic import command
         data = scratch_dir(self)
         db.init(self.path)
