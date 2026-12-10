@@ -172,8 +172,8 @@ final class RunwayExtTests: XCTestCase {
         XCTAssertNil(last[.target])
         XCTAssertNil(last[.costco])
         XCTAssertEqual(last[.carta], Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 1)))
-        XCTAssertEqual(RunwayExt.parseLast(["amazon": "2026-12-07T09:00:00.250Z"])[.amazon]?.timeIntervalSince1970,
-                       ISO8601DateFormatter().date(from: "2026-12-07T09:00:00Z")!.timeIntervalSince1970 + 0.25, accuracy: 0.001)
+        let fractional = RunwayExt.parseLast(["amazon": "2026-12-07T09:00:00.250Z"])[.amazon]?.timeIntervalSince1970 ?? 0
+        XCTAssertEqual(fractional, ISO8601DateFormatter().date(from: "2026-12-07T09:00:00Z")!.timeIntervalSince1970 + 0.25, accuracy: 0.001)
     }
 
     func testTheCallGoesOnlyToTheServerWithTheAppsToken() throws {
@@ -567,18 +567,21 @@ final class StoreImportsTests: XCTestCase {
         imports.foregrounded()
         await setUp(imports, .amazon)
         // Signed out and back in to the same Runway: kept.
-        XCTAssertTrue(await imports.checkServer())
+        let checked1 = await imports.checkServer()
+        XCTAssertTrue(checked1)
         XCTAssertEqual(removed, [])
         XCTAssertEqual(state(imports, .amazon), .signedIn)
         // Signed in to another: every store's sign-in goes.
         server.url = URL(string: "https://other.example.com")
-        XCTAssertTrue(await imports.checkServer())
+        let checked2 = await imports.checkServer()
+        XCTAssertTrue(checked2)
         XCTAssertEqual(Set(removed), Set(StoreID.allCases))
         XCTAssertEqual(state(imports, .amazon), .notSetUp)
         XCTAssertEqual(imports.state.server, "https://other.example.com:443")
         // No Runway signed in: nothing runs.
         server.url = nil
-        XCTAssertFalse(await imports.checkServer())
+        let checked3 = await imports.checkServer()
+        XCTAssertFalse(checked3)
     }
 
     func testTheStateIsKeptAcrossLaunches() async {
@@ -627,13 +630,15 @@ final class StoresBridgeTests: XCTestCase {
         let imports = StoreImports(runner: FakeRunner(), presenter: FakePresenter(), defaults: defaults,
                                    currentServer: { URL(string: "https://runway.example.com") }, removeData: { _ in })
         let bridge = StoresBridge(imports: imports)
-        let reply = try XCTUnwrap(try await bridge.answer(["op": "status"]) as? [String: Any])
+        let answered = try await bridge.answer(["op": "status"])
+        let reply = try XCTUnwrap(answered as? [String: Any])
         XCTAssertEqual(reply["cartaEvery"] as? Int, 1)
         let stores = try XCTUnwrap(reply["stores"] as? [[String: Any]])
         XCTAssertEqual(stores.map { $0["id"] as? String }, ["amazon", "target", "costco", "carta"])
         XCTAssertEqual(stores.map { $0["state"] as? String }, ["notSetUp", "notSetUp", "notSetUp", "notSetUp"])
         XCTAssertEqual(stores[0]["name"] as? String, "Amazon")
-        let set = try XCTUnwrap(try await bridge.answer(["op": "setCartaEvery", "days": 7]) as? [String: Any])
+        let setAnswer = try await bridge.answer(["op": "setCartaEvery", "days": 7])
+        let set = try XCTUnwrap(setAnswer as? [String: Any])
         XCTAssertEqual(set["cartaEvery"] as? Int, 7)
         for bad: [String: Any] in [["op": "signIn", "store": "walmart"], ["op": "import"], ["op": "setCartaEvery", "days": 3],
                                    ["op": "readCookies"], ["store": "amazon"]] {
