@@ -25,7 +25,7 @@ Each time the app opens, it calls `POST /auth/app-session` with its access token
 
 ## Signing out
 
-While the web app is showing, a `401` from your server's `/api/` ends the app's sign-in: the app revokes its refresh token, deletes the web view's data for your server and shows **You are signed out of Runway.** with a **Sign in** button. So signing out in the web app, or revoking the app's access on the server, signs the app out the next time it asks for data. **Use another Runway**, on the screen the app shows when it can't reach your server, does the same. A revocation that can't reach the server is kept and tried again the next time the app opens.
+**Sign out** in the web app signs the app out too: the app revokes its refresh token, deletes the web view's data for your server and shows **You are signed out of Runway.** with a **Sign in** button. While the web app is showing, a `401` from your server's `/api/` does the same, so revoking the app's access on the server, or signing out elsewhere, signs the app out the next time it asks for data. **Use another Runway**, on the screen the app shows when it can't reach your server, does the same. A revocation that can't reach the server is kept and tried again the next time the app opens.
 
 ## Encryption
 

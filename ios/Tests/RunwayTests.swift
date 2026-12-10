@@ -233,6 +233,20 @@ final class UnauthorizedReportTests: XCTestCase {
         XCTAssertFalse(ended(["status": 423, "path": "/api/state"]), "the app lock is the web app's own business")
         XCTAssertFalse(ended(["status": 401, "path": "/oauth/token"]))
         XCTAssertFalse(ended(["status": 401, "path": "/apix"]))
+        XCTAssertFalse(ended(["status": 200, "path": "/api/state"]), "an ordinary answer ends nothing")
+    }
+
+    func testTheWebAppsOwnSignOutEndsTheSession() {
+        XCTAssertTrue(ended(["status": 200, "path": "/auth/logout"]), "Sign out answers 200, not 401")
+        XCTAssertTrue(ended(["status": 200, "path": "/auth/signed-out"]), "the page Sign out lands on without a provider sign-out page")
+        XCTAssertFalse(ended(["status": 403, "path": "/auth/logout"]), "a refused sign-out did not sign out")
+        XCTAssertFalse(ended(["status": 200, "path": "/auth/logout"], host: "other.example.com"))
+        XCTAssertFalse(ended(["status": 200, "path": "/auth/login"]))
+    }
+
+    func testTheScriptReportsSignOutAnswersAndTheSignedOutPage() {
+        XCTAssertTrue(UnauthorizedReport.script.contains("status >= 200 && status < 300"))
+        XCTAssertTrue(UnauthorizedReport.script.contains(#"location.pathname === "/auth/signed-out""#))
     }
 
     func testAReportFromAnotherOriginOrFrameIsIgnored() {
