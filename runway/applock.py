@@ -3,7 +3,8 @@ server (WebAuthn, with the device's own platform authenticator).
 
 It sits on top of sign-in, not instead of it. A lock belongs to one signed-in browser (its auth_sessions row; an
 iPhone's Home Screen app has a sign-in of its own) and ends with it: signing out, the session running out, or being
-taken off the allow-list all end it, and signing in again starts without one. While a session's lock is on and not
+taken off the allow-list all end it, and signing in again starts without one (except the iPhone app's: each new
+session it asks for takes over the lock of the one it replaces, locked: oidc.create_session). While a session's lock is on and not
 unlocked, the server refuses that session's API calls (423) and the assistants' consent page, except the few calls the
 lock screen needs (LOCKED_OK). So the lock holds for someone holding the unlocked phone who opens /api/... in its
 browser, not only in the web app's own screens.

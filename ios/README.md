@@ -1,0 +1,96 @@
+# Runway for iPhone
+
+A native shell around the Runway web app, ported from Waypoint's (`AnthonyPluth/Waypoint`, `ios/`). The person types the address of their own Runway; the app signs in to it with the system sign-in sheet and shows the web app in a Capacitor web view. Sign-in from the person's side is described in the [iPhone app page](https://anthonypluth.github.io/Runway/start/ios/).
+
+**Status: built and unit-tested in CI, not run on a device or against a real server.** The iOS workflow (`.github/workflows/ios.yml`) builds the app and runs its unit tests on an iPhone simulator on every change to `ios/`. The "iOS TestFlight" workflow signs it and ships it to TestFlight (see below); the bundle id and team in `Config.xcconfig` stay placeholders, because that workflow passes the real ones from its environment. The server side it signs in against (the built-in client, `POST /auth/app-session`) is a separate change to the server (#660): its web session lasts a day and is never renewed by the server, so the shell renews it when the app comes back near or past its `max_age`, and once on a 401.
+
+## Build
+
+Needs a Mac with Xcode 27+ (App Store Connect requires the iOS 27 SDK for uploads from April 2027, ITMS-90725), Node 22+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+cd ios
+npm ci            # Capacitor 8.6.0
+xcodegen          # writes Runway.xcodeproj from project.yml (not committed)
+open Runway.xcodeproj
+```
+
+Set `RUNWAY_BUNDLE_ID` and `DEVELOPMENT_TEAM` in `Config.xcconfig` (placeholders: `com.anthonypluth.runway`, empty). The bundle identifier must match the one registered in the Apple developer account. The app needs iOS 17 or later (`WKWebsiteDataStore(forIdentifier:)`, see `WebDataStores.swift`).
+
+## App icon
+
+The icon is one 1024x1024 PNG with no transparency (`AppIcon` in `Runway/Assets.xcassets`, the single-size format; iOS rounds the corners). It is the Runway logo (`runway/static/logo.svg`) full bleed, without its rounded corners. The PNG is committed once as `runway/static/ios-icon-1024.png`, one of the places `fleet checks` allows raster images (`image-homes` in `pyproject.toml`); its vector source is `runway/static/ios-icon.svg`. `xcodegen` copies it into the asset catalog (`preGenCommand` in `project.yml`, the copy is not committed), and `ASSETCATALOG_COMPILER_APPICON_NAME` / `CFBundleIconName` name it. App Store Connect refuses a build without it. After changing the SVG, render it again at 1024x1024 with no alpha channel and commit the PNG.
+
+## TestFlight
+
+The "iOS TestFlight" workflow (`.github/workflows/ios-testflight.yml`) archives a signed release, exports an `.ipa` and uploads it to TestFlight. Both iOS workflows run on GitHub's hosted `xcode-27` image, select Xcode 27.2 by path (`DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`) and fail early if it is missing or its iOS SDK is not 27.x; move that path when the image gets a newer Xcode 27 release. If App Store Connect refuses an upload built with 27.2 (ITMS-90534), switch the path to `Xcode_27.1.app`, the image's default.
+
+It starts for a push to `main` that changes `ios/`, `runway/static/ios-icon-1024.png` or the workflow itself, except Markdown files under `ios/`, or by hand (Actions, "iOS TestFlight", Run workflow, on `main`); never for a pull request. A change to the web app alone does not start it: the app loads the person's own server (`webDir` holds only a stub page), so no web files are bundled. Every run waits in the `testflight` environment for a required reviewer to click Approve before it can read the signing secrets; nothing uploads until then. Runs share one concurrency group and never cancel a running one, so two uploads never overlap.
+
+The version people see in TestFlight (`CFBundleShortVersionString`, `MARKETING_VERSION`) is the latest GitHub Release's version without the leading `v`, read when the run starts building, after the approval, and passed to `xcodebuild archive`; nothing is committed back. The job stops with an error, and never uses the `0.1.0` in `Config.xcconfig`, when the latest release cannot be read or its tag is not `vX.Y.Z`. `tests/test_ios_testflight_version.py` runs that step against a fake `gh`. The build number is the run number (`CURRENT_PROJECT_VERSION`), unique and increasing; a re-run of the same run keeps its number, and App Store Connect refuses a second upload with a number it already has, so after a failed run that got as far as uploading, start a new run instead. It uploads with `xcrun altool --upload-app` and an App Store Connect API key. Until the secrets below exist, the workflow stops at its first step and says which are missing.
+
+One-time setup:
+
+1. Join the Apple Developer Program and note the Team ID (Membership details).
+2. Register the bundle identifier (Certificates, Identifiers & Profiles, Identifiers) and create the app in App Store Connect with it.
+3. Create an Apple Distribution certificate, export it with its private key from Keychain Access as a `.p12` and choose a password.
+4. Create an App Store provisioning profile for the bundle identifier and that certificate; download it.
+5. In App Store Connect (Users and Access, Integrations), create an API key with the App Manager role and download the `.p8` (Apple gives it once). Note the key ID and issuer ID.
+6. In the repository's Settings, Environments, create an environment named `testflight`. Restrict it to the `main` branch and add required reviewers so a run waits for approval.
+7. In that environment add these secrets (values are base64 of the file, for example `base64 -i file | pbcopy`):
+
+   | Secret | Holds |
+   | --- | --- |
+   | `IOS_DIST_CERT_P12_BASE64` | the distribution certificate `.p12`, base64 |
+   | `IOS_DIST_CERT_PASSWORD` | the `.p12` password |
+   | `IOS_PROVISIONING_PROFILE_BASE64` | the `.mobileprovision`, base64 |
+   | `APP_STORE_CONNECT_KEY_ID` | the API key ID |
+   | `APP_STORE_CONNECT_ISSUER_ID` | the API issuer ID |
+   | `APP_STORE_CONNECT_KEY_P8_BASE64` | the API key `.p8`, base64 |
+
+8. In the same environment add these variables: `DEVELOPMENT_TEAM` (the Team ID) and `RUNWAY_BUNDLE_ID` (the bundle identifier from step 2). The workflow passes them to the build, so `Config.xcconfig` keeps its placeholders.
+
+The signing and upload path has not run for Runway yet.
+
+## What is here
+
+| File | Does |
+| --- | --- |
+| `RunwayApp.swift` | Entry point: connect screen, or the web view if already connected; the failed screen (Try again, Use another Runway) and the signed-out screen. Renews the web session cookie when the app comes back and it is close to expiring. |
+| `LaunchGate.swift` | Runs the launch once at a time, only while active with protected data available, and the launch decision for what the Keychain says (`connected`, `notConnected`, or `unknown` before the first unlock, which shows the failed screen and forgets nothing). |
+| `ConnectView.swift` | Asks for the server address and signs in. Plain system form; a designed screen needs the owner's sign-off. |
+| `ServerClient.swift` | Talks to the server: address check (`GET /api/state` with no credentials), OAuth metadata (bound to the entered server), token exchange and refresh, revoke, web session. Requests carry `X-Runway: 1`; the app's own `URLSession` keeps no cookies. |
+| `SignIn.swift` | `ASWebAuthenticationSession` with PKCE (S256), `state` and `iss` checks, redirect `runway://auth`, ephemeral. |
+| `ServerSession.swift` | Keeps the server and tokens in the Keychain (a read that cannot be made, before the first unlock after a restart, is never kept as "no server": `standing()` says `unknown` and reads again later), refreshes tokens one at a time (`SingleFlight`: refresh tokens rotate, and reusing one revokes the grant), hands the web view its session cookie, and signs out (revoking the refresh token, retried later if the server can't be reached, and deleting the web view's data for the server). |
+| `UnauthorizedReport.swift` | Script injected into the web view that reports to the shell a same-origin `/api/` answer of 401, a successful `/auth/logout` (the web app's Sign out answers 200) and the main frame showing `/auth/signed-out`, and the checks on that report (main frame of the server's own origin only). Sign out ends the app's sign-in at once; a 401 is renewed first (see "How sign-in works"). |
+| `SignedOutView.swift` | The screen shown after sign-out; its button goes back to the connect screen. |
+| `ShellViewController.swift` | `CAPBridgeViewController` that loads the person's server instead of bundled files, lets only the server's host navigate in the web view, and registers the 401 report and the native bridges. The web view runs under the status bar and home indicator (`ignoresSafeArea()`, and `ios.contentInset` is `never` in `capacitor.config.json`); the web app pads itself once with `env(safe-area-inset-*)` (`viewport-fit=cover` in `frontend/index.html`). |
+| `WebBridge.swift` | The seam for native bridges: a `WebBridge` answers a `postMessage` request from the web app with a reply; `OriginBoundBridge` registers it as a `WKScriptMessageHandlerWithReply` that answers only the main frame of the server the shell loaded, while it is still the signed-in one (`BridgeOrigin`). None is registered yet (`ShellViewController.bridges`). |
+| `WebDataStores.swift` | The seam for web views the app presents for another site (a store's own sign-in): each gets a persistent `WKWebsiteDataStore` of its own, named and stable across launches, never the main web view's. Not used yet. |
+| `Keychain.swift`, `PKCE.swift` | Helpers. |
+| `Tests/RunwayTests.swift` | PKCE (RFC 7636 vector), address normalising, sign-in reply checks, the ephemeral sheet, endpoint binding, web data scope, pending revocations, single-flight, local network retries, the 401 report, the safe-area inset setting. |
+| `Tests/LaunchTests.swift` | An unreadable Keychain is not "no server", the launch gate and decision, the launch with a fake `ServerAPI` (cookie installed, renewal first, a 401 or refused renewal signs out and clears the web data, other errors keep the sign-in, one renewal for overlapping callers), and the server's replies (cookie, tokens, `invalid_grant`, the no-sign-in probe, the client's id). |
+| `Tests/WebBridgeTests.swift` | Which origins a bridge answers, bridges refusing after sign-out or a change of server, the shell registering its scripts, and separate data stores. |
+
+## How sign-in works
+
+1. `GET <server>/api/state` with no credentials. `200` with a JSON object means the server has no sign-in of its own (`OIDC_ISSUER` unset): the app just opens it.
+2. Otherwise read `/.well-known/oauth-authorization-server` (needs `RUNWAY_PUBLIC_URL` on the server; a 404 says so) and open `/oauth/authorize` for the built-in client `rwc_runway_ios`, scope `app`, resource `<issuer>/app`, in the system sheet. The sheet is ephemeral (`prefersEphemeralWebBrowserSession`): iOS shows no "wants to use <server> to Sign In" prompt, but the sheet does not share Safari's cookies, so the person signs in to their provider each time they sign in, then allows the app.
+3. The sheet returns `runway://auth?code=…&state=…&iss=…`; the app checks `state` and `iss` and swaps the code for tokens, stored in the Keychain.
+4. Each launch, `POST /auth/app-session` with the access token (and `X-Runway: 1`) gives the web view its normal session cookie, from a reply `{name, value, max_age, secure}`. A 401 or 403 there, or `invalid_grant` when renewing, signs out. The shell deletes only the cookie on the phone and makes a new session on each launch, so the server change must end every session `/auth/app-session` made when its grant is revoked and when the person's access lapses (`oidc.access_lapsed`, invariant 2), with tests; "revoking the app's access signs it out" depends on it.
+5. While the web app is showing, a `401` from its own `/api/` may only mean its cookie expired while the app was in the background (the page can ask before the foreground renewal runs), so the shell first renews: the access token if needed, then a new `/auth/app-session`, and reloads the page (`ServerSession.recoverWebSession`). If the server refuses that (`invalid_grant`, or 401/403 from `/auth/app-session`), or refuses a page loaded after the renewal within 30 seconds of it (so there is no loop; each report carries its page's `performance.timeOrigin`, and a late 401 from the page that was showing before the renewal is ignored), the shell signs out (revoking the refresh token) and shows "You are signed out of Runway." with a **Sign in** button back to the connect screen. A renewal that can't reach the server changes nothing. The foreground renewal and a refused page's renewal are one single-flight renewal (each `/auth/app-session` answer replaces the grant's earlier session, so it is asked once), the new cookie is installed before either is told it is done, and a 401 from a page that started before that is stale: the page is reloaded and nothing is asked. If the server answered but the cookie couldn't be installed, the session stays marked as needing renewal and the next 401 or return renews again. The web app's own **Sign out** does the same: the server answers its `POST /auth/logout` with 200, not 401, so the shell also treats a successful `/auth/logout` and a main-frame load of `/auth/signed-out` as the end of the session; otherwise the app's tokens would sign the person in again at the next launch. A 423 from the app lock is the web app's own business.
+
+**App lock.** The web app's app lock needs a platform passkey, and `WKWebView` allows WebAuthn only for relying parties in the app's associated domains (`webcredentials:`), which can't list a person's self-hosted server. So the lock can't be turned on in the app; it is per device, so one turned on in Safari doesn't apply here. Not checked on a device: how the web app's lock setup fails in the web view (it should show its own error).
+
+## Not built yet
+
+- The store sign-in web views (Amazon, Target, Costco, Carta inside the app, instead of the browser extension). The seams are `WebBridge`/`OriginBoundBridge` and `WebDataStores`.
+- A sign-out button of the app's own. `ServerSession.signOut` is called by the error screen's **Use another Runway**, when the server says the sign-in is no longer valid and when the web view reports a 401.
+- Anything offline: with no connection the app shows the failed screen with Try again.
+- Push notifications, a share extension, file downloads in the web view.
+- Servers behind a forward-auth proxy, and self-signed certificates (App Transport Security only relaxes local-network addresses).
+- Running the app on a simulator or device in CI (the iOS workflow builds it and runs the unit tests only).
+
+## Export compliance (encryption)
+
+`Runway/Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`. That key answers App Store Connect's export-compliance question once, so it does not ask on every build. It says the app uses only the encryption built into the phone: HTTPS, the Keychain and the system sign-in sheet. The SHA-256 the app computes is PKCE's code challenge (authentication, not encryption of data). This is a judgment, not legal advice; revisit it if the app ever encrypts data itself.
