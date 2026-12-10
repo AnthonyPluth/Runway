@@ -284,6 +284,26 @@ describe("Settings → Accounts, connecting a bank", () => {
     expect(keys.isConnected).toBe(true);
   });
 
+  it("keeps the saved keys when Connect a bank is closed and opened again", async () => {
+    let calls = 0;
+    vi.mocked(api).mockImplementation((async (path: string) => {
+      if (path === "/api/plaid/status") return ++calls === 1 ? status([], { configured: false, client_id: "" }) : status([]);
+      if (path === "/api/retail") throw new Error("The extension's status didn't load");
+      return {};
+    }) as never);
+    await renderPage();
+    const keys = (await screen.findByText("Plaid API keys · not set")).closest("details")!;
+    await userEvent.type(within(keys).getByLabelText("Client ID"), "abc");
+    await userEvent.type(within(keys).getByLabelText("Secret"), "s3cret");
+    await userEvent.click(within(keys).getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Connect a bank or card" });
+    const toggle = screen.getByRole("button", { name: "Connect a bank" });
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+    expect(await screen.findByRole("button", { name: "Connect a bank or card" })).toBeInTheDocument();
+    expect(screen.queryByText(/Plaid needs API keys first/)).toBeNull();
+  });
+
   it("keeps Plaid Link's session IDs behind Details", async () => {
     const { plaidSession } = await import("./plaid.svelte");
     plaidSession.last = { sid: "sess-123", request: "req-9", at: "Oct 1" };

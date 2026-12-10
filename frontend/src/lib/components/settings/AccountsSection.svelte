@@ -50,8 +50,11 @@
   // Plaid this is an empty list; if it doesn't load, the page says so where Plaid's connections would be.
   let plaid = $state<PlaidStatus | null>(null);
   let plaidFailed = $state(false);
-  const plaidReq = api<PlaidStatus>("/api/plaid/status");
+  // The request Plaid's card in Connect a bank starts from too; once it reads the status again (keys saved), that one.
+  let plaidReq = $state(api<PlaidStatus>("/api/plaid/status"));
+  // svelte-ignore state_referenced_locally
   plaidReq.then((r) => (plaid = r), () => (plaidFailed = true));
+  function plaidRead(s: PlaidStatus) { plaid = s; plaidFailed = false; plaidReq = Promise.resolve(s); }
   const waiting = $derived(undecidedAccounts(plaid));
   const mine = $derived(accounts.filter((a) => !isPlaidStub(a.id) && isBankKind(a.kind)));
 
@@ -117,7 +120,7 @@
       {#if connecting}
         <div class="flex flex-col gap-3 px-4 pb-4 sm:px-6" aria-label="Ways to connect a bank" role="group">
           <SimpleFinCard accounts={list} />
-          <PlaidCard status={plaidReq} />
+          <PlaidCard status={plaidReq} onstatus={plaidRead} />
         </div>
       {/if}
     </div>

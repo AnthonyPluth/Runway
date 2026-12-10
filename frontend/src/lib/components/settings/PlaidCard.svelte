@@ -15,7 +15,9 @@
   // accounts and what's wrong with it, if anything. This row says how many there are ("Keys saved" before the first).
   // Until a bank is connected it sits collapsed beside SimpleFIN.
   // `status`: the page's request for Plaid's status, shared rather than asked again.
-  let { status }: { status?: Promise<PlaidStatus> } = $props();
+  // `onstatus` hands the status read again after saving the keys back to the page, so a card drawn again from `status`
+  // starts from it rather than from the one before the keys.
+  let { status, onstatus }: { status?: Promise<PlaidStatus>; onstatus?: (s: PlaidStatus) => void } = $props();
   let st = $state<PlaidStatus | null>(null);
   let failure = $state<Error | null>(null);
   let keysOpen = $state(false);
@@ -23,7 +25,7 @@
   (status ?? api<PlaidStatus>("/api/plaid/status")).then((s) => { st = s; keysOpen = !s.configured; }, (err) => { failure = err; });
   // After the keys are saved: the status again, swapped in where it is (the rows stay, the keys fold away once set).
   async function keysSaved() {
-    try { const s = await api<PlaidStatus>("/api/plaid/status"); st = s; keysOpen = !s.configured; }
+    try { const s = await api<PlaidStatus>("/api/plaid/status"); st = s; keysOpen = !s.configured; onstatus?.(s); }
     catch { reload(); }   // saved, but the status can't be read: draw the page afresh, which shows what's wrong
   }
   let connecting = $state("");
