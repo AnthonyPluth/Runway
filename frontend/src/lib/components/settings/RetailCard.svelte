@@ -18,7 +18,7 @@
   // import the app did says so, one from before it doesn't), where to read how to set the app up, and the recent
   // orders, each opening to its items and charges. Its row under Accounts is On once a store has been imported, and
   // needs attention (`problem`) when Carta's last read went wrong.
-  let { children, problem = false }: { children?: Snippet; problem?: boolean } = $props();
+  let { children, problem = false, carta = false }: { children?: Snippet; problem?: boolean; carta?: boolean } = $props();
   let data = $state<RetailStatus | null>(null);
   let error = $state("");
   let opened = $state(new Set<string>());
@@ -51,7 +51,8 @@
     opened = next;
   }
   const orderState = (o: RecentOrder) => !o.details ? "items not read" : !o.charges ? "no charge" : o.matched === o.charges ? "matched" : `${o.charges - (o.matched ?? 0)} not matched`;
-  const imported = $derived(!!data && Object.values(data.stores).some((s) => s.last || s.orders));
+  // `carta`: Carta has been read (its row is in this list too), so a Runway that only imports Carta is On as well.
+  const imported = $derived(carta || (!!data && Object.values(data.stores).some((s) => s.last || s.orders)));
 </script>
 
 <ServiceRow name="Store imports" purpose="Amazon, Target, Costco and Carta, read by Runway for iPhone" on={imported} warn={problem}>

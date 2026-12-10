@@ -42,6 +42,13 @@ describe("the store imports' row", () => {
     expect(pill()).toHaveTextContent("On");
   });
 
+  it("is On when only Carta has been read", async () => {
+    vi.mocked(api).mockResolvedValue(retail() as never);
+    render(RetailCard, { carta: true });
+    await screen.findByText("Store imports");
+    expect(pill()).toHaveTextContent("On");
+  });
+
   it("needs attention when Carta's last read went wrong", async () => {
     vi.mocked(api).mockResolvedValue(retail() as never);
     render(RetailCard, { problem: true });

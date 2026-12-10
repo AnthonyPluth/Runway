@@ -14,9 +14,10 @@
   // Carta (stock options, RSUs and shares) as a row of the store imports' list: read by Runway for iPhone, or through
   // Carta's Portfolio API (which needs Carta to approve your app), or Carta's sample data. `onproblem` tells the
   // store imports' row whether the last read went wrong, so it shows that it needs attention.
-  let { onproblem }: { onproblem?: (on: boolean) => void } = $props();
+  let { onproblem, onread }: { onproblem?: (on: boolean) => void; onread?: (on: boolean) => void } = $props();
   let c = $state<CartaStatus | null>(null);
   $effect(() => { onproblem?.(!!(c?.web_error || c?.last_error)); });
+  $effect(() => { onread?.(!!c?.web_last); });   // read at least once: the row is On (RetailCard)
   let env = $state("production");
   let clientId = $state("");
   let secret = $state("");
