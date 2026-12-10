@@ -4,8 +4,8 @@
   import RetailCard from "./RetailCard.svelte";
   import StoresCard from "./StoresCard.svelte";
 
-  // Settings → Accounts → Browser extension: installing it once, then what it has imported from each site. Carta's
-  // trouble shows on the extension's row too. In the iPhone app the Stores card (the app's own imports) comes first.
+  // Settings → Accounts → Store imports: what Runway for iPhone has imported from each site. Carta's trouble shows on
+  // that row too. In the iPhone app the Stores card (the app's own sign-ins and imports on this phone) comes first.
   let carta = $state(false);
 </script>
 

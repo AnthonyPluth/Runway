@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Settings → Accounts → Stores (the iPhone app only): each store's state, the buttons' calls over the bridge, the
-// shell's change events, and the browser extension's card staying as it is outside the app.
+// shell's change events, and the store imports' card (what Runway has) staying as it is outside the app.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ vi.mock("$lib/app.svelte", () => ({ app: { state: {}, version: 0 }, refreshState
 
 import { api } from "$lib/api";
 import { STORES_EVENT, type StoresStatus, type StoreStatus } from "$lib/storesBridge";
-import ExtensionSection from "./ExtensionSection.svelte";
+import StoreImportsSection from "./StoreImportsSection.svelte";
 import StoresCard from "./StoresCard.svelte";
 
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
@@ -138,24 +138,24 @@ describe("Stores card", () => {
   });
 });
 
-describe("Settings' extension section", () => {
+describe("Settings' store imports section", () => {
   const store = { name: "Amazon", orders: 0, matched: 0, unmatched: 0, last: null };
-  const retail = { token: true, token_created: "2026-09-01T10:00:00", ai: false, recent: [],
+  const retail = { ai: false, recent: [],
     stores: { amazon: store, target: { ...store, name: "Target" }, costco: { ...store, name: "Costco" } } };
   beforeEach(() => { vi.mocked(api).mockImplementation((async (path: string) => (path === "/api/retail" ? retail : new Promise(() => {}))) as never); });
 
-  it("has no Stores card outside the app, and the extension card as before", async () => {
-    render(ExtensionSection);
-    expect(await screen.findByText("Browser extension")).toBeInTheDocument();
+  it("has no Stores card outside the app, and the store imports' card as before", async () => {
+    render(StoreImportsSection);
+    expect(await screen.findByText("Store imports")).toBeInTheDocument();
     expect(screen.queryByText("Stores")).toBeNull();
   });
 
-  it("puts the Stores card before the extension's inside the app", async () => {
+  it("puts the Stores card before the store imports' inside the app", async () => {
     bridge(status());
-    render(ExtensionSection);
+    render(StoreImportsSection);
     const stores = await screen.findByText("Stores");
-    const ext = await screen.findByText("Browser extension");
-    expect(stores.compareDocumentPosition(ext) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const imports = await screen.findByText("Store imports");
+    expect(stores.compareDocumentPosition(imports) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await waitFor(() => expect(post).toHaveBeenCalled());
   });
 });

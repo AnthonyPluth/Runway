@@ -3,7 +3,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type { Snippet } from "svelte";
 
-  // One outside service under Settings → Accounts (SimpleFIN, Plaid, the browser extension, OpenRouter, ...) as a
+  // One outside service under Settings → Accounts (SimpleFIN, Plaid, the store imports, OpenRouter, ...) as a
   // collapsed row: its name (with a `tag` such as "Recommended"), what it's for and where it stands ("On" or "Not set",
   // or what `status` says; "Needs attention" in the warning tone when it `warn`s, which also opens it). It opens to its
   // setup; `open` opens it to start with. Rows that share a `group` open one at a time, like the two ways to add a bank.
