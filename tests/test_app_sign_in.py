@@ -472,13 +472,12 @@ class WithoutSignIn(base.OAuthServer):
 
     def test_no_app_session_without_sign_in(self):
         page = self.authorize(APP, resource=self.base + "/app", scope="app")
-        self.assertEqual(page.status, 200, page.body)
-        r = self.exchange(APP, self.answer(page).query()["code"])
-        self.assertEqual(r.status, 200, r.body)
-        s = self.http("POST", "/auth/app-session", b"", {"Authorization": f"Bearer {r.json['access_token']}", **APP_HEADERS})
+        self.assertEqual(page.status, 400, page.body)
+        self.assertIn("opens it without signing in", page.body.decode() if isinstance(page.body, bytes) else page.body)
+        self.assertIsNone(page.headers.get("Set-Cookie"))
+        s = self.http("POST", "/auth/app-session", b"", {"Authorization": "Bearer rwa_nothing", **APP_HEADERS})
         self.assertEqual(s.status, 401)
         self.assertIsNone(s.headers.get("Set-Cookie"))
-
 
 if __name__ == "__main__":
     unittest.main()

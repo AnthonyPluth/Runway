@@ -10,6 +10,7 @@ import secrets
 import urllib.parse
 from typing import TYPE_CHECKING
 
+from .. import oidc
 from ..storage import db
 from . import mcp_access, mcp_oauth
 from .common import NOT_READ, BadJson
@@ -130,6 +131,9 @@ def _consent_ask(h: Handler, url, iss: str) -> None:
         except mcp_oauth.RedirectError as e:
             return h._redirect(mcp_oauth.with_params(e.redirect_uri, {
                 "error": e.error, "error_description": e.description, "state": e.state, "iss": iss}))
+        if req.client_id == mcp_oauth.APP_CLIENT and not oidc.enabled():
+            # Without sign-in the app just opens Runway (/api/state answers); a grant here could never make a session.
+            return h._page(400, "The app doesn't need to sign in here", APP_NO_SIGN_IN)
         writes_on = mcp_access.allow_writes(conn)
         categorize_on = mcp_access.allow_categorize(conn)
         all_on = mcp_access.allow_all(conn)
@@ -152,6 +156,10 @@ def _consent_ask(h: Handler, url, iss: str) -> None:
         page = h._page_html(f"{name} wants to connect to Runway",
                             consent_page(req.scope, target, token, user, writes_on, categorize_on, all_on), center=False)
     h._send(200, page, "text/html; charset=utf-8", extra={"Set-Cookie": cookie}, csp=csp)
+
+
+APP_NO_SIGN_IN = ("This Runway has no sign-in of its own, so the Runway app on your iPhone opens it without signing in. "
+                  "Close this page and connect again from the app.")
 
 
 def app_consent_page(token: str, user: dict) -> str:
