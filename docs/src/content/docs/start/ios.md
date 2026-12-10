@@ -1,0 +1,32 @@
+---
+title: iPhone app
+description: How the Runway iPhone app signs in to your own server, what it can reach and how to end it.
+sidebar:
+  order: 4
+---
+
+The Runway iPhone app is a native shell around your own Runway: it shows the same web app you open in a browser, signed in to the server you point it at. It talks only to that server. It isn't in the App Store; it is built from `ios/` in the repository and shipped to TestFlight (see `ios/README.md`). It has been built and unit-tested in CI, not yet run on a phone.
+
+## Connecting
+
+Open the app and type your Runway's address (`https://runway.example.com`, or `http://` for an address on your home network). The app first makes one API call with no sign-in: a Runway with no sign-in of its own (`OIDC_ISSUER` unset) answers it, and the app just opens it. Otherwise it signs in.
+
+## Signing in
+
+The app opens a system sign-in sheet at your server's `/oauth/authorize` page, the OAuth server an assistant also uses (see [Assistants (MCP)](/Runway/using/mcp/)). The sheet is private: iOS shows no consent prompt of its own, but it doesn't share Safari's logins, so you sign in to your OpenID Connect provider each time you sign in to the app, then allow the app. Allowing sends you back to the app with a one-time code, which the app swaps for tokens using PKCE. The app checks that the answer is for this sign-in (`state`) and came from your server (`iss`).
+
+This needs `RUNWAY_PUBLIC_URL` set: the app reads the server's `/.well-known/oauth-authorization-server`, and without it the app says so.
+
+## What the app can reach
+
+The app is the built-in client `rwc_runway_ios`, with the `app` scope, for `<RUNWAY_PUBLIC_URL>/app` only. Its access token is short-lived and its refresh token changes on every renewal; using an old refresh token again ends the whole grant. Both are kept in the iPhone's Keychain, on this device only.
+
+Each time the app opens, it calls `POST /auth/app-session` with its access token, and your server gives the app's web view a normal web session. Everything else is the web app itself, as in a browser, including the [app lock](/Runway/start/deployment/), which works in the app as it does in Safari.
+
+## Signing out
+
+While the web app is showing, a `401` from your server's `/api/` ends the app's sign-in: the app revokes its refresh token, deletes the web view's data for your server and shows **You are signed out of Runway.** with a **Sign in** button. So signing out in the web app, or revoking the app's access on the server, signs the app out the next time it asks for data. **Use another Runway**, on the screen the app shows when it can't reach your server, does the same. A revocation that can't reach the server is kept and tried again the next time the app opens.
+
+## Encryption
+
+The app sets `ITSAppUsesNonExemptEncryption` to `false`: it uses only the encryption built into iOS (HTTPS, the Keychain and the system sign-in sheet) and adds none of its own (the SHA-256 it computes is PKCE's challenge). This is a judgment, not legal advice; revisit it if the app ever encrypts data itself.
