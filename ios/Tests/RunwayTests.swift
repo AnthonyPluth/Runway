@@ -244,9 +244,24 @@ final class UnauthorizedReportTests: XCTestCase {
         XCTAssertFalse(ended(["status": 200, "path": "/auth/login"]))
     }
 
+    func testA401IsARefusalToRenewButSigningOutIsFinal() {
+        func report(_ body: [String: Any]) -> WebSessionReport? {
+            UnauthorizedReport.report(body: body, scheme: "https", host: "runway.example.com", port: 0,
+                                      server: URL(string: "https://runway.example.com"), isMainFrame: true)
+        }
+        XCTAssertEqual(report(["status": 401, "path": "/api/sync/auto"]), .refused)
+        XCTAssertEqual(report(["status": 200, "path": "/auth/logout"]), .signedOut)
+        XCTAssertEqual(report(["status": 200, "path": "/auth/signed-out"]), .signedOut)
+        XCTAssertNil(report(["status": 200, "path": "/api/state"]))
+    }
+
     func testTheScriptReportsSignOutAnswersAndTheSignedOutPage() {
         XCTAssertTrue(UnauthorizedReport.script.contains(#"status >= 200 && status < 300 && path === "/auth/logout""#),
                       "only a successful sign-out is reported, not every 2xx")
+        XCTAssertTrue(UnauthorizedReport.script.contains(#"status === 401 && (path === "/api" || path.indexOf("/api/") === 0)"#),
+                      "an /api/ 401 is reported")
+        XCTAssertTrue(UnauthorizedReport.script.contains(#"addEventListener("runway:signed-out", function (e) { e.preventDefault(); })"#),
+                      "the web app's own sign-in redirect is cancelled; the shell decides")
         XCTAssertTrue(UnauthorizedReport.script.contains(#"location.pathname === "/auth/signed-out""#))
     }
 

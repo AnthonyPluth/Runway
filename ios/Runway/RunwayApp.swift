@@ -26,8 +26,9 @@ struct RunwayApp: App {
                     Task { await renewWebSession() }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .webViewUnauthorized)) { _ in
-                Task { await endSession() }
+            .onReceive(NotificationCenter.default.publisher(for: .webViewUnauthorized)) { note in
+                let report = note.object as? WebSessionReport ?? .refused
+                Task { await sessionReported(report) }
             }
         }
     }
@@ -93,8 +94,27 @@ struct RunwayApp: App {
         }
     }
 
-    /// The web app's own `/api/` answered 401 while showing: the sign-in is over. Sign out (revoking the refresh token) and say so;
-    /// no renewal is tried, so there is no loop.
+    /// The page reported its web session ended. Its own Sign out ends the app's sign-in at once. A 401 from its `/api/` first renews
+    /// the web session (the cookie may only have expired in the background) and reloads the page; the sign-in ends only when the
+    /// server refuses the renewal, or refuses the page again right after one (`ServerSession.recoverWebSession`), so there is no loop.
+    @MainActor
+    private func sessionReported(_ report: WebSessionReport) async {
+        guard phase == .shell else { return }
+        if report == .refused {
+            switch await ServerSession.shared.recoverWebSession() {
+            case .renewed:
+                NotificationCenter.default.post(name: .reloadWebView, object: nil)
+                return
+            case .unchanged:
+                return
+            case .signedOut:
+                break
+            }
+        }
+        await endSession()
+    }
+
+    /// The sign-in is over: sign out (revoking the refresh token) and say so.
     @MainActor
     private func endSession() async {
         guard phase == .shell else { return }

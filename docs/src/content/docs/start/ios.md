@@ -8,7 +8,7 @@ sidebar:
 The Runway iPhone app is a native shell around your own Runway: it shows the same web app you open in a browser, signed in to the server you point it at. It talks only to that server. It isn't in the App Store; it is built from `ios/` in the repository and shipped to TestFlight (see `ios/README.md`). It has been built and unit-tested in CI, not yet run on a phone.
 
 :::caution[Signing in needs a server change that isn't released yet]
-The app signs in through a built-in app client and a web session route on your server that no Runway release has yet; they come in a separate server change. Until your Runway has them, the app opens only a Runway with no sign-in of its own (`OIDC_ISSUER` unset). With a Runway that has sign-in, the sign-in sheet shows Runway's "Can't connect this app" page, and closing it leaves the app on its connect screen with "Sign-in didn't finish". The rest of this page describes how it works once the server supports it.
+The app signs in through a built-in app client and a web session route on your server that no Runway release has yet; they come in a separate server change ([#660](https://github.com/AnthonyPluth/Runway/pull/660)). Until your Runway has them, the app opens only a Runway with no sign-in of its own (`OIDC_ISSUER` unset). With a Runway that has sign-in, the sign-in sheet shows Runway's "Can't connect this app" page, and closing it leaves the app on its connect screen with "Sign-in didn't finish". The rest of this page describes how it works once the server supports it.
 :::
 
 ## Connecting
@@ -29,7 +29,7 @@ Each time the app opens, it calls `POST /auth/app-session` with its access token
 
 ## Signing out
 
-**Sign out** in the web app signs the app out too: the app revokes its refresh token, deletes the web view's data for your server and shows **You are signed out of Runway.** with a **Sign in** button. While the web app is showing, a `401` from your server's `/api/` does the same, so revoking the app's access on the server signs the app out the next time it asks for data. Signing out in a browser ends only that browser's session, not the app's. **Use another Runway**, on the screen the app shows when it can't reach your server, does the same. A revocation that can't reach the server is kept and tried again the next time the app opens.
+**Sign out** in the web app signs the app out too: the app revokes its refresh token, deletes the web view's data for your server and shows **You are signed out of Runway.** with a **Sign in** button. **Use another Runway**, on the screen the app shows when it can't reach your server, does the same. While the web app is showing, a `401` from your server's `/api/` makes the app ask for a new web session first (the old one may only have expired while the app was in the background) and reload; if your server refuses that, the app signs out the same way. So revoking the app's access on the server signs the app out the next time it asks for data. Signing out in a browser ends only that browser's session, not the app's. A revocation that can't reach the server is kept and tried again the next time the app opens.
 
 ## Encryption
 

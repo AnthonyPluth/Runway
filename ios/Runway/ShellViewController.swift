@@ -21,6 +21,16 @@ final class ShellViewController: CAPBridgeViewController {
         return descriptor
     }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(reloadPage(_:)), name: .reloadWebView, object: nil)
+    }
+
+    /// The web session was renewed after the page was refused: load the page again with the new cookie.
+    @objc private func reloadPage(_ note: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.webView?.reload() }
+    }
+
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
         configuration.userContentController.add(UnauthorizedHandler(), name: UnauthorizedReport.handlerName)
         configuration.userContentController.addUserScript(

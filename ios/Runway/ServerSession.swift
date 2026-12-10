@@ -169,6 +169,45 @@ actor ServerSession {
         }
     }
 
+    enum Recovery: Equatable {
+        /// A new web session cookie is installed: reload the page.
+        case renewed
+        /// The server refused the app's sign-in (or refused the page again right after a renewal): sign out.
+        case signedOut
+        /// The server couldn't be asked (no connection, an error): keep the sign-in and the page as they are.
+        case unchanged
+    }
+
+    /// A 401 within this long after a renewal is not an expired cookie: the server is refusing the app, so it signs out (no loop).
+    static let recoveryCooldown: TimeInterval = 30
+
+    private var recovering: Task<Recovery, Never>?
+    private var lastRecovery: Date?
+
+    /// The page's `/api/` answered 401. That may only mean its cookie expired before `prepareWebView` renewed it (the app came back
+    /// to the front and the page asked first), so renew the access token if needed and ask for a new web session; sign out only
+    /// when the server refuses that, or when the page is refused again just after a renewal. Overlapping reports share one renewal.
+    func recoverWebSession(now: Date = Date()) async -> Recovery {
+        if let recovering { return await recovering.value }
+        if let lastRecovery, now.timeIntervalSince(lastRecovery) < Self.recoveryCooldown { return .signedOut }
+        let task = Task { [self] () -> Recovery in
+            guard server != nil, !open else { return .signedOut }
+            do {
+                _ = try await prepareWebView()
+                return .renewed
+            } catch ServerError.signedOut {
+                return .signedOut
+            } catch {
+                return .unchanged
+            }
+        }
+        recovering = task
+        let outcome = await task.value
+        recovering = nil
+        if outcome == .renewed { lastRecovery = now }
+        return outcome
+    }
+
     func webSessionNeedsRenewal(now: Date = Date()) -> Bool {
         guard server != nil, !open else { return false }
         return WebSessionClock.needsRenewal(expiresAt: webSessionExpiresAt, now: now)

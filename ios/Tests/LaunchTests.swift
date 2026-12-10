@@ -230,6 +230,61 @@ final class WebLaunchTests: XCTestCase {
         XCTAssertEqual(api.refreshRequests.all, ["rwr_old"], "a rotating refresh token is sent once")
     }
 
+    func testARefusedPageFirstRenewsTheWebSessionInsteadOfSigningOut() async {
+        let session = makeSession(tokens: expired)
+        let outcome = await session.recoverWebSession()
+        XCTAssertEqual(outcome, .renewed, "an expired cookie is not the end of the sign-in")
+        XCTAssertEqual(api.refreshRequests.all, ["rwr_old"])
+        XCTAssertEqual(installed.all, ["session-value"])
+        let server = await session.server
+        XCTAssertEqual(server, home)
+        XCTAssertEqual(cleared.all, [])
+    }
+
+    func testARefusedRenewalAfterARefusedPageSignsOut() async {
+        api.cookie = { _ in throw ServerError.signedOut }
+        let outcome = await makeSession().recoverWebSession()
+        XCTAssertEqual(outcome, .signedOut)
+        api.cookie = { _ in FakeServerAPI.sample }
+        api.refreshFailure = ServerError.signedOut
+        let refused = await makeSession(tokens: expired).recoverWebSession()
+        XCTAssertEqual(refused, .signedOut, "invalid_grant on the refresh")
+    }
+
+    func testARenewalThatCannotReachTheServerKeepsTheSignIn() async {
+        api.cookie = { _ in throw ServerError.notReachable("offline") }
+        let session = makeSession()
+        let outcome = await session.recoverWebSession()
+        XCTAssertEqual(outcome, .unchanged)
+        let server = await session.server
+        XCTAssertEqual(server, home)
+    }
+
+    func testThePageRefusedAgainRightAfterARenewalSignsOutSoThereIsNoLoop() async {
+        let session = makeSession()
+        let start = Date()
+        let first = await session.recoverWebSession(now: start)
+        XCTAssertEqual(first, .renewed)
+        let again = await session.recoverWebSession(now: start.addingTimeInterval(5))
+        XCTAssertEqual(again, .signedOut)
+        let later = await session.recoverWebSession(now: start.addingTimeInterval(ServerSession.recoveryCooldown + 1))
+        XCTAssertEqual(later, .renewed, "a refusal long after the last renewal is renewed again")
+        XCTAssertEqual(api.cookieRequests.all.count, 2)
+    }
+
+    func testOverlappingRefusalsShareOneRenewal() async {
+        api.cookie = { _ in
+            try await Task.sleep(nanoseconds: 200_000_000)
+            return FakeServerAPI.sample
+        }
+        let session = makeSession()
+        async let first = session.recoverWebSession()
+        async let second = session.recoverWebSession()
+        let outcomes = await [first, second]
+        XCTAssertEqual(outcomes, [.renewed, .renewed])
+        XCTAssertEqual(api.cookieRequests.all.count, 1)
+    }
+
     func testTheWebSessionIsRenewedOnlyWhenCloseToExpiring() async throws {
         let session = makeSession()
         let before = await session.webSessionNeedsRenewal()

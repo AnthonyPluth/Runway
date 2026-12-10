@@ -1,20 +1,25 @@
 import WebKit
 
 extension Notification.Name {
+    /// The page reported the end of its web session; the object is a `WebSessionReport`.
     static let webViewUnauthorized = Notification.Name("RunwayWebViewUnauthorized")
+    /// The web session was renewed after a refusal: the shell reloads the page.
+    static let reloadWebView = Notification.Name("RunwayReloadWebView")
 }
 
-/// The web session ended, so the app's sign-in must end too: a 401 from the web app's own `/api/` (the app's grant was revoked,
-/// or the person signed out elsewhere), a successful `/auth/logout` (the web app's own Sign out, which the server answers 200),
-/// or the main frame showing `/auth/signed-out` (where Sign out lands when the provider has no sign-out page of its own).
-/// This script, injected into the main frame, reports those to the shell, which then signs out natively (revoking the refresh
-/// token) instead of keeping tokens that would silently sign the person in again at the next launch. A 423 (the app lock) is
-/// not reported.
+/// What the page's web session says, reported to the shell by a script injected into the main frame: a 401 from the web app's own
+/// `/api/` (its cookie expired, or the app's grant was revoked: the shell renews first, `WebSessionReport.refused`), a successful
+/// `/auth/logout` (the web app's own Sign out, which the server answers 200) or the main frame showing `/auth/signed-out` (where
+/// Sign out lands when the provider has no sign-out page of its own). On a Sign out the shell signs out natively (revoking the
+/// refresh token) instead of keeping tokens that would silently sign the person in again at the next launch. A 423 (the app
+/// lock) is not reported. The script also cancels the web app's `runway:signed-out` event, so on a 401 the page doesn't go to
+/// the provider's sign-in (which would open in Safari); the shell decides instead.
 enum UnauthorizedReport {
     static let handlerName = "runwayUnauthorized"
 
     static let script = """
     (function () {
+      window.addEventListener("runway:signed-out", function (e) { e.preventDefault(); });
       if (location.pathname === "/auth/signed-out") {
         window.webkit.messageHandlers.\(handlerName).postMessage({ status: 200, path: location.pathname });
       }
@@ -47,16 +52,30 @@ enum UnauthorizedReport {
     """
 
     static func isSessionEnded(body: Any, scheme: String, host: String, port: Int, server: URL?, isMainFrame: Bool) -> Bool {
-        guard BridgeOrigin.allows(scheme: scheme, host: host, port: port, isMainFrame: isMainFrame, server: server) else { return false }
+        report(body: body, scheme: scheme, host: host, port: port, server: server, isMainFrame: isMainFrame) != nil
+    }
+
+    /// What a message from the page says, or nil when it is not one the shell acts on.
+    static func report(body: Any, scheme: String, host: String, port: Int, server: URL?, isMainFrame: Bool) -> WebSessionReport? {
+        guard BridgeOrigin.allows(scheme: scheme, host: host, port: port, isMainFrame: isMainFrame, server: server) else { return nil }
         guard let fields = body as? [String: Any],
               let status = fields["status"] as? Int,
-              let path = fields["path"] as? String else { return false }
-        if status == 401 { return path == "/api" || path.hasPrefix("/api/") }
-        return (200..<300).contains(status) && signOutPaths.contains(path)
+              let path = fields["path"] as? String else { return nil }
+        if status == 401 { return path == "/api" || path.hasPrefix("/api/") ? .refused : nil }
+        return (200..<300).contains(status) && signOutPaths.contains(path) ? .signedOut : nil
     }
 
     /// The web app's Sign out (`POST /auth/logout`) and the page it lands on when the provider has no sign-out page.
     static let signOutPaths: Set<String> = ["/auth/logout", "/auth/signed-out"]
+}
+
+/// What the page told the shell about its web session.
+enum WebSessionReport: Equatable {
+    /// The web app's own `/api/` answered 401: the web session is gone, which may only mean its cookie expired while the app
+    /// was in the background. The shell renews it first (`ServerSession.recoverWebSession`) and signs out only if that is refused.
+    case refused
+    /// The person signed out in the web app: the shell signs out at once.
+    case signedOut
 }
 
 final class UnauthorizedHandler: NSObject, WKScriptMessageHandler {
@@ -69,10 +88,10 @@ final class UnauthorizedHandler: NSObject, WKScriptMessageHandler {
         let body = message.body
         Task {
             let server = await ServerSession.shared.server
-            guard UnauthorizedReport.isSessionEnded(body: body, scheme: scheme, host: host, port: port, server: server, isMainFrame: isMain) else {
+            guard let report = UnauthorizedReport.report(body: body, scheme: scheme, host: host, port: port, server: server, isMainFrame: isMain) else {
                 return
             }
-            await MainActor.run { NotificationCenter.default.post(name: .webViewUnauthorized, object: nil) }
+            await MainActor.run { NotificationCenter.default.post(name: .webViewUnauthorized, object: report) }
         }
     }
 }
