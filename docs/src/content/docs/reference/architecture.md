@@ -18,7 +18,7 @@ sidebar:
 | [Realie](https://www.realie.ai) | Automated home value estimates | Optional |
 | [Logo.dev](https://logo.dev) | Merchant and bank logos Plaid doesn't have | Optional |
 
-SimpleFIN, Plaid, the browser extension and the optional services are all configured under [Settings → Accounts](/Runway/using/settings/#connections).
+SimpleFIN, Plaid, the browser extension and the optional services are all configured under [Settings → Accounts](/Runway/using/settings/#bank-connections).
 
 ## How it works
 
