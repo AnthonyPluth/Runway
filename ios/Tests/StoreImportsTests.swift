@@ -214,6 +214,76 @@ final class RunwayExtTests: XCTestCase {
         XCTAssertFalse(RunwayExt.refusedAppToken(["status": 401]))
     }
 
+    private final class Calls: @unchecked Sendable {
+        var posts: [String?] = []
+        var renewals = 0
+        var signedOut = 0
+    }
+
+    private func call(_ calls: Calls, answers: [[String: Any]], token: String? = "rwa_old", credentialsFail: Bool = false,
+                      renewalFails: Bool = false) async throws -> [String: Any] {
+        var answers = answers
+        return try await RunwayExt.call(
+            path: "/api/ext/start", body: ["retailer": "amazon"],
+            credentials: {
+                if credentialsFail { throw ServerError.signedOut }
+                return (self.server, token)
+            },
+            renew: { _ in
+                calls.renewals += 1
+                if renewalFails { throw ServerError.signedOut }
+                return "rwa_new"
+            },
+            post: { request in
+                calls.posts.append(request.value(forHTTPHeaderField: "Authorization"))
+                return answers.removeFirst()
+            },
+            signedOut: { calls.signedOut += 1 })
+    }
+
+    func testAnAppTokenRefusalIsRenewedOnceAndAskedAgain() async throws {
+        let calls = Calls()
+        let reply = try await call(calls, answers: [["status": 401, "data": ["login": "/auth/login"]], ["status": 200, "data": ["ok": true]]])
+        XCTAssertEqual(reply["status"] as? Int, 200)
+        XCTAssertEqual(calls.posts, ["Bearer rwa_old", "Bearer rwa_new"])
+        XCTAssertEqual(calls.renewals, 1)
+        XCTAssertEqual(calls.signedOut, 0)
+    }
+
+    func testAnswersAreReturnedWithoutARenewal() async throws {
+        for answer: [String: Any] in [["status": 200, "data": [:]], ["status": 401, "data": ["error": "Runway doesn't know this key."]]] {
+            let calls = Calls()
+            let reply = try await call(calls, answers: [answer])
+            XCTAssertEqual(reply["status"] as? Int, answer["status"] as? Int)
+            XCTAssertEqual(calls.posts.count, 1)
+            XCTAssertEqual(calls.renewals, 0, "a Runway that reads the token as the extension's key: no rotation spent")
+        }
+    }
+
+    func testARefusedSignInTellsTheShell() async {
+        for (credentialsFail, renewalFails) in [(true, false), (false, true)] {
+            let calls = Calls()
+            do {
+                _ = try await call(calls, answers: [["status": 401, "data": ["login": "/auth/login"]]],
+                                   credentialsFail: credentialsFail, renewalFails: renewalFails)
+                XCTFail("went on after a refused sign-in")
+            } catch {
+                XCTAssertEqual(error as? EngineRefusal, EngineRefusal("Sign in to Runway again."))
+            }
+            XCTAssertEqual(calls.signedOut, 1)
+        }
+    }
+
+    func testNoTokenNoCall() async {
+        let calls = Calls()
+        do {
+            _ = try await call(calls, answers: [], token: nil)
+            XCTFail("called without a token")
+        } catch {}
+        XCTAssertEqual(calls.posts, [])
+        XCTAssertEqual(calls.signedOut, 0)
+    }
+
     func testRedirectsAreNeverFollowed() {
         let refuser = RedirectRefuser()
         let response = HTTPURLResponse(url: server, statusCode: 302, httpVersion: nil, headerFields: ["Location": "https://evil.example/"])!
@@ -619,6 +689,8 @@ final class StoreImportsTests: XCTestCase {
         imports.signInClosed(.costco, loadFailed: true)
         XCTAssertEqual(imports.status.stores[2].last, LastImport(ok: false, at: clock, message: StoreImports.signInPageFailed(.costco)))
         XCTAssertEqual(state(imports, .costco), .notSetUp)
+        imports.signInClosed(.costco)
+        XCTAssertNil(imports.status.stores[2].last, "a later sheet loaded fine: the old message goes")
     }
 
     func testSigningOutOfAStoreDeletesItsSignIn() async {
@@ -649,6 +721,7 @@ final class StoreImportsTests: XCTestCase {
         XCTAssertEqual(presenter.shown, [.amazon])
         XCTAssertEqual(removed, [.amazon, .amazon, .amazon])
         XCTAssertEqual(imports.state.deleting, [])
+        XCTAssertNil(imports.status.stores[0].last, "the sign-out went through: nothing left to try again")
         // Kept across launches until done.
         refusals = 1
         presenter.showing = nil

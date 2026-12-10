@@ -175,23 +175,7 @@ final class StoreEngine: NSObject, ImportRunning {
     private func perform(_ request: EngineRequest, store: StoreID) async throws -> Any {
         switch request {
         case .runway(let path, let body):
-            let (server, token) = try await ServerSession.shared.importCredentials()
-            // Runway takes the app's store imports only with its sign-in (its access token): a Runway without one refuses them.
-            guard let token else { throw EngineRefusal("Store imports from the app need a Runway with sign-in turned on.") }
-            let reply = try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: token))
-            // Only Runway's refusal of the app's own token is worth a renewal (each one rotates the refresh token). A Runway that
-            // doesn't take the app's token on /api/ext/ yet answers with the extension's key refusal: engine.js says so.
-            guard RunwayExt.refusedAppToken(reply) else { return reply }
-            // Renew the token once and ask again. A refused renewal is the end of the app's sign-in, which the shell handles as it
-            // does a refused web page (renewal first, then sign-out).
-            let fresh: String
-            do {
-                fresh = try await ServerSession.shared.renewedAccessToken(replacing: token)
-            } catch ServerError.signedOut {
-                Self.reportSignInEnded()
-                throw EngineRefusal("Sign in to Runway again.")
-            }
-            return try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: fresh))
+            return try await RunwayExt.call(path: path, body: body)
         case .open(let url):
             let page = StorePage(store: store)
             nextPage += 1
@@ -426,6 +410,29 @@ enum RunwayExt {
 }
 
 extension RunwayExt {
+    /// engine.js's `runway(path, body)`: the POST with the app's token. Only Runway's refusal of the app's own token is worth a
+    /// renewal (each one rotates the refresh token), and only one; a Runway that doesn't take the app's token on /api/ext/ yet
+    /// answers with the extension's key refusal, which goes back as it is (engine.js says Runway needs an update). A refused
+    /// sign-in (the token, or its renewal) is the end of the app's sign-in: `signedOut` tells the shell, which handles it as it
+    /// does a refused web page. The defaults are the live ones; the tests pass fakes.
+    static func call(path: String, body: [String: Any],
+                     credentials: () async throws -> (server: URL, token: String?) = { try await ServerSession.shared.importCredentials() },
+                     renew: (String) async throws -> String = { try await ServerSession.shared.renewedAccessToken(replacing: $0) },
+                     post: (URLRequest) async throws -> [String: Any] = { try await RunwayExt.post($0) },
+                     signedOut: () -> Void = { StoreEngine.reportSignInEnded() }) async throws -> [String: Any] {
+        do {
+            let (server, token) = try await credentials()
+            // Runway takes the app's store imports only with its sign-in (its access token): a Runway without one refuses them.
+            guard let token else { throw EngineRefusal("Store imports from the app need a Runway with sign-in turned on.") }
+            let reply = try await post(try request(server: server, path: path, body: body, token: token))
+            guard refusedAppToken(reply) else { return reply }
+            return try await post(try request(server: server, path: path, body: body, token: try await renew(token)))
+        } catch ServerError.signedOut {
+            signedOut()
+            throw EngineRefusal("Sign in to Runway again.")
+        }
+    }
+
     /// Runway refused the app's access token itself (#662's 401 for an app token carries `login`), as opposed to a Runway that
     /// reads every bearer as the extension's key.
     static func refusedAppToken(_ reply: [String: Any]) -> Bool {

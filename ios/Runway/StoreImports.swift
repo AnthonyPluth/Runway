@@ -227,8 +227,19 @@ final class StoreImports {
             var record = state.record(store)
             record.last = LastImport(ok: false, at: now(), message: Self.signInPageFailed(store))
             update(store, record)
+        } else {
+            clearStaleFailure(store)
         }
         changed()
+    }
+
+    /// A store not set up has no import to report: a failure shown on it (a sign-out not finished, a sign-in page that didn't
+    /// load) goes once that is over, so the card doesn't keep telling the person to try again.
+    private func clearStaleFailure(_ store: StoreID) {
+        var record = state.record(store)
+        guard !record.setUp, record.last?.ok == false else { return }
+        record.last = nil
+        update(store, record)
     }
 
     static func signInPageFailed(_ store: StoreID) -> String {
@@ -274,6 +285,7 @@ final class StoreImports {
         let done = await removeData(store)
         if done {
             state.deleting?.remove(store.rawValue)
+            clearStaleFailure(store)
             save()
         }
         return done
