@@ -616,10 +616,10 @@ class AppViewsTests(Base):
 
     def test_status_and_unmatched(self):
         st = retail.status(self.c)
-        self.assertEqual(st["stores"]["target"], {"name": "Target", "last": None, "orders": 1, "read": 0, "matched": 0,
+        self.assertEqual(st["stores"]["target"], {"name": "Target", "last": None, "via": None, "orders": 1, "read": 0, "matched": 0,
                                                   "unmatched": 0})
         self.assertEqual({k: v for k, v in st["stores"]["amazon"].items() if k != "last"},
-                         {"name": "Amazon", "orders": 1, "read": 1, "matched": 2, "unmatched": 0})
+                         {"name": "Amazon", "via": None, "orders": 1, "read": 1, "matched": 2, "unmatched": 0})
         self.assertEqual(st["recent"], [
             {"id": self.oid, "retailer": "amazon", "order_number": ORDER, "channel": "online", "placed": "2024-09-08",
              "total": 60.88, "details": 1, "items": 4, "charges": 1, "matched": 1},

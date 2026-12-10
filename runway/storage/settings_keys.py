@@ -124,6 +124,7 @@ CARTA_LAST_ERROR = "carta_last_error"
 # Carta (read from the website)
 CARTA_WEB_CAPTURE = "carta_web_capture"   # JSON: what was read so far
 CARTA_WEB_LAST = "carta_web_last"
+CARTA_WEB_LAST_VIA = "carta_web_last_via"   # "app": that last read came from Runway for iPhone (nothing: the extension)
 CARTA_WEB_LAST_ERROR = "carta_web_last_error"
 
 # Realie (home values)
@@ -161,6 +162,11 @@ MCP_ALLOW_ALL = "mcp_allow_all"   # "1": assistants allowed "write" may make any
 
 def retail_last(retailer: str) -> str:
     return f"retail_last_{retailer}"
+
+
+def retail_last_via(retailer: str) -> str:
+    """"app" when the store's last complete import (retail_last) came from Runway for iPhone; nothing: the extension."""
+    return f"retail_last_via_{retailer}"
 
 
 def retail_summary(retailer: str) -> str:
