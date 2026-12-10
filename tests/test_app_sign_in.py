@@ -356,7 +356,7 @@ class AppSessionTests(AppServer):
             conn.execute(update(AuthSession).where(AuthSession.grant_id.is_not(None)).values(expires=time.time() - 1))
         self.assertEqual(self.state(cookie).status, 401)
         self.assertEqual(self.state(cookie).status, 401)
-        self.assertEqual(self.app_sessions(), 1)   # kept (unusable) until the app's next session replaces it, for its lock
+        self.assertEqual(self.app_sessions(), 1)   # kept (unusable) until the app's next session replaces it
 
     def test_disconnecting_it_in_settings_ends_the_app_and_its_web_session(self):
         t, cookie = self.minted()

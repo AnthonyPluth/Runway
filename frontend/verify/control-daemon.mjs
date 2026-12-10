@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { ARTIFACTS, ControlError, PROG, READ_ONLY_EVAL, ROOT, UNREACHABLE_ARGS, actingRequest, allowedRequest, closest, errorResult, isGuardedPath, jsExpression, lastShotNumber, pageGuard, parseTarget, readOnlyExpression, readState, rel, removeState, routeUrl, sameServer, scrubText, scrubUrl, shotName, socketPath, writeState } from "./control.mjs";
 import { BANK_MODES, bankMode, readFakes, setBankMode } from "./fakes.mjs";
 import { startServer } from "./jobs.mjs";
+import { installFakeStores } from "./fake-stores.mjs";
 import { VIEWPORTS, captureOptions, capturing, expectedErrors, expectedResponse, launchOptions, prepareContext, readFlows, recheck, runStep, screenshotFile, settle, signIn, timeScale, unexpectedConsole, unsettled, waitSettled } from "./verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +75,7 @@ async function main() {
   let server = null, browser = null, listener = null, page = null, ctx = null, base = "", servers = 0, idle = null, ending = false;
   const consoleBuffer = [], requests = [], offsite = [], offServer = [], refused = [];
   let shots = 0;
+  let storesFaked = false;   // the session's browser has the iPhone app's bridge stand-in (a "fake_stores" flow put it there)
 
   /** `keepState`: a start that failed leaves its state ("failed", and why) for `start` to read, which then removes it. */
   async function shutdown(reason, code = 0, { keepState = false } = {}) {
@@ -454,6 +456,8 @@ async function main() {
     page.scrolledByFlow = false;
     page.fakes = server.fakes;   // for a `bank` step
     const bankBefore = flow.steps.some((s) => "bank" in s) && server.fakes?.simplefin ? (await bankMode(server.fakes).catch(() => null))?.mode ?? null : null;
+    // "fake_stores": the iPhone app's bridge stand-in goes in for every page this session opens from here on, so open the page afresh.
+    if (flow.fake_stores && !storesFaked) { await ctx.addInitScript(installFakeStores); storesFaked = true; await page.goto("about:blank"); }
     await page.goto(`${base}/#${flow.page ?? "overview"}`, { waitUntil: "networkidle" });
     await waitSettled(page, page.t(15000));
     for (const [i, step] of flow.steps.entries()) {

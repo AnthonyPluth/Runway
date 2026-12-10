@@ -142,6 +142,7 @@
       "handler": "runway/server/api/retail.py:api_extension_zip",
       "web": [],
       "tests": [
+        "tests/test_app_store_import.py",
         "tests/test_http_pinned.py"
       ],
       "docs": [
@@ -1803,7 +1804,9 @@
         "frontend/src/lib/components/networth/EquityView.svelte",
         "frontend/src/lib/components/settings/CartaCard.svelte"
       ],
-      "tests": [],
+      "tests": [
+        "tests/test_app_store_import.py"
+      ],
       "docs": [
         "using/net-worth"
       ]
@@ -2367,6 +2370,7 @@
         "frontend/src/lib/components/settings/RetailCard.svelte"
       ],
       "tests": [
+        "tests/test_app_store_import.py",
         "tests/test_retail.py",
         "tests/test_retail_tokens.py"
       ],
@@ -2459,6 +2463,7 @@
       ],
       "tests": [
         "tests/test_agent_review_paths.py",
+        "tests/test_app_store_import.py",
         "tests/test_mcp.py",
         "tests/test_retail_tokens.py"
       ],

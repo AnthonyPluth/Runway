@@ -131,9 +131,22 @@ actor ServerSession {
         return try await renewals.run { [self] in try await renewAccessToken() }
     }
 
-    private func renewAccessToken() async throws -> String {
+    /// A new access token after the server refused `refused` before its expiry (a store import's `/api/ext/` call): renewed once,
+    /// through the same single renewal, unless another caller already replaced it. `ServerError.signedOut` if the server refuses
+    /// the renewal too.
+    func renewedAccessToken(replacing refused: String) async throws -> String {
+        guard server != nil, let current = tokens else { throw ServerError.signedOut }
+        if current.accessToken != refused { return current.accessToken }
+        return try await renewals.run { [self] in try await renewAccessToken(replacing: refused) }
+    }
+
+    private func renewAccessToken(replacing refused: String? = nil) async throws -> String {
         guard let server, let current = tokens else { throw ServerError.signedOut }
-        if current.expiresAt.timeIntervalSinceNow > 60 { return current.accessToken }
+        if let refused {
+            if current.accessToken != refused { return current.accessToken }
+        } else if current.expiresAt.timeIntervalSinceNow > 60 {
+            return current.accessToken
+        }
         let endpoints = try await api.endpoints(server)
         do {
             let renewed = try await api.refresh(current.refreshToken, endpoints: endpoints)
@@ -144,6 +157,15 @@ actor ServerSession {
             if self.server == server, tokens == current { forgetTokens() }
             throw ServerError.signedOut
         }
+    }
+
+    /// For the store imports' calls to `/api/ext/` (`RunwayExt`): the server, and the access token (renewed first when it is
+    /// about to expire, through the same single renewal as everything else), or no token for a server without a sign-in
+    /// (which takes no store imports from the app: `StoreEngine` says so).
+    func importCredentials() async throws -> (server: URL, token: String?) {
+        guard let server else { throw ServerError.signedOut }
+        if open { return (server, nil) }
+        return (server, try await accessToken())
     }
 
     /// Gives the web view its session cookie (`POST /auth/app-session` with the access token) and returns the address to load.
@@ -188,8 +210,8 @@ actor ServerSession {
     /// to the front and the page asked first), so renew the access token if needed and ask for a new web session; sign out only
     /// when the server refuses that, or when the page is refused again just after a renewal. Overlapping reports share one renewal.
     /// `pageStarted` is when the reporting page started loading: a late 401 from a page that started before the last renewal (the
-    /// old page, its requests still carrying the expired cookie) says nothing about the renewed session and is ignored.
-    /// Such a page is reloaded (`.renewed`) without asking the server again: the new cookie is already installed.
+    /// old page, its requests still carrying the expired cookie) says nothing about the renewed session, so it neither signs out nor
+    /// asks the server again: the page is reloaded (`.renewed`) onto the new cookie, which is already installed.
     func recoverWebSession(pageStarted: Date? = nil, now: Date = Date()) async -> Recovery {
         if let recovering { return await recovering.value }
         if let lastRecovery, now.timeIntervalSince(lastRecovery) < Self.recoveryCooldown {
@@ -209,8 +231,9 @@ actor ServerSession {
     }
 
     /// One renewal at a time: refresh the access token if needed, ask `/auth/app-session` (which replaces the grant's earlier session),
-    /// and install the new cookie before anything else is told it is done. A failure after the server answered (the cookie couldn't be
-    /// installed) is `.unchanged` and leaves the session marked as needing renewal, so the next 401 or return renews again.
+    /// and install the new cookie before anything else is told it is done. A renewal that fails without a refusal (the server couldn't
+    /// be reached, or it answered but the cookie couldn't be installed) is `.unchanged` and marks the web session as needing renewal,
+    /// so the next 401 or return renews again: the old cookie's `max_age` may still be far off, but the 401 already said it is dead.
     private func renewWebSession(now: Date) async -> Recovery {
         let task = Task { [self] () -> Recovery in
             guard server != nil, !open else { return .signedOut }
@@ -229,6 +252,7 @@ actor ServerSession {
         recovering = nil
         // When the new cookie was in place: a page that started loading before then (even during the renewal) sent the old one.
         if outcome == .renewed { lastRecovery = now.addingTimeInterval(Date().timeIntervalSince(began)) }
+        if outcome == .unchanged { webSessionExpiresAt = nil }
         return outcome
     }
 

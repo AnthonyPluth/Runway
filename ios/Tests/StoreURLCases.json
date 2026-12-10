@@ -1,0 +1,60 @@
+{
+  "about": "Addresses the store imports may and may not use, checked against both the extension's storeUrl and signedInAt (stores.js, frontend/src/extension/ios-engine.test.ts) and the app's StoreRules (Tests/StoreImportsTests.swift), so the two sides agree.",
+  "storeUrl": {
+    "allowed": [
+      "https://www.amazon.com/gp/your-account/order-details?orderID=1",
+      "https://www.amazon.com/cpe/yourpayments/transactions",
+      "https://www.target.com/orders",
+      "https://api.target.com/guest_order_aggregations/v1/order_history?key=abc",
+      "https://www.costco.com/myaccount",
+      "https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql",
+      "https://carta.com/",
+      "https://app.carta.com/investors/",
+      "https://a.b.carta.com/x"
+    ],
+    "refused": [
+      "http://www.amazon.com/orders",
+      "javascript:alert(1)",
+      "data:text/html,hi",
+      "/orders",
+      "",
+      "https://user:pw@www.amazon.com/",
+      "https://user@www.amazon.com/",
+      "https://www.amazon.com.evil.example/",
+      "https://evil.example/www.amazon.com",
+      "https://www.amazon.com@evil.example/",
+      "https://www.amazon.com-orders.example/",
+      "https://evilcarta.com/",
+      "https://app.carta.com.evil.example/",
+      "https://smile.amazon.com/",
+      "https://www.amazon.co.uk/",
+      "https://amazon.com/",
+      "https://redsky.target.com/",
+      "https://www.costco.ca/",
+      "wss://www.target.com/",
+      "https://127.0.0.1/",
+      "https://runway.example.com/api/ext/start"
+    ]
+  },
+  "signedInAt": {
+    "signedIn": [
+      "https://www.amazon.com/cpe/yourpayments/transactions",
+      "https://www.amazon.com/gp/your-account/order-details?orderID=1",
+      "https://www.target.com/orders",
+      "https://www.costco.com/myaccount/#/app/orders",
+      "https://app.carta.com/investors/individual/1/portfolio/"
+    ],
+    "notSignedIn": [
+      "https://www.amazon.com/ap/signin?openid.return_to=x",
+      "https://www.amazon.com/ap/mfa?arb=1",
+      "https://www.amazon.com/ax/claim/intent",
+      "https://www.amazon.com/errors/validateCaptcha",
+      "https://www.target.com/login?client_id=x",
+      "https://www.costco.com/LogonForm",
+      "https://signin.costco.com/x",
+      "https://app.carta.com/accounts/login/",
+      "https://login.app.carta.com/credentials",
+      "https://evil.example/orders"
+    ]
+  }
+}

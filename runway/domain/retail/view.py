@@ -75,6 +75,7 @@ def status(conn) -> dict:
         matched = conn.execute(select(func.count()).select_from(c).join(o, o.id == c.order_id)
                                .where(o.retailer == r, c.tx_id.is_not(None))).scalar()
         out["stores"][r] = {"name": NAMES[r], "last": db.get_setting(conn, sk.retail_last(r)),
+                            "via": db.get_setting(conn, sk.retail_last_via(r)),   # "app": Runway for iPhone did it
                             "orders": counts["orders"] or 0, "read": counts["read"] or 0, "matched": matched,
                             "unmatched": unmatched_count(conn, r)}
     def charge_count(*where):

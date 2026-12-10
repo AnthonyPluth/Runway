@@ -3,12 +3,13 @@ name: iOS TestFlight
 # Builds a signed release of the iPhone app (ios/) and uploads it to TestFlight. Started by hand, or by a push to main
 # that changes the app (never by a pull request): the job runs in the protected "testflight" environment, which holds the
 # signing secrets and waits for the owner's approval before each run, and only from main. A change to the web app alone
-# does not start it: the app loads the person's own server and bundles no web files. Setup is in ios/README.md. The
+# does not start it: the app loads the person's own server and bundles no web files. A change to the browser extension's
+# scripts does: the app bundles its importers (ios/project.yml's preGenCommand). Setup is in ios/README.md. The
 # unsigned build and tests are the "iOS" workflow.
 on:
   push:
     branches: [main]
-    paths: [ios/**, "!ios/**/*.md", runway/static/ios-icon-1024.png, .github/workflows/ios-testflight.yml]
+    paths: [ios/**, "!ios/**/*.md", extension/*.js, runway/static/ios-icon-1024.png, .github/workflows/ios-testflight.yml]
   workflow_dispatch:
 
 permissions:
@@ -58,12 +59,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
-        with:
-          node-version: 22
-      - name: Install the packages
-        working-directory: ios
-        run: npm ci --no-audit --no-fund
       - name: Select Xcode 27.2 and require the iOS 27 SDK
         # App Store Connect requires the iOS 27 SDK from April 2027 (ITMS-90725). Xcode 27.2 is a release, not a beta;
         # the image's default Xcode.app is 27.1. If an upload is refused with ITMS-90534 on 27.2, try Xcode_27.1.app.
@@ -77,10 +72,24 @@ jobs:
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           [[ "$sdk" == 27.* ]] || { echo "::error::The iOS SDK is $sdk, not 27.x."; exit 1; }
       - name: Install XcodeGen
-        run: brew install xcodegen
+        # A fixed release checked against its SHA-256 (of that release's xcodegen.zip), not whatever Homebrew has that day.
+        # To update: download the new release's xcodegen.zip, and change both values to its version and `shasum -a 256` of it.
+        env:
+          XCODEGEN_VERSION: 2.49.0
+          XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          rm -f "$RUNNER_TEMP/xcodegen.zip"
+          # Run from the unpacked folder: it finds its setting presets in ../share/xcodegen next to bin/.
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Generate the Xcode project
         working-directory: ios
-        run: xcodegen
+        run: |
+          xcodegen --version
+          xcodegen
       - name: Import the certificate and provisioning profile
         env:
           IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}

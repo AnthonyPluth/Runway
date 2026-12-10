@@ -23,4 +23,9 @@ Firefox from `background.scripts` in `manifest.json`: keep the two lists the sam
 - `util.js`: timeouts, `inParallel` and other small helpers.
 - `page.js`, `frame.js`: what runs inside a store's page; `offscreen.js`: Chrome's hidden page.
 
+The iPhone app runs `page.js`, `util.js`, `stores.js` and the four importers too, unchanged, in a page of its own
+(`ios/Runway/StoreEngine/`, copied there when the Xcode project is generated): keep them free of `chrome` (`target.js`
+checks for it before using `webRequest`), and keep what both hosts share (`summary`, `stopsImport`) in `util.js`.
+`frontend/src/extension/ios-engine.test.ts` runs them as the app does.
+
 The pure helpers are tested with Vitest (`frontend/src/extension/`: `cd frontend && npm test`).
