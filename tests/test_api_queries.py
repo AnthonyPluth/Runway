@@ -146,6 +146,8 @@ def old_api_state(conn):
         "last_sync_ok": state.with_offset(db.get_setting(conn, sk.LAST_SYNC_OK)),
         "last_log": {**dict(last_log), "at": state.with_offset(last_log["at"], utc=True)} if last_log else None,
         "sync_warnings": json.loads(db.get_setting(conn, sk.LAST_SYNC_WARNINGS) or "[]"),
+        "simplefin_warnings": state.simplefin_warnings({sk.LAST_SIMPLEFIN_WARNINGS: db.get_setting(conn, sk.LAST_SIMPLEFIN_WARNINGS),
+                                                        sk.LAST_SYNC_WARNINGS: db.get_setting(conn, sk.LAST_SYNC_WARNINGS)}),
         "last_llm_error": db.get_setting(conn, sk.LAST_LLM_ERROR),
         "last_backup": state.with_offset(db.get_setting(conn, sk.LAST_BACKUP)),
         "review_count": conn.execute(select(func.count()).select_from(Transaction)
@@ -252,7 +254,7 @@ class ListPageTests(DbCase):
 
     def test_state_answers_as_before(self):
         for k, v in ((sk.SIMPLEFIN_ACCESS_URL, "https://u:p@bridge.example/simplefin"), (sk.OPENROUTER_API_KEY, "sk-or-x"),
-                     (sk.HORIZON_DAYS, "120"), (sk.AUTO_AI_ON_SYNC, "0"), (sk.LAST_SYNC_WARNINGS, '["Bank: hello"]'),
+                     (sk.HORIZON_DAYS, "120"), (sk.AUTO_AI_ON_SYNC, "0"), (sk.LAST_SYNC_WARNINGS, '["Bank: hello"]'), (sk.LAST_SIMPLEFIN_WARNINGS, '["Bank: hello"]'),
                      (sk.PRIMARY_ACCOUNT, "demo-checking"), (sk.LLM_MODEL, "some/model"), (sk.LAST_BACKUP, "2026-09-01T10:00:00")):
             db.set_setting(self.c, k, v)
         now = state.api_state(self.c, {}, {})

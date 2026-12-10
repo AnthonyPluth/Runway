@@ -3,7 +3,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type { Snippet } from "svelte";
 
-  // One collapsible part of the card form, in the style of Settings → Connections' rows: its title, and while it's
+  // One collapsible part of the card form, in the style of Settings' service rows: its title, and while it's
   // closed a line saying what's in it (so nothing is hidden without a hint). `flagged` marks one holding something the
   // server refused; the form opens it too.
   // `error` is what the server refused, said at the top of the section too (the form also says it by its Add button).

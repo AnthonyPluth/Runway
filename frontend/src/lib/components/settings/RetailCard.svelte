@@ -18,7 +18,7 @@
 
   // The Runway browser extension: how to set it up (with the key it needs), what it has imported from each store
   // (`children` adds Carta's row to that list; an import Runway for iPhone did says so), and the recent orders, each
-  // opening to its items and charges. Its row under Connections is On once it has a key, and needs attention when that
+  // opening to its items and charges. Its row under Accounts is On once it has a key, and needs attention when that
   // key no longer works, or (`problem`) when Carta's last read went wrong.
   let { children, problem = false }: { children?: Snippet; problem?: boolean } = $props();
   let data = $state<RetailStatus | null>(null);
@@ -84,8 +84,8 @@
         {#if r.token_problem}
           <span class={warnText}>The person who made this key can no longer sign in: make a new one.</span>
         {/if}
-        <ConfirmButton class="h-auto px-1" confirm="Replace the key? The extension will need the new one" onconfirm={newKey}>Make a new key</ConfirmButton>
-        <ConfirmButton class="h-auto px-1" confirm="Remove? The extension stops working" onconfirm={removeKey}>Remove</ConfirmButton>
+        <ConfirmButton class="h-auto min-h-6 px-1 phone:min-h-11" confirm="Replace the key? The extension will need the new one" onconfirm={newKey}>Make a new key</ConfirmButton>
+        <ConfirmButton class="h-auto min-h-6 px-1 phone:min-h-11" confirm="Remove? The extension stops working" onconfirm={removeKey}>Remove</ConfirmButton>
       </div>
       {#if shownKey}
         <span class={`${helpCls} flex flex-wrap items-center gap-2`}>

@@ -8,7 +8,7 @@
   import { act } from "$lib/act";
   import ServiceRow from "./ServiceRow.svelte";
 
-  // Settings → Connections → Stores, in the iPhone app only (ExtensionSection decides): the app signs in to each store on
+  // Settings → Accounts → Stores, in the iPhone app only (ExtensionSection decides): the app signs in to each store on
   // the phone and imports its orders (Carta's grants too), and this card shows where each one stands and drives it over
   // the native bridge (lib/storesBridge.ts). The app announces every change, so the card follows it.
   let status = $state<StoresStatus | null>(null);

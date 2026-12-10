@@ -28,7 +28,7 @@ describe("Settings", () => {
     render(Settings, { sub: "rules" });
     const tabs = await screen.findByRole("navigation", { name: "Settings" });
     expect(within(tabs).getAllByRole("link").map((a) => a.textContent!.trim().replace(/\d+$/, ""))).toEqual(
-      ["Accounts", "Connections", "Categories", "Rules", "Notifications", "Data"]);
+      ["Accounts", "Categories", "Rules", "Notifications", "Data"]);
     expect(await screen.findByRole("heading", { level: 2, name: "Rules" })).toBeInTheDocument();
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
@@ -38,7 +38,7 @@ describe("Settings", () => {
     render(Settings, { sub: "notifications" });
     const tabs = await screen.findByRole("navigation", { name: "Settings" });
     expect(within(tabs).getAllByRole("link").map((a) => a.textContent!.trim().replace(/\d+$/, ""))).toEqual(
-      ["Accounts", "Connections", "Categories", "Rules", "Notifications", "Data"]);
+      ["Accounts", "Categories", "Rules", "Notifications", "Data"]);
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
 });
