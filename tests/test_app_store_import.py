@@ -75,6 +75,7 @@ class BothTokensTests(StoreImportServer):
             self.assertEqual(self.ext("/api/ext/ping", {}, token).json, {"ok": True}, who)
             r = self.ext("/api/ext/status", {}, token)
             self.assertEqual((r.status, r.json["unmatched"]), (200, {"amazon": 0, "target": 0, "costco": 0}), who)
+            self.assertEqual("last" in r.json, who == "app", who)   # the key's reply is the counts alone, as before
             r = self.ext("/api/ext/start", {"retailer": "target"}, token)
             self.assertEqual(r.status, 200, who)
             self.assertIn("store", r.json["detail_urls"])
@@ -226,7 +227,7 @@ class AttributionTests(StoreImportServer):
             self.assertEqual(self.setting(sk.CARTA_WEB_LAST_VIA), via, who)
             carta = self.http("GET", "/api/equity", cookies=self.session).json["carta"]
             self.assertEqual((carta["web_last"], carta["web_via"]), (self.setting(sk.CARTA_WEB_LAST), via), who)
-            self.assertEqual(self.ext("/api/ext/status", {}, token).json["last"]["carta"], carta["web_last"], who)
+            self.assertEqual(self.ext("/api/ext/status", {}, self.app).json["last"]["carta"], carta["web_last"], who)
 
     def test_the_app_is_never_sent_a_sign_in_notification(self):
         with mock.patch.object(notify, "send_all", return_value={"sent": 1, "failed": []}) as sent:
