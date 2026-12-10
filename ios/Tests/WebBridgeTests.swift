@@ -65,6 +65,27 @@ final class OriginBoundBridgeTests: XCTestCase {
     }
 }
 
+final class NavigationGuardTests: XCTestCase {
+    private let server = URL(string: "https://runway.example.com")
+    private let provider = URL(string: "https://id.example.com/logout")
+
+    func testBeforeTheSignOutCapacitorDecides() {
+        XCTAssertFalse(NavigationGuard.cancels(provider, isMainFrame: true, server: server, signedOut: false))
+    }
+
+    func testAfterTheSignOutAMainFrameNavigationOffTheServerIsCancelled() {
+        XCTAssertTrue(NavigationGuard.cancels(provider, isMainFrame: true, server: server, signedOut: true))
+        XCTAssertTrue(NavigationGuard.cancels(URL(string: "mailto:someone@example.com"), isMainFrame: true, server: server, signedOut: true))
+        XCTAssertTrue(NavigationGuard.cancels(nil, isMainFrame: true, server: server, signedOut: true))
+    }
+
+    func testAfterTheSignOutTheServersOwnPagesAndFramesStillLoad() {
+        XCTAssertFalse(NavigationGuard.cancels(URL(string: "https://Runway.example.com/auth/signed-out"), isMainFrame: true,
+                                               server: server, signedOut: true))
+        XCTAssertFalse(NavigationGuard.cancels(provider, isMainFrame: false, server: server, signedOut: true))
+    }
+}
+
 @MainActor
 final class WebDataStoresTests: XCTestCase {
     func testTheSameNameIsTheSameStoreOnEveryLaunch() {
