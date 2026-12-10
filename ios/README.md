@@ -80,6 +80,8 @@ The signing and upload path has not run for Runway yet.
 4. Each launch, `POST /auth/app-session` with the access token (and `X-Runway: 1`) gives the web view its normal session cookie, from a reply `{name, value, max_age, secure}`. A 401 or 403 there, or `invalid_grant` when renewing, signs out.
 5. While the web app is showing, a `401` from its own `/api/` ends the session: the shell signs out (revoking the refresh token) and shows "You are signed out of Runway." with a **Sign in** button back to the connect screen. It does not try to renew, so there is no renewal loop. The web app's own **Sign out** does the same: the server answers its `POST /auth/logout` with 200, not 401, so the shell also treats a successful `/auth/logout` and a main-frame load of `/auth/signed-out` as the end of the session; otherwise the app's tokens would sign the person in again at the next launch. A 423 from the app lock is the web app's own business.
 
+**App lock.** The web app's app lock needs a platform passkey, and `WKWebView` allows WebAuthn only for relying parties in the app's associated domains (`webcredentials:`), which can't list a person's self-hosted server. So the lock can't be turned on in the app; it is per device, so one turned on in Safari doesn't apply here. Not checked on a device: how the web app's lock setup fails in the web view (it should show its own error).
+
 ## Not built yet
 
 - The store sign-in web views (Amazon, Target, Costco, Carta inside the app, instead of the browser extension). The seams are `WebBridge`/`OriginBoundBridge` and `WebDataStores`.
@@ -91,4 +93,4 @@ The signing and upload path has not run for Runway yet.
 
 ## Export compliance (encryption)
 
-`Runway/Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`. That key answers App Store Connect's export-compliance question once, so it does not ask on every build. It says the app uses only the encryption built into the phone: HTTPS, the Keychain and the system sign-in sheet. The SHA-256 the app computes is PKCE's code challenge (authentication, not encryption of data). The web app's own app lock uses a passkey through WebKit, which is the system's. This is a judgment, not legal advice; revisit it if the app ever encrypts data itself.
+`Runway/Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`. That key answers App Store Connect's export-compliance question once, so it does not ask on every build. It says the app uses only the encryption built into the phone: HTTPS, the Keychain and the system sign-in sheet. The SHA-256 the app computes is PKCE's code challenge (authentication, not encryption of data). This is a judgment, not legal advice; revisit it if the app ever encrypts data itself.

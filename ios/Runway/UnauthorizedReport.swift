@@ -19,13 +19,15 @@ enum UnauthorizedReport {
         window.webkit.messageHandlers.\(handlerName).postMessage({ status: 200, path: location.pathname });
       }
       var report = function (status, url) {
-        if (status !== 401 && !(status >= 200 && status < 300)) { return; }
         var path;
         try {
           var parsed = new URL(url, location.href);
           if (parsed.origin !== location.origin) { return; }
           path = parsed.pathname;
         } catch (e) { return; }
+        var apiRefused = status === 401 && (path === "/api" || path.indexOf("/api/") === 0);
+        var signedOut = status >= 200 && status < 300 && path === "/auth/logout";
+        if (!apiRefused && !signedOut) { return; }
         window.webkit.messageHandlers.\(handlerName).postMessage({ status: status, path: path });
       };
       var nativeFetch = window.fetch;

@@ -245,7 +245,8 @@ final class UnauthorizedReportTests: XCTestCase {
     }
 
     func testTheScriptReportsSignOutAnswersAndTheSignedOutPage() {
-        XCTAssertTrue(UnauthorizedReport.script.contains("status >= 200 && status < 300"))
+        XCTAssertTrue(UnauthorizedReport.script.contains(#"status >= 200 && status < 300 && path === "/auth/logout""#),
+                      "only a successful sign-out is reported, not every 2xx")
         XCTAssertTrue(UnauthorizedReport.script.contains(#"location.pathname === "/auth/signed-out""#))
     }
 
