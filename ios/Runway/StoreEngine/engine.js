@@ -17,6 +17,10 @@ async function runway(path, body) {
   if (typeof path !== "string" || !path.startsWith("/api/ext/")) throw new Error("Runway won't call that address.");
   const res = await app({ op: "runway", path, body: body || {} });
   const data = res && typeof res.data === "object" && res.data !== null ? res.data : {};
+  // Runway's 401 here names the extension's key, which the app doesn't use: say what it means for the app.
+  if (res && res.status === 401) {
+    throw Object.assign(new Error("This Runway didn't accept the app's sign-in for store imports. It may need an update."), { code: data.code });
+  }
   if (!res || !(res.status >= 200 && res.status < 300)) {
     throw Object.assign(new Error(data.error || `Runway answered ${res ? res.status : 0}.`), { code: data.code });
   }
