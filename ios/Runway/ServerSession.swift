@@ -206,10 +206,12 @@ actor ServerSession {
                 return .unchanged
             }
         }
+        let began = Date()
         recovering = task
         let outcome = await task.value
         recovering = nil
-        if outcome == .renewed { lastRecovery = now }
+        // When the new cookie was in place: a page that started loading before then (even during the renewal) sent the old one.
+        if outcome == .renewed { lastRecovery = now.addingTimeInterval(Date().timeIntervalSince(began)) }
         return outcome
     }
 

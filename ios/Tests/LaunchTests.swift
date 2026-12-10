@@ -287,6 +287,21 @@ final class WebLaunchTests: XCTestCase {
         XCTAssertEqual(api.cookieRequests.all.count, 1)
     }
 
+    func testAPageThatStartedDuringTheRenewalIsStale() async {
+        api.cookie = { _ in
+            try await Task.sleep(nanoseconds: 500_000_000)
+            return FakeServerAPI.sample
+        }
+        let session = makeSession()
+        let start = Date()
+        let first = await session.recoverWebSession(pageStarted: start.addingTimeInterval(-600), now: start)
+        XCTAssertEqual(first, .renewed)
+        let during = await session.recoverWebSession(pageStarted: start.addingTimeInterval(0.1), now: start.addingTimeInterval(1))
+        XCTAssertEqual(during, .unchanged, "it started before the new cookie was installed")
+        let server = await session.server
+        XCTAssertEqual(server, home)
+    }
+
     func testAReportWithNoPageTimeIsTakenAsFromTheCurrentPage() async {
         let session = makeSession()
         let start = Date()
