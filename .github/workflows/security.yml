@@ -41,7 +41,7 @@ jobs:
       id-token: write          # Scorecard publishes its results
     uses: AnthonyPluth/fleet/.github/workflows/security.yml@0ad4efba7e0c50ebbdc10830de8100ac01834659   # v7.3.0
     with:
-      code-paths: ^(runway|frontend/src|extension|\.semgrep)/
-      semgrep-paths: runway run.py frontend/src extension
+      code-paths: ^(runway|frontend/src|ios/Runway/StoreEngine|\.semgrep)/
+      semgrep-paths: runway run.py frontend/src ios/Runway/StoreEngine
       web-dirs: frontend
       image-paths: ^(Dockerfile|\.dockerignore|pyproject\.toml|poetry\.lock)$
