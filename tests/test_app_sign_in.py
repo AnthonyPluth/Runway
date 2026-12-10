@@ -403,6 +403,9 @@ class AppSessionTests(AppServer):
         with mock.patch.dict(os.environ, {"OIDC_ALLOWED_EMAILS": "someone-else@example.com"}):
             self.assertEqual(self.state(cookie).status, 401)                     # the web view, before the app asks again
         self.assertEqual(self.app_sessions(), 0)
+        self.assertEqual(self.app_grant(OAuthGrant.revoked_reason), "user_removed")   # the grant ends with it ...
+        self.assertEqual(self.app_session(_t["access_token"]).status, 401)            # ... so access coming back
+        self.assertEqual(self.refresh(_t["refresh_token"]).status, 400)               # doesn't bring the app back
 
     def test_with_groups_the_session_ends_with_the_last_sign_ins_window(self):
         t = self.app_tokens()

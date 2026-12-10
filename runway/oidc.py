@@ -384,18 +384,21 @@ def _grant_live(conn, grant_id: int | None) -> bool:
     return row is not None and row["revoked"] is None
 
 
-def session_user(conn, token: str | None) -> dict | None:
+def session_user(conn, token: str | None, cut_off=None) -> dict | None:
     """Who a session cookie belongs to, or None (and the session is deleted) once it has ended: past its end, its
     person taken off the allow-list, or, for one the iPhone app made (grant_id), its grant ended or its approver no
-    longer allowed in (access_lapsed, as the grant itself is judged)."""
+    longer allowed in (access_lapsed, as the grant itself is judged). cut_off(conn, grant_id, reason) is called for an
+    app session whose approver lost access, so its grant ends too and can't make new sessions if access comes back."""
     if not token:
         return None
     row = conn.execute(select(AuthSession).where(AuthSession.token_hash == _hash(token))).fetchone()
     if not row:
         return None
     app = row["grant_id"] is not None
-    if (row["expires"] < time.time() or not still_allowed(row["email"]) or not _grant_live(conn, row["grant_id"])
-            or (app and access_lapsed(conn, row["sub"], row["email"]))):
+    why = access_lapsed(conn, row["sub"], row["email"]) if app else None
+    if why and cut_off is not None:
+        cut_off(conn, row["grant_id"], why)
+    if why or row["expires"] < time.time() or not still_allowed(row["email"]) or not _grant_live(conn, row["grant_id"]):
         conn.execute(delete(AuthSession).where(AuthSession.token_hash == row["token_hash"]))
         return None
     return {"sub": row["sub"], "email": row["email"], "name": row["name"]}

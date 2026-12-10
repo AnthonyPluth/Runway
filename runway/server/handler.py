@@ -268,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             return {"name": None, "email": None, "local": True}
         token = self._cookie("runway_session")
         with db.session() as conn:
-            user = oidc.session_user(conn, token)
+            user = oidc.session_user(conn, token, cut_off=mcp_oauth.revoke_grant)
             if user and token and renew and (max_age := oidc.renew_session(conn, token)):
                 self._set_cookies.append(self._cookie_header("runway_session", token, max_age))
         self._session_key = oidc.session_key(token) if user else None   # what this session's app lock is kept under
