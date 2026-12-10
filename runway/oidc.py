@@ -405,9 +405,10 @@ def _grant_live(conn, grant_id: int | None) -> bool:
 
 
 def session_user(conn, token: str | None, cut_off=None) -> dict | None:
-    """Who a session cookie belongs to, or None (and the session is deleted) once it has ended: past its end, its
-    person taken off the allow-list, or, for one the iPhone app made (grant_id), its grant ended or its approver no
-    longer allowed in (access_lapsed, as the grant itself is judged). cut_off(conn, grant_id, reason) is called for an
+    """Who a session cookie belongs to, or None once it has ended: past its end, its person taken off the allow-list,
+    or, for one the iPhone app made (grant_id), its grant ended or its approver no longer allowed in (access_lapsed, as
+    the grant itself is judged). An ended session is deleted, except an app session that merely ran out: that one is
+    kept, unusable, so the app's next session (create_session) takes over its lock. cut_off(conn, grant_id, reason) is called for an
     app session whose approver lost access, so its grant ends too and can't make new sessions if access comes back."""
     if not token:
         return None
