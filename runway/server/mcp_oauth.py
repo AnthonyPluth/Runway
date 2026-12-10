@@ -10,6 +10,14 @@ and only effective while "Let assistants categorize" is on: mcp_access.allow_cat
 change outside mcp_access.BLOCKED, only while "Let assistants change anything" is on: mcp_access.allow_all; it implies
 the other two). What the consent page says each opt-in allows is CONSENT.
 
+Runway for iPhone (APP_CLIENT) signs in with the same flow: a built-in public client, made the first time it's asked
+for (get_client) rather than registered, which may return only to runway://auth (APP_REDIRECT, the one custom scheme
+allowed, and only for it), with PKCE as always. Its one scope is "app" (APP_SCOPE), which no other client can be
+granted, for its own resource, <issuer>/app (app_resource), so its tokens never open /mcp and an assistant's tokens
+never open what "app" does: POST /auth/app-session (server/handler.py), which trades the access token for a normal
+web session for the person who approved it, tied to the grant (auth_sessions.grant_id), so it ends with the grant.
+The app's grant is listed and disconnected in Settings like an assistant's.
+
 A grant is one approval on the consent page: the unit Settings lists and revokes. Codes and tokens are random
 (secrets.token_urlsafe(32), with a prefix) and only their sha256 is stored; revoke_grant() ends everything under a
 grant at once. Access tokens last an hour, refresh tokens 90 days (a fresh 90 days on each rotation), codes 10 minutes.
@@ -38,9 +46,16 @@ from typing import Any
 from sqlalchemy import delete, exists, insert, or_, select, true, update
 
 from .. import oidc
-from ..storage.models import OAuthClient, OAuthCode, OAuthConsent, OAuthGrant, OAuthToken
+from ..storage import db
+from ..storage.models import AuthSession, OAuthClient, OAuthCode, OAuthConsent, OAuthGrant, OAuthToken
 
 SCOPES = ("read", "churning:write", "categorize:write", "write")
+# Runway for iPhone: a built-in client (never registered, never dropped), its one redirect and its one scope.
+APP_CLIENT = "rwc_runway_ios"
+APP_NAME = "Runway for iPhone"
+APP_REDIRECT = "runway://auth"
+APP_SCOPE = "app"
+ACCESS_PREFIX = "rwa_"
 # What the consent page says ticking each opt-in scope lets the assistant do (and, switched off, what to do first).
 CONSENT = {
     "write": ("Change anything",
@@ -145,6 +160,16 @@ def resource(iss: str) -> str:
     return iss + "/mcp"
 
 
+def app_resource(iss: str) -> str:
+    """The canonical address of what the iPhone app's tokens are for: never /mcp, so they don't open it."""
+    return iss + "/app"
+
+
+def canonical_for(client_id: str, iss: str) -> str:
+    """The resource a client's tokens are for: the app's for the iPhone app, the MCP endpoint for everyone else."""
+    return app_resource(iss) if client_id == APP_CLIENT else resource(iss)
+
+
 def protected_resource_metadata(iss: str) -> dict:
     return {"resource": resource(iss), "authorization_servers": [iss], "scopes_supported": list(SCOPES),
             "bearer_methods_supported": ["header"]}
@@ -203,7 +228,10 @@ def _loopback(uri: str) -> tuple[str, str, str] | None:
 
 def redirect_matches(registered: list[str], given: Any) -> bool:
     """Whether `given` is one of the app's registered redirect URIs: exactly, or for http:// loopback ones, exactly
-    but for the port."""
+    but for the port. The iPhone app's runway://auth matches only for the client that has it (APP_CLIENT: no
+    registered app can have it, check_redirect_uri refuses other schemes)."""
+    if given == APP_REDIRECT:
+        return APP_REDIRECT in registered
     try:
         check_redirect_uri(given)
     except OAuthError:
@@ -228,7 +256,7 @@ def parse_scope(value: Any, error: str = "invalid_scope") -> frozenset[str]:
 
 
 def scope_text(scopes: frozenset[str] | set[str]) -> str:
-    return " ".join(s for s in SCOPES if s in scopes)
+    return " ".join(s for s in (*SCOPES, APP_SCOPE) if s in scopes)
 
 
 def check_resource(given: Any, canonical: str, error: type[OAuthError] | None = None, **kw: Any) -> None:
@@ -288,7 +316,7 @@ def register(conn, meta: Any, now: float | None = None) -> dict:
         scope = scope_text(parse_scope(scope, "invalid_client_metadata"))
 
     housekeeping(conn, now)
-    unapproved = ~exists().where(OAuthGrant.client_id == OAuthClient.id)
+    unapproved = ~exists().where(OAuthGrant.client_id == OAuthClient.id) & (OAuthClient.id != APP_CLIENT)
     for limit, cond in ((MAX_UNCONSENTED, OAuthClient.created < now - CONSENT_TTL), (MAX_UNCONSENTED_ALL, true())):
         conn.execute(delete(OAuthClient).where(OAuthClient.id.in_(
             select(OAuthClient.id).where(unapproved, cond).order_by(OAuthClient.created.desc(), OAuthClient.id)
@@ -310,8 +338,12 @@ def register(conn, meta: Any, now: float | None = None) -> dict:
 
 
 def get_client(conn, client_id: Any):
+    """A client by its id, or None. The iPhone app's is made here the first time it's asked for (and never removed)."""
     if not isinstance(client_id, str) or not client_id.startswith("rwc_"):
         return None
+    if client_id == APP_CLIENT:
+        db.insert_ignore(conn, OAuthClient, {"id": APP_CLIENT, "name": APP_NAME, "redirect_uris": json.dumps([APP_REDIRECT]),
+                                             "auth_method": "none", "kind": "app", "created": time.time()}, key=["id"])
     row = conn.execute(select(OAuthClient).where(OAuthClient.id == client_id)).fetchone()
     return row if row is not None and _same(row["id"], client_id) else None
 
@@ -394,11 +426,16 @@ def check_authorize(conn, query: dict[str, list[str]], iss: str) -> AuthRequest:
     challenge = q.get("code_challenge") or ""
     if not _CHALLENGE.fullmatch(challenge):
         raise back("invalid_request", "code_challenge must be an S256 challenge (43 base64url characters).")
-    try:
-        scope = parse_scope(q.get("scope"))
-    except OAuthError as e:
-        raise back(e.error, e.description) from None
-    canonical = resource(iss)
+    if client["id"] == APP_CLIENT:   # the iPhone app: its own scope and nothing else (parse_scope refuses it to others)
+        if q.get("scope") not in (None, APP_SCOPE):
+            raise back("invalid_scope", f"{APP_NAME} asks for the {APP_SCOPE} scope only.")
+        scope = frozenset({APP_SCOPE})
+    else:
+        try:
+            scope = parse_scope(q.get("scope"))
+        except OAuthError as e:
+            raise back(e.error, e.description) from None
+    canonical = canonical_for(client["id"], iss)
     check_resource(q.get("resource"), canonical, RedirectError, redirect_uri=redirect, state=state)
     return AuthRequest(client["id"], client["name"], redirect, scope, state, challenge, canonical)
 
@@ -428,8 +465,10 @@ def take_consent(conn, token: str | None, now: float | None = None) -> dict | No
 
 
 def approve(conn, params: dict, scope: frozenset[str], sub: str | None, email: str | None, now: float | None = None) -> str:
-    """The person allowed the app: a grant for `scope`, and a code for it (returned) that the app trades for tokens."""
+    """The person allowed the app: a grant for `scope`, and a code for it (returned) that the app trades for tokens.
+    The iPhone app's grant is for "app" only, and no other app's ever is."""
     now = time.time() if now is None else now
+    scope = frozenset({APP_SCOPE}) if params["client_id"] == APP_CLIENT else scope - {APP_SCOPE}
     grant_id = conn.execute(insert(OAuthGrant).values(client_id=params["client_id"], sub=sub, email=email,
                                                       scope=scope_text(scope), resource=params["resource"],
                                                       created=now)).lastrowid
@@ -463,7 +502,7 @@ def _grant(conn, grant_id: int):
 
 
 def _issue(conn, grant, now: float) -> tuple[dict, str]:
-    access, refresh = "rwa_" + secrets.token_urlsafe(32), "rwr_" + secrets.token_urlsafe(32)
+    access, refresh = ACCESS_PREFIX + secrets.token_urlsafe(32), "rwr_" + secrets.token_urlsafe(32)
     conn.execute(insert(OAuthToken), [
         {"token_hash": _hash(access), "kind": "access", "grant_id": grant["id"], "created": now, "expires": now + ACCESS_TTL},
         {"token_hash": _hash(refresh), "kind": "refresh", "grant_id": grant["id"], "created": now, "expires": now + REFRESH_TTL}])
@@ -475,7 +514,7 @@ def token(conn, client, form: dict[str, str], iss: str, now: float | None = None
     """POST /oauth/token for an authenticated client: an authorization code or a refresh token for new tokens."""
     now = time.time() if now is None else now
     housekeeping(conn, now)
-    canonical = resource(iss)
+    canonical = canonical_for(client["id"], iss)
     grant_type = form.get("grant_type")
     if grant_type not in GRANT_TYPES:
         raise OAuthError("unsupported_grant_type", "grant_type must be authorization_code or refresh_token.")
@@ -529,7 +568,7 @@ def _refresh(conn, client, form: dict[str, str], canonical: str, now: float) -> 
         raise OAuthError("invalid_grant", "That refresh token was already used; the connection has been revoked.")
     if grant["revoked"] is not None or row["expires"] <= now or grant["resource"] != canonical:
         raise OAuthError("invalid_grant", "That refresh token is no longer valid.")
-    if form.get("scope") and not parse_scope(form.get("scope")) <= set(grant["scope"].split()):
+    if form.get("scope") and not _narrows(form["scope"], grant["scope"]):
         raise OAuthError("invalid_scope", "A refresh can't add scopes the person didn't approve.")
     if conn.execute(update(OAuthToken).where(OAuthToken.token_hash == h, OAuthToken.consumed.is_(None))
                     .values(consumed=now)).rowcount != 1:   # another request used it at the same moment
@@ -538,6 +577,17 @@ def _refresh(conn, client, form: dict[str, str], canonical: str, now: float) -> 
     out, new_hash = _issue(conn, grant, now)
     conn.execute(update(OAuthToken).where(OAuthToken.token_hash == h).values(replaced_by=new_hash))
     return out
+
+
+def _narrows(asked: str, granted: str) -> bool:
+    """Whether a refresh's scope asks for no more than the grant has: "app" for the iPhone app's grant, and only
+    there (parse_scope refuses it to anyone else)."""
+    if APP_SCOPE in granted.split():
+        return asked.split() == [APP_SCOPE]
+    try:
+        return parse_scope(asked) <= set(granted.split())
+    except OAuthError:
+        return False
 
 
 def revoke(conn, client, presented: str | None, now: float | None = None) -> None:
@@ -555,20 +605,23 @@ def revoke(conn, client, presented: str | None, now: float | None = None) -> Non
 
 
 def revoke_grant(conn, grant_id: int, reason: str, now: float | None = None) -> bool:
-    """End a grant and everything under it at once: its codes and tokens are deleted and it's marked revoked. The
-    one way anything is revoked (Settings, /oauth/revoke, a replayed code or refresh token). True if it was live."""
+    """End a grant and everything under it at once: its codes and tokens are deleted and it's marked revoked, and the
+    web sessions the iPhone app made with it (auth_sessions.grant_id) end, so its web view is signed out at once. The
+    one way anything is revoked (Settings, /oauth/revoke, a replayed code or refresh token, signing out in the app).
+    True if it was live."""
     now = time.time() if now is None else now
     done = conn.execute(update(OAuthGrant).where(OAuthGrant.id == grant_id, OAuthGrant.revoked.is_(None))
                         .values(revoked=now, revoked_reason=reason)).rowcount == 1
     conn.execute(delete(OAuthCode).where(OAuthCode.grant_id == grant_id))
     conn.execute(delete(OAuthToken).where(OAuthToken.grant_id == grant_id))
+    conn.execute(delete(AuthSession).where(AuthSession.grant_id == grant_id))
     return done
 
 
 def access_grant(conn, presented: str, canonical: str, now: float | None = None):
     """The grant a live access token for `canonical` belongs to (and note it was used), or None."""
     now = time.time() if now is None else now
-    if not presented.startswith("rwa_"):
+    if not presented.startswith(ACCESS_PREFIX):
         return None
     h = _hash(presented)
     row = conn.execute(select(OAuthToken.token_hash, OAuthToken.expires, OAuthGrant.id, OAuthGrant.client_id, OAuthGrant.scope,
@@ -588,9 +641,21 @@ def access_grant(conn, presented: str, canonical: str, now: float | None = None)
 
 # ------------------------------------------------------------------------------------------------ Settings, and tidying
 
+def app_grant(conn, authorization: str | None, iss: str | None, now: float | None = None):
+    """The iPhone app's grant an `Authorization: Bearer rwa_...` header's access token belongs to (live, for the app's
+    resource, with the "app" scope, its approver still allowed in), or None: an assistant's token never is."""
+    m = re.fullmatch(r"Bearer\s+(\S+)", (authorization or "").strip(), re.I)
+    if not m or not iss:
+        return None
+    grant = access_grant(conn, m.group(1), app_resource(iss), now)
+    if grant is None or grant["client_id"] != APP_CLIENT or APP_SCOPE not in grant["scope"].split():
+        return None
+    return grant
+
+
 def connections(conn, now: float | None = None) -> list[dict]:
-    """The live grants, newest first: what Settings lists as connected assistants (after ending any whose approver may
-    no longer sign in, so none is listed that no longer works)."""
+    """The live grants, newest first: what Settings lists as connected assistants, the iPhone app's among them (after
+    ending any whose approver may no longer sign in, so none is listed that no longer works)."""
     cut_off_removed(conn, now)
     has_tokens = exists().where(OAuthToken.grant_id == OAuthGrant.id)
     rows = conn.execute(select(OAuthGrant.id, OAuthClient.name, OAuthGrant.sub, OAuthGrant.email, OAuthGrant.scope,
@@ -615,7 +680,7 @@ def cut_off_removed(conn, now: float | None = None) -> None:
 def housekeeping(conn, now: float | None = None) -> None:
     """Delete what's no longer needed: expired codes and consent forms, tokens spent or expired over KEEP ago, grants
     never traded for tokens (or whose tokens are all gone), grants revoked over KEEP ago, and apps registered over
-    UNCONSENTED_TTL ago that have no grant."""
+    UNCONSENTED_TTL ago that have no grant (never the iPhone app's built-in client)."""
     now = time.time() if now is None else now
     conn.execute(delete(OAuthCode).where(OAuthCode.created < now - CODE_TTL))
     conn.execute(delete(OAuthConsent).where(OAuthConsent.created < now - CONSENT_TTL))
@@ -625,6 +690,6 @@ def housekeeping(conn, now: float | None = None) -> None:
     conn.execute(delete(OAuthGrant).where(OAuthGrant.revoked.is_(None), OAuthGrant.created < now - CODE_TTL,
                                           ~has_tokens, ~has_codes))
     conn.execute(delete(OAuthGrant).where(OAuthGrant.revoked < now - KEEP))
-    conn.execute(delete(OAuthClient).where(OAuthClient.created < now - UNCONSENTED_TTL,
+    conn.execute(delete(OAuthClient).where(OAuthClient.created < now - UNCONSENTED_TTL, OAuthClient.id != APP_CLIENT,
                                            ~exists().where(OAuthGrant.client_id == OAuthClient.id)))
 

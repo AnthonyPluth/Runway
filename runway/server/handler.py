@@ -36,6 +36,7 @@ PUBLIC_FILES = {"/page.css", "/logo.svg", "/logo-180.png", "/fonts/Geist-Variabl
                 "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"}
 
 MAX_JSON_BODY = 1024 * 1024          # API requests are small; anything bigger is refused before it's read
+APP_SESSION_SECONDS = 86400          # the iPhone app's web session (POST /auth/app-session): a day, never renewed
 REQUEST_TIMEOUT = 60                 # seconds a client may stall while sending or receiving (slow-client protection)
 HEADER_DEADLINE = 30                 # seconds to send the request line and headers in all, however it's trickled in
 MIN_BODY_RATE = 16 * 1024            # bytes a second a request body must average, on top of REQUEST_TIMEOUT
@@ -66,7 +67,7 @@ def content_security_policy(nonce: str | None = None) -> str:
             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
-AUTH_PATHS = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/signed-out"}
+AUTH_PATHS = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/signed-out", "/auth/app-session"}
 
 
 def trace_name(path: str) -> str:
@@ -273,6 +274,40 @@ class Handler(BaseHTTPRequestHandler):
         self._session_key = oidc.session_key(token) if user else None   # what this session's app lock is kept under
         return user
 
+    def _app_session(self) -> None:
+        """POST /auth/app-session from Runway for iPhone: its OAuth access token (Authorization: Bearer, for the app's
+        own resource and scope: mcp_oauth.app_grant; an assistant's never is) for a web session for whoever approved
+        it, which the app puts in its web view. The session is a sign-in's like any other (the same cookie, the app
+        lock's rules for a new one) but tied to the grant (it ends with it) and lasting APP_SESSION_SECONDS, never
+        renewed: the app asks for a new one each time it opens.
+
+        Like every change, it needs X-Runway: 1 (a page on another site can't send that without CORS approval, which
+        Runway never gives) and passes the same-site check: the app sends no Origin, and a browser would need CORS
+        approval to send the Authorization header anyway. The token is the credential, never a cookie, so it can't be
+        forged across sites. 401 with no sign-in of Runway's own (OIDC off), no OAuth issuer, or a token that isn't a
+        live one of the app's; one whose approver may no longer sign in also ends its grant (mcp_oauth.access_grant)."""
+        if self.headers.get("X-Runway") != "1":
+            return self._json(403, {"error": NO_APP_HEADER})
+        if (n := self._body_length(mcp_oauth.MAX_BODY)) is None:
+            return None
+        if n:
+            self._read_body(n)   # nothing in it is used; read, so the connection's next request starts clean
+        iss = mcp_oauth.issuer(self.headers.get("Host"))
+        made = None
+        if iss is not None and oidc.enabled():
+            with db.session() as conn:
+                grant = mcp_oauth.app_grant(conn, self.headers.get("Authorization"), iss)
+                if grant is not None:
+                    made = oidc.create_session(conn, grant["sub"], grant["email"], oidc.user_name(conn, grant["sub"]),
+                                               APP_SESSION_SECONDS, grant["id"])
+        if made is None:
+            self.close_connection = True
+            return self._json(401, {"error": "Sign in to Runway again.", "login": "/auth/login"})
+        token, max_age = made
+        self._set_cookies.append(self._cookie_header("runway_session", token, max_age))
+        self._json(200, {"name": "runway_session", "value": token, "max_age": max_age,
+                         "secure": bool(oidc.config()["secure_cookie"])})
+
     def _locked(self, method: str, path: str) -> bool:
         """Whether this session's app lock refuses this request (runway/applock.py). A request the web app makes while
         it's in the background says so (X-Runway-Hidden), so it doesn't keep an unlock going."""
@@ -415,9 +450,18 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _logout(self) -> None:
-        """POST /auth/logout from the app: end the session and say where to go next (the provider's sign-out page)."""
+        """POST /auth/logout from the app: end the session and say where to go next (the provider's sign-out page).
+        Signing out in Runway for iPhone's web view (a session its grant made) signs the app out: the grant ends, with
+        its tokens and sessions (mcp_oauth.revoke_grant), and it goes to the signed-out page, not the provider's (the
+        app's web view never signed in there)."""
+        token = self._cookie("runway_session")
         with db.session() as conn:
-            target = oidc.logout(conn, self._cookie("runway_session")) if oidc.enabled() else "/"
+            grant_id = oidc.session_grant(conn, token) if oidc.enabled() else None
+            if grant_id is not None:
+                mcp_oauth.revoke_grant(conn, grant_id, "signed_out")
+                target = "/auth/signed-out"
+            else:
+                target = oidc.logout(conn, token) if oidc.enabled() else "/"
         body = json.dumps({"redirect": target}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -444,6 +488,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": NOT_SAME_SITE})
         if url.path.startswith("/auth/") and method == "GET" and self._auth_routes(url):
             return
+        if url.path == "/auth/app-session":   # Runway for iPhone: its OAuth token for a web session
+            return self._app_session() if method == "POST" else self._send(405, b"", "text/plain", extra={"Allow": "POST"})
         if url.path == "/auth/logout" and method == "POST":
             if self.headers.get("X-Runway") != "1":
                 return self._json(403, {"error": NO_APP_HEADER})

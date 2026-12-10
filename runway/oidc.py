@@ -39,7 +39,7 @@ from sqlalchemy import delete, insert, select, update
 
 from .storage import db, secretbox
 from . import tls
-from .storage.models import AuthPending, AuthSession, User
+from .storage.models import AuthPending, AuthSession, OAuthGrant, User
 
 
 LOGIN_TTL = 600            # seconds to finish signing in at the provider
@@ -253,6 +253,28 @@ def finish_login(conn, params: dict, login_cookie: str | None) -> tuple[str, str
     return token, safe_next(row["next"])
 
 
+def user_name(conn, sub: str | None) -> str | None:
+    """The name a person last signed in with (users), or None."""
+    return conn.execute(select(User.name).where(User.sub == sub)).scalar() if sub else None
+
+
+def create_session(conn, sub: str | None, email: str | None, name: str | None, max_life: int, grant_id: int) -> tuple[str, int]:
+    """A session for the iPhone app's web view, for whoever approved its grant (the server's POST /auth/app-session):
+    the same kind of row a sign-in makes, tied to the grant (it ends with it: mcp_oauth.revoke_grant) and lasting
+    `max_life` seconds at most, never renewed (renew_session). With OIDC_ALLOWED_GROUPS, where who may sign in is known
+    only at sign-in, it ends with that person's last sign-in's window too, as their browser's session would. Returns
+    (the token for the cookie, its Max-Age in seconds)."""
+    token = secrets.token_urlsafe(32)
+    now = time.time()
+    life = min(config()["session_days"] * 86400, max_life)
+    if known_only_at_sign_in():
+        seen = conn.execute(select(User.last_seen).where(User.sub == sub)).scalar() if sub else None
+        life = min(life, max(0, int((seen or 0) + config()["session_days"] * 86400 - now)))
+    conn.execute(insert(AuthSession).values(token_hash=_hash(token), sub=sub, email=email, name=name, created=now,
+                                            expires=now + life, id_token=None, grant_id=grant_id))
+    return token, int(life)
+
+
 def first_name(name: str | None, email: str | None, given: str | None = None) -> str:
     if given and given.strip():
         return given.strip().split()[0]
@@ -354,13 +376,26 @@ def verify_id_token(id_token: str, nonce: str, d: dict) -> dict:
 
 # ------------------------------------------------------------------------------------------------ sessions
 
+def _grant_live(conn, grant_id: int | None) -> bool:
+    """Whether the iPhone app's grant a session was made with is still live (True for a browser's own sign-in)."""
+    if grant_id is None:
+        return True
+    row = conn.execute(select(OAuthGrant.revoked).where(OAuthGrant.id == grant_id)).fetchone()
+    return row is not None and row["revoked"] is None
+
+
 def session_user(conn, token: str | None) -> dict | None:
+    """Who a session cookie belongs to, or None (and the session is deleted) once it has ended: past its end, its
+    person taken off the allow-list, or, for one the iPhone app made (grant_id), its grant ended or its approver no
+    longer allowed in (access_lapsed, as the grant itself is judged)."""
     if not token:
         return None
     row = conn.execute(select(AuthSession).where(AuthSession.token_hash == _hash(token))).fetchone()
     if not row:
         return None
-    if row["expires"] < time.time() or not still_allowed(row["email"]):
+    app = row["grant_id"] is not None
+    if (row["expires"] < time.time() or not still_allowed(row["email"]) or not _grant_live(conn, row["grant_id"])
+            or (app and access_lapsed(conn, row["sub"], row["email"]))):
         conn.execute(delete(AuthSession).where(AuthSession.token_hash == row["token_hash"]))
         return None
     return {"sub": row["sub"], "email": row["email"], "name": row["name"]}
@@ -370,14 +405,15 @@ def renew_session(conn, token: str | None) -> int | None:
     """Keep a session in use going: once a day at most, push its end back to RUNWAY_SESSION_DAYS from now, but never past
     SESSION_MAX_DAYS after signing in, so a stolen cookie can't be kept alive forever. Returns the new cookie Max-Age in
     seconds if it moved. Only sessions let in by email (or OIDC_ALLOW_ANY_USER) are extended: groups aren't kept with a
-    session, so someone taken out of an allowed group still loses access RUNWAY_SESSION_DAYS after signing in."""
+    session, so someone taken out of an allowed group still loses access RUNWAY_SESSION_DAYS after signing in. The
+    iPhone app's sessions (grant_id) are never extended: the app asks for a new one instead (create_session)."""
     if not token:
         return None
     c = config()
-    row = conn.execute(select(AuthSession.expires, AuthSession.created, AuthSession.email)
+    row = conn.execute(select(AuthSession.expires, AuthSession.created, AuthSession.email, AuthSession.grant_id)
                        .where(AuthSession.token_hash == _hash(token))).fetchone()
     now, life = time.time(), c["session_days"] * 86400
-    if not row or row["expires"] < now or row["expires"] > now + life - SESSION_RENEW_AFTER:
+    if not row or row["grant_id"] is not None or row["expires"] < now or row["expires"] > now + life - SESSION_RENEW_AFTER:
         return None   # gone, over, or extended within the last day
     if not (c["any_user"] or (row["email"] or "").lower() in c["emails"]):
         return None
@@ -435,6 +471,13 @@ def provider_sign_out(c: dict | None = None) -> str | None:
         return None
     q = {"client_id": c["client_id"], "post_logout_redirect_uri": c["public_url"] + "/auth/signed-out"}
     return end + ("&" if "?" in end else "?") + urllib.parse.urlencode(q)
+
+
+def session_grant(conn, token: str | None) -> int | None:
+    """The iPhone app's grant a session was made with (auth_sessions.grant_id), or None for a browser's own sign-in."""
+    if not token:
+        return None
+    return conn.execute(select(AuthSession.grant_id).where(AuthSession.token_hash == _hash(token))).scalar()
 
 
 def logout(conn, token: str | None) -> str:
