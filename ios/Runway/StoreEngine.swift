@@ -165,6 +165,8 @@ final class StoreEngine: NSObject, ImportRunning {
         switch request {
         case .runway(let path, let body):
             let (server, token) = try await ServerSession.shared.importCredentials()
+            // Runway takes the app's store imports only with its sign-in (its access token): a Runway without one refuses them.
+            guard token != nil else { throw EngineRefusal("Store imports from the app need a Runway with sign-in turned on.") }
             return try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: token))
         case .open(let url):
             let page = StorePage(store: store)

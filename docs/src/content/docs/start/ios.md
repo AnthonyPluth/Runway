@@ -32,7 +32,7 @@ Each time the app opens, it calls `POST /auth/app-session` with its access token
 The app can do what the [browser extension](/Runway/using/browser-extension/) does, without a computer: it reads your Amazon, Target and Costco orders and your Carta grants with your sign-in to each store, and sends them to your Runway, which reads them exactly as it reads the extension's.
 
 :::caution[Not tried on a phone yet]
-None of the store imports has run on a phone or against a real store yet: they are built and unit-tested in CI only. Bot checks at Costco and Amazon are the main unknown. Until they have been tried on a phone (through TestFlight), keep the extension for your imports. They also need a server change that lets the app's sign-in call the extension's routes (`/api/ext/`), which no release has yet.
+None of the store imports has run on a phone or against a real store yet: they are built and unit-tested in CI only. Bot checks at Costco and Amazon are the main unknown. Until they have been tried on a phone (through TestFlight), keep the extension for your imports. They also need a Runway with sign-in turned on, and a server change that lets the app's sign-in call the extension's routes (`/api/ext/`), which no release has yet.
 :::
 
 In the app, open **Settings → Connections**: the **Stores** card (shown only in the app) lists each store with its state, **Sign in**, **Import now** and **Sign out**, and how often Carta is read.

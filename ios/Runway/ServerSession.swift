@@ -147,7 +147,8 @@ actor ServerSession {
     }
 
     /// For the store imports' calls to `/api/ext/` (`RunwayExt`): the server, and the access token (renewed first when it is
-    /// about to expire, through the same single renewal as everything else), or no token for a server without a sign-in.
+    /// about to expire, through the same single renewal as everything else), or no token for a server without a sign-in
+    /// (which takes no store imports from the app: `StoreEngine` says so).
     func importCredentials() async throws -> (server: URL, token: String?) {
         guard let server else { throw ServerError.signedOut }
         if open { return (server, nil) }
