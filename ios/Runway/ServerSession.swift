@@ -177,8 +177,11 @@ actor ServerSession {
     /// Ends the sign-in on this phone: forgets the server and tokens, clears the web view's data for the server, and revokes the
     /// refresh token (kept in the Keychain until the server confirms, so a revocation that fails offline is tried again later).
     func signOut() async {
+        var ending: PendingRevocation?
         if let server, let current = tokens {
-            savePending(PendingRevocation.adding(PendingRevocation(server: server.absoluteString, refreshToken: current.refreshToken), to: pendingRevocations()))
+            let pending = PendingRevocation(server: server.absoluteString, refreshToken: current.refreshToken)
+            savePending(PendingRevocation.adding(pending, to: pendingRevocations()))
+            ending = pending
         }
         let host = server?.host
         loaded = true
@@ -188,18 +191,31 @@ actor ServerSession {
         Keychain.remove(Self.openKey)
         Keychain.remove(Self.serverKey)
         webSessionExpiresAt = nil
-        Task { await retryPendingRevocations() }
+        // The token being ended is revoked from memory, so a Keychain write that failed doesn't skip it; the saved copy is only for retrying.
+        revoking = Task { [self] in
+            if let ending { await revoke(ending) }
+            await retryPendingRevocations()
+        }
         await wipeWebData(host)
+    }
+
+    private var revoking: Task<Void, Never>?
+
+    /// Waits for the revocation a sign-out started (for tests and for callers that want it settled).
+    func revocationsSettled() async {
+        await revoking?.value
     }
 
     func retryPendingRevocations() async {
         for pending in pendingRevocations() {
-            guard let server = URL(string: pending.server), let endpoints = try? await api.endpoints(server) else {
-                continue
-            }
-            if await api.revoke(pending.refreshToken, endpoints: endpoints) {
-                savePending(PendingRevocation.removing(pending, from: pendingRevocations()))
-            }
+            await revoke(pending)
+        }
+    }
+
+    private func revoke(_ pending: PendingRevocation) async {
+        guard let server = URL(string: pending.server), let endpoints = try? await api.endpoints(server) else { return }
+        if await api.revoke(pending.refreshToken, endpoints: endpoints) {
+            savePending(PendingRevocation.removing(pending, from: pendingRevocations()))
         }
     }
 

@@ -7,6 +7,10 @@ sidebar:
 
 The Runway iPhone app is a native shell around your own Runway: it shows the same web app you open in a browser, signed in to the server you point it at. It talks only to that server. It isn't in the App Store; it is built from `ios/` in the repository and shipped to TestFlight (see `ios/README.md`). It has been built and unit-tested in CI, not yet run on a phone.
 
+:::caution[Signing in needs a server change that isn't released yet]
+The app signs in through a built-in app client and a web session route on your server that no Runway release has yet; they come in a separate server change. Until your Runway has them, the app opens only a Runway with no sign-in of its own (`OIDC_ISSUER` unset). With a Runway that has sign-in, the sign-in sheet shows Runway's "Can't connect this app" page, and closing it leaves the app on its connect screen with "Sign-in didn't finish". The rest of this page describes how it works once the server supports it.
+:::
+
 ## Connecting
 
 Open the app and type your Runway's address (`https://runway.example.com`, or `http://` for an address on your home network). The app first makes one API call with no sign-in: a Runway with no sign-in of its own (`OIDC_ISSUER` unset) answers it, and the app just opens it. Otherwise it signs in.
@@ -19,7 +23,7 @@ This needs `RUNWAY_PUBLIC_URL` set: the app reads the server's `/.well-known/oau
 
 ## What the app can reach
 
-The app is the built-in client `rwc_runway_ios`, with the `app` scope, for `<RUNWAY_PUBLIC_URL>/app` only. Its access token is short-lived and its refresh token changes on every renewal; using an old refresh token again ends the whole grant. Both are kept in the iPhone's Keychain, on this device only.
+Once the server supports it, the app is the built-in client `rwc_runway_ios`, with the `app` scope, for `<RUNWAY_PUBLIC_URL>/app` only. Its access token is short-lived and its refresh token changes on every renewal; using an old refresh token again ends the whole grant. Both are kept in the iPhone's Keychain, on this device only.
 
 Each time the app opens, it calls `POST /auth/app-session` with its access token, and your server gives the app's web view a normal web session. Everything else is the web app itself, as in a browser, including the [app lock](/Runway/start/deployment/), which works in the app as it does in Safari.
 

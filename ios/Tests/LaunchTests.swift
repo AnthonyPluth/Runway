@@ -204,7 +204,7 @@ final class WebLaunchTests: XCTestCase {
     func testSigningOutRevokesTheRefreshToken() async {
         let session = makeSession()
         await session.signOut()
-        await session.retryPendingRevocations()
+        await session.revocationsSettled()
         XCTAssertTrue(api.revoked.all.contains("rwr_held"))
     }
 
