@@ -74,7 +74,8 @@ export interface PlaidStatus {
   simplefin_connected: boolean; simplefin_last_sync: string | null; simplefin_seen: SimplefinSeen[];
 }
 
-interface StoreStatus { name: string; last?: string | null; orders: number; read: number; matched: number; unmatched: number }
+/** `via` "app": the last complete import (`last`) was Runway for iPhone's; nothing: the browser extension's. */
+interface StoreStatus { name: string; last?: string | null; via?: "app" | null; orders: number; read: number; matched: number; unmatched: number }
 export interface RecentOrder {
   id: string; retailer: string; order_number: string; channel?: string | null; placed?: string | null; total?: number | null;
   details?: number; items?: number; charges?: number; matched?: number;
@@ -88,7 +89,8 @@ export interface RetailStatus {
 /** GET /api/equity (only the Carta part) */
 export interface CartaStatus {
   env: string; client_id?: string | null; has_secret: boolean; connected: boolean; last_sync?: string | null; last_error?: string | null;
-  web_last?: string | null; web_error?: string | null; web_capture?: boolean;
+  /** `web_via` "app": that last read (`web_last`) was Runway for iPhone's; nothing: the browser extension's. */
+  web_last?: string | null; web_via?: "app" | null; web_error?: string | null; web_capture?: boolean;
 }
 
 type PushPrefs = Record<string, boolean | number>;

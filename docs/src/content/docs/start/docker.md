@@ -59,7 +59,7 @@ Runway is built to be reachable from anywhere, set up like this:
 
 ## Notes
 
-- Installing Runway on an iPhone and push notifications both need an `https://` `RUNWAY_PUBLIC_URL`. Notifications go through Apple's, Google's or Mozilla's push service, so the server needs outbound HTTPS to them.
+- Installing Runway on an iPhone and push notifications both need an `https://` `RUNWAY_PUBLIC_URL`. So does the iPhone app: it signs in through Runway's own sign-in (OIDC) at that address, and can't sign in behind a forward-auth proxy (`RUNWAY_ALLOW_NO_AUTH=1`). Notifications go through Apple's, Google's or Mozilla's push service, so the server needs outbound HTTPS to them.
 - **Plaid:** banks that sign you in on their own site send you back to `<RUNWAY_PUBLIC_URL>/plaid/oauth`. Add it under **Allowed redirect URIs** in the Plaid Dashboard (Runway shows it in Settings → Accounts).
 - A session ends after 14 days without using Runway (`RUNWAY_SESSION_DAYS`) and at most 90 days after signing in; someone let in by `OIDC_ALLOWED_GROUPS` signs in again after 14 days, so leaving the group takes effect. Signing out ends the Runway session and your provider session.
 - Runway answers only to addresses that are yours: `RUNWAY_PUBLIC_URL`'s host, local IPs, `*.local`, plain names like `nas`, and Tailscale names. Add others with `RUNWAY_ALLOWED_HOSTS`.

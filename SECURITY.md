@@ -18,7 +18,10 @@ Only the latest release gets security fixes. Update with `docker compose pull &&
 See [Putting Runway on the internet](https://anthonypluth.github.io/Runway/start/docker/#putting-runway-on-the-internet) in the docs: HTTPS in front, sign-in
 limited to you, a `RUNWAY_SECRET_KEY`, and private backups. The browser extension's key doesn't expire: it works until
 it's replaced or removed under Settings → Accounts, or the person who made it can no longer sign in, so make a new
-one if it may have got out.
+one if it may have got out. The iPhone app signs in with OAuth as whoever approved it, and is signed out at once
+when it's disconnected under Settings → Data → Connected assistants, when you sign out in the app, or when that
+person can no longer sign in. Besides its web session, its token opens only the store imports the extension does
+(`/api/ext/*`); an assistant's token opens neither.
 
 ## One household, not one account per person
 

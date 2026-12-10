@@ -473,6 +473,9 @@ auth_sessions = Table(
     Column('created', Float),
     Column('expires', Float),
     Column('id_token', Text),
+    Column('grant_id', Integer, refers('auth_sessions', 'grant_id', 'oauth_grants.id', 'CASCADE'),
+           doc='the iPhone app grant that asked for this session (POST /auth/app-session); such a session ends with the '
+               'grant and is never renewed. NULL: a browser signed in itself'),
     info={'doc': 'signed-in browsers (only a hash of each session token is kept)'},
 )
 
@@ -503,7 +506,7 @@ oauth_clients = Table(
     Column('redirect_uris', Text, nullable=False, doc='JSON list'),
     Column('auth_method', Text, nullable=False, doc='none | client_secret_post | client_secret_basic'),
     Column('secret_hash', Text, doc='sha256 of the client secret, for the two secret methods'),
-    Column('kind', Text, nullable=False, server_default=text("'dcr'"), doc='dcr: registered at /oauth/register'),
+    Column('kind', Text, nullable=False, server_default=text("'dcr'"), doc='dcr: registered at /oauth/register | app: the built-in Runway for iPhone (mcp_oauth.APP_CLIENT)'),
     Column('metadata_url', Text, doc='reserved for client ID metadata documents; unused'),
     Column('created', Float, nullable=False),
     Column('last_used', Float),
@@ -516,8 +519,8 @@ oauth_grants = Table(
     Column('client_id', Text, nullable=False),
     Column('sub', Text, doc='who approved it'),
     Column('email', Text),
-    Column('scope', Text, nullable=False, doc='space-separated: read, churning:write, categorize:write'),
-    Column('resource', Text, nullable=False, doc='the /mcp address its tokens are for'),
+    Column('scope', Text, nullable=False, doc='space-separated: read, churning:write, categorize:write, write; or app (the iPhone app)'),
+    Column('resource', Text, nullable=False, doc='the address its tokens are for: /mcp, or /app for the iPhone app'),
     Column('created', Float, nullable=False),
     Column('last_used', Float),
     Column('revoked', Float),

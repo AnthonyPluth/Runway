@@ -124,17 +124,20 @@ def match_and_apply(conn) -> dict:
     return out
 
 
-def finish(conn, retailer: str, caller=None, complete: bool = True, categorize_now: bool = True) -> dict:
+def finish(conn, retailer: str, caller=None, complete: bool = True, categorize_now: bool = True,
+           via: str | None = None) -> dict:
     """The extension has sent everything: categorize the new items, then match and split.
 
     `complete` is False when the extension couldn't read all of the store's history (the store stopped answering,
     or there were more pages than it reads): then the last import's date stays where it was, so the next import
-    reads the same stretch again. With `categorize_now` False only the matching is done here, and
+    reads the same stretch again. A complete one also notes what did it (`via`: "app" for Runway for iPhone, None for
+    the extension), for Settings. With `categorize_now` False only the matching is done here, and
     categorize_and_apply does the rest (the server runs it after answering, as the AI model can take a while)."""
     if retailer not in RETAILERS:
         raise RetailError("Unknown store")
     if complete:
         db.set_setting(conn, sk.retail_last(retailer), datetime.now().isoformat(timespec="seconds"))
+        db.set_setting(conn, sk.retail_last_via(retailer), via)
     if not categorize_now:
         out = match_and_apply(conn)
         out["items"] = None

@@ -390,7 +390,7 @@ class SignInTests(unittest.TestCase):
     def setUpClass(cls):
         own_database(cls, OIDC_ISSUER="https://id.example", OIDC_CLIENT_ID="runway", RUNWAY_PUBLIC_URL="https://runway.example",
                      OIDC_ALLOWED_EMAILS="pin@example.com")
-        session_user = mock.patch.object(oidc, "session_user", side_effect=lambda _c, token: USER if token == "good" else None)
+        session_user = mock.patch.object(oidc, "session_user", side_effect=lambda _c, token, **_kw: USER if token == "good" else None)
         renew = mock.patch.object(oidc, "renew_session", return_value=None)
         hosts = mock.patch.object(common, "EXTRA_HOSTS", {"runway.example"})
         for p in (session_user, renew, hosts):
