@@ -481,6 +481,8 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     /// Called after each page load finishes (the sign-in sheet watches for the page past the sign-in).
     var onLoad: ((URL?) -> Void)?
+    /// Called when a page fails to load (offline, a timeout, a certificate WebKit refuses): the sign-in sheet says so.
+    var onFail: (() -> Void)?
     private var waiters: [LoadWaiter] = []
 
     /// Target's busy orders page fills WebKit's default list of the requests it made (the extension watches them with
@@ -540,6 +542,7 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
         for waiter in waiters { waiter.fail(EngineRefusal("closed")) }
         waiters.removeAll()
         onLoad = nil
+        onFail = nil
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
@@ -575,6 +578,16 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
         let done = waiters
         waiters.removeAll()
         for waiter in done { waiter.fail(EngineRefusal("The store's page didn't load.")) }
+        if Self.isLoadFailure(error) { onFail?() }
+    }
+
+    /// Whether a failed navigation is one to tell the person about: not a load replaced by the next one, and not a link off the
+    /// store's site that the app declined (WebKit's "frame load interrupted by policy change", 102).
+    nonisolated static func isLoadFailure(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return false }
+        if error.domain == "WebKitErrorDomain", error.code == 102 { return false }
+        return true
     }
 
     /// A link that opens a new window opens here instead, if it is on the store's site.

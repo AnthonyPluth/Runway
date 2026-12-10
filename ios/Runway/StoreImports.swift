@@ -220,8 +220,20 @@ final class StoreImports {
         changed()
     }
 
-    /// The person closed the sheet: nothing changes (a store waiting for its sign-in still is).
-    func signInClosed(_ store: StoreID) { changed() }
+    /// The person closed the sheet: nothing changes (a store waiting for its sign-in still is), except that a sign-in page that
+    /// didn't load is said on the card.
+    func signInClosed(_ store: StoreID, loadFailed: Bool = false) {
+        if loadFailed {
+            var record = state.record(store)
+            record.last = LastImport(ok: false, at: now(), message: Self.signInPageFailed(store))
+            update(store, record)
+        }
+        changed()
+    }
+
+    static func signInPageFailed(_ store: StoreID) -> String {
+        "Couldn't load \(store.name)'s sign-in page. Check your connection, then tap Sign in again."
+    }
 
     /// Forgets the store on this phone: stops its import, closes its pages and deletes its website data (its sign-in).
     func signOut(_ store: StoreID) async {

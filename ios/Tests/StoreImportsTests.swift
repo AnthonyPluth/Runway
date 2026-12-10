@@ -43,6 +43,14 @@ final class StoreRulesTests: XCTestCase {
         for store in StoreID.allCases { XCTAssertTrue(StoreRules.onSite(store.signInStart, of: store)) }
     }
 
+    func testOnlyRealLoadFailuresAreShownInTheSheet() {
+        XCTAssertTrue(StorePage.isLoadFailure(URLError(.notConnectedToInternet)))
+        XCTAssertTrue(StorePage.isLoadFailure(URLError(.timedOut)))
+        XCTAssertTrue(StorePage.isLoadFailure(URLError(.serverCertificateUntrusted)))
+        XCTAssertFalse(StorePage.isLoadFailure(URLError(.cancelled)), "replaced by the next load")
+        XCTAssertFalse(StorePage.isLoadFailure(NSError(domain: "WebKitErrorDomain", code: 102)), "a link off the store's site, declined")
+    }
+
     func testAStoreWebViewLoadsOnlyItsOwnSiteInTheMainFrame() {
         let amazon = URL(string: "https://www.amazon.com/ap/signin")!
         XCTAssertTrue(StoreNavigation.allows(amazon, mainFrame: true, download: false, store: .amazon))
@@ -586,6 +594,15 @@ final class StoreImportsTests: XCTestCase {
         clock += 3700
         await setUp(imports, .carta)
         XCTAssertEqual(runner.started.count, StoreImports.resumesPerHour + 1)
+    }
+
+    func testASignInPageThatDidNotLoadIsSaidOnTheCard() async {
+        let imports = make()
+        imports.signInClosed(.costco)
+        XCTAssertNil(imports.status.stores[2].last, "closed after a page that loaded: nothing to say")
+        imports.signInClosed(.costco, loadFailed: true)
+        XCTAssertEqual(imports.status.stores[2].last, LastImport(ok: false, at: clock, message: StoreImports.signInPageFailed(.costco)))
+        XCTAssertEqual(state(imports, .costco), .notSetUp)
     }
 
     func testSigningOutOfAStoreDeletesItsSignIn() async {

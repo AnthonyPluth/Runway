@@ -21,9 +21,12 @@ final class StoreSignInPresenter: SignInPresenting {
             page = StorePage(store: store)
             page.webView.load(URLRequest(url: store.signInStart))
         }
-        let controller = StoreSignInController(page: page) { [weak self] signedIn in
+        let controller = StoreSignInController(page: page) { [weak self] end in
             self?.showing = nil
-            if signedIn { StoreImports.shared.signedIn(store) } else { StoreImports.shared.signInClosed(store) }
+            switch end {
+            case .signedIn: StoreImports.shared.signedIn(store)
+            case .closed(let loadFailed): StoreImports.shared.signInClosed(store, loadFailed: loadFailed)
+            }
         }
         let navigation = UINavigationController(rootViewController: controller)
         navigation.presentationController?.delegate = controller
@@ -33,7 +36,7 @@ final class StoreSignInPresenter: SignInPresenting {
     }
 
     func dismiss() {
-        (sheet as? UINavigationController)?.viewControllers.compactMap { $0 as? StoreSignInController }.first?.finish(signedIn: false)
+        (sheet as? UINavigationController)?.viewControllers.compactMap { $0 as? StoreSignInController }.first?.finish(.closed(loadFailed: false))
     }
 
     static func topController() -> UIViewController? {
@@ -51,9 +54,17 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
     /// looks signed in on its way to its sign-in page.
     static let settle: UInt64 = 1_500_000_000
 
+    enum End: Equatable {
+        case signedIn
+        /// Closed by the person; `loadFailed` when the last page they saw had failed to load.
+        case closed(loadFailed: Bool)
+    }
+
     private let page: StorePage
-    private let completion: (Bool) -> Void
+    private let completion: (End) -> Void
     private var finished = false
+    private var loadFailed = false
+    private let failure = UIStackView()
     private var watching: [NSKeyValueObservation] = []
     private let titleLabel = UILabel()
     private let hostLabel = UILabel()
@@ -64,7 +75,7 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
         self?.page.webView.goForward()
     })
 
-    init(page: StorePage, completion: @escaping (Bool) -> Void) {
+    init(page: StorePage, completion: @escaping (End) -> Void) {
         self.page = page
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
@@ -98,7 +109,8 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
         stack.alignment = .center
         navigationItem.titleView = stack
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.finish(signedIn: false)
+            guard let self else { return }
+            self.finish(.closed(loadFailed: self.loadFailed))
         })
         toolbarItems = [back, UIBarButtonItem(systemItem: .fixedSpace), forward, UIBarButtonItem(systemItem: .flexibleSpace)]
         navigationController?.isToolbarHidden = false
@@ -115,6 +127,40 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
             },
         ]
         page.onLoad = { [weak self] url in self?.loaded(url) }
+        page.onFail = { [weak self] in self?.showFailure(true) }
+
+        // Offline, a timeout, a certificate WebKit refuses: say so, with Try again, instead of a blank sheet.
+        let message = UILabel()
+        message.text = "Couldn't load \(page.store.name)'s page. Check your connection and try again."
+        message.font = .preferredFont(forTextStyle: .body)
+        message.adjustsFontForContentSizeCategory = true
+        message.numberOfLines = 0
+        message.textAlignment = .center
+        let retry = UIButton(configuration: .filled(), primaryAction: UIAction(title: "Try again") { [weak self] _ in self?.retry() })
+        failure.addArrangedSubview(message)
+        failure.addArrangedSubview(retry)
+        failure.axis = .vertical
+        failure.alignment = .center
+        failure.spacing = 16
+        failure.isHidden = true
+        failure.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(failure)
+        NSLayoutConstraint.activate([
+            failure.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            failure.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            failure.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+        ])
+    }
+
+    private func showFailure(_ shown: Bool) {
+        loadFailed = shown
+        failure.isHidden = !shown
+        page.webView.isHidden = shown
+    }
+
+    private func retry() {
+        showFailure(false)
+        if page.webView.url == nil { page.webView.load(URLRequest(url: page.store.signInStart)) } else { page.webView.reload() }
     }
 
     private func showAddress(_ url: URL?) {
@@ -127,23 +173,24 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
     }
 
     private func loaded(_ url: URL?) {
+        showFailure(false)
         guard StoreRules.signedIn(at: url) else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.settle)
             guard let self, !self.page.webView.isLoading, StoreRules.signedIn(at: self.page.webView.url) else { return }
-            self.finish(signedIn: true)
+            self.finish(.signedIn)
         }
     }
 
-    func finish(signedIn: Bool) {
+    func finish(_ end: End) {
         guard !finished else { return }
         finished = true
         watching.removeAll()
         page.close()
         if presentingViewController != nil { navigationController?.dismiss(animated: true) }
-        completion(signedIn)
+        completion(end)
     }
 
     /// Swiped down: the same as Close.
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(signedIn: false) }
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(.closed(loadFailed: loadFailed)) }
 }
