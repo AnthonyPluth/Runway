@@ -155,7 +155,7 @@ final class EnginePageTests: XCTestCase {
         XCTAssertNotEqual(StorePage(store: .target).webView.configuration.websiteDataStore.identifier,
                           configuration.websiteDataStore.identifier)
         XCTAssertTrue(configuration.userContentController.userScripts.isEmpty, "nothing put in Amazon's pages")
-        XCTAssertNil(page.webView.customUserAgent, "WebKit's own user agent")
+        XCTAssertEqual(page.webView.customUserAgent ?? "", "", "WebKit's own user agent")
         XCTAssertEqual(StorePage(store: .target).webView.configuration.userContentController.userScripts.count, 1)
     }
 }

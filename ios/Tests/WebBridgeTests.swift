@@ -53,10 +53,11 @@ final class OriginBoundBridgeTests: XCTestCase {
 
     func testTheShellRegistersItsBridgesAndTheUnauthorizedReport() {
         ShellViewController.serverURL = server
+        let shellBridges = ShellViewController.bridges
         ShellViewController.bridges = { [EchoBridge()] }
         defer {
             ShellViewController.serverURL = nil
-            ShellViewController.bridges = { [] }
+            ShellViewController.bridges = shellBridges
         }
         let configuration = WKWebViewConfiguration()
         _ = ShellViewController().webView(with: .zero, configuration: configuration)
