@@ -84,8 +84,8 @@
         {#if r.token_problem}
           <span class={warnText}>The person who made this key can no longer sign in: make a new one.</span>
         {/if}
-        <ConfirmButton class="h-auto px-1" confirm="Replace the key? The extension will need the new one" onconfirm={newKey}>Make a new key</ConfirmButton>
-        <ConfirmButton class="h-auto px-1" confirm="Remove? The extension stops working" onconfirm={removeKey}>Remove</ConfirmButton>
+        <ConfirmButton class="h-auto min-h-6 px-1 phone:min-h-11" confirm="Replace the key? The extension will need the new one" onconfirm={newKey}>Make a new key</ConfirmButton>
+        <ConfirmButton class="h-auto min-h-6 px-1 phone:min-h-11" confirm="Remove? The extension stops working" onconfirm={removeKey}>Remove</ConfirmButton>
       </div>
       {#if shownKey}
         <span class={`${helpCls} flex flex-wrap items-center gap-2`}>
