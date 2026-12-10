@@ -135,28 +135,6 @@ describe("api", () => {
   });
 });
 
-describe("the app lock", () => {
-  afterEach(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); });
-
-  it("tells the app when this device's lock is locked (423), and says so", async () => {
-    const locked = vi.fn();
-    window.addEventListener("runway:locked", locked);
-    fetchMock.mockReturnValue(reply({ error: "Runway is locked on this device.", locked: true }, 423));
-    await expect(api("/api/x", { keep: true })).rejects.toMatchObject({ status: 423 });
-    expect(locked).toHaveBeenCalledOnce();
-    window.removeEventListener("runway:locked", locked);
-  });
-
-  it("marks what it asks from the background, which doesn't keep an unlock going, and can outlive the page", async () => {
-    fetchMock.mockReturnValue(reply({}));
-    await api("/api/x");
-    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty("X-Runway-Hidden");
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-    await api("/api/lock/engage", { method: "POST", keepalive: true });
-    expect(fetchMock.mock.calls[1][1]).toMatchObject({ keepalive: true, headers: { "X-Runway-Hidden": "1", "X-Runway": "1" } });
-  });
-});
-
 describe("replies kept in memory (ETag)", () => {
   const tagged = (body: unknown, etag: string) => Promise.resolve(new Response(JSON.stringify(body), { headers: { ETag: etag } }));
   const unchanged = (etag: string) => Promise.resolve(new Response(null, { status: 304, headers: { ETag: etag } }));
@@ -195,12 +173,11 @@ describe("replies kept in memory (ETag)", () => {
     expect([asked(6), asked(7)]).toEqual(['"a"', undefined]);
   });
 
-  it("forgets them all on signing out, a 401 and a 423", async () => {
+  it("forgets them all on signing out and a 401", async () => {
     vi.stubGlobal("location", { href: "", pathname: "/", hash: "" });
     const forgets: [string, () => Promise<unknown>][] = [
       ["signing out", async () => forgetReplies()],
       ["a 401", () => { fetchMock.mockReturnValueOnce(reply({}, 401)); return api("/api/other").catch(() => { /* the refusal is what this test is after */ }); }],
-      ["a 423", () => { fetchMock.mockReturnValueOnce(reply({}, 423)); return api("/api/other", { keep: true }).catch(() => { /* the refusal is what this test is after */ }); }],
     ];
     for (const [what, forget] of forgets) {
       fetchMock.mockReset();

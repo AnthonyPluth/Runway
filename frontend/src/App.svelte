@@ -1,8 +1,6 @@
 <script lang="ts">
   import { signInUrl } from "$lib/api";
   import { app, boot, route, whenBooted } from "$lib/app.svelte";
-  import { lock } from "$lib/lock.svelte";
-  import LockScreen from "$lib/components/LockScreen.svelte";
   import MobileNav from "$lib/components/MobileNav.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import { Button } from "$lib/components/ui/button";
@@ -40,12 +38,6 @@
   whenBooted(() => setTimeout(() => Object.values(LOADERS).forEach((load) => load().catch(() => { /* a failed preload says nothing: see above */ })), 1500));
 </script>
 
-<!-- With the app lock on (lib/lock.svelte.ts), the lock screen is all there is until it's unlocked: from the first
-     frame (whether it's on is known before anything is drawn), and again whenever it locks, when the page and what it
-     showed go. -->
-{#if lock.phase === "locked"}
-<LockScreen />
-{:else}
 <!-- On a phone in the installed app the page runs under the status bar (viewport-fit=cover): a solid strip keeps what scrolls
      by from showing through behind the clock, and the page starts below it, with a little room (main's top padding, --page-top in app.css). -->
 <div aria-hidden="true" class="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-background desktop:hidden"></div>
@@ -74,14 +66,13 @@
           <Card.Header><Card.Title>Couldn't open this page</Card.Title><Card.Description>{loadError}</Card.Description></Card.Header>
           <Card.Content><Button variant="outline" onclick={() => location.reload()}>Try again</Button></Card.Content>
         </Card.Root>
-      {:else if app.state && loaded[current] && !lock.opening}
+      {:else if app.state && loaded[current]}
         <!-- Churning's tabs (cards, benefits, bank bonuses) are one page's views of the same data, so they aren't redrawn. -->
         {#key `${route.page}/${route.page === "churning" ? "" : route.sub}/${app.version}`}
           {@const Page = loaded[current]}
           <Page page={route.page} sub={route.sub} />
         {/key}
       {:else}
-        <!-- (also while the device's encrypted cache opens after an unlock, a moment at most: lib/lock.svelte.ts) -->
         <div class="space-y-4" aria-busy="true" aria-label="Loading">
           <div class="h-9 w-48 animate-pulse motion-reduce:animate-none rounded-md bg-muted"></div>
           <div class="grid gap-4 md:grid-cols-3">{#each [0, 1, 2] as i (i)}<div class="h-28 animate-pulse motion-reduce:animate-none rounded-xl bg-muted"></div>{/each}</div>
@@ -92,9 +83,4 @@
   </main>
 </div>
 <MobileNav />
-{#if lock.covered}
-  <!-- In the background with the lock on: covered, so the app switcher's preview shows nothing of yours. -->
-  <div class="fixed inset-0 z-[100] flex items-center justify-center bg-background" aria-hidden="true"><img src="/logo.svg" width="56" height="56" alt="" /></div>
-{/if}
-{/if}
 <Toaster />

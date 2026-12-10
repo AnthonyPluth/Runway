@@ -39,12 +39,6 @@ flow ai-suggest-categories @ phone | tap-target: button.cursor-pointer.outline-n
 flow ai-suggest-categories @ phone | tap-target: button.inline-flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow ai-suggest-categories @ phone | tap-target: button.min-w-[6ch].cursor-pointer | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow ai-suggest-categories @ phone | tap-target: button.ml-auto.cursor-pointer | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow app-lock @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
-flow app-lock @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
-flow app-lock @ phone | tap-target: a.flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow app-lock @ phone | tap-target: a.text-sm.text-primary | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow app-lock @ phone | tap-target: input.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow app-lock @ phone | tap-target: select.border-transparent.dark:bg-input | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow budget-edit @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow budget-edit @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow budget-edit @ phone | tap-target: a.hover:underline | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)

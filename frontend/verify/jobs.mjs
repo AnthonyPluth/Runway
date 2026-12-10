@@ -94,11 +94,10 @@ export async function startServer({ command, folder, timeout = 60000, tries = 3,
 }
 
 /** How long an item is likely to take, in rough units (a visit to a page or a flow's step, at one width), for ordering the
- *  queue: each width's visit plus its steps (a page: opening it and its two captures), the device cache check a few dozen. */
+ *  queue: each width's visit plus its steps (a page: opening it and its two captures). */
 export function itemCost(item, defaultViewports = ["phone", "desktop"]) {
   if (item.page) return defaultViewports.length * 3;
-  if (item.flow) return (item.flow.viewports ?? defaultViewports).length * (1 + item.flow.steps.length);
-  return 40;
+  return (item.flow.viewports ?? defaultViewports).length * (1 + item.flow.steps.length);
 }
 
 /** The order the workers take the items in: with one worker, the order they were planned in (as a serial run always
