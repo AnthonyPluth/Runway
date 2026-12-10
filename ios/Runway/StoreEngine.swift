@@ -257,7 +257,7 @@ final class EngineNavigation: NSObject, WKNavigationDelegate {
 /// Serves the engine page and the extension's files from the app's bundle (`StoreEngine/` in the built app), nothing else.
 @MainActor
 final class EngineFiles: NSObject, WKURLSchemeHandler {
-    nonisolated static let files: Set<String> = ["engine.html", "engine.js"].union(
+    nonisolated static let files: Set<String> = Set(["engine.html", "engine.js"]).union(
         ["util", "stores", "amazon", "target", "costco", "carta"].map { "extension/\($0).js" })
     nonisolated static let policy = "default-src 'none'; script-src runway-engine:; base-uri 'none'; form-action 'none'"
 
@@ -408,6 +408,39 @@ enum RunwayExt {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw ServerError.notRunway }
         return ["status": http.statusCode, "data": (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [String: Any]()]
+    }
+}
+
+extension RunwayExt {
+    /// When Runway last imported each store in full, by any means (`POST /api/ext/status`'s `last`): so a store the browser
+    /// extension imported this morning isn't imported again by the app. Empty if Runway can't be asked or doesn't say.
+    static func lastImports() async -> [StoreID: Date] {
+        guard let credentials = try? await ServerSession.shared.importCredentials(), let token = credentials.token,
+              let request = try? request(server: credentials.server, path: "/api/ext/status", body: [:], token: token),
+              let reply = try? await post(request), reply["status"] as? Int == 200,
+              let data = reply["data"] as? [String: Any], let last = data["last"] as? [String: Any] else { return [:] }
+        return parseLast(last)
+    }
+
+    /// `last`: a store's time as ISO 8601 with the server's UTC offset ("2026-12-07T09:00:00-06:00"), Carta's as a date
+    /// ("2026-12-07", read as that day's start here), or null. Anything else is left out.
+    static func parseLast(_ last: [String: Any]) -> [StoreID: Date] {
+        var out: [StoreID: Date] = [:]
+        let withOffset = ISO8601DateFormatter()
+        withOffset.formatOptions = [.withInternetDateTime]
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let day = DateFormatter()
+        day.calendar = Calendar(identifier: .gregorian)
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        for store in StoreID.allCases {
+            guard let text = last[store.rawValue] as? String else { continue }
+            let date = store == .carta && text.count == 10 ? day.date(from: text)
+                : withOffset.date(from: text) ?? withFraction.date(from: text)
+            if let date { out[store] = date }
+        }
+        return out
     }
 }
 

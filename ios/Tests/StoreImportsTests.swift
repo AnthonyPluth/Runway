@@ -165,6 +165,17 @@ final class EnginePageTests: XCTestCase {
 final class RunwayExtTests: XCTestCase {
     private let server = URL(string: "https://runway.example.com")!
 
+    func testRunwaysLastImportsAreRead() {
+        let last = RunwayExt.parseLast(["amazon": "2026-12-07T09:00:00-06:00", "target": NSNull(), "costco": "yesterday",
+                                        "carta": "2026-12-01"])
+        XCTAssertEqual(last[.amazon], ISO8601DateFormatter().date(from: "2026-12-07T15:00:00Z"))
+        XCTAssertNil(last[.target])
+        XCTAssertNil(last[.costco])
+        XCTAssertEqual(last[.carta], Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 1)))
+        XCTAssertEqual(RunwayExt.parseLast(["amazon": "2026-12-07T09:00:00.250Z"])[.amazon]?.timeIntervalSince1970,
+                       ISO8601DateFormatter().date(from: "2026-12-07T09:00:00Z")!.timeIntervalSince1970 + 0.25, accuracy: 0.001)
+    }
+
     func testTheCallGoesOnlyToTheServerWithTheAppsToken() throws {
         let request = try RunwayExt.request(server: server, path: "/api/ext/start", body: ["retailer": "amazon"], token: "rwa_test")
         XCTAssertEqual(request.url?.absoluteString, "https://runway.example.com/api/ext/start")
@@ -514,6 +525,17 @@ final class StoreImportsTests: XCTestCase {
         record.lastAttempt = nil
         record.needsSignIn = true
         XCTAssertFalse(StoreImports.due(record, store: .amazon, cartaEvery: 1, now: now), "waiting for a sign-in")
+    }
+
+    func testAStoreImportedElsewhereTodayIsNotDue() {
+        var record = StoreRecord()
+        record.setUp = true
+        record.lastSuccess = clock - 3 * 86_400
+        XCTAssertTrue(StoreImports.due(record, store: .amazon, cartaEvery: 1, now: clock))
+        let counted = StoreImports.counting(clock - 3600, in: record)
+        XCTAssertFalse(StoreImports.due(counted, store: .amazon, cartaEvery: 1, now: clock), "the extension imported it an hour ago")
+        XCTAssertEqual(StoreImports.counting(clock - 9 * 86_400, in: record).lastSuccess, record.lastSuccess, "the app's is later")
+        XCTAssertEqual(StoreImports.counting(nil, in: record), record)
     }
 
     func testAStoreThatKeepsAskingStopsResumingByItself() async {

@@ -46,7 +46,7 @@ function load(reply: Reply) {
 
 describe("the engine page", () => {
   it("loads the extension's files and engine.js, in the order the tests do", () => {
-    const srcs = [...engineHtml.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+    const srcs = [...engineHtml.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]);
     expect(srcs).toEqual(Object.keys(FILES));
   });
 

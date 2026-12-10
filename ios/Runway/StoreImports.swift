@@ -74,7 +74,8 @@ final class StoreImports {
     static let shared = StoreImports(
         runner: StoreEngine.shared, presenter: StoreSignInPresenter.shared,
         defaults: .standard, currentServer: { await ServerSession.shared.server },
-        removeData: { store in await StoreEngine.removeData(for: store) })
+        removeData: { store in await StoreEngine.removeData(for: store) },
+        serverLast: { await RunwayExt.lastImports() })
 
     static let stateKey = "storeImports"
     static let valuesKey = "storeImports.values"
@@ -91,6 +92,7 @@ final class StoreImports {
     private let defaults: UserDefaults
     private let currentServer: @Sendable () async -> URL?
     private let removeData: @MainActor (StoreID) async -> Void
+    private let serverLast: @Sendable () async -> [StoreID: Date]
     var now: () -> Date = Date.init
 
     private(set) var state: StoresState
@@ -106,7 +108,8 @@ final class StoreImports {
     var onChange: ((StoresStatus) -> Void)?
 
     init(runner: ImportRunning, presenter: SignInPresenting, defaults: UserDefaults, currentServer: @escaping @Sendable () async -> URL?,
-         removeData: @escaping @MainActor (StoreID) async -> Void) {
+         removeData: @escaping @MainActor (StoreID) async -> Void, serverLast: @escaping @Sendable () async -> [StoreID: Date] = { [:] }) {
+        self.serverLast = serverLast
         self.runner = runner
         self.presenter = presenter
         self.defaults = defaults
@@ -145,7 +148,10 @@ final class StoreImports {
 
     func startDue() async {
         guard await checkServer() else { return }
-        for store in StoreID.allCases where Self.due(state.record(store), store: store, cartaEvery: state.cartaEvery, now: now()) {
+        // Runway's own record counts too: a store the browser extension imported today isn't due here.
+        let elsewhere = StoreID.allCases.contains { state.record($0).setUp } ? await serverLast() : [:]
+        for store in StoreID.allCases where Self.due(Self.counting(elsewhere[store], in: state.record(store)), store: store,
+                                                     cartaEvery: state.cartaEvery, now: now()) {
             enqueue(store, explicit: false)
         }
         pump()
@@ -246,6 +252,14 @@ final class StoreImports {
             save()
         }
         return true
+    }
+
+    /// The record with Runway's own last full import of the store, when that is later than the app's.
+    static func counting(_ server: Date?, in record: StoreRecord) -> StoreRecord {
+        guard let server, server > (record.lastSuccess ?? .distantPast) else { return record }
+        var record = record
+        record.lastSuccess = server
+        return record
     }
 
     static func due(_ record: StoreRecord, store: StoreID, cartaEvery: Int, now: Date) -> Bool {
