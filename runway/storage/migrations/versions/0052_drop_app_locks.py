@@ -3,16 +3,16 @@ which 0043 added and 0044 gave each device's cache key share, goes, with every r
 browser's lock (its passkey's public key, when it was unlocked until, the encrypted share), so those browsers carry on
 signed in, without a lock, as one that never turned it on. Nothing else changes: sign-ins (auth_sessions) stay.
 
-Going back down makes the table again, empty, as 0044 left it: no browser has a lock, as after turning it off.
+Going back down makes the table again, empty, as 0044 and 0051 left it: no browser has a lock, as after turning it off.
 
-Revision ID: 0051
-Revises: 0050
+Revision ID: 0052
+Revises: 0051
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = '0051'
-down_revision = '0050'
+revision = '0052'
+down_revision = '0051'
 branch_labels = None
 depends_on = None
 

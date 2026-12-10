@@ -218,7 +218,7 @@ class BackupTests(unittest.TestCase):
 
     def test_a_backup_with_app_locks_restores_without_them(self):
         # Made at 0050, before the app lock was removed, and holding app_locks rows (a lock on a sign-in that doesn't
-        # travel, with its encrypted cache key share): restored after 0051, the data comes back and the locks don't.
+        # travel, with its encrypted cache key share): restored after 0052, the data comes back and the locks don't.
         from alembic import command
         with db.engine(self.a).begin() as c:
             command.downgrade(db.alembic_config(c), "0050")

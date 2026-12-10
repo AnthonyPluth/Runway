@@ -48,5 +48,5 @@ Web Push to your phone or computer: a card payment coming up, the forecast getti
 
 - **App lock** (Face ID, Touch ID or a passkey before Runway opened on a device) has been removed: a browser that had it on opens straight to Runway after updating, and the encrypted copy of lists it kept on that device is deleted.
 - **Backup and restore:** one file holding everything, restorable into SQLite or Postgres. Choosing a file shows what it holds before **Restore** asks you to type `RESTORE`; a copy of what was there is kept in the data directory. See [Backups](/Runway/start/deployment/#backups-and-restore).
-- **AI assistants (MCP):** Runway's address for assistants, the ones you've approved (with **Disconnect**), and the switches that let them change churning, categorize, or change anything. See [AI assistants](/Runway/using/mcp/).
+- **AI assistants (MCP):** Runway's address for assistants, the ones you've approved and Runway for iPhone (each with **Disconnect**), and the switches that let them change churning, categorize, or change anything. See [AI assistants](/Runway/using/mcp/).
 - **Version:** the release you're running.

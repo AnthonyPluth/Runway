@@ -659,6 +659,57 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(c.exec_driver_sql("SELECT item_id, refresh, refresh_failures, refresh_paused FROM plaid_items "
                                                "ORDER BY item_id").fetchall(), [("bank", 1, 0, None), ("cards", 0, 0, None)])
 
+    def test_0051_ties_a_session_to_the_iphone_apps_grant_and_it_goes_with_the_grant(self):
+        from alembic import command
+        db.init(self.path)
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0050")
+        with db.engine(self.path).begin() as c:
+            self.assertNotIn("grant_id", {col["name"] for col in sa.inspect(c).get_columns("auth_sessions")})
+            c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
+                              "VALUES ('h1', 'u1', 'me@example.com', 1, 2)")
+            c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, created) "
+                              "VALUES ('dev_1', 'h1', 'Y3JlZA', 'a2V5', -7, 60, 1)")
+            c.exec_driver_sql("INSERT INTO oauth_grants(id, client_id, sub, email, scope, resource, created) "
+                              "VALUES (7, 'rwc_runway_ios', 'u1', 'me@example.com', 'app', 'https://runway.example/app', 1)")
+        def fk_off(c):   # as db.migrate does: on SQLite, foreign keys off while auth_sessions is made again
+            if c.dialect.name == "sqlite":
+                c.exec_driver_sql("PRAGMA foreign_keys=OFF")
+                c.commit()
+            c.begin()
+        with db.engine(self.path).connect() as c:   # to 0051 only: 0052 drops app_locks
+            fk_off(c)
+            command.upgrade(db.alembic_config(c), "0051")
+            c.commit()
+        with db.engine(self.path).begin() as c:
+            if c.dialect.name == "sqlite":
+                c.exec_driver_sql("PRAGMA foreign_keys=ON")
+            q = lambda sql: c.exec_driver_sql(sql).fetchall()
+            self.assertEqual(q("SELECT token_hash, grant_id FROM auth_sessions"), [("h1", None)])   # sign-ins stay, as browsers'
+            self.assertEqual(q("SELECT session FROM app_locks"), [("h1",)])                          # with their locks
+            c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires, grant_id) "
+                              "VALUES ('h2', 'u1', 'me@example.com', 1, 2, 7)")
+            with self.assertRaises(sa.exc.IntegrityError):   # a session belongs to a grant that's there
+                with c.begin_nested():
+                    c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, created, expires, grant_id) "
+                                      "VALUES ('h3', 'u1', 1, 2, 99)")
+            c.exec_driver_sql("DELETE FROM oauth_grants WHERE id = 7")   # and goes with it
+            self.assertEqual(q("SELECT token_hash FROM auth_sessions"), [("h1",)])
+            c.exec_driver_sql("INSERT INTO oauth_grants(id, client_id, scope, resource, created) "
+                              "VALUES (8, 'rwc_runway_ios', 'app', 'r', 1)")
+            c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, created, expires, grant_id) VALUES ('h4', 'u1', 1, 2, 8)")
+            c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, created) "
+                              "VALUES ('dev_4', 'h4', 'Y3JlZA', 'a2V5', -7, 60, 1)")
+        with db.engine(self.path).connect() as c:   # and back down: the app's sessions end, with their locks
+            if c.dialect.name == "sqlite":
+                c.exec_driver_sql("PRAGMA foreign_keys=OFF")   # as db.migrate does
+                c.commit()
+            c.begin()
+            command.downgrade(db.alembic_config(c), "0050")
+            self.assertNotIn("grant_id", {col["name"] for col in sa.inspect(c).get_columns("auth_sessions")})
+            self.assertEqual(c.exec_driver_sql("SELECT token_hash FROM auth_sessions").fetchall(), [("h1",)])
+            self.assertEqual(c.exec_driver_sql("SELECT id FROM app_locks").fetchall(), [("dev_1",)])
+
     def test_0047_plaid_refresh_switch_from_the_accounts_already_stored(self):
         from alembic import command
         db.init(self.path)
@@ -685,12 +736,12 @@ class MigrationTests(unittest.TestCase):
                              & {col["name"] for col in sa.inspect(c).get_columns("plaid_items")})
             self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM plaid_items").scalar(), 5)
 
-    def test_0051_drops_app_locks_and_keeps_the_sign_ins(self):
+    def test_0052_drops_app_locks_and_keeps_the_sign_ins(self):
         from alembic import command
         db.init(self.path)
         tables = lambda c: set(sa.inspect(c).get_table_names())
         with db.engine(self.path).begin() as c:
-            command.downgrade(db.alembic_config(c), "0050")
+            command.downgrade(db.alembic_config(c), "0051")
         with db.engine(self.path).begin() as c:
             self.assertIn("app_locks", tables(c))
             c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
@@ -704,8 +755,8 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn("app_locks", tables(c))   # the lock and its key share go...
             self.assertEqual(c.exec_driver_sql("SELECT token_hash FROM auth_sessions ORDER BY token_hash").fetchall(),
                              [("h1",), ("h2",)])     # ... the sign-ins stay, as if it had never been on
-        with db.engine(self.path).begin() as c:   # and back down: the table again, empty, as 0044 left it
-            command.downgrade(db.alembic_config(c), "0050")
+        with db.engine(self.path).begin() as c:   # and back down: the table again, empty, as 0044 and 0051 left it
+            command.downgrade(db.alembic_config(c), "0051")
             self.assertIn("key_share", {col["name"] for col in sa.inspect(c).get_columns("app_locks")})
             self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM app_locks").scalar(), 0)
             c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, created) "
@@ -725,7 +776,7 @@ class MigrationTests(unittest.TestCase):
                               "VALUES ('h1', 'u1', 'me@example.com', 1, 2)")
             c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, unlocked_until, "
                               "created) VALUES ('dev_1', 'h1', 'Y3JlZA', 'a2V5', -7, 60, 5.5, 1)")
-        with db.engine(self.path).begin() as c:   # to 0044 only: 0051 drops the table
+        with db.engine(self.path).begin() as c:   # to 0044 only: 0052 drops the table
             command.upgrade(db.alembic_config(c), "0044")
             self.assertEqual(c.exec_driver_sql("SELECT id, credential_id, unlocked_until, key_share FROM app_locks").fetchall(),
                              [("dev_1", "Y3JlZA", 5.5, None)])   # the lock as it was, without a share until asked
@@ -746,7 +797,7 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn("app_locks", sa.inspect(c).get_table_names())
             c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
                               "VALUES ('h1', 'u1', 'me@example.com', 1, 2), ('h2', 'u1', 'me@example.com', 1, 2)")
-        with db.engine(self.path).begin() as c:   # to 0043 only: 0051 drops the table
+        with db.engine(self.path).begin() as c:   # to 0043 only: 0052 drops the table
             command.upgrade(db.alembic_config(c), "0043")
         with db.engine(self.path).begin() as c:
             self.assertEqual(c.exec_driver_sql("SELECT count(*) FROM auth_sessions").scalar(), 2)   # sign-ins stay
