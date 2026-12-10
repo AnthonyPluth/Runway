@@ -8,4 +8,3 @@ Runway/config.xml
 Runway/public/*
 !Runway/public/index.html
 Runway/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-Runway/StoreEngine/extension/

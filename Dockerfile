@@ -59,7 +59,6 @@ COPY --from=deps /app/.venv ./.venv
 COPY run.py alembic.ini ./
 COPY runway ./runway
 COPY --from=web /web/runway/static/app ./runway/static/app
-COPY extension ./extension
 
 USER runway
 VOLUME ["/data"]

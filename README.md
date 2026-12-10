@@ -45,7 +45,7 @@ It runs on your own computer or home server, keeps its data in one database you 
 - **Bank sync, account by account.** SimpleFIN or Plaid for each account, once a day and on demand. Switching providers keeps your history.
 - **Recurring.** Paychecks, bills and subscriptions on any schedule, matched to transactions automatically, with a flag for payments that didn't happen.
 - **Transactions and rules.** Categories with subcategories, split transactions, bulk editing, a review queue, and rules that categorize, rename or split by merchant, amount or account. Optional AI categorization through OpenRouter or your own Ollama server.
-- **Store orders.** A browser extension reads your Amazon, Target and Costco orders and splits each card charge by what you bought.
+- **Store orders.** Runway for iPhone reads your Amazon, Target and Costco orders and splits each card charge by what you bought.
 - **Budgets and reports.** Monthly budgets with rollover, a cash-flow Sankey, spending over time, merchants, income against spending, and a drill-down breakdown.
 - **Net worth, investments and equity.** Accounts, homes and vehicles minus debts, recorded daily; brokerage performance with live prices; stock options, RSUs and Carta grants; a retirement planner.
 - **Churning.** Sign-up bonuses, 5/24, annual fees, card benefits, bank bonuses and a plan for the cards you want next.
@@ -77,7 +77,7 @@ The image is `ghcr.io/anthonypluth/runway:latest` (Intel/AMD and ARM). Beyond `l
 **[anthonypluth.github.io/Runway](https://anthonypluth.github.io/Runway/)**
 
 - **Start here:** [Quick start](https://anthonypluth.github.io/Runway/start/quick-start/), [Install with Docker](https://anthonypluth.github.io/Runway/start/docker/) and [Phone, backups and Postgres](https://anthonypluth.github.io/Runway/start/deployment/).
-- **Using Runway:** a page for each part of the app, from the [Overview](https://anthonypluth.github.io/Runway/using/overview/) to [Settings](https://anthonypluth.github.io/Runway/using/settings/), plus the [browser extension](https://anthonypluth.github.io/Runway/using/browser-extension/) and [AI assistants (MCP)](https://anthonypluth.github.io/Runway/using/mcp/).
+- **Using Runway:** a page for each part of the app, from the [Overview](https://anthonypluth.github.io/Runway/using/overview/) to [Settings](https://anthonypluth.github.io/Runway/using/settings/), plus [store orders](https://anthonypluth.github.io/Runway/using/store-imports/) and [AI assistants (MCP)](https://anthonypluth.github.io/Runway/using/mcp/).
 - **Reference:** [Configuration](https://anthonypluth.github.io/Runway/reference/configuration/) (every environment variable) and [Architecture](https://anthonypluth.github.io/Runway/reference/architecture/) (data sources, how the forecast works, the stack and the security model).
 - **Contributing:** [Development](https://anthonypluth.github.io/Runway/contributing/development/).
 

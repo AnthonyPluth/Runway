@@ -1,5 +1,5 @@
 // Carta: the data addresses its pages load your holdings from.
-/* global runway, storeUrl, sleep -- from the other files here (see background.js) */
+/* global runway, storeUrl, sleep -- from the other files here (util.js, stores.js) and engine.js */
 /* exported importCarta */
 
 // ------------------------------------------------------------------------------------------------ Carta

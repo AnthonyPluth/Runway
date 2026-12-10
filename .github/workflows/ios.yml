@@ -1,16 +1,16 @@
 name: iOS
 
 # The iPhone app shell (ios/): XcodeGen writes the project from ios/project.yml, then xcodebuild builds the app and runs
-# the unit tests on an iPhone simulator, unsigned. It runs only for changes to the app, to the browser extension's scripts
-# (the app bundles its importers: ios/project.yml's preGenCommand) and to this workflow, on GitHub's
+# the unit tests on an iPhone simulator, unsigned. It runs only for changes to the app (its store importers are under
+# ios/Runway/StoreEngine/importers/), to the app icon ios/project.yml copies and to this workflow, on GitHub's
 # Xcode 27 runner (the app needs Xcode, which only runs on a Mac). The job's name is the status the merge gate lists.
 on:
   push:
     branches: [main]
-    paths: [ios/**, "!ios/**/*.md", extension/*.js, runway/static/ios-icon-1024.png, .github/workflows/ios.yml]
+    paths: [ios/**, "!ios/**/*.md", runway/static/ios-icon-1024.png, .github/workflows/ios.yml]
   pull_request:
     branches: [main]
-    paths: [ios/**, "!ios/**/*.md", extension/*.js, runway/static/ios-icon-1024.png, .github/workflows/ios.yml]
+    paths: [ios/**, "!ios/**/*.md", runway/static/ios-icon-1024.png, .github/workflows/ios.yml]
   workflow_dispatch:
 
 permissions:
@@ -102,13 +102,13 @@ jobs:
             CODE_SIGN_IDENTITY=""
       - name: Check the app bundle holds what Capacitor and the store imports need
         # Capacitor exits the app at launch when public/ or capacitor.config.json is missing from the bundle (a mistake in ios/project.yml once left them out);
-        # the store imports need their engine page and the extension's files (StoreEngine/).
+        # the store imports need their engine page and the importers (StoreEngine/).
         working-directory: ios
         run: |
           app=build/Build/Products/Debug-iphonesimulator/Runway.app
           [ -d "$app" ] || { echo "::error::The built app is not at $app."; exit 1; }
           for f in public/index.html capacitor.config.json StoreEngine/engine.html StoreEngine/engine.js \
-            StoreEngine/extension/page.js StoreEngine/extension/util.js StoreEngine/extension/stores.js StoreEngine/extension/amazon.js \
-            StoreEngine/extension/target.js StoreEngine/extension/costco.js StoreEngine/extension/carta.js; do
+            StoreEngine/importers/page.js StoreEngine/importers/util.js StoreEngine/importers/stores.js StoreEngine/importers/amazon.js \
+            StoreEngine/importers/target.js StoreEngine/importers/costco.js StoreEngine/importers/carta.js; do
             [ -f "$app/$f" ] || { echo "::error::$f is missing from Runway.app. The app would exit at launch. Check the sources in ios/project.yml."; exit 1; }
           done

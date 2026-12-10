@@ -1,24 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import amazon from "../../../extension/amazon.js?raw";
-import background from "../../../extension/background.js?raw";
-import carta from "../../../extension/carta.js?raw";
-import costco from "../../../extension/costco.js?raw";
-import frames from "../../../extension/frames.js?raw";
-import manifest from "../../../extension/manifest.json?raw";
-import page from "../../../extension/page.js?raw";
-import runwayClient from "../../../extension/runway.js?raw";
-import stores from "../../../extension/stores.js?raw";
-import target from "../../../extension/target.js?raw";
-import util from "../../../extension/util.js?raw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import amazon from "../../../ios/Runway/StoreEngine/importers/amazon.js?raw";
+import carta from "../../../ios/Runway/StoreEngine/importers/carta.js?raw";
+import costco from "../../../ios/Runway/StoreEngine/importers/costco.js?raw";
+import page from "../../../ios/Runway/StoreEngine/importers/page.js?raw";
+import stores from "../../../ios/Runway/StoreEngine/importers/stores.js?raw";
+import target from "../../../ios/Runway/StoreEngine/importers/target.js?raw";
+import util from "../../../ios/Runway/StoreEngine/importers/util.js?raw";
 import { errMsg } from "../lib/act";
 
 const FILES: Record<string, string> = {
-  "page.js": page, "util.js": util, "runway.js": runwayClient, "stores.js": stores, "frames.js": frames,
+  "page.js": page, "util.js": util, "stores.js": stores,
   "amazon.js": amazon, "target.js": target, "costco.js": costco, "carta.js": carta,
 };
 
 type Api = { base: string; key: string };
 interface Worker {
+  signedInAt: (url: unknown) => boolean;
   storeUrl: (url: unknown) => string;
   checkedArgs: (cmd: string, args: unknown[]) => unknown[];
   costcoWindows: (since: string | null, days: number, today?: Date) => [Date, Date][];
@@ -29,7 +26,6 @@ interface Worker {
   targetHistoryUrl: (tpl: string, api: Api, type: string, page: number, size: number) => string;
   targetUrl: (tpl: string, api: Api, order: string) => string;
   targetApiFromRequests: () => { base: string; key: string; from: string } | null;
-  cartaDays: (v: unknown) => number;
   amazonNextPage: (next: Record<string, string>) => [string, { method: string; headers: Record<string, string>; body: string }];
   inParallel: <T>(items: T[], width: number, fn: (item: T) => Promise<void>) => Promise<void>;
   withTimeout: <T>(p: Promise<T>, ms: number, message: string, ErrorType?: new (m: string) => Error) => Promise<T>;
@@ -41,34 +37,17 @@ interface Worker {
 
 function load(): Worker {
   let onRequest: (d: { url: string }) => void = () => {};
-  const noEvent = { addListener() {}, removeListener() {} };
-  const chrome = {
-    runtime: { id: "runway", onConnect: noEvent, onMessage: noEvent },
-    storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
-    webRequest: { onBeforeRequest: { addListener: (f: typeof onRequest) => { onRequest = f; } } },
-    offscreen: { createDocument: async () => {} },
-  };
+  // target.js listens to webRequest where there is one (a browser; the iPhone app has none).
+  const chrome = { webRequest: { onBeforeRequest: { addListener: (f: typeof onRequest) => { onRequest = f; } } } };
   const body = Object.values(FILES).join("\n") + `
-    return { storeUrl, checkedArgs, costcoWindows, costcoSignedOut, costcoDate, costcoState, costcoReady, targetHistoryUrl, targetUrl, targetApiFromRequests,
-             cartaDays, amazonNextPage, inParallel, withTimeout, stopsImport, HiddenUnavailable, TARGET_OLD_HISTORY };`;
+    return { signedInAt, storeUrl, checkedArgs, costcoWindows, costcoSignedOut, costcoDate, costcoState, costcoReady, targetHistoryUrl, targetUrl, targetApiFromRequests,
+             amazonNextPage, inParallel, withTimeout, stopsImport, HiddenUnavailable, TARGET_OLD_HISTORY };`;
   const w = new Function("chrome", body)(chrome) as Worker;
   return { ...w, requested: (url) => onRequest({ url }) };
 }
 const w = load();
 const ymd = ([a, b]: [Date, Date]) => [a, b].map((d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`).join("..");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-describe("how the files fit together", () => {
-  it("lists the same files in the manifest (Firefox) and in importScripts (Chrome), in the same order", () => {
-    const m = JSON.parse(manifest).background;
-    const fromManifest = (m.scripts as string[]).filter((f) => f !== "background.js");
-    const imports = /importScripts\(([^)]*)\)/.exec(background)![1].match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1));
-    expect(fromManifest).toEqual(imports);
-    expect(Object.keys(FILES)).toEqual(imports);
-    expect(m.scripts.at(-1)).toBe("background.js");
-    expect(m.service_worker).toBe("background.js");
-  });
-});
 
 describe("storeUrl", () => {
   it.each([
@@ -244,13 +223,6 @@ describe("Target addresses", () => {
   });
 });
 
-describe("cartaDays", () => {
-  it("allows daily, weekly and monthly, and falls back to daily", () => {
-    expect([1, 7, 30, "7", "30"].map(w.cartaDays)).toEqual([1, 7, 30, 7, 30]);
-    expect([undefined, 0, 2, "x", null].map(w.cartaDays)).toEqual([1, 1, 1, 1, 1]);
-  });
-});
-
 describe("amazonNextPage", () => {
   it("posts the older page's form back to the payments page", () => {
     const [url, init] = w.amazonNextPage({ "ppw-widgetState": "s", ie: "UTF-8", "ppw-next": "" });
@@ -262,7 +234,7 @@ describe("amazonNextPage", () => {
   it("asks the newer page's data address for the transactions after the last key", () => {
     const [url, init] = w.amazonNextPage({ exclusiveStartKey: "k", token: "t", locale: "en-US", widgetName: "ViewTransactions" });
     expect(url).toBe("https://www.amazon.com/payments-portal/data/iris/live/v1/data/manage/get-transactions");
-    expect(w.storeUrl(url)).toBe(url);   // an address the extension may read
+    expect(w.storeUrl(url)).toBe(url);   // an address the importers may read
     expect(init.method).toBe("POST");
     expect(init.headers["x-amzn-upx-token"]).toBe("t");
     expect(JSON.parse(init.body)).toEqual({ type: "GetTransactions", locale: "en-US", exclusiveStartKey: "k", widgetName: "ViewTransactions" });
@@ -358,40 +330,10 @@ describe("stopsImport", () => {
   });
 });
 
-// Waiting for a sign-in (frames.js), with the extension's storage, windows and Runway faked.
-interface SignInWorker {
-  signedInAt: (url: unknown) => boolean;
-  waitForSignIn: (retailer: string, tab: { id: number; windowId: number }, unattended: boolean) => Promise<string>;
-  tabLoaded: (tabId: number, url: string | undefined, resume: (retailer: string) => void) => Promise<void>;
-  forgetSignIns: (drop: (retailer: string, wait: { tabId: number; until: number }) => boolean) => Promise<void>;
-}
-
-function signInWorker() {
-  const data: Record<string, unknown> = { runwayUrl: "https://runway.example", token: "rwx_test" };
-  const windows: [number, object][] = [];
-  const noEvent = { addListener() {}, removeListener() {} };
-  const chrome = {
-    runtime: { id: "runway", onConnect: noEvent, onMessage: noEvent },
-    storage: { local: {
-      get: async (keys: string | string[]) => Object.fromEntries((typeof keys === "string" ? [keys] : keys)
-        .filter((k) => k in data).map((k) => [k, structuredClone(data[k])])),
-      set: async (o: Record<string, unknown>) => { Object.assign(data, structuredClone(o)); },
-      remove: async () => {},
-    } },
-    webRequest: { onBeforeRequest: { addListener() {} } },
-    offscreen: { createDocument: async () => {} },
-    windows: { update: async (id: number, o: object) => { windows.push([id, o]); } },
-  };
-  const body = Object.values(FILES).join("\n") + "\nreturn { signedInAt, waitForSignIn, tabLoaded, forgetSignIns };";
-  const w = new Function("chrome", body)(chrome) as SignInWorker;
-  return { w, data, windows };
-}
-
 const AMAZON_SIGNIN = "https://www.amazon.com/ap/signin?openid.return_to=x";
 const AMAZON_PAYMENTS = "https://www.amazon.com/cpe/yourpayments/transactions";
 
 describe("signedInAt", () => {
-  const { w: s } = signInWorker();
   it.each([
     AMAZON_PAYMENTS,
     "https://www.amazon.com/gp/your-account/order-details?orderID=1",
@@ -399,7 +341,7 @@ describe("signedInAt", () => {
     "https://www.costco.com/myaccount/#/app/orders",
     "https://app.carta.com/investors/individual/1/portfolio/",
   ])("is true past the sign-in: %s", (url) => {
-    expect(s.signedInAt(url)).toBe(true);
+    expect(w.signedInAt(url)).toBe(true);
   });
 
   it.each([
@@ -409,85 +351,12 @@ describe("signedInAt", () => {
     ["Amazon's robot check", "https://www.amazon.com/errors/validateCaptcha"],
     ["Target's sign-in", "https://www.target.com/login?client_id=x"],
     ["Costco's sign-in form", "https://www.costco.com/LogonForm"],
-    ["Costco's sign-in host (one the extension can't see)", "https://signin.costco.com/x"],
+    ["Costco's sign-in host (one the app can't see)", "https://signin.costco.com/x"],
     ["Carta's sign-in", "https://app.carta.com/accounts/login/"],
     ["not a store", "https://evil.example/orders"],
-    ["no address (a page the extension may not see)", undefined],
+    ["no address (a page the app may not see)", undefined],
   ])("is false on %s", (_why, url) => {
-    expect(s.signedInAt(url)).toBe(false);
-  });
-});
-
-describe("waiting for a sign-in", () => {
-  const fetchMock = vi.fn();
-  beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
-  afterEach(() => { vi.unstubAllGlobals(); });
-  const reply = (body: object, status = 200) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
-
-  it("brings an import you started to the front, and sends nothing", async () => {
-    const { w: s, data, windows } = signInWorker();
-    expect(await s.waitForSignIn("amazon", { id: 5, windowId: 2 }, false)).toBe("");
-    expect(windows).toEqual([[2, { focused: true }]]);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(data.signIns).toEqual({ amazon: { tabId: 5, until: expect.any(Number) } });
-  });
-
-  it("only asks for attention for the daily import, and has Runway send a notification", async () => {
-    const { w: s, windows } = signInWorker();
-    reply({ notified: true, why: null });
-    expect(await s.waitForSignIn("costco", { id: 5, windowId: 2 }, true)).toBe(" Runway sent a notification to your devices.");
-    expect(windows).toEqual([[2, { drawAttention: true }]]);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://runway.example/api/ext/signin");
-    expect(JSON.parse(init.body)).toEqual({ retailer: "costco" });
-  });
-
-  it("doesn't say a notification was sent when it wasn't", async () => {
-    const { w: s } = signInWorker();
-    reply({ notified: false, why: "no_devices" });
-    expect(await s.waitForSignIn("amazon", { id: 5, windowId: 2 }, true)).toBe("");
-    reply({ error: "Runway doesn't know this key." }, 401);
-    expect(await s.waitForSignIn("amazon", { id: 5, windowId: 2 }, true)).toBe("");
-    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    expect(await s.waitForSignIn("amazon", { id: 5, windowId: 2 }, true)).toBe("");
-  });
-
-  it("carries on once the tab is past the sign-in, once", async () => {
-    const { w: s, data } = signInWorker();
-    await s.waitForSignIn("amazon", { id: 5, windowId: 2 }, false);
-    const resume = vi.fn();
-    await s.tabLoaded(5, AMAZON_SIGNIN, resume);          // still signing in
-    await s.tabLoaded(6, AMAZON_PAYMENTS, resume);        // another tab
-    await s.tabLoaded(5, undefined, resume);              // a page the extension can't see
-    expect(resume).not.toHaveBeenCalled();
-    // A sign-in's redirects land twice in a row: one import.
-    await Promise.all([s.tabLoaded(5, AMAZON_PAYMENTS, resume), s.tabLoaded(5, AMAZON_PAYMENTS, resume)]);
-    expect(resume.mock.calls).toEqual([["amazon"]]);
-    expect(data.signIns).toEqual({});
-  });
-
-  it("stops carrying on by itself when the store keeps asking", async () => {
-    const { w: s, data } = signInWorker();
-    const resume = vi.fn();
-    for (let i = 0; i < 4; i++) {
-      await s.waitForSignIn("target", { id: 7, windowId: 1 }, false);
-      await s.tabLoaded(7, "https://www.target.com/orders", resume);
-    }
-    expect(resume).toHaveBeenCalledTimes(3);
-    expect(data.signIns).toEqual({});   // the next import is yours to start
-  });
-
-  it("stops waiting when the tab is closed, or after a while", async () => {
-    const { w: s, data } = signInWorker();
-    const resume = vi.fn();
-    await s.waitForSignIn("amazon", { id: 5, windowId: 2 }, false);
-    await s.waitForSignIn("carta", { id: 8, windowId: 2 }, false);
-    await s.forgetSignIns((_r, wait) => wait.tabId === 5);
-    expect(Object.keys(data.signIns as object)).toEqual(["carta"]);
-    (data.signIns as Record<string, { until: number }>).carta.until = Date.now() - 1;
-    await s.tabLoaded(8, "https://app.carta.com/investors/", resume);
-    expect(resume).not.toHaveBeenCalled();
-    expect(data.signIns).toEqual({});
+    expect(w.signedInAt(url)).toBe(false);
   });
 });
 

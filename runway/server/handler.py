@@ -1,4 +1,4 @@
-"""The HTTP server: who may reach what (sign-in, the CSRF checks, the extension's and assistants' keys), security
+"""The HTTP server: who may reach what (sign-in, the CSRF checks, the iPhone app's and assistants' tokens), security
 headers, request limits, reading a request's body, sending the answer, and serve(). The API's routes are answered by
 routes.dispatch, OAuth for /mcp by oauth_http.py, and the web app's files by static.py."""
 from __future__ import annotations
@@ -29,7 +29,7 @@ from .common import (NOT_READ, ApiError, BadJson, Response, _current, body_etag,
                      server_error)
 from .oauth_http import OAUTH_METADATA, OAUTH_PUBLIC
 from .sync import background_sync
-from .api.retail import EXT_ROUTES, MAX_EXT_BODY, ExtCaller, key_owner
+from .api.retail import EXT_ROUTES, MAX_EXT_BODY, ExtCaller
 
 # Files anyone may fetch: the sign-in pages' look, and what a phone needs to install Runway (it fetches the manifest
 # without cookies). None of them hold any data.
@@ -42,7 +42,7 @@ REQUEST_TIMEOUT = 60                 # seconds a client may stall while sending 
 HEADER_DEADLINE = 30                 # seconds to send the request line and headers in all, however it's trickled in
 MIN_BODY_RATE = 16 * 1024            # bytes a second a request body must average, on top of REQUEST_TIMEOUT
 MAX_CONCURRENT_REQUESTS = 64
-# An OAuth access token in an /api/ext/ call: checked only as Runway for iPhone's, never as the extension's key (_ext_caller)
+# An OAuth access token in an /api/ext/ call: the only kind taken there, checked as Runway for iPhone's (_ext_caller)
 APP_BEARER = re.compile(rf"Bearer\s+{re.escape(mcp_oauth.ACCESS_PREFIX)}\S*", re.I)
 
 # Why a change was refused (the CSRF checks), shown as the app's error message: what was refused, and the usual fix.
@@ -134,9 +134,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-        # The browser extension reads the answers to its own calls (it has its key, and permission for this site).
-        self.send_header("Cross-Origin-Resource-Policy",
-                         "cross-origin" if getattr(self, "_ext_call", False) else "same-origin")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
         if oidc.config()["secure_cookie"]:   # served over https: tell browsers never to use plain http
             self.send_header("Strict-Transport-Security", "max-age=31536000")
@@ -425,7 +423,6 @@ class Handler(BaseHTTPRequestHandler):
         self._deadline(None)   # the headers are in
         self._started, self._responded = time.monotonic(), False
         self._set_cookies = []
-        self._ext_call = False
         self._session_key = None
         _current.session_key = None   # (a thread serves one connection's requests in turn: nothing carries over)
         self._handle(method)
@@ -482,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b"ok", "text/plain")
         if not self._host_ok():
             return self._send(403, b"Runway doesn't recognise this address. Add it to RUNWAY_ALLOWED_HOSTS.", "text/plain")
-        if url.path.startswith("/api/ext/"):   # the browser extension (its key) or Runway for iPhone (its token): no sign-in
+        if url.path.startswith("/api/ext/"):   # Runway for iPhone's store imports (its token): no sign-in
             return self._extension(method, url.path)
         if url.path == "/mcp":   # MCP over HTTP, served here: an OAuth access token instead of a sign-in
             return self._mcp_rpc(method)
@@ -577,32 +574,26 @@ class Handler(BaseHTTPRequestHandler):
         self._redirect("/#networth")
 
     def _ext_caller(self) -> tuple[ExtCaller | None, dict | None]:
-        """Who an /api/ext/ call is from, or the 401's reply. An OAuth access token (rwa_...) is checked only as Runway
-        for iPhone's (mcp_oauth.app_grant: live, the app's resource and scope, its approver still allowed in, with
-        sign-in and an OAuth issuer, as POST /auth/app-session asks), never as the extension's key, so an assistant's
-        token (for /mcp) is refused here. Anything else is the extension's key (retail.token_check), as it always was.
-        A grant whose approver may no longer sign in is revoked (mcp_oauth.access_grant), and that's saved with the
-        refusal (the session commits)."""
+        """Who an /api/ext/ call is from, or the 401's reply. Only Runway for iPhone's OAuth access token (rwa_...) is
+        taken (mcp_oauth.app_grant: live, the app's resource and scope, its approver still allowed in, with sign-in and
+        an OAuth issuer, as POST /auth/app-session asks), so an assistant's token (for /mcp) is refused here, and so is
+        anything else: no header, or the browser extension's old key (rwx_...), which nothing reads any more. A grant
+        whose approver may no longer sign in is revoked (mcp_oauth.access_grant), and that's saved with the refusal
+        (the session commits)."""
         sent = self.headers.get("Authorization")
+        if not APP_BEARER.fullmatch((sent or "").strip()):
+            return None, {"error": "Store imports need Runway for iPhone, signed in to Runway."}
         with db.session() as conn:
-            if APP_BEARER.fullmatch((sent or "").strip()):
-                iss = mcp_oauth.issuer(self.headers.get("Host"))
-                grant = mcp_oauth.app_grant(conn, sent, iss) if oidc.enabled() and iss is not None else None
-                if grant is None:
-                    return None, {"error": "Sign in to Runway again.", "login": "/auth/login"}
-                return ExtCaller("app", grant["sub"]), None
-            refused = retail.token_check(conn, sent)
-            if refused:
-                return None, {"error": retail.REFUSALS[refused]}
-            return ExtCaller("key", key_owner(conn)), None
+            iss = mcp_oauth.issuer(self.headers.get("Host"))
+            grant = mcp_oauth.app_grant(conn, sent, iss) if oidc.enabled() and iss is not None else None
+            if grant is None:
+                return None, {"error": "Sign in to Runway again.", "login": "/auth/login"}
+            return ExtCaller(grant["sub"]), None
 
     def _extension(self, method: str, path: str) -> None:
-        """A call from Runway's browser extension, or from Runway for iPhone importing the same way. The extension
-        carries the key made under Settings → Accounts, the app its OAuth access token (_ext_caller): a bearer token,
-        which a web page can't send on your behalf, so it needs no sign-in or same-site checks. Both get the same
-        routes, limits and answers; the route is told which it was (ExtCaller). The app's token opens nothing else
-        here but /auth/app-session."""
-        self._ext_call = True
+        """A call from Runway for iPhone, importing a store's orders (or Carta's grants). It carries the app's OAuth
+        access token (_ext_caller): a bearer token, which a web page can't send on your behalf, so it needs no sign-in
+        or same-site checks. The app's token opens nothing else here but /auth/app-session."""
         fn = EXT_ROUTES.get(path)
         if method != "POST" or not fn:
             return self._json(404, {"error": "Not found"})
@@ -621,7 +612,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with db.session() as conn:
                 result = fn(conn, body, caller)
-            return self._json(200, result)   # once it's saved, so the extension's next call sees it
+            return self._json(200, result)   # once it's saved, so the app's next call sees it
         except RecursionError:   # a page nested deeper than anything a store sends
             return self._json(400, {"error": "Bad JSON"})
         except retail.RetailError as e:

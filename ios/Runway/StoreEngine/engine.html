@@ -1,8 +1,7 @@
 <!doctype html>
-<!-- The page the iPhone app runs the browser extension's importers in, out of sight (StoreEngine.swift). It has no network of
+<!-- The page the iPhone app runs the store importers (importers/) in, out of sight (StoreEngine.swift). It has no network of
      its own: the CSP refuses every fetch, frame, image and form, the shell refuses any navigation away from it, and it reaches
-     Runway and the stores only through the app (engine.js). The extension's files are copied next to it when the project is
-     generated (project.yml's preGenCommand), never committed twice. -->
+     Runway and the stores only through the app (engine.js). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -10,12 +9,12 @@
 <title>Runway store imports</title>
 </head>
 <body>
-<script src="extension/util.js"></script>
-<script src="extension/stores.js"></script>
-<script src="extension/amazon.js"></script>
-<script src="extension/target.js"></script>
-<script src="extension/costco.js"></script>
-<script src="extension/carta.js"></script>
+<script src="importers/util.js"></script>
+<script src="importers/stores.js"></script>
+<script src="importers/amazon.js"></script>
+<script src="importers/target.js"></script>
+<script src="importers/costco.js"></script>
+<script src="importers/carta.js"></script>
 <script src="engine.js"></script>
 </body>
 </html>

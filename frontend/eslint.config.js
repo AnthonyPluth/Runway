@@ -1,5 +1,5 @@
-// Run with `npm run lint`, which lints from the repository root so this one config also covers the browser extension
-// and the server's service worker: plain JavaScript with no build step or package of their own. Paths are relative
+// Run with `npm run lint`, which lints from the repository root so this one config also covers the iPhone app's store
+// importers and engine page and the server's service worker: plain JavaScript with no build step or package of their own. Paths are relative
 // to the repository root for that reason.
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
@@ -63,7 +63,7 @@ export default defineConfig(
   { ignores: ["runway/static/app/**", "**/node_modules/**"] },
   js.configs.recommended,
   ts.configs.recommended,
-  // The Svelte rules only for the web app: one of them crashes on the extension's classic (non-module) scripts.
+  // The Svelte rules only for the web app: one of them crashes on the importers' classic (non-module) scripts.
   ...svelte.configs.recommended.map((c) => (c.files ? c : { ...c, files: [FRONTEND] })),
   {
     files: [FRONTEND],
@@ -103,11 +103,11 @@ export default defineConfig(
     languageOptions: { parserOptions: { parser: ts.parser } },
   },
   {
-    // Classic scripts (not modules), loaded by the extension's pages and its background worker.
-    files: ["extension/**/*.js"],
+    // Classic scripts (not modules): the store importers and the engine page the iPhone app loads them in.
+    files: ["ios/Runway/StoreEngine/**/*.js"],
     languageOptions: {
       sourceType: "script",
-      globals: { ...globals.browser, ...globals.serviceworker, ...globals.webextensions },
+      globals: { ...globals.browser },
     },
   },
   {

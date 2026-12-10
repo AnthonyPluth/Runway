@@ -206,7 +206,7 @@ describe("#networth/equity's states", () => {
     expect(problems).toHaveLength(2);
     expect(problems[0]).toHaveTextContent("Couldn’t sync from Carta · Fix in Settings");
     expect(problems[0]).toHaveTextContent("Carta answered 500 for /portfolios");
-    expect(problems[1]).toHaveTextContent("Couldn’t read Carta through the browser extension");
+    expect(problems[1]).toHaveTextContent("Couldn’t read Carta through Runway for iPhone");
     for (const p of problems) expect(within(p).getByRole("link", { name: "Fix in Settings" })).toHaveAttribute("href", "#setup/connections");
   });
 

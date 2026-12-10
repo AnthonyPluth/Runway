@@ -39,7 +39,6 @@ class DemoTests(DbCase):
         self.assertEqual(db.get_setting(self.c, "openrouter_api_key"), "sk-or-demo-not-a-real-key")
         self.assertEqual(waiting(), 3)
         self.assertEqual(self.c.execute(select(func.count()).select_from(RetailItem).where(RetailItem.category.is_(None))).scalar(), 2)
-        self.assertEqual(retail.token_owner(self.c), {"sub": "demo", "email": "demo@example.invalid"})
         amazon = retail.status(self.c)["stores"]["amazon"]
         self.assertEqual((amazon["last"], amazon["via"]), ("2026-09-25T09:00:00", "app"))   # Runway for iPhone's import
 

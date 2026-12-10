@@ -1,5 +1,5 @@
 // Costco: its account page's receipts service, asked a stretch of dates at a time.
-/* global sleep, stopsImport, HiddenUnavailable, runway -- from the other files here (see background.js) */
+/* global sleep, stopsImport, HiddenUnavailable, runway -- from the other files here (util.js, stores.js) and engine.js */
 /* exported importCostco */
 
 // ------------------------------------------------------------------------------------------------ Costco

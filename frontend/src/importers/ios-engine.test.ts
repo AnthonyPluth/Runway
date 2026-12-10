@@ -1,20 +1,20 @@
-// The iPhone app runs the extension's importers unchanged in a page of its own (ios/Runway/StoreEngine/), with engine.js in
-// place of the extension's background worker. These run the same files here, with the app faked.
+// The iPhone app runs the store importers (ios/Runway/StoreEngine/importers/) in a page of its own, with engine.js giving them
+// runway(), store and AppPage. These run the same files here, with the app faked.
 import { describe, expect, it } from "vitest";
-import amazon from "../../../extension/amazon.js?raw";
-import carta from "../../../extension/carta.js?raw";
-import costco from "../../../extension/costco.js?raw";
-import stores from "../../../extension/stores.js?raw";
-import target from "../../../extension/target.js?raw";
-import util from "../../../extension/util.js?raw";
+import amazon from "../../../ios/Runway/StoreEngine/importers/amazon.js?raw";
+import carta from "../../../ios/Runway/StoreEngine/importers/carta.js?raw";
+import costco from "../../../ios/Runway/StoreEngine/importers/costco.js?raw";
+import stores from "../../../ios/Runway/StoreEngine/importers/stores.js?raw";
+import target from "../../../ios/Runway/StoreEngine/importers/target.js?raw";
+import util from "../../../ios/Runway/StoreEngine/importers/util.js?raw";
 import engineHtml from "../../../ios/Runway/StoreEngine/engine.html?raw";
 import engine from "../../../ios/Runway/StoreEngine/engine.js?raw";
 import cases from "../../../ios/Tests/StoreURLCases.json";
 
 // In the order engine.html loads them.
 const FILES: Record<string, string> = {
-  "extension/util.js": util, "extension/stores.js": stores, "extension/amazon.js": amazon, "extension/target.js": target,
-  "extension/costco.js": costco, "extension/carta.js": carta, "engine.js": engine,
+  "importers/util.js": util, "importers/stores.js": stores, "importers/amazon.js": amazon, "importers/target.js": target,
+  "importers/costco.js": costco, "importers/carta.js": carta, "engine.js": engine,
 };
 
 type Msg = Record<string, unknown> & { op: string };
@@ -45,7 +45,7 @@ function load(reply: Reply) {
 }
 
 describe("the engine page", () => {
-  it("loads the extension's files and engine.js, in the order the tests do", () => {
+  it("loads the importers and engine.js, in the order the tests do", () => {
     const srcs = [...engineHtml.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]);
     expect(srcs).toEqual(Object.keys(FILES));
   });
@@ -54,20 +54,20 @@ describe("the engine page", () => {
     expect(engineHtml).toContain(`content="default-src 'none'; script-src runway-engine:; base-uri 'none'; form-action 'none'"`);
   });
 
-  it("runs the importers without the extension's chrome object", () => {
+  it("runs the importers without a chrome object", () => {
     const { e, win } = load(() => ({}));
     expect(typeof e.runImport).toBe("function");
     expect(Object.isFrozen(win.runwayEngine)).toBe(true);
   });
 
-  it("shows the extension popup's summary line", () => {
+  it("shows the Stores card's summary line", () => {
     const { e } = load(() => ({}));
     expect(e.summary({ orders: 12, matched: 3, unmatched: 1 })).toBe("12 orders · 3 newly matched · 1 not matched yet");
     expect(e.summary({ grants: 2, companies: 1, pages: 4 })).toBe("1 company · 2 grants");
   });
 });
 
-describe("the app and the extension check addresses alike", () => {
+describe("the app and the importers check addresses alike", () => {
   const { e } = load(() => ({}));
   it.each(cases.storeUrl.allowed)("storeUrl allows %s", (url) => { expect(() => e.storeUrl(url)).not.toThrow(); });
   it.each(cases.storeUrl.refused)("storeUrl refuses %s", (url) => { expect(() => e.storeUrl(url)).toThrow(/Runway won't read/); });
@@ -82,7 +82,7 @@ describe("runway()", () => {
     expect(sent).toEqual([{ op: "runway", path: "/api/ext/start", body: { retailer: "amazon" } }]);
   });
 
-  it("throws Runway's error and code, as the extension does", async () => {
+  it("throws Runway's error and code, as the importers expect", async () => {
     const { e } = load(() => ({ status: 409, data: { error: "Not yet.", code: "busy" } }));
     await expect(e.runway("/api/ext/start", {})).rejects.toMatchObject({ message: "Not yet.", code: "busy" });
     const { e: e2 } = load(() => ({ status: 302, data: {} }));

@@ -25,7 +25,7 @@
   // connection (a Plaid login, or a bank SimpleFIN brings in) that opens to the connection's own actions and its accounts,
   // each with everything it can change; "Connect a bank" at its foot opens SimpleFIN's and Plaid's setup (the setup token,
   // Plaid's keys). Accounts no connection brings in, and the hidden and deleted ones, are listed under "Other accounts";
-  // the optional services (OptionalServices: the browser extension, AI, ...) follow it on the tab. The forecast account can be chosen here or on
+  // the optional services (OptionalServices: the store imports, AI, ...) follow it on the tab. The forecast account can be chosen here or on
   // Overview. Hiding or showing an account moves its row without loading the page again. The accounts are given
   // (`accounts`), or loaded (`load`): the page shows at once, and connecting a bank works even if they don't load.
   let { accounts: given, load }: { accounts?: SettingsAccount[]; load?: () => Promise<SettingsAccount[]> } = $props();

@@ -1,5 +1,5 @@
-// The iPhone app's host for the browser extension's importers (extension/amazon.js, target.js, costco.js, carta.js, run
-// unchanged): what the extension's background worker gives them, made of calls to the app (StoreEngine.swift).
+// The iPhone app's host for the store importers (importers/amazon.js, target.js, costco.js, carta.js): what they need from
+// their host (runway, store and AppPage), made of calls to the app (StoreEngine.swift).
 //
 // - runway(path, body): the app posts it to the person's own Runway, /api/ext/... only, with the app's sign-in.
 // - AppPage: a store's page in a web view of the app's own, with that store's sign-in (its own website data store). Every
@@ -7,12 +7,13 @@
 // - store: the few values the Target importer keeps between imports.
 //
 // Nothing here can reach the network: the page's CSP refuses it, so every request goes through the app.
-/* global storeUrl, checkedArgs, summary, importAmazon, importTarget, importCostco, importCarta -- from the extension's files */
+/* global storeUrl, checkedArgs, summary, importAmazon, importTarget, importCostco, importCarta -- from importers/ */
+/* exported runway, store -- what the importers expect of their host (AppPage is passed to them) */
 "use strict";
 
 const app = (msg) => window.webkit.messageHandlers.runwayEngine.postMessage(msg);
 
-// Same answers as the extension's runway(): Runway's reply, or an error with its message and code.
+// What the importers expect of runway(): Runway's reply, or an error with its message and code.
 async function runway(path, body) {
   if (typeof path !== "string" || !path.startsWith("/api/ext/")) throw new Error("Runway won't call that address.");
   const res = await app({ op: "runway", path, body: body || {} });
@@ -29,13 +30,13 @@ async function runway(path, body) {
   return data;
 }
 
-// chrome.storage.local's get and set, for the Target importer's own values (the app keeps only the names it knows).
+// A small key-value store (get and set), for the Target importer's own values (the app keeps only the names it knows).
 const store = {
   async get(keys) { return (await app({ op: "storeGet", keys: [].concat(keys) })) || {}; },
   async set(values) { await app({ op: "storeSet", values }); },
 };
 
-// A store's page, as the extension's TabPage: a web view that's never hidden from the store (`hidden` is false, as for a
+// A store's page, as the importers expect a page: a web view that's never hidden from the store (`hidden` is false, as for a
 // tab), whose sign-in page the app shows you when the import needs it.
 class AppPage {
   static async open(url) {
@@ -60,7 +61,7 @@ class AppPage {
 
 const IMPORTERS = { amazon: importAmazon, target: importTarget, costco: importCostco, carta: importCarta };
 
-// One store's import, as the extension's run() does it for one store: the result the Stores card shows.
+// One store's import, for one store: the result the Stores card shows.
 async function runImport(retailer) {
   const importer = IMPORTERS[retailer];
   if (!importer) return { ok: false, message: "Not a store Runway reads." };

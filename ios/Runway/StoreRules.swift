@@ -1,6 +1,6 @@
 import Foundation
 
-/// The stores the app imports from, as the browser extension knows them (`extension/background.js`'s RETAILERS).
+/// The stores the app imports from, as the importers know them (`StoreEngine/importers/`).
 enum StoreID: String, CaseIterable, Codable, Sendable {
     case amazon, target, costco, carta
 
@@ -39,8 +39,8 @@ enum StoreID: String, CaseIterable, Codable, Sendable {
     var dataStoreName: String { "store.\(rawValue)" }
 }
 
-/// The extension's address rules (`extension/stores.js`), for the app's side of every store request. The engine page checks
-/// each address with the extension's own `storeUrl` first; the app checks again here, so a Runway reply (or a store page)
+/// The importers' address rules (`StoreEngine/importers/stores.js`), for the app's side of every store request. The engine page checks
+/// each address with the importers' own `storeUrl` first; the app checks again here, so a Runway reply (or a store page)
 /// can never point a store's web view, or a request carrying its sign-in, anywhere else. `Tests/StoreURLCases.json` holds
 /// the cases both sides are tested against.
 enum StoreRules {

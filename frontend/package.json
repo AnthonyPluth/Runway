@@ -13,7 +13,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "lint": "cd .. && eslint -c frontend/eslint.config.js frontend extension runway/static"
+    "lint": "cd .. && eslint -c frontend/eslint.config.js frontend ios/Runway/StoreEngine runway/static"
   },
   "devDependencies": {
     "@codecov/vite-plugin": "^2.0.1",
