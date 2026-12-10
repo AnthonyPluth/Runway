@@ -35,9 +35,11 @@ describe("forgetDevice", () => {
     fakeIndexedDB("error");
     await expect(forgetDevice()).resolves.toBeUndefined();
     fakeIndexedDB("blocked");
-    const p = forgetDevice();   // (signing out races it against a second)
+    let settled = false;
+    void forgetDevice().then(() => { settled = true; });   // (signing out races it against a second)
     expect(localStorage.getItem("runway.lock")).toBeNull();
-    void p;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(settled).toBe(false);   // still waiting on the other tab: nothing here awaits it but that race
   });
 
   it("doesn't throw without IndexedDB, or where reaching storage throws (blocked storage, a private window)", async () => {
