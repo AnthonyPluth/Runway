@@ -1,6 +1,6 @@
 ---
 title: Settings
-description: Accounts, bank connections, categories, rules, notifications, the app lock, backups and assistants.
+description: Accounts, bank connections, categories, rules, notifications, backups and assistants.
 sidebar:
   order: 9
 ---
@@ -46,7 +46,7 @@ Web Push to your phone or computer: a card payment coming up, the forecast getti
 
 ## Data
 
-- **App lock:** Face ID, Touch ID or the device's passcode before Runway shows anything on this device, when you open it and when you come back after 1, 5 or 15 minutes in the background. Each device turns it on for itself, and signing out turns it off. See [App lock](/Runway/start/deployment/#app-lock-face-id--touch-id).
+- **App lock** (Face ID, Touch ID or a passkey before Runway opened on a device) has been removed: a browser that had it on opens straight to Runway after updating, and the encrypted copy of lists it kept on that device is deleted.
 - **Backup and restore:** one file holding everything, restorable into SQLite or Postgres. Choosing a file shows what it holds before **Restore** asks you to type `RESTORE`; a copy of what was there is kept in the data directory. See [Backups](/Runway/start/deployment/#backups-and-restore).
 - **AI assistants (MCP):** Runway's address for assistants, the ones you've approved (with **Disconnect**), and the switches that let them change churning, categorize, or change anything. See [AI assistants](/Runway/using/mcp/).
 - **Version:** the release you're running.

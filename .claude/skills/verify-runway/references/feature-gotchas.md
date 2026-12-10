@@ -13,9 +13,6 @@ Hand-edited. `tools/user_feature_map.py` merges these into [feature-map.md](feat
 - Settings has tabs that are routes of their own (`#setup/categories`, `#setup/data`); `goto` the tab, not just `setup`.
 - Connections: only SimpleFIN and the price service have a stand-in beside the demo server (`tools/control bank`, journeys.md's recipe 6). Plaid (its Link widget loads from Plaid), Carta, Realie, Finnhub's live stream, Logo.dev and the AI provider have none: their requests go nowhere, so check those with their unit tests.
 
-## app-lock
-- Needs `tools/control start --signed-in`; it turns the lock on and must turn it off again, or later steps land on the Unlock screen.
-
 ## transactions-delete
 - The confirm dialog is the thing to look at; `Cancel` it, since the flow never confirms the delete.
 
