@@ -1,7 +1,7 @@
 """OAuth for /mcp over HTTP (runway/server/mcp_oauth.py does the work): the endpoints an app calls itself (metadata,
 registration, tokens, revocation), which need no sign-in and no same-site checks, and the consent page, /oauth/authorize,
-where you approve an assistant: the one OAuth page that needs you signed in. The handler (server/handler.py) decides
-who reaches which; these answer them."""
+where you approve an assistant (or Runway for iPhone signing in as you): the one OAuth page that needs you signed in.
+The handler (server/handler.py) decides who reaches which; these answer them."""
 from __future__ import annotations
 
 import html
@@ -10,6 +10,7 @@ import secrets
 import urllib.parse
 from typing import TYPE_CHECKING
 
+from .. import oidc
 from ..storage import db
 from . import mcp_access, mcp_oauth
 from .common import NOT_READ, BadJson
@@ -130,6 +131,9 @@ def _consent_ask(h: Handler, url, iss: str) -> None:
         except mcp_oauth.RedirectError as e:
             return h._redirect(mcp_oauth.with_params(e.redirect_uri, {
                 "error": e.error, "error_description": e.description, "state": e.state, "iss": iss}))
+        if req.client_id == mcp_oauth.APP_CLIENT and not oidc.enabled():
+            # Without sign-in the app just opens Runway (/api/state answers); a grant here could never make a session.
+            return h._page(400, "The app doesn't need to sign in here", APP_NO_SIGN_IN)
         writes_on = mcp_access.allow_writes(conn)
         categorize_on = mcp_access.allow_categorize(conn)
         all_on = mcp_access.allow_all(conn)
@@ -139,14 +143,41 @@ def _consent_ask(h: Handler, url, iss: str) -> None:
     # The form's answer redirects to the app, so the page may submit to Runway and on to the app's address.
     if target.scheme == "https":
         back = f"https://{target.netloc}"
+    elif req.client_id == mcp_oauth.APP_CLIENT:   # runway://auth: back to the iPhone app
+        back = "runway:"
     else:
         back = f"http://{target.hostname}:*" if target.hostname != "::1" else "http:"
     csp = ("default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; "
            f"form-action 'self' {back}; base-uri 'none'; frame-ancestors 'none'")
     cookie = h._cookie_header("runway_consent", token, mcp_oauth.CONSENT_TTL, "/oauth")
-    page = h._page_html(f"{name} wants to connect to Runway",
-                        consent_page(req.scope, target, token, user, writes_on, categorize_on, all_on), center=False)
+    if req.client_id == mcp_oauth.APP_CLIENT:
+        page = h._page_html(f"{mcp_oauth.APP_NAME} wants to sign in as you", app_consent_page(token, user), center=False)
+    else:
+        page = h._page_html(f"{name} wants to connect to Runway",
+                            consent_page(req.scope, target, token, user, writes_on, categorize_on, all_on), center=False)
     h._send(200, page, "text/html; charset=utf-8", extra={"Set-Cookie": cookie}, csp=csp)
+
+
+APP_NO_SIGN_IN = ("This Runway has no sign-in of its own, so the Runway app on your iPhone opens it without signing in. "
+                  "Close this page and connect again from the app.")
+
+
+def app_consent_page(token: str, user: dict) -> str:
+    """The consent page's form for Runway for iPhone: who's approving and what it gets (everything you can do on the
+    web here, as you), with no boxes to tick: its one scope is all or nothing."""
+    who = user.get("email") or user.get("name") or user.get("sub")
+    signed_in = (f"You're signed in as <b>{html.escape(who)}</b>." if who else
+                 "This Runway has no sign-in of its own, so anyone who can open it can approve apps.")
+    return f"""<p class="help">{signed_in} Only allow this if you just started signing in from the Runway app on your
+iPhone: approving sends you back to it.</p>
+<form method="post" action="/oauth/authorize">
+<input type="hidden" name="consent" value="{html.escape(token)}">
+<label class="choice"><input type="checkbox" checked disabled><span><b>Use Runway as you</b><span class="help">The app
+shows Runway as you see it here and can do everything you can do. It stops when you sign out in the app, disconnect it
+in Settings, or can no longer sign in to Runway.</span></span></label>
+<div class="actions"><button class="btn primary" type="submit" name="decision" value="allow">Allow</button>
+<button class="btn" type="submit" name="decision" value="deny">Deny</button></div>
+</form>"""
 
 
 def consent_page(scope, target, token: str, user: dict, writes_on: bool, categorize_on: bool, all_on: bool) -> str:
@@ -214,7 +245,10 @@ def _consent_answer(h: Handler, iss: str) -> None:
         if client is None or not mcp_oauth.redirect_matches(json.loads(client["redirect_uris"]), params["redirect_uri"]):
             return h._page(400, "Can't connect this app", mcp_oauth.UNKNOWN_APP, cookies=clear)
         decision = form.get("decision")
-        if decision == "allow":
+        if decision == "allow" and client["id"] == mcp_oauth.APP_CLIENT:
+            code = mcp_oauth.approve(conn, params, frozenset({mcp_oauth.APP_SCOPE}), user.get("sub"), user.get("email"))
+            back = {"code": code}
+        elif decision == "allow":
             scope = {"read"}
             if ("churning:write" in params["scope"].split() and form.get("churning") == "1"
                     and mcp_access.allow_writes(conn)):
