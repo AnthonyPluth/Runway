@@ -249,7 +249,9 @@ final class UnauthorizedReportTests: XCTestCase {
             UnauthorizedReport.report(body: body, scheme: "https", host: "runway.example.com", port: 0,
                                       server: URL(string: "https://runway.example.com"), isMainFrame: true)
         }
-        XCTAssertEqual(report(["status": 401, "path": "/api/sync/auto"]), .refused)
+        XCTAssertEqual(report(["status": 401, "path": "/api/sync/auto"]), .refused(pageStarted: nil))
+        XCTAssertEqual(report(["status": 401, "path": "/api/sync/auto", "page": 1_700_000_000_500.0]),
+                       .refused(pageStarted: Date(timeIntervalSince1970: 1_700_000_000.5)))
         XCTAssertEqual(report(["status": 200, "path": "/auth/logout"]), .signedOut)
         XCTAssertEqual(report(["status": 200, "path": "/auth/signed-out"]), .signedOut)
         XCTAssertNil(report(["status": 200, "path": "/api/state"]))

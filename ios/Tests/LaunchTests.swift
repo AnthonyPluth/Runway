@@ -263,13 +263,36 @@ final class WebLaunchTests: XCTestCase {
     func testThePageRefusedAgainRightAfterARenewalSignsOutSoThereIsNoLoop() async {
         let session = makeSession()
         let start = Date()
-        let first = await session.recoverWebSession(now: start)
+        let first = await session.recoverWebSession(pageStarted: start.addingTimeInterval(-600), now: start)
         XCTAssertEqual(first, .renewed)
-        let again = await session.recoverWebSession(now: start.addingTimeInterval(5))
-        XCTAssertEqual(again, .signedOut)
-        let later = await session.recoverWebSession(now: start.addingTimeInterval(ServerSession.recoveryCooldown + 1))
+        let again = await session.recoverWebSession(pageStarted: start.addingTimeInterval(2), now: start.addingTimeInterval(5))
+        XCTAssertEqual(again, .signedOut, "the page loaded after the renewal was refused too")
+        let later = await session.recoverWebSession(pageStarted: start.addingTimeInterval(2),
+                                                    now: start.addingTimeInterval(ServerSession.recoveryCooldown + 1))
         XCTAssertEqual(later, .renewed, "a refusal long after the last renewal is renewed again")
         XCTAssertEqual(api.cookieRequests.all.count, 2)
+    }
+
+    func testALate401FromThePageBeforeTheRenewalIsIgnored() async {
+        let session = makeSession()
+        let start = Date()
+        let oldPage = start.addingTimeInterval(-600)
+        let first = await session.recoverWebSession(pageStarted: oldPage, now: start)
+        XCTAssertEqual(first, .renewed)
+        let stale = await session.recoverWebSession(pageStarted: oldPage, now: start.addingTimeInterval(1))
+        XCTAssertEqual(stale, .unchanged, "the old page's request still carried the expired cookie")
+        let server = await session.server
+        XCTAssertEqual(server, home)
+        XCTAssertEqual(cleared.all, [])
+        XCTAssertEqual(api.cookieRequests.all.count, 1)
+    }
+
+    func testAReportWithNoPageTimeIsTakenAsFromTheCurrentPage() async {
+        let session = makeSession()
+        let start = Date()
+        _ = await session.recoverWebSession(now: start)
+        let again = await session.recoverWebSession(now: start.addingTimeInterval(5))
+        XCTAssertEqual(again, .signedOut)
     }
 
     func testOverlappingRefusalsShareOneRenewal() async {

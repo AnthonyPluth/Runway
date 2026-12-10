@@ -27,7 +27,7 @@ struct RunwayApp: App {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .webViewUnauthorized)) { note in
-                let report = note.object as? WebSessionReport ?? .refused
+                let report = note.object as? WebSessionReport ?? .refused(pageStarted: nil)
                 Task { await sessionReported(report) }
             }
         }
@@ -100,8 +100,8 @@ struct RunwayApp: App {
     @MainActor
     private func sessionReported(_ report: WebSessionReport) async {
         guard phase == .shell else { return }
-        if report == .refused {
-            switch await ServerSession.shared.recoverWebSession() {
+        if case .refused(let pageStarted) = report {
+            switch await ServerSession.shared.recoverWebSession(pageStarted: pageStarted) {
             case .renewed:
                 NotificationCenter.default.post(name: .reloadWebView, object: nil)
                 return

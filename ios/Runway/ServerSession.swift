@@ -187,9 +187,14 @@ actor ServerSession {
     /// The page's `/api/` answered 401. That may only mean its cookie expired before `prepareWebView` renewed it (the app came back
     /// to the front and the page asked first), so renew the access token if needed and ask for a new web session; sign out only
     /// when the server refuses that, or when the page is refused again just after a renewal. Overlapping reports share one renewal.
-    func recoverWebSession(now: Date = Date()) async -> Recovery {
+    /// `pageStarted` is when the reporting page started loading: a late 401 from a page that started before the last renewal (the
+    /// old page, its requests still carrying the expired cookie) says nothing about the renewed session and is ignored.
+    func recoverWebSession(pageStarted: Date? = nil, now: Date = Date()) async -> Recovery {
         if let recovering { return await recovering.value }
-        if let lastRecovery, now.timeIntervalSince(lastRecovery) < Self.recoveryCooldown { return .signedOut }
+        if let lastRecovery, now.timeIntervalSince(lastRecovery) < Self.recoveryCooldown {
+            if let pageStarted, pageStarted < lastRecovery { return .unchanged }
+            return .signedOut
+        }
         let task = Task { [self] () -> Recovery in
             guard server != nil, !open else { return .signedOut }
             do {

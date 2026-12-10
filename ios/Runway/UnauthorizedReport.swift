@@ -33,7 +33,7 @@ enum UnauthorizedReport {
         var apiRefused = status === 401 && (path === "/api" || path.indexOf("/api/") === 0);
         var signedOut = status >= 200 && status < 300 && path === "/auth/logout";
         if (!apiRefused && !signedOut) { return; }
-        window.webkit.messageHandlers.\(handlerName).postMessage({ status: status, path: path });
+        window.webkit.messageHandlers.\(handlerName).postMessage({ status: status, path: path, page: performance.timeOrigin });
       };
       var nativeFetch = window.fetch;
       window.fetch = function () {
@@ -61,7 +61,11 @@ enum UnauthorizedReport {
         guard let fields = body as? [String: Any],
               let status = fields["status"] as? Int,
               let path = fields["path"] as? String else { return nil }
-        if status == 401 { return path == "/api" || path.hasPrefix("/api/") ? .refused : nil }
+        if status == 401 {
+            // performance.timeOrigin: when the reporting page started loading, in milliseconds since 1970.
+            let started = (fields["page"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
+            return path == "/api" || path.hasPrefix("/api/") ? .refused(pageStarted: started) : nil
+        }
         return (200..<300).contains(status) && signOutPaths.contains(path) ? .signedOut : nil
     }
 
@@ -73,7 +77,9 @@ enum UnauthorizedReport {
 enum WebSessionReport: Equatable {
     /// The web app's own `/api/` answered 401: the web session is gone, which may only mean its cookie expired while the app
     /// was in the background. The shell renews it first (`ServerSession.recoverWebSession`) and signs out only if that is refused.
-    case refused
+    /// `pageStarted` is when the reporting page started loading, so a late 401 from the page that was showing before a renewal
+    /// isn't taken for a refusal of the renewed session.
+    case refused(pageStarted: Date?)
     /// The person signed out in the web app: the shell signs out at once.
     case signedOut
 }
