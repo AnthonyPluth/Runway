@@ -58,6 +58,9 @@ struct StoresState: Codable, Equatable {
     /// How often Carta is read in the automatic imports, in days: 1, 7 or 30 (the extension's Options).
     var cartaEvery = 1
     var stores: [String: StoreRecord] = [:]
+    /// Stores whose website data (their sign-in) WebKit hasn't deleted yet: tried again before anything opens that store's
+    /// pages, so a new sign-in never finds the old account still signed in.
+    var deleting: Set<String>?
 
     func record(_ store: StoreID) -> StoreRecord { stores[store.rawValue] ?? StoreRecord() }
 }
@@ -91,7 +94,7 @@ final class StoreImports {
     private let presenter: SignInPresenting
     private let defaults: UserDefaults
     private let currentServer: @Sendable () async -> URL?
-    private let removeData: @MainActor (StoreID) async -> Void
+    private let removeData: @MainActor (StoreID) async -> Bool
     private let serverLast: @Sendable () async -> [StoreID: Date]
     var now: () -> Date = Date.init
 
@@ -108,7 +111,7 @@ final class StoreImports {
     var onChange: ((StoresStatus) -> Void)?
 
     init(runner: ImportRunning, presenter: SignInPresenting, defaults: UserDefaults, currentServer: @escaping @Sendable () async -> URL?,
-         removeData: @escaping @MainActor (StoreID) async -> Void, serverLast: @escaping @Sendable () async -> [StoreID: Date] = { [:] }) {
+         removeData: @escaping @MainActor (StoreID) async -> Bool, serverLast: @escaping @Sendable () async -> [StoreID: Date] = { [:] }) {
         self.serverLast = serverLast
         self.runner = runner
         self.presenter = presenter
@@ -148,6 +151,7 @@ final class StoreImports {
 
     func startDue() async {
         guard await checkServer() else { return }
+        await finishDeletions()
         // Runway's own record counts too: a store the browser extension imported today isn't due here.
         let elsewhere = StoreID.allCases.contains { state.record($0).setUp } ? await serverLast() : [:]
         for store in StoreID.allCases where Self.due(Self.counting(elsewhere[store], in: state.record(store)), store: store,
@@ -173,7 +177,7 @@ final class StoreImports {
             for store in StoreID.allCases where state.record(store).setUp && !state.record(store).needsSignIn { enqueue(store, explicit: true) }
         } else if let store = StoreID(rawValue: which) {
             let record = state.record(store)
-            if !record.setUp || record.needsSignIn { signIn(store); return }
+            if !record.setUp || record.needsSignIn { await signIn(store); return }
             enqueue(store, explicit: true)
         }
         pump()
@@ -181,8 +185,19 @@ final class StoreImports {
     }
 
     /// Shows the store's sign-in sheet (not while that store is importing: its import will show it if it needs to).
-    func signIn(_ store: StoreID) {
+    func signIn(_ store: StoreID) async {
         guard running != store, presenter.showing == nil, foreground else { return }
+        if state.deleting?.contains(store.rawValue) == true {
+            guard await delete(store) else {
+                var record = state.record(store)
+                record.last = LastImport(ok: false, at: now(),
+                                         message: "Couldn't finish signing out of \(store.name) on this phone yet. Try again in a moment.")
+                update(store, record)
+                changed()
+                return
+            }
+            guard running != store, presenter.showing == nil, foreground else { return }
+        }
         presenter.present(store)
     }
 
@@ -216,7 +231,7 @@ final class StoreImports {
         runner.discardSignInPage(store)
         update(store, StoreRecord())
         changed()
-        await removeData(store)
+        _ = await delete(store)
     }
 
     func setCartaEvery(_ days: Int) {
@@ -232,11 +247,32 @@ final class StoreImports {
         if presenter.showing != nil { presenter.dismiss() }
         runner.cancel()
         for store in StoreID.allCases { runner.discardSignInPage(store) }
-        state = StoresState()
+        state = StoresState(deleting: Set(StoreID.allCases.map(\.rawValue)))
         save()
         forgetValues()
         changed()
-        for store in StoreID.allCases { await removeData(store) }
+        await finishDeletions()
+    }
+
+    /// Deletes the store's website data, keeping it on the pending list until WebKit has (it refuses while a web view, such as
+    /// a page call still finishing, uses it). True once it is gone.
+    private func delete(_ store: StoreID) async -> Bool {
+        state.deleting = (state.deleting ?? []).union([store.rawValue])
+        save()
+        let done = await removeData(store)
+        if done {
+            state.deleting?.remove(store.rawValue)
+            save()
+        }
+        return done
+    }
+
+    /// Tries again each deletion WebKit refused before (on coming to the foreground, and before a sign-in to that store).
+    func finishDeletions() async {
+        for name in state.deleting ?? [] {
+            if let store = StoreID(rawValue: name) { _ = await delete(store) } else { state.deleting?.remove(name) }
+        }
+        save()
     }
 
     // MARK: - Running

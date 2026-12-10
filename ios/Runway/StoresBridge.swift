@@ -19,7 +19,7 @@ final class StoresBridge: WebBridge {
         case "signIn":
             guard let store else { throw EngineRefusal("Not a store.") }
             guard await imports.checkServer() else { break }
-            imports.signIn(store)
+            await imports.signIn(store)
         case "import":
             guard let which = message["store"] as? String, which == "all" || store != nil else { throw EngineRefusal("Not a store.") }
             await imports.importNow(which)

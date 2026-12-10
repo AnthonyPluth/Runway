@@ -197,6 +197,15 @@ final class RunwayExtTests: XCTestCase {
         XCTAssertFalse(RunwayExt.allows("/api/ext/"))
     }
 
+    func testOnlyARefusalOfTheAppsOwnTokenIsWorthARenewal() {
+        // #662's answer to an app token it won't take.
+        XCTAssertTrue(RunwayExt.refusedAppToken(["status": 401, "data": ["error": "Sign in to Runway again.", "login": "/auth/login"]]))
+        // A Runway without #662 reads the app's token as the extension's key: renewing would only rotate the refresh token.
+        XCTAssertFalse(RunwayExt.refusedAppToken(["status": 401, "data": ["error": "Runway doesn't know this key."]]))
+        XCTAssertFalse(RunwayExt.refusedAppToken(["status": 200, "data": ["login": "/auth/login"]]))
+        XCTAssertFalse(RunwayExt.refusedAppToken(["status": 401]))
+    }
+
     func testRedirectsAreNeverFollowed() {
         let refuser = RedirectRefuser()
         let response = HTTPURLResponse(url: server, statusCode: 302, httpVersion: nil, headerFields: ["Location": "https://evil.example/"])!
@@ -328,6 +337,8 @@ final class StoreImportsTests: XCTestCase {
     private var defaults: UserDefaults!
     private var server: ServerBox!
     private var removed: [StoreID] = []
+    /// How many deletions WebKit refuses before it lets one through.
+    private var refusals = 0
     private var clock = Date(timeIntervalSince1970: 1_800_000_000)
     private var suite = ""
 
@@ -338,6 +349,7 @@ final class StoreImportsTests: XCTestCase {
         defaults = UserDefaults(suiteName: suite)
         server = ServerBox()
         removed = []
+        refusals = 0
         StoreImports.foregroundDelay = 0
     }
 
@@ -348,7 +360,12 @@ final class StoreImportsTests: XCTestCase {
     private func make() -> StoreImports {
         let box = server!
         let imports = StoreImports(runner: runner, presenter: presenter, defaults: defaults, currentServer: { box.url },
-                                   removeData: { [weak self] store in self?.removed.append(store) })
+                                   removeData: { [weak self] store in
+                                       guard let self else { return true }
+                                       self.removed.append(store)
+                                       if self.refusals > 0 { self.refusals -= 1; return false }
+                                       return true
+                                   })
         imports.now = { [unowned self] in self.clock }
         return imports
     }
@@ -454,7 +471,7 @@ final class StoreImportsTests: XCTestCase {
         XCTAssertEqual(runner.started, [.target, .target])
         XCTAssertEqual(presenter.shown, [.target])
         // The person taps Sign in: it comes up.
-        imports.signIn(.target)
+        await imports.signIn(.target)
         XCTAssertEqual(presenter.shown, [.target, .target])
     }
 
@@ -500,7 +517,7 @@ final class StoreImportsTests: XCTestCase {
         await imports.importNow("amazon")
         await settle()
         XCTAssertTrue(runner.started.isEmpty)
-        imports.signIn(.carta)
+        await imports.signIn(.carta)
         XCTAssertEqual(presenter.shown, [], "no sheet while the app isn't in front")
     }
 
@@ -560,6 +577,32 @@ final class StoreImportsTests: XCTestCase {
         XCTAssertEqual(runner.discarded, [.amazon])
         XCTAssertEqual(state(imports, .amazon), .notSetUp)
         XCTAssertNil(imports.status.stores[0].last)
+    }
+
+    func testADeletionWebKitRefusedIsFinishedBeforeTheStoreIsSignedInAgain() async {
+        let imports = make()
+        imports.foregrounded()
+        await setUp(imports, .amazon)
+        refusals = 2
+        await imports.signOut(.amazon)
+        XCTAssertEqual(imports.state.deleting, ["amazon"], "kept to try again")
+        XCTAssertEqual(state(imports, .amazon), .notSetUp)
+        // Still refused: no sheet on the old sign-in.
+        await imports.signIn(.amazon)
+        XCTAssertEqual(presenter.shown, [])
+        XCTAssertEqual(imports.status.stores[0].last?.ok, false)
+        // Through: the sheet opens on a clean store.
+        await imports.signIn(.amazon)
+        XCTAssertEqual(presenter.shown, [.amazon])
+        XCTAssertEqual(removed, [.amazon, .amazon, .amazon])
+        XCTAssertEqual(imports.state.deleting, [])
+        // Kept across launches until done.
+        refusals = 1
+        presenter.showing = nil
+        await imports.forgetAll()
+        XCTAssertEqual(make().state.deleting?.count, 1)
+        await make().finishDeletions()
+        XCTAssertEqual(make().state.deleting, [])
     }
 
     func testStoresBelongToTheRunwayTheyWereSetUpFor() async {
@@ -628,7 +671,7 @@ final class StoresBridgeTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let imports = StoreImports(runner: FakeRunner(), presenter: FakePresenter(), defaults: defaults,
-                                   currentServer: { URL(string: "https://runway.example.com") }, removeData: { _ in })
+                                   currentServer: { URL(string: "https://runway.example.com") }, removeData: { _ in true })
         let bridge = StoresBridge(imports: imports)
         let answered = try await bridge.answer(["op": "status"])
         let reply = try XCTUnwrap(answered as? [String: Any])

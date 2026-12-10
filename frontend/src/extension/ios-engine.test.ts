@@ -89,9 +89,11 @@ describe("runway()", () => {
     await expect(e2.runway("/api/ext/start", {})).rejects.toThrow("Runway answered 302.");
   });
 
-  it("says what a refused sign-in means for the app, not the extension's key", async () => {
-    const { e } = load(() => ({ status: 401, data: { error: "Runway doesn't know this key. Make a new one under Settings → Connections." } }));
-    await expect(e.runway("/api/ext/start", {})).rejects.toThrow("Runway didn't accept the app's sign-in for store imports. Sign in again; if that doesn't help, Runway may need an update.");
+  it("says what a refused token means: sign in again, or a Runway that doesn't take the app yet", async () => {
+    const { e } = load(() => ({ status: 401, data: { error: "Sign in to Runway again.", login: "/auth/login" } }));
+    await expect(e.runway("/api/ext/start", {})).rejects.toThrow("Sign in to Runway again.");
+    const { e: old } = load(() => ({ status: 401, data: { error: "Runway doesn't know this key. Make a new one under Settings → Connections." } }));
+    await expect(old.runway("/api/ext/start", {})).rejects.toThrow("This Runway doesn't take store imports from the app yet. Update Runway, then import again.");
   });
 
   it("calls nothing but /api/ext/", async () => {

@@ -17,9 +17,11 @@ async function runway(path, body) {
   if (typeof path !== "string" || !path.startsWith("/api/ext/")) throw new Error("Runway won't call that address.");
   const res = await app({ op: "runway", path, body: body || {} });
   const data = res && typeof res.data === "object" && res.data !== null ? res.data : {};
-  // The app has already renewed its token once by now; Runway's 401 may name the extension's key, which the app doesn't use.
+  // 401: the app has already renewed its token once if Runway refused it (`login` in the reply); without `login`, this Runway
+  // read the app's token as the extension's key, so it doesn't take store imports from the app yet.
   if (res && res.status === 401) {
-    throw Object.assign(new Error("Runway didn't accept the app's sign-in for store imports. Sign in again; if that doesn't help, Runway may need an update."), { code: data.code });
+    throw Object.assign(new Error(data.login ? "Sign in to Runway again."
+      : "This Runway doesn't take store imports from the app yet. Update Runway, then import again."), { code: data.code });
   }
   if (!res || !(res.status >= 200 && res.status < 300)) {
     throw Object.assign(new Error(data.error || `Runway answered ${res ? res.status : 0}.`), { code: data.code });

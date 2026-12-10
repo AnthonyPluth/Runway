@@ -77,17 +77,19 @@ final class StoreEngine: NSObject, ImportRunning {
     func takeSignInPage(_ store: StoreID) -> StorePage? { signInPages.removeValue(forKey: store) }
 
     /// Deletes a store's website data (its sign-in). Its pages are closed first: WebKit refuses while a web view still uses it.
-    static func removeData(for store: StoreID) async {
+    /// False if WebKit still refuses after a few tries (a web view still holds it): `StoreImports` keeps it pending and tries again.
+    static func removeData(for store: StoreID) async -> Bool {
         shared.discardSignInPage(store)
         if shared.store == store { shared.cancel() }
         for _ in 0..<5 {
             do {
                 try await WebDataStores.remove(named: store.dataStoreName)
-                return
+                return true
             } catch {
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
         }
+        return false
     }
 
     // MARK: - The engine page
@@ -168,9 +170,11 @@ final class StoreEngine: NSObject, ImportRunning {
             // Runway takes the app's store imports only with its sign-in (its access token): a Runway without one refuses them.
             guard let token else { throw EngineRefusal("Store imports from the app need a Runway with sign-in turned on.") }
             let reply = try await RunwayExt.post(try RunwayExt.request(server: server, path: path, body: body, token: token))
-            guard reply["status"] as? Int == 401 else { return reply }
-            // Refused before its expiry: renew the token once and ask again. A refused renewal is the end of the app's sign-in,
-            // which the shell handles as it does a refused web page (renewal first, then sign-out).
+            // Only Runway's refusal of the app's own token is worth a renewal (each one rotates the refresh token). A Runway that
+            // doesn't take the app's token on /api/ext/ yet answers with the extension's key refusal: engine.js says so.
+            guard RunwayExt.refusedAppToken(reply) else { return reply }
+            // Renew the token once and ask again. A refused renewal is the end of the app's sign-in, which the shell handles as it
+            // does a refused web page (renewal first, then sign-out).
             let fresh: String
             do {
                 fresh = try await ServerSession.shared.renewedAccessToken(replacing: token)
@@ -413,6 +417,13 @@ enum RunwayExt {
 }
 
 extension RunwayExt {
+    /// Runway refused the app's access token itself (#662's 401 for an app token carries `login`), as opposed to a Runway that
+    /// reads every bearer as the extension's key.
+    static func refusedAppToken(_ reply: [String: Any]) -> Bool {
+        guard reply["status"] as? Int == 401, let data = reply["data"] as? [String: Any] else { return false }
+        return data["login"] != nil
+    }
+
     /// When Runway last imported each store in full, by any means (`POST /api/ext/status`'s `last`): so a store the browser
     /// extension imported this morning isn't imported again by the app. Empty if Runway can't be asked or doesn't say.
     static func lastImports() async -> [StoreID: Date] {
