@@ -24,6 +24,10 @@ A matched transaction has a **receipt** badge on Transactions: click it to see w
 
 It sends pages only to the Runway address you set, and never sees your passwords.
 
+:::note[Without a computer: the iPhone app]
+The [iPhone app](/Runway/start/ios/#store-imports-amazon-target-costco-carta) can run these same imports itself, signed in to each store inside the app, so no browser has to stay open on a computer. It runs the extension's own importers. It hasn't been tried on a phone or against a real store yet, so this extension is still the way to import.
+:::
+
 ## Install
 
 Chrome, Edge, Brave, Arc or any other Chromium browser:
