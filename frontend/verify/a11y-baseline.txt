@@ -22,15 +22,10 @@ flow ai-order-items @ desktop | meta-viewport: meta[name="viewport"] (Zooming an
 flow ai-order-items @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow ai-order-items @ phone | tap-target: a.flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow ai-order-items @ phone | tap-target: a.ml-auto.text-xs | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow ai-order-items @ phone | tap-target: button.absolute.top-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow ai-order-items @ phone | tap-target: button.cursor-pointer.outline-none | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow ai-order-items @ phone | tap-target: button.focus-visible:border-ring.focus-visible:ring-ring/50 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow ai-order-items @ phone | tap-target: button.text-sm.text-muted-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow ai-order-items @ phone | tap-target: input#c*.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow ai-order-items @ phone | tap-target: input.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 flow ai-order-items @ phone | tap-target: select.border-transparent.dark:bg-input | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-flow ai-order-items @ phone | target-size: .text-primary.hover\:underline.h-auto:nth-child(2) (All touch targets must be 24px large, or leave sufficient space) | a close button or inline link under axe's 24 px target size; fix in its own change
-flow ai-order-items @ phone | target-size: .text-primary.hover\:underline.h-auto:nth-child(4) (All touch targets must be 24px large, or leave sufficient space) | a close button or inline link under axe's 24 px target size; fix in its own change
 flow ai-suggest-categories @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow ai-suggest-categories @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 flow ai-suggest-categories @ phone | tap-target: a.flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
@@ -256,16 +251,7 @@ reports @ phone | tap-target: rect.outline-none.focus-visible:stroke-foreground 
 setup @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 setup @ phone | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change
 setup @ phone | tap-target: a.flex.shrink-0 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: button.block.cursor-pointer | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 setup @ phone | tap-target: button.focus-visible:border-ring.focus-visible:ring-ring/50 | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: button.font-medium.text-destructive | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: button.font-medium.text-foreground | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: input#name-demo-card.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: input#name-demo-checking.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: input#name-demo-mortgage.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: input#name-demo-savings.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: input#name-demo-travel.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
-setup @ phone | tap-target: input#name-pl:demo-brokerage.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 setup @ phone | tap-target: input.border-transparent.bg-background | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 setup @ phone | tap-target: select.border-transparent.dark:bg-input | a control under 44 px at phone width; enlarge it in its own change (shared controls are h-9 or smaller)
 transactions @ desktop | meta-viewport: meta[name="viewport"] (Zooming and scaling must not be disabled) | deliberate: the installed iPhone app locks zoom (frontend/index.html, pinned by phone.svelte.test.ts); changing it is a product decision for its own change

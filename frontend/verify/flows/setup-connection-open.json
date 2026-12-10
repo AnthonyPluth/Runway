@@ -1,0 +1,20 @@
+{
+  "name": "setup-connection-open",
+  "page": "setup",
+  "inherits_page_baseline": true,
+  "steps": [
+    {"goto": "#setup/accounts"},
+    {"wait_for": "details[data-connection='plaid:demo-login-2'] [data-status=warn]:has-text('Reconnect')"},
+    {"expect_text": {"selector": "details[data-connection='plaid:demo-login-2'] > summary", "text": "Travel Mastercard ··7731"}},
+    {"expect_text": {"selector": "details[data-connection='plaid:demo-login-1'] > summary", "text": "Rewards Visa ··4092"}},
+    {"click": "details[data-connection='plaid:demo-login-2'] > summary"},
+    {"expect_text": {"selector": "details[data-connection='plaid:demo-login-2'][open]", "text": "Your bank needs you to sign in again"}},
+    {"wait_for": "details[data-connection='plaid:demo-login-2'][open] button:text-is('Reconnect')"},
+    {"scroll_to": "details[data-connection='plaid:demo-login-2'][open]"},
+    {"screenshot": "plaid-login"},
+    {"click": "details[data-connection='simplefin:Sample Card Co'] > summary"},
+    {"wait_for": "details[data-connection='simplefin:Sample Card Co'][open] [role=group]:has-text('Travel Mastercard')"},
+    {"scroll_to": "details[data-connection='simplefin:Sample Card Co'][open]"},
+    {"screenshot": "simplefin-bank"}
+  ]
+}

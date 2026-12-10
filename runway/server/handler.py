@@ -52,7 +52,7 @@ NO_APP_HEADER = ("Blocked a change that didn’t come from Runway’s app (it wa
                  "and try again; if you run Runway behind a proxy, make sure it passes that header on.")
 LOCKED = applock.LOCKED   # (the app lock: runway/applock.py)
 
-# Plaid Link (Settings → Connections) loads its script and iframe from Plaid; nothing else comes from elsewhere.
+# Plaid Link (Settings → Accounts) loads its script and iframe from Plaid; nothing else comes from elsewhere.
 PLAID_ORIGINS = "https://cdn.plaid.com"
 PLAID_API = "https://production.plaid.com https://sandbox.plaid.com"
 
@@ -598,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _extension(self, method: str, path: str) -> None:
         """A call from Runway's browser extension, or from Runway for iPhone importing the same way. The extension
-        carries the key made under Settings → Connections, the app its OAuth access token (_ext_caller): a bearer token,
+        carries the key made under Settings → Accounts, the app its OAuth access token (_ext_caller): a bearer token,
         which a web page can't send on your behalf, so it needs no sign-in or same-site checks. Both get the same
         routes, limits and answers; the route is told which it was (ExtCaller). The app's token opens nothing else
         here but /auth/app-session."""

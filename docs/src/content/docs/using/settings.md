@@ -5,20 +5,29 @@ sidebar:
   order: 9
 ---
 
-Settings has six tabs: **Accounts**, **Connections**, **Categories**, **Rules**, **Notifications** and **Data**. Until a bank is connected it opens on Connections.
+Settings has five tabs: **Accounts**, **Categories**, **Rules**, **Notifications** and **Data**. Accounts holds your bank connections, their accounts and the optional services; links to the old Connections tab open it.
 
-![Runway's Settings page on a desktop: the Connections tab](../../../../../screenshots/setup-desktop.png)
+![Runway's Settings page on a desktop: the Accounts tab](../../../../../screenshots/setup-desktop.png)
 
-## Connections
+## Bank connections
 
-Two ways to connect a bank, one open at a time:
+The **Bank connections** card has a row per connection: the bank's logo, its name, the accounts it brings in (with their last digits when the bank gives them) and a pill saying where it stands: **Synced**, or what needs you in the warning colour (**Reconnect**, **Sync failed**, **Needs attention**, **Counted twice**, **Needs a decision**). Two logins at the same bank (two people's, say) are two rows, told apart by their accounts. Each Plaid connection is a row of its own; SimpleFIN brings in every bank you added at SimpleFIN Bridge with one setup token, and each of those banks is a row.
+
+A row opens to the connection itself, then its accounts, each with everything below under [Accounts](#accounts):
+
+- A Plaid connection says when it was connected and last synced, or what's wrong in a sentence, with **Sync** (or **Reconnect** when the bank wants you to sign in again) and **Remove**. A card it only brings statements for (its transactions come through SimpleFIN) is named there.
+- A SimpleFIN bank says when SimpleFIN last synced and what SimpleFIN said about that bank, with a link to SimpleFIN Bridge (where banks are added and removed) and **Replace the setup token**.
+
+An error shows only on the connection it belongs to: a Plaid connection's problem is on its row, never under SimpleFIN. What SimpleFIN says that names no bank is shown under the rows.
+
+**Connect a bank**, at the foot of the card, opens the two ways to connect one (open to start with until a bank is connected), one open at a time:
 
 - **SimpleFIN** (recommended, about $15 a year): create a setup token in [SimpleFIN Bridge](https://beta-bridge.simplefin.org) and paste it in. The first sync pulls about six months of history, with balances, transactions and investment positions.
 - **Plaid**, with your own developer keys: up to two years of history, and card statements, due dates and loan terms (Plaid Liabilities) where the bank shares them. Banks that sign you in on their own site send you back to `<RUNWAY_PUBLIC_URL>/plaid/oauth`: add that address under Allowed redirect URIs in the Plaid Dashboard.
 
 You can mix the two account by account. Switching an account's source keeps its history; transactions both providers have are matched up so nothing is counted twice.
 
-The optional services live here too: **OpenRouter** or **Ollama** for [AI categorization](/Runway/using/transactions/#ai-categorization) and card lookups, **Realie** for home values, **Finnhub** for real-time prices, **Logo.dev** for merchant and bank logos, and the [browser extension](/Runway/using/browser-extension/) for Amazon, Target, Costco and Carta. A service with an error says **Needs attention** with the problem in a sentence. Keys are hidden as you type and stored encrypted.
+The optional services follow, under **Optional**: **OpenRouter** or **Ollama** for [AI categorization](/Runway/using/transactions/#ai-categorization) and card lookups, **Realie** for home values, **Finnhub** for real-time prices, **Logo.dev** for merchant and bank logos, and the [browser extension](/Runway/using/browser-extension/) for Amazon, Target, Costco and Carta. A service with an error says **Needs attention** with the problem in a sentence. Keys are hidden as you type and stored encrypted.
 
 **Sync** runs once a day at 7 AM in Runway's time zone (`TZ`), late enough for overnight ACH, and whenever you press **Sync now** in the sidebar.
 
@@ -26,7 +35,7 @@ A Plaid connection's sync brings in what Plaid has fetched from the bank by then
 
 ## Accounts
 
-Every account from your banks, with its source, balance and last sync.
+Every account from your banks, under the connection that brings it in, with its source, balance and last sync. Accounts no connection brings in any more (a removed Plaid connection's, say) are under **Other accounts**, with the hidden and deleted ones. A link to an account (an alert on Overview's, say) opens its connection and the account.
 
 - **Rename or hide** an account from its row. A hidden account is left out of lists, totals, the forecast and the investment pages; its transactions are kept.
 - **Use for the forecast** marks the account Overview forecasts.

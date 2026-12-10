@@ -24,6 +24,14 @@ from ..sync import _inv_lock, _sync_lock, bank_configured
 from .recurring import one_time_item, recurring_logos, set_amount
 
 
+def simplefin_warnings(s: dict) -> list[str]:
+    """What SimpleFIN said on the last sync that worked. A sync from before it was kept apart from Plaid's has only the
+    two together: until the next sync, those that aren't Plaid's (each of Plaid's names Plaid) stand in for it."""
+    if s[sk.LAST_SIMPLEFIN_WARNINGS] is not None:
+        return json.loads(s[sk.LAST_SIMPLEFIN_WARNINGS])
+    return [w for w in json.loads(s[sk.LAST_SYNC_WARNINGS] or "[]") if "Plaid" not in w]
+
+
 def api_state(conn, _q, _b):
     last_log = conn.execute(select(SyncLog.at, SyncLog.ok, SyncLog.message).order_by(SyncLog.id.desc()).limit(1)).fetchone()
     # One query, the secrets among them decrypted: one saved under another RUNWAY_SECRET_KEY (a backup made elsewhere)
@@ -51,6 +59,7 @@ def api_state(conn, _q, _b):
         "last_sync_ok": with_offset(s[sk.LAST_SYNC_OK]),
         "last_log": {**dict(last_log), "at": with_offset(last_log["at"], utc=True)} if last_log else None,
         "sync_warnings": json.loads(s[sk.LAST_SYNC_WARNINGS] or "[]"),   # what banks said on that sync
+        "simplefin_warnings": simplefin_warnings(s),   # the part SimpleFIN said
         "last_llm_error": s[sk.LAST_LLM_ERROR],
         "last_backup": with_offset(s[sk.LAST_BACKUP]),   # the last backup downloaded from Settings
         "review_count": conn.execute(select(func.count()).select_from(Transaction)
@@ -147,7 +156,7 @@ def api_override_delete(conn, _q, body):
 # The keys api_state only says are set (when they can be read): the bank connection and the services' API keys.
 SECRETS_SET = (sk.SIMPLEFIN_ACCESS_URL, sk.OPENROUTER_API_KEY, sk.REALIE_API_KEY, sk.FINNHUB_API_KEY, sk.LOGODEV_TOKEN)
 # The settings api_state reads, in one go.
-STATE_SETTINGS = (sk.AI_PROVIDER, sk.OLLAMA_URL, sk.OLLAMA_MODEL, sk.LLM_MODEL, sk.CARD_AI_MODEL, sk.LAST_SYNC_OK, sk.LAST_SYNC_WARNINGS, sk.LAST_LLM_ERROR, sk.LAST_BACKUP,
+STATE_SETTINGS = (sk.AI_PROVIDER, sk.OLLAMA_URL, sk.OLLAMA_MODEL, sk.LLM_MODEL, sk.CARD_AI_MODEL, sk.LAST_SYNC_OK, sk.LAST_SYNC_WARNINGS, sk.LAST_SIMPLEFIN_WARNINGS, sk.LAST_LLM_ERROR, sk.LAST_BACKUP,
                   sk.HORIZON_DAYS, sk.PRIMARY_ACCOUNT, sk.AUTO_AI_ON_SYNC, sk.CHURN_AI_WEB, sk.SETUP_DISMISSED, *SECRETS_SET)
 
 

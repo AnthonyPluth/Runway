@@ -25,7 +25,7 @@ Click a holding's name (tap its row on a phone) for its page: the price, today's
 
 ## Prices
 
-Daily prices come from Yahoo Finance. While the market is open, prices update live; with a free [Finnhub](https://finnhub.io) key (Settings → Connections) they become real-time trades for up to 50 of your stocks and ETFs, with Yahoo for the rest. Live prices re-price the totals and holdings; the charts are the last sync's. "Holdings updated …" turns amber once they're more than two days old.
+Daily prices come from Yahoo Finance. While the market is open, prices update live; with a free [Finnhub](https://finnhub.io) key (Settings → Accounts) they become real-time trades for up to 50 of your stocks and ETFs, with Yahoo for the rest. Live prices re-price the totals and holdings; the charts are the last sync's. "Holdings updated …" turns amber once they're more than two days old.
 
 ## How it's worked out
 
