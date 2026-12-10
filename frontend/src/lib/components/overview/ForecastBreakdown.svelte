@@ -53,10 +53,13 @@
         <div class="flex items-baseline justify-between gap-3 border-t border-border py-2.5 font-semibold">
           <dt>Balance on {fmtDate(fc.dates.at(-1) ?? fc.today)}</dt><dd>{fmt(end)}</dd>
         </div>
+        <!-- No account in the forecast: the server sends no low. -->
+        {#if fc.low}
         <div class="flex items-baseline justify-between gap-3 border-t border-border py-2.5">
           <dt class="text-muted-foreground">Lowest on the way · {fmtDate(fc.low.date)}</dt>
           <dd class={fc.low.balance < 0 ? "font-medium text-destructive" : undefined}>{fmt(fc.low.balance)}</dd>
         </div>
+        {/if}
       </dl>
 
       {#if fc.events.length}

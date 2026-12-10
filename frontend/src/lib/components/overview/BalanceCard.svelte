@@ -19,7 +19,7 @@
 
   const span = (d: number) => (d === 180 ? "6 months" : `${d} days`);
   const short = (d: number) => (d % 30 === 0 ? `${d / 30}M` : `${d}D`);
-  const lowWhen = (f: Overview) => (f.low.date === f.today ? "today" : relDay(f.low.date, f.today));
+  const lowWhen = (f: Overview) => (f.low?.date === f.today ? "today" : relDay(f.low?.date ?? f.today, f.today));
 
   // "Left out: Mortgage and Utilities, which recurring items already cover; Medical, whose account isn't in the forecast."
   function budgetSkipped(skipped: { category: string; reason: string }[]): string {
@@ -47,7 +47,7 @@
   const low = $derived(fc.low);
   const lowBad = $derived(!!low && low.balance < 0);
   const allChecking = $derived(fc.accounts.length > 0 && fc.accounts.every((a) => a.kind === "checking"));
-  const lowEvents = $derived(fc.events.filter((e) => e.date === low.date && e.amount < 0).sort((a, b) => a.amount - b.amount));
+  const lowEvents = $derived(fc.events.filter((e) => e.date === low?.date && e.amount < 0).sort((a, b) => a.amount - b.amount));
   const nextIn = $derived(fc.events.find((e) => e.amount > 0 && e.date > fc.today));
   const asOf = $derived(balanceAsOf(fc.accounts.map((a) => a.balance_date), fc.today, app.state?.last_sync_ok));
   const hasPending = $derived(Math.abs(fc.accounts.reduce((t, a) => t + (a.pending ?? 0), 0)) >= 0.005);

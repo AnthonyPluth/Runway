@@ -129,6 +129,15 @@ describe("Overview", () => {
     expect(await screen.findByRole("link", { name: /No account to forecast yet/ })).toHaveAttribute("href", "/#overview?forecast");
   });
 
+  it("opens What the forecast counts when no account is in the forecast (the server sends no low)", async () => {
+    serve(() => fc({ accounts: [], total: [], events: [], low: null }));
+    render(Overview);
+    await openCounts();
+    const sheet = await screen.findByRole("dialog", { name: "What the forecast counts" });
+    expect(within(sheet).getByText(/^Balance today$/)).toBeInTheDocument();
+    expect(within(sheet).queryByText(/Lowest on the way/)).not.toBeInTheDocument();
+  });
+
   it("says how much of the balance is pending", async () => {
     serve(() => fc({ accounts: [{ ...fc().accounts[0], balance: 625, pending: -375 }] }));
     const { unmount } = render(Overview);

@@ -195,7 +195,8 @@ export interface Overview {
   today: string;
   dates: string[];
   total: number[];
-  low: { date: string; balance: number };
+  /** null when no account is in the forecast. */
+  low: { date: string; balance: number } | null;
   /** balance: the bank's posted balance plus what's pending on the account (pending, money out negative). */
   /** `spend`: what the budgets paid from the account take out each day it's on the chart (date → amount, positive), on
    *  banking days. It's in the balances, but not an event. */
