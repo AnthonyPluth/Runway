@@ -373,7 +373,8 @@ enum RunwayExt {
     /// `/api/ext/` and a plain path after it: no query, no `..`, no second slash run, nothing to send it to another host.
     static func allows(_ path: String) -> Bool {
         guard path.hasPrefix("/api/ext/"), !path.contains(".."), !path.contains("//") else { return false }
-        return path.dropFirst("/api/ext/".count).allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "/" || $0 == "_" || $0 == "-") }
+        let route = path.dropFirst("/api/ext/".count)
+        return !route.isEmpty && route.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "/" || $0 == "_" || $0 == "-") }
     }
 
     static func request(server: URL, path: String, body: [String: Any], token: String?) throws -> URLRequest {
