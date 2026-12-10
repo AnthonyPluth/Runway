@@ -27,12 +27,14 @@ Once the server supports it, the app is the built-in client `rwc_runway_ios`, wi
 
 Each time the app opens, it calls `POST /auth/app-session` with its access token, and your server gives the app's web view a normal web session. Everything else is the web app itself, as in a browser, with one exception: the [app lock](/Runway/start/deployment/) can't be used in the app. It needs a passkey, and iOS lets an app's web view use passkeys only for websites named in the app's own associated domains, which can't name your server. The app lock is per device, so a lock you turned on in Safari doesn't apply to the app (and doesn't stop it); the phone's own lock is what guards the app.
 
+The same token also opens the store imports the [browser extension](/Runway/using/browser-extension/) uses (`/api/ext/*`), for the app's own imports from Amazon, Target, Costco and Carta, and nothing else; a proxy in front of Runway must let those calls through, as it does for the extension.
+
 ## Store imports (Amazon, Target, Costco, Carta)
 
 The app can do what the [browser extension](/Runway/using/browser-extension/) does, without a computer: it reads your Amazon, Target and Costco orders and your Carta grants with your sign-in to each store, and sends them to your Runway, which reads them exactly as it reads the extension's.
 
 :::caution[Not tried on a phone yet]
-None of the store imports has run on a phone or against a real store yet: they are built and unit-tested in CI only. Bot checks at Costco and Amazon are the main unknown. Until they have been tried on a phone (through TestFlight), keep the extension for your imports. They also need a Runway with sign-in turned on, and a server change that lets the app's sign-in call the extension's routes (`/api/ext/`), which no release has yet.
+None of the store imports has run on a phone or against a real store yet: they are built and unit-tested in CI only. Bot checks at Costco and Amazon are the main unknown. Until they have been tried on a phone (through TestFlight), keep the extension for your imports. They also need a Runway with sign-in turned on, of a version that takes the app's sign-in on the extension's routes (`/api/ext/`); an older one makes the Stores card say Runway needs an update.
 :::
 
 In the app, open **Settings → Connections**: the **Stores** card (shown only in the app) lists each store with its state, **Sign in**, **Import now** and **Sign out**, and how often Carta is read.

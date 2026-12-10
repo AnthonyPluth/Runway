@@ -24,9 +24,10 @@ A matched transaction has a **receipt** badge on Transactions: click it to see w
 
 It sends pages only to the Runway address you set, and never sees your passwords.
 
-:::note[Without a computer: the iPhone app]
-The [iPhone app](/Runway/start/ios/#store-imports-amazon-target-costco-carta) can run these same imports itself, signed in to each store inside the app, so no browser has to stay open on a computer. It runs the extension's own importers. It hasn't been tried on a phone or against a real store yet, so this extension is still the way to import.
-:::
+[Runway for iPhone](/Runway/start/ios/#store-imports-amazon-target-costco-carta) can do these imports instead, signed in to each store inside the app so no browser has to stay open on a computer, and to Runway as you rather than with a key (it's connected and
+disconnected like an assistant: see [AI assistants](/Runway/using/mcp/#connecting)). When it did a store's last import,
+Settings says so: **imported … with Runway for iPhone**. It asks you to sign in to a store itself, so no notification is
+sent for it. It runs the extension's own importers. It hasn't been tried on a phone or against a real store yet, so this extension is still the way to import.
 
 ## Install
 
@@ -73,8 +74,8 @@ Chromium so far.
 ## If Runway is behind a sign-in proxy
 
 The extension signs its calls with the key rather than a sign-in, so a proxy in front of Runway (Authelia, Cloudflare
-Access, …) must let `/api/ext/*` through to Runway. Runway checks the key on every one of those calls. What the key
-can do is what the extension does: bring in orders and Carta grants, which Runway then matches to your card
+Access, …) must let `/api/ext/*` through to Runway (Runway for iPhone's imports use the same calls). Runway checks the
+key, or the app's sign-in, on every one of those calls. What the key can do is what the extension does: bring in orders and Carta grants, which Runway then matches to your card
 transactions (setting their category and splits) and to your equity; it can't read your finances, settings or bank
 connections.
 
