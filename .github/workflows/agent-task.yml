@@ -26,7 +26,7 @@ jobs:
       contents: write          # push the agent's branch
       pull-requests: write     # open the draft pull request
       issues: write            # remove the start label and comment the run's link
-    uses: AnthonyPluth/fleet/.github/workflows/agent-task.yml@0ad4efba7e0c50ebbdc10830de8100ac01834659   # v7.3.0
+    uses: AnthonyPluth/fleet/.github/workflows/agent-task.yml@46ec842b02204ad2dec391ee5250414e6985af32   # v7.4.0
     with:
       default-model: sonnet        # an issue's Model section overrides it (CLAUDE.md's model routing)
       setup: make setup        # what `make check` needs
