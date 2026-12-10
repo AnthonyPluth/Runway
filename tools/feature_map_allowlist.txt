@@ -1,7 +1,6 @@
 # Routes that have no test yet, as "METHOD /path" (see tools/feature_map.py). `make check` fails for a route with no
 # test that isn't here, and for a line here whose route has a test or is gone: this list only shrinks. Add a test and
 # delete its line; never add a line for a new route.
-GET /api/equity
 GET /api/investments
 GET /api/logodev/status
 GET /api/month_pace

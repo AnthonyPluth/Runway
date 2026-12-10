@@ -43,6 +43,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `Dismiss `, `Show dismissed`, `Show again `.
 - **Drive it:** `tools/control flow overview-dismiss`; or `make verify PAGES="overview-dismiss"`.
 
+#### `settings-stores`
+
+- **Starts at:** `#overview`; goes to: `#setup/connections`.
+- **Widths:** phone, desktop.
+- **Expects to see:** `38 orders · 4 newly matched`, `Needs sign-in`, `Reading Costco receipts, 2 of 6…`, `Not set up`.
+- **Drive it:** `tools/control flow settings-stores`; or `make verify PAGES="settings-stores"`.
+
 #### `simplefin-connect-phone`
 
 - **Starts at:** `#overview`; goes to: `#setup/connections`, `#setup/accounts`.
@@ -93,7 +100,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#transactions`.
 - **Widths:** phone.
-- **Touches:** `Show upcoming`, `/^Show all \d+/`.
+- **Touches:** `All activity`, `Show upcoming`, `/^Show all \d+/`.
 - **Expects to see:** `Charged so far`.
 - **Drive it:** `tools/control flow card-projection-open-phone`; or `make verify PAGES="card-projection-open-phone"`.
 
@@ -101,7 +108,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#transactions`.
 - **Widths:** desktop.
-- **Touches:** `/^Show all \d+/`.
+- **Touches:** `All activity`, `/^Show all \d+/`.
 - **Expects to see:** `Charged so far`.
 - **Drive it:** `tools/control flow card-projection-open`; or `make verify PAGES="card-projection-open"`.
 
@@ -143,7 +150,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#transactions`; goes to: `#review`.
 - **Widths:** desktop.
-- **Touches:** `Details for `, `Delete transaction`, `Cancel`.
+- **Touches:** `Delete transaction`, `Cancel`.
 - **Expects to see:** `A later bank sync may bring it back.`.
 - **Drive it:** `tools/control flow transactions-delete-details`; or `make verify PAGES="transactions-delete-details"`.
 
@@ -151,7 +158,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#transactions`; goes to: `#review`.
 - **Widths:** phone.
-- **Touches:** `Details for `, `Delete transaction`, `Cancel`.
+- **Touches:** `Delete transaction`, `Cancel`.
 - **Expects to see:** `A later bank sync may bring it back.`.
 - **Drive it:** `tools/control flow transactions-delete-phone`; or `make verify PAGES="transactions-delete-phone"`.
 

@@ -1,0 +1,17 @@
+{
+  "name": "settings-stores",
+  "page": "overview",
+  "fake_stores": true,
+  "inherits_page_baseline": true,
+  "steps": [
+    { "goto": "#setup/connections" },
+    { "wait_for": "[data-store=costco]" },
+    { "expect_text": { "selector": "[data-store=amazon]", "text": "38 orders · 4 newly matched" } },
+    { "expect_text": { "selector": "[data-store=target]", "text": "Needs sign-in" } },
+    { "expect_text": { "selector": "[data-store=costco]", "text": "Reading Costco receipts, 2 of 6…" } },
+    { "expect_text": { "selector": "[data-store=carta]", "text": "Not set up" } },
+    { "scroll_to": "[data-store=target]" },
+    { "screenshot": "states" },
+    { "goto": "#overview" }
+  ]
+}

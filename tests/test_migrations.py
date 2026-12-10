@@ -14,7 +14,7 @@ from runway import oidc
 from runway.storage import db, schema
 from runway.storage.models import (Account, CardStatement, Category, ChurnBenefit, ChurnCard, ChurnRate, ChurnScore,
                                    ChurnTask, ChurnWish, DeletedAccount, DeletedCharge, InvAccount, LoanTerms, ManualStatement,
-                                   MonthBudget, PlaidItem, Recurring, Rule, Setting, Transaction)
+                                   MonthBudget, Recurring, Rule, Setting, Transaction)
 from tests.shared import database_path, scratch_dir
 
 
@@ -628,6 +628,76 @@ class MigrationTests(unittest.TestCase):
             command.downgrade(db.alembic_config(c), "0048")
             self.assertEqual(c.execute(select(func.count()).select_from(schema.retail_charges)).scalar(), len(left))
 
+    def test_0050_drops_the_plaid_refresh_switch_and_its_setting(self):
+        from alembic import command
+        db.init(self.path)
+        cols = lambda c: {col["name"] for col in sa.inspect(c).get_columns("plaid_items")}
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0049")
+        with db.engine(self.path).begin() as c:
+            self.assertLessEqual({"refresh", "refresh_failures", "refresh_paused", "refresh_paused_at"}, cols(c))
+            c.exec_driver_sql("INSERT INTO plaid_items(item_id, access_token, institution_name, products, cursor, refresh, "
+                              "refresh_failures, refresh_paused, refresh_paused_at) VALUES "
+                              "('bank', 't1', 'Bank', 'transactions', 'cur-1', 1, 3, 'Plaid: no (X)', '2026-09-01 10:30:00'), "
+                              "('cards', 't2', 'Cards', 'transactions', NULL, 0, 0, NULL, NULL)")
+            c.exec_driver_sql("INSERT INTO plaid_accounts(plaid_account_id, item_id, type) VALUES "
+                              "('b1', 'bank', 'depository'), ('c1', 'cards', 'credit')")
+            c.exec_driver_sql("INSERT INTO settings(key, value) VALUES ('last_plaid_refresh', '2026-09-25T06:30:00'), "
+                              "('last_plaid_bank_sync', '2026-09-25T07:00:00')")
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:
+            self.assertFalse({"refresh", "refresh_failures", "refresh_paused", "refresh_paused_at"} & cols(c))
+            self.assertEqual(c.exec_driver_sql("SELECT item_id, institution_name, products, cursor FROM plaid_items "
+                                               "ORDER BY item_id").fetchall(),
+                             [("bank", "Bank", "transactions", "cur-1"), ("cards", "Cards", "transactions", None)])
+            self.assertEqual(c.exec_driver_sql("SELECT key, value FROM settings WHERE key IN ('last_plaid_refresh', 'last_plaid_bank_sync')").fetchall(),
+                             [("last_plaid_bank_sync", "2026-09-25T07:00:00")])   # the daily sync's own time stays
+        with db.engine(self.path).begin() as c:   # and back down: the switch again, set as 0047 sets it
+            command.downgrade(db.alembic_config(c), "0049")
+            self.assertEqual(c.exec_driver_sql("SELECT item_id, refresh, refresh_failures, refresh_paused FROM plaid_items "
+                                               "ORDER BY item_id").fetchall(), [("bank", 1, 0, None), ("cards", 0, 0, None)])
+
+    def test_0051_ties_a_session_to_the_iphone_apps_grant_and_it_goes_with_the_grant(self):
+        from alembic import command
+        db.init(self.path)
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0050")
+        with db.engine(self.path).begin() as c:
+            self.assertNotIn("grant_id", {col["name"] for col in sa.inspect(c).get_columns("auth_sessions")})
+            c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
+                              "VALUES ('h1', 'u1', 'me@example.com', 1, 2)")
+            c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, created) "
+                              "VALUES ('dev_1', 'h1', 'Y3JlZA', 'a2V5', -7, 60, 1)")
+            c.exec_driver_sql("INSERT INTO oauth_grants(id, client_id, sub, email, scope, resource, created) "
+                              "VALUES (7, 'rwc_runway_ios', 'u1', 'me@example.com', 'app', 'https://runway.example/app', 1)")
+        db.migrate(self.path)   # as Runway starts: on SQLite, foreign keys off while auth_sessions is made again
+        self.assertEqual(drift(self.path), [])
+        with db.session(self.path) as conn:
+            s = schema.auth_sessions
+            self.assertEqual(conn.execute(select(s.c.token_hash, s.c.grant_id)).fetchall(), [("h1", None)])   # sign-ins stay, as browsers'
+            self.assertEqual(conn.execute(select(schema.app_locks.c.session)).scalar(), "h1")                 # with their locks
+            conn.execute(insert(s).values(token_hash="h2", sub="u1", email="me@example.com", created=1, expires=2, grant_id=7))
+            with self.assertRaises(sa.exc.IntegrityError):   # a session belongs to a grant that's there
+                with conn.sa.begin_nested():
+                    conn.execute(insert(s).values(token_hash="h3", sub="u1", created=1, expires=2, grant_id=99))
+            conn.execute(sa.delete(schema.oauth_grants).where(schema.oauth_grants.c.id == 7))   # and goes with it
+            self.assertEqual(conn.execute(select(s.c.token_hash)).scalars(), ["h1"])
+            conn.execute(insert(schema.oauth_grants).values(id=8, client_id="rwc_runway_ios", scope="app", resource="r", created=1))
+            conn.execute(insert(s).values(token_hash="h4", sub="u1", created=1, expires=2, grant_id=8))
+            conn.execute(insert(schema.app_locks).values(id="dev_4", session="h4", credential_id="Y3JlZA", public_key="a2V5",
+                                                         alg=-7, idle=60, created=1.0))
+        with db.engine(self.path).connect() as c:   # and back down: the app's sessions end, with their locks
+            if c.dialect.name == "sqlite":
+                c.exec_driver_sql("PRAGMA foreign_keys=OFF")   # as db.migrate does
+                c.commit()
+            c.begin()
+            command.downgrade(db.alembic_config(c), "0050")
+            self.assertNotIn("grant_id", {col["name"] for col in sa.inspect(c).get_columns("auth_sessions")})
+            self.assertEqual(c.exec_driver_sql("SELECT token_hash FROM auth_sessions").fetchall(), [("h1",)])
+            self.assertEqual(c.exec_driver_sql("SELECT id FROM app_locks").fetchall(), [("dev_1",)])
+
     def test_0047_plaid_refresh_switch_from_the_accounts_already_stored(self):
         from alembic import command
         db.init(self.path)
@@ -642,12 +712,10 @@ class MigrationTests(unittest.TestCase):
                               "('b1', 'bank', 'credit'), ('b2', 'bank', 'depository'), "   # a card and a checking account
                               "('c1', 'cards', 'credit'), ('c2', 'cards', 'credit'), "     # cards only
                               "('o1', 'odd', NULL)")                                        # Plaid didn't say
-        with db.engine(self.path).begin() as c:
-            command.upgrade(db.alembic_config(c), "head")
-        self.assertEqual(drift(self.path), [])
-        with db.session(self.path) as conn:
-            got = {r[0]: tuple(r[1:]) for r in conn.execute(select(
-                PlaidItem.item_id, PlaidItem.refresh, PlaidItem.refresh_failures, PlaidItem.refresh_paused, PlaidItem.refresh_paused_at))}
+        with db.engine(self.path).begin() as c:   # to 0047 only: 0050 drops these columns again
+            command.upgrade(db.alembic_config(c), "0047")
+            got = {r[0]: tuple(r[1:]) for r in c.exec_driver_sql(
+                "SELECT item_id, refresh, refresh_failures, refresh_paused, refresh_paused_at FROM plaid_items")}
             self.assertEqual(got, {"bank": (1, 0, None, None), "cards": (0, 0, None, None), "empty": (None, 0, None, None),
                                    "inv": (None, 0, None, None), "odd": (1, 0, None, None)})
         with db.engine(self.path).begin() as c:   # and back down, the connections as they were
@@ -667,8 +735,7 @@ class MigrationTests(unittest.TestCase):
                               "VALUES ('h1', 'u1', 'me@example.com', 1, 2)")
             c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, unlocked_until, "
                               "created) VALUES ('dev_1', 'h1', 'Y3JlZA', 'a2V5', -7, 60, 5.5, 1)")
-        with db.engine(self.path).begin() as c:
-            command.upgrade(db.alembic_config(c), "head")
+        db.migrate(self.path)   # as Runway starts: foreign keys off on SQLite while 0051 makes auth_sessions again
         self.assertEqual(drift(self.path), [])
         with db.session(self.path) as conn:
             row = conn.execute(select(schema.app_locks)).fetchone()

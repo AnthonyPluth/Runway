@@ -63,9 +63,6 @@ export interface PlaidItem {
   /** Each kind of sync that reads the connection, with its own last time (the investments side is the holdings sync). */
   sides?: Partial<Record<"bank" | "investments", { last_sync: string | null; error: string | null }>>;
   accounts: PlaidAccount[];
-  /** Whether Runway asks Plaid to refresh its transactions before the daily sync (only a connection with transactions),
-   *  and, when that stopped after failing several times in a row, Plaid's reason and when (UTC). */
-  refresh?: boolean; refresh_paused?: string | null; refresh_paused_at?: string | null;
   candidates?: { id: string; name: string; display_name?: string | null; balance?: number | null; linked_to?: string | null }[];
 }
 /** What SimpleFIN sends for an investment account (Settings' diagnostics). */
@@ -77,7 +74,8 @@ export interface PlaidStatus {
   simplefin_connected: boolean; simplefin_last_sync: string | null; simplefin_seen: SimplefinSeen[];
 }
 
-interface StoreStatus { name: string; last?: string | null; orders: number; read: number; matched: number; unmatched: number }
+/** `via` "app": the last complete import (`last`) was Runway for iPhone's; nothing: the browser extension's. */
+interface StoreStatus { name: string; last?: string | null; via?: "app" | null; orders: number; read: number; matched: number; unmatched: number }
 export interface RecentOrder {
   id: string; retailer: string; order_number: string; channel?: string | null; placed?: string | null; total?: number | null;
   details?: number; items?: number; charges?: number; matched?: number;
@@ -91,7 +89,8 @@ export interface RetailStatus {
 /** GET /api/equity (only the Carta part) */
 export interface CartaStatus {
   env: string; client_id?: string | null; has_secret: boolean; connected: boolean; last_sync?: string | null; last_error?: string | null;
-  web_last?: string | null; web_error?: string | null; web_capture?: boolean;
+  /** `web_via` "app": that last read (`web_last`) was Runway for iPhone's; nothing: the browser extension's. */
+  web_last?: string | null; web_via?: "app" | null; web_error?: string | null; web_capture?: boolean;
 }
 
 type PushPrefs = Record<string, boolean | number>;

@@ -27,6 +27,15 @@
       }
     },
     {
+      "scroll_to": "[data-tx] >> nth=40"
+    },
+    {
+      "expect_above": {
+        "selector": "[data-review-bar]",
+        "above": "nav[aria-label=Main][class*=fixed]"
+      }
+    },
+    {
       "screenshot": "bar"
     }
   ]

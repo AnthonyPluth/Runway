@@ -8,6 +8,7 @@ import html
 from http.cookies import SimpleCookie
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -28,7 +29,7 @@ from .common import (NOT_READ, ApiError, BadJson, Response, _current, body_etag,
                      server_error)
 from .oauth_http import OAUTH_METADATA, OAUTH_PUBLIC
 from .sync import background_sync
-from .api.retail import EXT_ROUTES, MAX_EXT_BODY
+from .api.retail import EXT_ROUTES, MAX_EXT_BODY, ExtCaller, key_owner
 
 # Files anyone may fetch: the sign-in pages' look, and what a phone needs to install Runway (it fetches the manifest
 # without cookies). None of them hold any data.
@@ -36,10 +37,13 @@ PUBLIC_FILES = {"/page.css", "/logo.svg", "/logo-180.png", "/fonts/Geist-Variabl
                 "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"}
 
 MAX_JSON_BODY = 1024 * 1024          # API requests are small; anything bigger is refused before it's read
+APP_SESSION_SECONDS = 86400          # the iPhone app's web session (POST /auth/app-session): a day, never renewed
 REQUEST_TIMEOUT = 60                 # seconds a client may stall while sending or receiving (slow-client protection)
 HEADER_DEADLINE = 30                 # seconds to send the request line and headers in all, however it's trickled in
 MIN_BODY_RATE = 16 * 1024            # bytes a second a request body must average, on top of REQUEST_TIMEOUT
 MAX_CONCURRENT_REQUESTS = 64
+# An OAuth access token in an /api/ext/ call: checked only as Runway for iPhone's, never as the extension's key (_ext_caller)
+APP_BEARER = re.compile(rf"Bearer\s+{re.escape(mcp_oauth.ACCESS_PREFIX)}\S*", re.I)
 
 # Why a change was refused (the CSRF checks), shown as the app's error message: what was refused, and the usual fix.
 NOT_SAME_SITE = ("Blocked a request that didn’t come from Runway’s own address. If you run Runway behind a proxy, check "
@@ -66,7 +70,7 @@ def content_security_policy(nonce: str | None = None) -> str:
             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
-AUTH_PATHS = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/signed-out"}
+AUTH_PATHS = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/signed-out", "/auth/app-session"}
 
 
 def trace_name(path: str) -> str:
@@ -267,11 +271,46 @@ class Handler(BaseHTTPRequestHandler):
             return {"name": None, "email": None, "local": True}
         token = self._cookie("runway_session")
         with db.session() as conn:
-            user = oidc.session_user(conn, token)
+            user = oidc.session_user(conn, token, cut_off=mcp_oauth.revoke_grant)
             if user and token and renew and (max_age := oidc.renew_session(conn, token)):
                 self._set_cookies.append(self._cookie_header("runway_session", token, max_age))
         self._session_key = oidc.session_key(token) if user else None   # what this session's app lock is kept under
         return user
+
+    def _app_session(self) -> None:
+        """POST /auth/app-session from Runway for iPhone: its OAuth access token (Authorization: Bearer, for the app's
+        own resource and scope: mcp_oauth.app_grant; an assistant's never is) for a web session for whoever approved
+        it, which the app puts in its web view. The session is a sign-in's like any other (the same cookie) but tied
+        to the grant (it ends with it) and lasting APP_SESSION_SECONDS, never renewed: the app asks for a new one each
+        time it opens, which replaces the grant's earlier one and takes over its app lock, locked (oidc.create_session).
+
+        Like every change, it needs X-Runway: 1 (a page on another site can't send that without CORS approval, which
+        Runway never gives) and passes the same-site check: the app sends no Origin, and a browser would need CORS
+        approval to send the Authorization header anyway. The token is the credential, never a cookie, so it can't be
+        forged across sites. 401 with no sign-in of Runway's own (OIDC off), no OAuth issuer, or a token that isn't a
+        live one of the app's; one whose approver may no longer sign in also ends its grant (mcp_oauth.access_grant)."""
+        if self.headers.get("X-Runway") != "1":
+            return self._json(403, {"error": NO_APP_HEADER})
+        if (n := self._body_length(mcp_oauth.MAX_BODY)) is None:
+            return None
+        if n:
+            self._read_body(n)   # nothing in it is used; read, so the connection's next request starts clean
+        iss = mcp_oauth.issuer(self.headers.get("Host"))
+        made = None
+        if iss is not None and oidc.enabled():
+            with db.session() as conn:
+                grant = mcp_oauth.app_grant(conn, self.headers.get("Authorization"), iss)
+                name = oidc.user_name(conn, grant["sub"]) if grant is not None else None
+            if grant is not None:
+                with db.session() as conn:   # a transaction of its own, which create_session starts (see there)
+                    made = oidc.create_session(conn, grant["sub"], grant["email"], name, APP_SESSION_SECONDS, grant["id"])
+        if made is None:
+            self.close_connection = True
+            return self._json(401, {"error": "Sign in to Runway again.", "login": "/auth/login"})
+        token, max_age = made
+        self._set_cookies.append(self._cookie_header("runway_session", token, max_age))
+        self._json(200, {"name": "runway_session", "value": token, "max_age": max_age,
+                         "secure": bool(oidc.config()["secure_cookie"])})
 
     def _locked(self, method: str, path: str) -> bool:
         """Whether this session's app lock refuses this request (runway/applock.py). A request the web app makes while
@@ -415,9 +454,18 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _logout(self) -> None:
-        """POST /auth/logout from the app: end the session and say where to go next (the provider's sign-out page)."""
+        """POST /auth/logout from the app: end the session and say where to go next (the provider's sign-out page).
+        Signing out in Runway for iPhone's web view (a session its grant made) signs the app out: the grant ends, with
+        its tokens and sessions (mcp_oauth.revoke_grant), and it goes to the signed-out page, not the provider's (the
+        app's web view never signed in there)."""
+        token = self._cookie("runway_session")
         with db.session() as conn:
-            target = oidc.logout(conn, self._cookie("runway_session")) if oidc.enabled() else "/"
+            grant_id = oidc.session_grant(conn, token) if oidc.enabled() else None
+            if grant_id is not None:
+                mcp_oauth.revoke_grant(conn, grant_id, "signed_out")
+                target = "/auth/signed-out"
+            else:
+                target = oidc.logout(conn, token) if oidc.enabled() else "/"
         body = json.dumps({"redirect": target}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -434,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b"ok", "text/plain")
         if not self._host_ok():
             return self._send(403, b"Runway doesn't recognise this address. Add it to RUNWAY_ALLOWED_HOSTS.", "text/plain")
-        if url.path.startswith("/api/ext/"):   # the browser extension: its own key instead of a sign-in
+        if url.path.startswith("/api/ext/"):   # the browser extension (its key) or Runway for iPhone (its token): no sign-in
             return self._extension(method, url.path)
         if url.path == "/mcp":   # MCP over HTTP, served here: an OAuth access token instead of a sign-in
             return self._mcp_rpc(method)
@@ -444,6 +492,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": NOT_SAME_SITE})
         if url.path.startswith("/auth/") and method == "GET" and self._auth_routes(url):
             return
+        if url.path == "/auth/app-session":   # Runway for iPhone: its OAuth token for a web session
+            return self._app_session() if method == "POST" else self._send(405, b"", "text/plain", extra={"Allow": "POST"})
         if url.path == "/auth/logout" and method == "POST":
             if self.headers.get("X-Runway") != "1":
                 return self._json(403, {"error": NO_APP_HEADER})
@@ -526,18 +576,40 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(502, "Carta wasn't connected", str(e), ("/#setup/connections", "Back to Settings"))
         self._redirect("/#networth")
 
+    def _ext_caller(self) -> tuple[ExtCaller | None, dict | None]:
+        """Who an /api/ext/ call is from, or the 401's reply. An OAuth access token (rwa_...) is checked only as Runway
+        for iPhone's (mcp_oauth.app_grant: live, the app's resource and scope, its approver still allowed in, with
+        sign-in and an OAuth issuer, as POST /auth/app-session asks), never as the extension's key, so an assistant's
+        token (for /mcp) is refused here. Anything else is the extension's key (retail.token_check), as it always was.
+        A grant whose approver may no longer sign in is revoked (mcp_oauth.access_grant), and that's saved with the
+        refusal (the session commits)."""
+        sent = self.headers.get("Authorization")
+        with db.session() as conn:
+            if APP_BEARER.fullmatch((sent or "").strip()):
+                iss = mcp_oauth.issuer(self.headers.get("Host"))
+                grant = mcp_oauth.app_grant(conn, sent, iss) if oidc.enabled() and iss is not None else None
+                if grant is None:
+                    return None, {"error": "Sign in to Runway again.", "login": "/auth/login"}
+                return ExtCaller("app", grant["sub"]), None
+            refused = retail.token_check(conn, sent)
+            if refused:
+                return None, {"error": retail.REFUSALS[refused]}
+            return ExtCaller("key", key_owner(conn)), None
+
     def _extension(self, method: str, path: str) -> None:
-        """A call from Runway's browser extension. It carries the key made under Settings → Connections (a bearer
-        token, which a web page can't send on your behalf), so it needs no sign-in or same-site checks."""
+        """A call from Runway's browser extension, or from Runway for iPhone importing the same way. The extension
+        carries the key made under Settings → Connections, the app its OAuth access token (_ext_caller): a bearer token,
+        which a web page can't send on your behalf, so it needs no sign-in or same-site checks. Both get the same
+        routes, limits and answers; the route is told which it was (ExtCaller). The app's token opens nothing else
+        here but /auth/app-session."""
         self._ext_call = True
         fn = EXT_ROUTES.get(path)
         if method != "POST" or not fn:
             return self._json(404, {"error": "Not found"})
-        with db.session() as conn:
-            refused = retail.token_check(conn, self.headers.get("Authorization"))
-        if refused:
+        caller, refused = self._ext_caller()
+        if caller is None:
             self.close_connection = True
-            return self._json(401, {"error": retail.REFUSALS[refused]})
+            return self._json(401, refused)
         try:
             body = self._read_json(MAX_EXT_BODY, {})
         except BadJson:
@@ -548,7 +620,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "Bad JSON"})
         try:
             with db.session() as conn:
-                result = fn(conn, body)
+                result = fn(conn, body, caller)
             return self._json(200, result)   # once it's saved, so the extension's next call sees it
         except RecursionError:   # a page nested deeper than anything a store sends
             return self._json(400, {"error": "Bad JSON"})

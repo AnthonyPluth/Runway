@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditVisit, inheritedWhere, inheritProblems, readBaseline, visitProblems } from "./a11y.mjs";
 import { BANK_MODES, readFakes, setBankMode } from "./fakes.mjs";
+import { installFakeStores } from "./fake-stores.mjs";
 import { runPool, startServer } from "./jobs.mjs";
 
 // The phone is an iPhone 17 Pro Max (440×956 CSS pixels). A page or flow is shot at phone and desktop only, which is what
@@ -263,6 +264,7 @@ export function flowProblems(flow) {
     const listed = Array.isArray(flow.expected_errors) ? flow.expected_errors : [null];
     if (listed.length !== expectedErrors(flow).length) out.push('expected_errors is a list of "<METHOD> <path> <status>", the status 500 or more ("POST /api/sync 502")');
   }
+  if (flow?.fake_stores !== undefined && typeof flow.fake_stores !== "boolean") out.push("fake_stores is true or false");
   if (flow?.signed_in !== undefined && typeof flow.signed_in !== "boolean") out.push("signed_in is true or false");
   if (flow?.page !== undefined && !PAGES.includes(flow.page)) out.push(`unknown page ${flow.page}`);
   out.push(...inheritProblems(flow, PAGES, DEFAULT_VIEWPORTS));
@@ -500,7 +502,7 @@ async function cacheCheck(page, base) {
 /** A new browser context made ready the way every visit is (control.mjs's session too): the browser's clock at the frozen
  *  `day` (fixed, or running from it when the visit `moves` it itself), the app's minute timers off (unless it `moves`),
  *  PAGE_STYLE in every page from the start and holdLayout. */
-export async function prepareContext(ctx, { day, moves = false } = {}) {
+export async function prepareContext(ctx, { day, moves = false, fakeStores = false } = {}) {
   // The device cache check moves the clock itself (setSystemTime), so it gets a running one; every other visit's clock is
   // fixed, so a time of day ("as of 12:00:18 PM") doesn't change from one run to the next.
   if (day) await (moves ? ctx.clock.install({ time: frozenTime(day) }) : ctx.clock.setFixedTime(frozenTime(day)));
@@ -518,6 +520,8 @@ export async function prepareContext(ctx, { day, moves = false } = {}) {
     globalThis.document.addEventListener("DOMContentLoaded", () => globalThis.document.head.append(style));
   }, PAGE_STYLE);
   await ctx.addInitScript(holdLayout);
+  // A flow with "fake_stores": the iPhone app's native bridge, answering with one canned status (fake-stores.mjs).
+  if (fakeStores) await ctx.addInitScript(installFakeStores);
 }
 
 /** The flows in `dir` (each file's JSON, checked with flowProblems), sorted by file name: { flows } or { error }. */
@@ -582,10 +586,10 @@ async function main() {
   const save = () => writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
   save();
 
-  async function visit(browser, urls, result, label, viewport, work, signedIn = false, authenticator = {}, inheritFrom = undefined, expected = []) {
+  async function visit(browser, urls, result, label, viewport, work, signedIn = false, authenticator = {}, inheritFrom = undefined, expected = [], fakeStores = false) {
     const ctx = await browser.newContext(viewport in LANDSCAPE ? { viewport: LANDSCAPE[viewport], hasTouch: true } : { viewport: VIEWPORTS[viewport] });
     const moves = label === DEVICE_CACHE;
-    await prepareContext(ctx, { day, moves });
+    await prepareContext(ctx, { day, moves, fakeStores });
     const page = await ctx.newPage();
     // Every limit stretched by the load (each wait still ends as soon as what it waits for is there).
     const scale = timeScale(baseScale, attempt);
@@ -679,7 +683,7 @@ async function main() {
           page.checks = [];
           for (const step of flow.steps) await runStep(page, step, (n) => shot(`flow-${flow.name}-${n}`));
           await shot(`flow-${flow.name}`);
-        }, !!flow.signed_in, {}, inheritedWhere(flow, viewport, PAGES, DEFAULT_VIEWPORTS), expectedErrors(flow));
+        }, !!flow.signed_in, {}, inheritedWhere(flow, viewport, PAGES, DEFAULT_VIEWPORTS), expectedErrors(flow), !!flow.fake_stores);
       }
     } else {
       await visit(browser, urls, result, DEVICE_CACHE, "desktop", (page) => cacheCheck(page, urls.signedIn), true, { prf: true });

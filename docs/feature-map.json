@@ -143,6 +143,7 @@
       "handler": "runway/server/api/retail.py:api_extension_zip",
       "web": [],
       "tests": [
+        "tests/test_app_store_import.py",
         "tests/test_http_pinned.py"
       ],
       "docs": [
@@ -161,6 +162,7 @@
         "tests/test_api_handlers.py",
         "tests/test_api_queries.py",
         "tests/test_api_validation.py",
+        "tests/test_app_sign_in.py",
         "tests/test_applock.py",
         "tests/test_backup.py",
         "tests/test_categorize.py",
@@ -683,6 +685,7 @@
       ],
       "tests": [
         "tests/test_api_contract.py",
+        "tests/test_app_sign_in.py",
         "tests/test_applock.py",
         "tests/test_mcp.py"
       ],
@@ -1566,21 +1569,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/plaid/items/{id}/refresh",
-      "handler": "runway/server/api/connections.py:api_plaid_item_refresh",
-      "web": [
-        "frontend/src/lib/components/settings/PlaidItemRow.svelte"
-      ],
-      "tests": [
-        "tests/test_api_contract.py",
-        "tests/test_plaidbank.py"
-      ],
-      "docs": [
-        "using/settings"
-      ]
-    },
-    {
-      "method": "POST",
       "path": "/api/plaid/match",
       "handler": "runway/server/api/connections.py:api_plaid_match",
       "web": [
@@ -1951,7 +1939,9 @@
         "frontend/src/lib/components/networth/EquityView.svelte",
         "frontend/src/lib/components/settings/CartaCard.svelte"
       ],
-      "tests": [],
+      "tests": [
+        "tests/test_app_store_import.py"
+      ],
       "docs": [
         "using/net-worth"
       ]
@@ -2515,6 +2505,7 @@
         "frontend/src/lib/components/settings/RetailCard.svelte"
       ],
       "tests": [
+        "tests/test_app_store_import.py",
         "tests/test_retail.py",
         "tests/test_retail_tokens.py"
       ],
@@ -2530,6 +2521,7 @@
         "frontend/src/lib/components/settings/McpCard.svelte"
       ],
       "tests": [
+        "tests/test_app_sign_in.py",
         "tests/test_mcp.py"
       ],
       "docs": [
@@ -2606,6 +2598,7 @@
       ],
       "tests": [
         "tests/test_agent_review_paths.py",
+        "tests/test_app_store_import.py",
         "tests/test_mcp.py",
         "tests/test_retail_tokens.py"
       ],

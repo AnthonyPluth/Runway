@@ -2,6 +2,7 @@
   "name": "card-projection-open",
   "page": "transactions",
   "steps": [
+    { "click": "[role=tab]:has-text(\"All activity\")" },
     { "click": "text=/^Show all \\d+/" },
     { "wait_for": "[data-projected] [role=button][aria-expanded=false]" },
     { "screenshot": "closed" },

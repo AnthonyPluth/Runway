@@ -48,3 +48,16 @@ describe("the browser extension's key", () => {
     expect(screen.getByText("New key needed")).toBeInTheDocument();
   });
 });
+
+describe("each store's line", () => {
+  it("says when Runway for iPhone did the last import", async () => {
+    const last = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+    vi.mocked(api).mockResolvedValue({ ...retail(true), stores: {
+      amazon: { ...store, orders: 2, last, via: "app" }, target: { ...store, name: "Target", orders: 1, last, via: null },
+      costco: { ...store, name: "Costco" } } } as never);
+    render(RetailCard);
+    expect((await screen.findByText(/^2 orders/)).textContent).toMatch(/· imported 2 hours ago with Runway for iPhone\s*$/);
+    expect(screen.getByText(/^1 order /).textContent).toMatch(/· imported 2 hours ago\s*$/);
+    expect(screen.getByText("not imported yet")).toBeInTheDocument();
+  });
+});
