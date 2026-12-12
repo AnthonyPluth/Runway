@@ -353,7 +353,7 @@ def _citations(message: dict) -> list[str]:
 
 
 NO_PRIVATE_PROVIDER = ("No provider of this model takes requests without keeping them, so nothing was sent: choose "
-                       "another model in Settings → Connections → AI categorization")
+                       "another model in Settings → Accounts → AI categorization")
 
 
 def call_llm(api_key: str, model: str, prompt: str) -> str:

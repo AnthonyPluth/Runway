@@ -11,6 +11,7 @@ from datetime import date
 # Syncing: when each kind of sync last ran (ISO timestamps), for the schedule and for Settings.
 LAST_SYNC_OK = "last_sync_ok"                      # the last bank sync that worked
 LAST_SYNC_WARNINGS = "last_sync_warnings"          # JSON: what the banks said on that sync (a login to renew, say)
+LAST_SIMPLEFIN_WARNINGS = "last_simplefin_warnings"  # JSON: the part of those SimpleFIN said (the rest is Plaid's)
 LAST_AUTO_SYNC_ATTEMPT = "last_auto_sync_attempt"  # the last sync started by itself, worked or not
 LAST_INV_SYNC = "last_inv_sync"
 LAST_PLAID_BANK_SYNC = "last_plaid_bank_sync"

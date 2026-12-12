@@ -44,11 +44,31 @@ describe("Settings, tab by tab", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("shows Connections at once, without waiting for the accounts", async () => {
-    serve([], ["/api/accounts"]);
+  it("opens Accounts, with the bank connections and the optional services, from an old Connections link", async () => {
+    serve();
     render(Settings, { sub: "connections" });
-    expect(await screen.findByRole("heading", { name: "Banks" })).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
+    await screen.findByText("Checking");
+    expect(screen.getByText("Bank connections")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows the ways to connect a bank and the optional services on Accounts without waiting for the accounts, and keeps them if those fail", async () => {
+    serve([], ["/api/accounts"]);
+    const { unmount } = render(Settings, { sub: "accounts" });
+    expect(await screen.findByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
+    expect(screen.getAllByText("Loading…").length).toBeGreaterThan(0);
+    unmount();
+    serve(["/api/accounts"]);
+    render(Settings, { sub: "accounts" });
+    expect(await screen.findByText(/Your accounts didn’t load/)).toBeInTheDocument();
+    expect(screen.getByText("/api/accounts broke")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
+    expect(screen.queryByText("This tab didn’t load. The others still work.")).toBeNull();
   });
 
   it("asks only for what the tab shows", async () => {

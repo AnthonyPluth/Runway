@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings → Connections → Stores (the iPhone app only): each store's state, the buttons' calls over the bridge, the
+// Settings → Accounts → Stores (the iPhone app only): each store's state, the buttons' calls over the bridge, the
 // shell's change events, and the browser extension's card staying as it is outside the app.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";

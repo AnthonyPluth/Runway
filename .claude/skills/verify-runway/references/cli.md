@@ -157,10 +157,10 @@ tools/control bank [ok|401|403|500|slow|partial]
 
 How the session's stand-in bank answers a sync: ok, or failing a chosen way.
 
-A session's demo server has a stand-in SimpleFIN bridge beside it (tests/fakes/simplefin_server.py), on the loopback address, with made-up accounts that match the demo's: Sync now and Settings → Connections talk to it, and nothing else does.
+A session's demo server has a stand-in SimpleFIN bridge beside it (tests/fakes/simplefin_server.py), on the loopback address, with made-up accounts that match the demo's: Sync now and Settings → Accounts talk to it, and nothing else does.
 ok answers as a bank that works (the first sync brings a few new purchases). 401, 403 and 500 fail every request that way (403 is what a bridge answers once access is revoked: the app then says to reconnect). slow answers after two seconds. partial leaves one institution out and says it needs attention.
 Without a mode it says the current one. The mode stays until you change it; `reset` starts a new bank at ok.
-The setup token to paste in Settings → Connections is the same every time: aHR0cHM6Ly9zYW1wbGUtYmFuay5pbnZhbGlkL2NsYWltL2RlbW8tc2V0dXAtdG9rZW4= (it brings one more account than the demo has).
+The setup token to paste in Settings → Accounts is the same every time: aHR0cHM6Ly9zYW1wbGUtYmFuay5pbnZhbGlkL2NsYWltL2RlbW8tc2V0dXAtdG9rZW4= (it brings one more account than the demo has).
 
 Examples:
   tools/control bank

@@ -60,17 +60,13 @@ describe("Upcoming", () => {
     expect(screen.getByRole("button", { name: /Show all 6/ })).toBeInTheDocument();
   });
 
-  it("marks each item with its account's bank, unless the list is filtered to one", () => {
+  it("shows no bank badge or category emoji on its rows, and says the account only in the day's balance line", () => {
     width(false);
     app.state = { connected: true, brands: { a1: { institution: "Chase", initial: "C" } } } as typeof app.state;
-    const { unmount, container } = render(Upcoming, { props: { onchanged: vi.fn(), events: events(1) } });
-    expect(container.querySelector("[data-account-badge]")).toHaveAttribute("title", "Checking");
-    expect(screen.getAllByText(/^Checking/).length).toBe(1);
-    unmount();
-    const one = render(Upcoming, { props: { onchanged: vi.fn(), events: events(1), oneAccount: true } });
-    expect(one.container.querySelector("[data-account-badge]")).toBeNull();
-    expect(screen.queryByText(/Checking/)).not.toBeInTheDocument();
+    const { container } = render(Upcoming, { props: { onchanged: vi.fn(), events: events(1) } });
+    expect(container.querySelector("[data-account-badge]")).toBeNull();
     expect(screen.getByText("projected balance $100.00")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Checking/).length).toBe(1);
     app.state = null;
   });
 });

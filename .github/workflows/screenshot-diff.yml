@@ -38,6 +38,6 @@ jobs:
     permissions:
       contents: read         # check out the pull request's images
       pull-requests: write   # the comment
-    uses: AnthonyPluth/fleet/.github/workflows/screenshot-diff.yml@0ad4efba7e0c50ebbdc10830de8100ac01834659   # v7.3.0
+    uses: AnthonyPluth/fleet/.github/workflows/screenshot-diff.yml@46ec842b02204ad2dec391ee5250414e6985af32   # v7.4.0
     with:
       dir: screenshots/

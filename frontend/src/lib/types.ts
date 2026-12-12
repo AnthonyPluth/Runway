@@ -39,6 +39,8 @@ export interface AppState {
   last_log?: SyncLog | null;
   /** What banks said on that sync (an expired login, say): it still worked, but they need you. */
   sync_warnings?: string[];
+  /** The part of those SimpleFIN said (the rest is Plaid's, which each Plaid connection shows as its own error). */
+  simplefin_warnings?: string[];
   last_llm_error?: string | null;
   /** When a backup was last downloaded from Settings → Data, ISO with its UTC offset. */
   last_backup?: string | null;

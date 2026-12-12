@@ -1,5 +1,6 @@
 """The API handlers for the Overview, Accounts, Budget, Transactions and push notifications, and the sync's own
 queries, called directly on the sample data (runway/domain/demo.py) plus the cases each one handles."""
+import json
 import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
@@ -510,6 +511,7 @@ class HandlerTests(DbCase):
 
 
     def test_plaid_banks(self):
+        self.c.execute(delete(PlaidItem))   # the demo's own card logins
         with mock.patch.object(sync.plaid, "configured", return_value=True):
             self.assertFalse(sync.plaid_banks(self.c))
             self.c.execute(insert(PlaidItem).values(item_id="i", access_token="x", products="investments"))
@@ -566,6 +568,34 @@ class HandlerTests(DbCase):
                 mock.patch.object(sync, "refresh_prices"):
             sync.run_sync()
         self.assertEqual(state.api_state(self.c, {}, {})["sync_warnings"], [])
+
+    def test_plaid_messages_are_kept_apart_from_simplefins(self):
+        # Settings shows SimpleFIN's messages on SimpleFIN and a Plaid connection's on that connection: a Plaid error
+        # must not read as SimpleFIN's (the sidebar still has both).
+        db.set_setting(self.c, "simplefin_access_url", "https://u:p@bridge.example/simplefin")
+        self.c.commit()
+        with mock.patch.object(sync.simplefin, "sync", return_value={"new": [], "errors": ["Sample Bank: renew the login"]}), \
+                mock.patch.object(sync, "plaid_banks", return_value=True), \
+                mock.patch.object(sync.plaidbank, "sync_all", return_value={"items": 1, "new": [], "errors": ["Card Co: Plaid: none (NO_ACCOUNTS)"]}), \
+                mock.patch.object(sync.merchants, "fetch_logos"), mock.patch.object(sync.realie, "refresh_due"), \
+                mock.patch.object(sync, "refresh_prices"):
+            sync.run_sync(ask_plaid=True)
+            st = state.api_state(self.c, {}, {})
+            self.assertEqual(st["sync_warnings"], ["Sample Bank: renew the login", "Card Co: Plaid: none (NO_ACCOUNTS)"])
+            self.assertEqual(st["simplefin_warnings"], ["Sample Bank: renew the login"])
+            with mock.patch.object(sync.simplefin, "sync", return_value={"new": [], "errors": []}):
+                sync.run_sync(ask_plaid=True)   # only Plaid has something to say now
+            st = state.api_state(self.c, {}, {})
+            self.assertEqual((st["sync_warnings"], st["simplefin_warnings"]), (["Card Co: Plaid: none (NO_ACCOUNTS)"], []))
+
+    def test_simplefin_warnings_from_before_they_were_kept_apart(self):
+        # Upgraded, before the next sync: only the two providers' messages together. SimpleFIN's are those not Plaid's.
+        db.set_setting(self.c, "last_sync_warnings", json.dumps(["Sample Bank: renew the login", "Card Co: Plaid: none (NO_ACCOUNTS)",
+                                                                  "Card Co: Couldn't reach Plaid: timed out"]))
+        db.set_setting(self.c, "last_simplefin_warnings", None)
+        self.assertEqual(state.api_state(self.c, {}, {})["simplefin_warnings"], ["Sample Bank: renew the login"])
+        db.set_setting(self.c, "last_simplefin_warnings", "[]")   # a sync since, where SimpleFIN said nothing
+        self.assertEqual(state.api_state(self.c, {}, {})["simplefin_warnings"], [])
 
     def test_simplefin_failing_doesnt_stop_plaid(self):
         db.set_setting(self.c, "simplefin_access_url", "https://u:p@bridge.example/simplefin")

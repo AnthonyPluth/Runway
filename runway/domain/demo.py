@@ -10,8 +10,8 @@ from ..storage import db
 from ..storage import settings_keys as sk
 from .forecast import NO_STATEMENT_DUE_DAYS
 from .retail import token as retail_token
-from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, ManualStatement, MonthBudget, Price, PriceMeta,
-                              Recurring, RetailCharge, RetailItem, RetailOrder, Security, SyncLog, Transaction)
+from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, ManualStatement, MonthBudget, PlaidAccount,
+                              PlaidItem, Price, PriceMeta, Recurring, RetailCharge, RetailItem, RetailOrder, Security, SyncLog, Transaction)
 
 ACCOUNTS = [
     # id, name, org, kind, balance
@@ -55,6 +55,16 @@ HOLDINGS = [
     ("DEMOTM", "Sample Total Market ETF", "etf", 42.0, 205.00, 281.40, 284.95),
     ("DEMOIN", "Sample International ETF", "etf", 60.0, 61.00, 68.20, 67.55),
     ("DEMOSI", "Sample Industries Inc", "equity", 15.0, 140.00, 192.10, 192.15),
+]
+
+# Two people's logins at the same card issuer through Plaid, each bringing in one card's statements (the cards'
+# transactions still come through SimpleFIN), the second one needing its sign-in renewed, so Settings → Accounts has
+# two connections to tell apart by their cards: login id, its card's account, Plaid's name for the card, its last
+# digits, how many days ago it was connected and last synced, and its error. No Plaid keys are saved, so nothing syncs
+# them.
+PLAID_LOGINS = [
+    ("demo-login-1", "demo-card", "Rewards Visa", "4092", 150, 0, None),
+    ("demo-login-2", "demo-travel", "Travel Mastercard", "7731", 40, 3, "ITEM_LOGIN_REQUIRED"),
 ]
 
 PART_PAYMENT = 400.0   # paid toward the card's latest statement a few days after it closed (at most half of it)
@@ -128,6 +138,13 @@ def seed(conn, today: date | None = None) -> int:
                                                 due_date=(close + timedelta(days=NO_STATEMENT_DUE_DAYS)).isoformat()))
     conn.execute(insert(Asset).values(name="Sample House", kind="home", value=415000, as_of=today.isoformat(), yearly_change=3,
                                       loan_account_id="demo-mortgage"))
+    for item_id, acct, name, mask, made, synced, error in PLAID_LOGINS:
+        conn.execute(insert(PlaidItem).values(item_id=item_id, access_token="demo-not-a-token", institution_name="Sample Card Co",
+                                              env="production", created_at=f"{today - timedelta(days=made)} 14:00:00",
+                                              last_sync=f"{today - timedelta(days=synced)} 11:00:00", error=error, products="liabilities"))
+        conn.execute(insert(PlaidAccount).values(plaid_account_id=f"{item_id}-card", item_id=item_id, name=name, mask=mask, type="credit",
+                                                 subtype="credit card", ignored=0))
+        conn.execute(update(Account).where(Account.id == acct).values(plaid_account_id=f"{item_id}-card"))
     # The app shows its "connect your bank" screen until a bank is set up. This address never resolves (.invalid), so
     # a Sync in a preview just fails; nothing is ever fetched.
     db.set_setting(conn, sk.SIMPLEFIN_ACCESS_URL, "https://demo:demo@sample-bank.invalid/simplefin")

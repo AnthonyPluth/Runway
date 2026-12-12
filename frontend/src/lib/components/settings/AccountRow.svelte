@@ -5,7 +5,7 @@
 
   // Why a linked card has no statement from Plaid (Plaid's error code, if it gave one); you can enter it yourself meanwhile.
   const STATEMENT_NOTES: Record<string, string> = {
-    ADDITIONAL_CONSENT_REQUIRED: "Plaid needs your consent to share card statements: reconnect this bank in Settings → Connections.",
+    ADDITIONAL_CONSENT_REQUIRED: "Plaid needs your consent to share card statements: reconnect this bank under Settings → Accounts.",
     PRODUCTS_NOT_SUPPORTED: "This bank doesn't share card statements through Plaid.", INSTITUTION_NOT_SUPPORTED: "This bank doesn't share card statements through Plaid.",
     INVALID_PRODUCT: "Card statements (Liabilities) aren't enabled for your Plaid account.", PRODUCTS_NOT_ENABLED: "Card statements (Liabilities) aren't enabled for your Plaid account.",
     PRODUCT_NOT_READY: "Plaid is still gathering the statement; it usually arrives with the next sync.",
@@ -246,9 +246,9 @@
         <!-- The logo, which opens the picker as a payee's does in Transactions: the institution's, or one you chose (a
              website's, or its letter), wherever the account shows. -->
         <LogoPicker account={a.id} name={name.trim() || a.name} onchanged={() => refreshState()}>
-          <span class="flex size-9 items-center justify-center rounded-lg transition-colors hover:bg-muted"><BankIcon id={a.id} /></span>
+          <span class="flex size-9 items-center justify-center rounded-lg transition-colors hover:bg-muted phone:size-11"><BankIcon id={a.id} /></span>
         </LogoPicker>
-        <input id={`name-${a.id}`} class={`${inputCls} min-w-0 flex-1`} bind:value={name} placeholder={a.name} use:autosave={() => save(false)} />
+        <input id={`name-${a.id}`} class={`${inputCls} min-w-0 flex-1 phone:h-11`} bind:value={name} placeholder={a.name} use:autosave={() => save(false)} />
       </span>
       {#if a.display_name}<span class="truncate text-xs" title={bank}>From the bank: {bank}</span>{/if}
     </div>
@@ -285,12 +285,12 @@
             {#each ACCOUNT_KINDS as k (k)}<option>{k}</option>{/each}
           </select>
         {:else}
-          <button type="button" class="font-medium text-foreground underline-offset-4 hover:underline"
+          <button type="button" class="font-medium text-foreground underline-offset-4 hover:underline phone:min-h-11"
             onclick={async () => { changingType = true; await Promise.resolve(); kindSelect?.focus(); }}>change type</button>
         {/if}
       </span>
       <span class="text-sm">
-        <button type="button" class="font-medium text-destructive underline-offset-4 hover:underline" onclick={askRemove}>Delete account…</button>
+        <button type="button" class="font-medium text-destructive underline-offset-4 hover:underline phone:min-h-11" onclick={askRemove}>Delete account…</button>
       </span>
     </div>
   </div>

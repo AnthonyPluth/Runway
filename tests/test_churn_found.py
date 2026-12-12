@@ -374,7 +374,7 @@ class ChatRequestTests(DbCase):
         none = urllib.error.HTTPError("u", 404, "Not Found", {},
                                       io.BytesIO(b'{"error":{"message":"No endpoints found matching your data policy"}}'))
         with mock.patch("runway.tls.urlopen", side_effect=none), \
-                self.assertRaisesRegex(RuntimeError, "without keeping them.*Settings → Connections"):
+                self.assertRaisesRegex(RuntimeError, "without keeping them.*Settings → Accounts"):
             categorize.call_llm("k", "openrouter/free", "p")
 
     def test_other_errors_are_not_mistaken_for_a_model_without_tools(self):
