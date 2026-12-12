@@ -1,0 +1,14 @@
+{
+  "name": "overview-forecast-counts",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "steps": [
+    { "click": "role=button[name='What the forecast counts']" },
+    { "wait_for": "role=dialog[name='What the forecast counts']" },
+    { "expect_text": { "selector": "role=dialog[name='What the forecast counts']", "text": "Balance on Sep" } },
+    { "screenshot": "open" },
+    { "click": "text=See each scheduled item" },
+    { "expect_text": { "selector": "role=dialog[name='What the forecast counts']", "text": "Mortgage" } },
+    { "screenshot": "items" }
+  ]
+}

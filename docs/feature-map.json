@@ -359,7 +359,6 @@
       "path": "/api/transactions",
       "handler": "runway/server/api/transactions.py:api_transactions",
       "web": [
-        "frontend/src/lib/components/overview/ThisMonth.svelte",
         "frontend/src/lib/components/recurring/RecurringItem.svelte",
         "frontend/src/lib/components/transactions/txList.svelte.ts"
       ],
@@ -812,7 +811,7 @@
       "handler": "runway/server/api/budget.py:api_budget",
       "web": [
         "frontend/src/lib/components/budget/BudgetView.svelte",
-        "frontend/src/lib/components/overview/ThisMonth.svelte"
+        "frontend/src/lib/components/overview/monthSpend.svelte.ts"
       ],
       "tests": [
         "tests/test_api_contract.py",
@@ -1044,7 +1043,7 @@
       "path": "/api/month_pace",
       "handler": "runway/server/api/reports.py:api_month_pace",
       "web": [
-        "frontend/src/lib/components/overview/ThisMonth.svelte"
+        "frontend/src/lib/components/overview/monthSpend.svelte.ts"
       ],
       "tests": [],
       "docs": [
