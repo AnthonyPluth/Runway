@@ -7,7 +7,7 @@ from unittest import mock
 
 from sqlalchemy import delete, func, insert, select, update
 
-from runway.domain import categories, demo, forecast, splits
+from runway.domain import categories, demo, forecast, recurring, splits
 from runway.storage import db
 from runway.storage import settings_keys as sk
 from runway.server import sync
@@ -153,6 +153,9 @@ class HandlerTests(DbCase):
         self.c.execute(insert(SyncLog).values(ok=0, message="Latest"))
         st = state.api_state(self.c, {}, {})
         self.assertEqual(st["review_count"], 1)
+        missed = recurring.missed(self.c)
+        self.assertTrue(missed)
+        self.assertEqual(st["recurring_missed"], len({m["recurring_id"] for m in missed}))
         self.assertEqual({k: st["last_log"][k] for k in ("ok", "message")}, {"ok": 0, "message": "Latest"})
         self.assertEqual(list(st["last_log"]), ["at", "ok", "message"])
         self.assertEqual(st["setup"], {"bank": True, "primary": True, "recurring": True, "budgets": True, "dismissed": False})

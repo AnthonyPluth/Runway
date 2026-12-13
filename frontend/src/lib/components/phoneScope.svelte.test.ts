@@ -119,7 +119,7 @@ describe("the More sheet", () => {
   it("only lists pages a phone can use: Recurring, Reports, Net worth, Churning and Settings", async () => {
     render(MobileNav);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    const sheet = screen.getByRole("dialog", { name: "More pages" });
+    const sheet = screen.getByRole("dialog", { name: "More" });
     expect(Array.from(sheet.querySelectorAll("nav a")).map((a) => a.textContent!.trim())).toEqual(["Recurring", "Reports", "Net worth", "Churning", "Settings"]);
   });
 });

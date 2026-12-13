@@ -1,12 +1,12 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { app, route } from "$lib/app.svelte";
+  import { app, refreshState, route } from "$lib/app.svelte";
   import { MAIN_NAV, MONEY_NAV, currentPage, signOut, signedInUser, syncDot, syncStatus, type NavItem } from "$lib/nav.svelte";
   import * as Sheet from "$lib/components/ui/sheet";
   import SyncButton from "$lib/components/SyncButton.svelte";
   import { cn } from "$lib/utils";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import LogOut from "@lucide/svelte/icons/log-out";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Settings from "@lucide/svelte/icons/settings";
 
   // On a phone (lib/phone.svelte.ts): a tab bar docked to the bottom edge with the four pages you use most, and More for
@@ -31,6 +31,8 @@
   let moreBtn = $state<HTMLButtonElement | null>(null);
   // Set when a route change closes the sheet: focus then follows the new page, not back onto More.
   let leaving = false;
+  // The overdue count on Recurring is as old as the last state: bring it up to date each time the sheet opens.
+  $effect(() => { if (open) untrack(() => { refreshState(true).catch((err) => console.error(err)); }); });
   // Going to a page closes the sheet.
   $effect(() => { void route.page; untrack(() => { if (open) leaving = true; open = false; }); });
 </script>
@@ -39,32 +41,39 @@
   <Sheet.Content class={SHEET} aria-describedby={undefined}
     onCloseAutoFocus={(e) => { e.preventDefault(); const skip = leaving; leaving = false; if (!skip) tick().then(() => moreBtn?.focus()); }}>
     <div class="mb-2 flex min-h-11 items-center pr-12">
-      <Sheet.Title class="text-sm">More pages</Sheet.Title>
+      <Sheet.Title class="text-[17px] font-semibold">More</Sheet.Title>
     </div>
-    <nav class="grid grid-cols-2 gap-2" aria-label="More pages">
+    <!-- One column upright; a phone on its side is short, so the rows go in two. -->
+    <nav class="landscape:grid landscape:grid-cols-2 landscape:gap-x-6" aria-label="More pages">
       {#each MORE as item (item.page)}
-        <a href={`#${item.page}`} aria-current={current === item.page ? "page" : undefined}
-          class={cn("flex min-h-11 items-center gap-2.5 rounded-xl border bg-card px-3 py-3 text-sm", current === item.page && "border-primary/50 bg-muted font-medium")}>
-          <item.icon class="size-5 text-muted-foreground" aria-hidden="true" />{item.label}
+        {@const here = current === item.page}
+        <a href={`#${item.page}`} aria-current={here ? "page" : undefined} class="flex min-h-14 items-center gap-3 border-t border-border">
+          <item.icon class={cn("size-[22px] shrink-0", here ? "text-foreground" : "text-muted-foreground")} aria-hidden="true" />
+          <span class={cn("min-w-0 flex-1 text-base text-foreground", here && "font-medium")}>{item.label}</span>
+          {#if item.page === "recurring" && s?.recurring_missed}<span class="shrink-0 text-[13px] text-warning">{s.recurring_missed} overdue</span>{/if}
+          <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </a>
       {/each}
     </nav>
-    <div class="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
+    <div class="mt-4 flex items-center gap-3">
       <div class="flex min-w-0 flex-1 flex-col" role="status" title={sync.title}>
-        {#if sync.href}
-          <a href={sync.href} class={cn("flex min-h-11 items-center gap-2 underline underline-offset-4", sync.tone === "warn" ? "text-warning" : "text-destructive")}>
-            <span class={cn("size-1.5 shrink-0 rounded-full", syncDot(sync.tone))}></span>{sync.text}
-          </a>
-        {:else}
-          <span class="flex items-center gap-2"><span class={cn("size-1.5 shrink-0 rounded-full", syncDot(sync.tone))}></span>{sync.text}</span>
-        {/if}
-        {#if sync.detail}<span class="truncate pl-3.5">{sync.detail}</span>{/if}
+        <div class="flex items-center gap-3">
+          <span class="flex size-[22px] shrink-0 items-center justify-center"><span class={cn("size-2 rounded-full", syncDot(sync.tone))}></span></span>
+          {#if sync.href}
+            <a href={sync.href} class={cn("flex min-h-11 items-center text-sm underline underline-offset-4", sync.tone === "warn" ? "text-warning" : "text-destructive")}>{sync.text}</a>
+          {:else}
+            <span class="text-sm text-foreground">{sync.text}</span>
+          {/if}
+        </div>
+        {#if sync.detail}<span class="pl-[34px] text-[13px] text-muted-foreground">{sync.detail}</span>{/if}
       </div>
-      <SyncButton class="size-11 border border-border" />
-      {#if s?.version}<span class="shrink-0 pt-2">Runway {s.version}</span>{/if}
+      <SyncButton labelled />
     </div>
-    {#if user}
-      <a href="/auth/logout" onclick={signOut} class="mt-3 flex min-h-11 items-center gap-2 text-sm text-muted-foreground"><LogOut class="size-4" />Sign out {user.email ?? ""}</a>
+    {#if user || s?.version}
+      <div class="flex min-h-11 items-center justify-between gap-4 text-[13px] text-muted-foreground">
+        {#if user}<a href="/auth/logout" onclick={signOut} class="flex min-h-11 min-w-0 items-center">Sign out {user.email ?? ""}</a>{:else}<span></span>{/if}
+        {#if s?.version}<span class="shrink-0">Runway {s.version}</span>{/if}
+      </div>
     {/if}
   </Sheet.Content>
 </Sheet.Root>
