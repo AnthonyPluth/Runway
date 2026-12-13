@@ -13,7 +13,7 @@
   } = $props();
   const id = $props.id();
   let shown = $state(false);
-  const input = $derived(cn(inputCls, "w-full pr-10"));
+  const input = $derived(cn(inputCls, "w-full pr-10 phone:h-11 phone:pr-12"));
 </script>
 
 <div class={cn(fieldCls, cls)}>
@@ -26,7 +26,7 @@
       <input {id} class={input} type={shown ? "text" : "password"} autocomplete="new-password" autocapitalize="off" spellcheck="false"
         {placeholder} bind:value />
     {/if}
-    <button type="button" class="absolute top-0 right-0 flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hoverable:hover:text-foreground"
+    <button type="button" class="absolute top-0 right-0 flex h-9 w-9 phone:size-11 items-center justify-center rounded-lg text-muted-foreground hoverable:hover:text-foreground"
       aria-label={shown ? `Hide ${label}` : `Show ${label}`} aria-pressed={shown} aria-controls={id} onclick={() => (shown = !shown)}>
       {#if shown}<EyeOff class="size-4" aria-hidden="true" />{:else}<Eye class="size-4" aria-hidden="true" />{/if}
     </button>

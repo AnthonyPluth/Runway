@@ -2,7 +2,6 @@
   import { api } from "$lib/api";
   import { apiCall } from "$lib/contract";
   import { refreshState } from "$lib/app.svelte";
-  import { categories } from "$lib/categories.svelte";
   import CategorySelect from "$lib/components/CategorySelect.svelte";
   import { Button } from "$lib/components/ui/button";
   import { ConfirmDialog } from "$lib/components/ui/confirm-dialog";
@@ -19,11 +18,10 @@
   import type { RecurringItem } from "$lib/components/recurring/types";
   import { restoreTx, type Was } from "./restore";
   import TxRow from "./TxRow.svelte";
-  import { dayLabel, groupDays } from "./txDays";
   import type { RuleOffer, Tx } from "./types";
   import { act } from "$lib/act";
 
-  // The list, a day at a time, with checkboxes (shift-click for a range) to change many transactions together: a
+  // The list, newest first, one card of rows (each row says its date), with checkboxes (shift-click for a range) to change many transactions together: a
   // category, the merchant's name, accepting the categories they have, or deleting them (which always asks). The bar for that sticks to the top while you
   // scroll; on a phone it's just how many, Categorize and More (the rest, in a small popover). Changing
   // CONFIRM_AT or more asks first, saying how many; every change can be undone from its toast.
@@ -37,25 +35,12 @@
   let { items, total, review, recurring, only = "", family, oneAccount = false, every, selecting = $bindable(false), focused = "", today = "", onsave, onaccept, onchanged, onmore, onopen }: {
     items: Tx[]; total: number; review: boolean; recurring: RecurringItem[]; only?: string; family?: string[]; oneAccount?: boolean;
     every?: Record<string, string>; selecting?: boolean; focused?: string;
-    /** The host's day (YYYY-MM-DD), for "Today" and "Yesterday"; the browser's until it's known. */
+    /** The host's day (YYYY-MM-DD), for whether a row's date needs its year; the browser's until it's known. */
     today?: string;
     onsave: (t: Tx, category: string) => Promise<boolean | void>; onaccept?: (t: Tx) => void; onchanged: () => void; onmore?: () => Promise<void>;
     /** Open a transaction's details (the sheet). */
     onopen?: (t: Tx) => void;
   } = $props();
-
-  // What a transaction adds to its day's total: its amount, less the parts in a transfer category (card payments,
-  // moves between accounts), which show on both sides and aren't money in or out.
-  const isTransfer = (name: string | null | undefined) => !!name && !!categories.list.find((c) => c.name === name)?.is_transfer;
-  const counted = (t: Tx) => (t.match ? t.match.amount : t.splits?.length ? t.splits.reduce((n, p) => n + (isTransfer(p.category) ? 0 : p.amount), 0)
-    : isTransfer(t.category) ? 0 : t.amount);
-
-  // Whether any of it is left out of its day's total for being a transfer.
-  const leftOut = (t: Tx) => (t.match ? false : t.splits?.length ? t.splits.some((p) => isTransfer(p.category)) : isTransfer(t.category));
-
-  // Days, newest first, each with what came in and went out that day (and whether a transfer was left out of it).
-  const days = $derived(groupDays(items, counted, leftOut));
-  const label = (d: string) => dayLabel(d, today || new Date());
 
   // Load more when the end of the list comes into view (the button does the same by hand). One that fails says so, with
   // a Retry, and isn't tried again on its own until you do.
@@ -209,24 +194,12 @@
     <button type="button" class="ml-auto cursor-pointer text-[15px] text-primary md:hidden"
       onclick={() => { selecting = !selecting; if (!selecting) all(false); }}>{selecting ? "Done" : "Select"}</button>
   </div>
-  <!-- A grouped list per day, its heading staying in view while you scroll through that day. From lg up it is one
-       container, the days thin sub-headers in it. -->
-  <div data-tx-list class="flex flex-col gap-4 lg:gap-0 lg:rounded-[0.875rem] lg:bg-card lg:[&>section:first-child>h3]:rounded-t-[0.875rem] lg:[&>section:last-child>div]:rounded-b-[0.875rem]">
-    {#each days as d (d.day)}
-      <section aria-label={label(d.day)}>
-        <!-- The right padding keeps the total over the amounts, not over the row's chevron. -->
-        <!-- On the gray band (lg) the text is lighter than muted-foreground, which is too faint on gray to read. -->
-        <h3 class="sticky top-[env(safe-area-inset-top)] z-[1] flex items-center justify-between bg-background/85 px-4 py-1.5 text-[13px] font-semibold tracking-[0.14em] text-muted-foreground uppercase backdrop-blur max-md:pr-[3.25rem] md:pr-9 lg:bg-muted lg:text-foreground/70 lg:py-1 lg:pr-14 lg:text-xs lg:backdrop-blur-none">
-          <span>{label(d.day)}</span>
-          {#if Math.abs(d.net) >= 0.005}<span class="tabular-nums normal-case" title={d.transfers ? "Transfers not counted" : undefined}>{fmtSigned(d.net)}</span>{/if}
-        </h3>
-        <div role="list" class="group-list [--inset:4rem] md:[--inset:5.75rem] lg:rounded-none lg:bg-transparent lg:[--inset:5.25rem]">
-          {#each d.rows as { t, i } (t.id)}
-            <TxRow {t} {review} {recurring} {family} {oneAccount} {selecting} selected={!!picked[t.id]} onselect={(e, c) => select(e, i, c)}
-              focused={focused === t.id} onsave={(c) => onsave(t, c)} onaccept={onaccept && (() => onaccept(t))} {onchanged} onopen={onopen && (() => onopen(t))} />
-          {/each}
-        </div>
-      </section>
+  <!-- One card of rows with hairlines between them (.group-list). The date is on each row: no day headings, which on a long
+       list were hundreds of sticky blurred bars. -->
+  <div data-tx-list role="list" class="group-list [--inset:4.5rem] md:[--inset:6.25rem]">
+    {#each items as t, i (t.id)}
+      <TxRow {t} {review} {recurring} {family} {oneAccount} {selecting} {today} selected={!!picked[t.id]} onselect={(e, c) => select(e, i, c)}
+        focused={focused === t.id} onsave={(c) => onsave(t, c)} onaccept={onaccept && (() => onaccept(t))} {onchanged} onopen={onopen && (() => onopen(t))} />
     {/each}
   </div>
   {#if total > items.length}

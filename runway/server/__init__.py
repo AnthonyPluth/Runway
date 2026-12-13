@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from .common import ApiError, EXTRA_HOSTS, SAFE_SUFFIXES, host_allowed, request_ref
 from .sync import (
-    DAILY_SYNC_HOUR, PLAID_REFRESH_AT, PLAID_SYNC_HOUR, VISIT_SYNC_MINUTES, _inv_lock, _sync_lock, background_sync,
-    bank_configured, daily_due, notify_now, plaid_banks, plaid_due, plaid_refresh_due, refresh_plaid, refresh_prices,
+    DAILY_SYNC_HOUR, PLAID_SYNC_HOUR, VISIT_SYNC_MINUTES, _inv_lock, _sync_lock, background_sync,
+    bank_configured, daily_due, notify_now, plaid_banks, plaid_due, refresh_prices,
     run_investment_sync, run_sync, sync_on_visit
 )
 from .handler import (
@@ -31,7 +31,7 @@ from .api.categories import (
     api_rule_add, api_rule_apply, api_rule_delete, api_rule_preview, api_rule_update, api_rules
 )
 from .api.connections import (
-    LINK_SYNC_WAIT, api_connect, api_plaid_exchange, api_plaid_item_refresh, api_plaid_item_remove, api_plaid_item_sync,
+    LINK_SYNC_WAIT, api_connect, api_plaid_exchange, api_plaid_item_remove, api_plaid_item_sync,
     api_plaid_link_token, api_plaid_match, api_plaid_oauth_resume, api_plaid_settings, api_plaid_status
 )
 from .api.equity import (

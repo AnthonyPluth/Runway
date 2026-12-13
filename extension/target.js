@@ -53,7 +53,8 @@ const TARGET_DISCOVER_MS = 15000;   // how long to watch the orders page for its
 // Target's API calls as the browser makes them (from our hidden frames or tabs alike): the most recent ones, newest last.
 // The page's own list of what it loaded fills up on a busy page like Target's, so the calls are watched here instead.
 const targetRequests = [];
-if (chrome.webRequest && chrome.webRequest.onBeforeRequest) {
+// (The iPhone app has no webRequest: there the page's own list is all there is, made long enough to hold them.)
+if (typeof chrome !== "undefined" && chrome.webRequest && chrome.webRequest.onBeforeRequest) {
   chrome.webRequest.onBeforeRequest.addListener((d) => {
     targetRequests.push(d.url);
     if (targetRequests.length > 200) targetRequests.splice(0, targetRequests.length - 200);

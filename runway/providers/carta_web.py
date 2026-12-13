@@ -220,8 +220,9 @@ def read(capture: list) -> dict:
             "gone": sorted(gone - set(grants))}
 
 
-def finish(conn, today: date | None = None) -> dict:
-    """Save what was read: Carta's companies and grants replace the ones Carta sent before."""
+def finish(conn, today: date | None = None, via: str | None = None) -> dict:
+    """Save what was read: Carta's companies and grants replace the ones Carta sent before. A read that found grants
+    also notes what did it (`via`: "app" for Runway for iPhone, None for the extension), for Settings."""
     found = read(_capture(conn))
     if not found["grants"]:
         db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, "Runway didn't find any grants in what it read from Carta. Download what "
@@ -246,5 +247,6 @@ def finish(conn, today: date | None = None) -> dict:
     for gid in found["gone"]:   # canceled or expired since the last import
         conn.execute(delete(EquityGrant).where(EquityGrant.id == gid, EquityGrant.source == "carta"))
     db.set_setting(conn, sk.CARTA_WEB_LAST, today_iso)
+    db.set_setting(conn, sk.CARTA_WEB_LAST_VIA, via)
     db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, None)
     return {"companies": len(found["companies"]), "grants": len(found["grants"]), "pages": len(_capture(conn))}

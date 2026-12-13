@@ -86,13 +86,15 @@ describe("a budget's row", () => {
     usual_account: null, spent: 200, own_spent: 200, left: 300, rollover_from: null } as BudgetCategory;
   const show = () => render(BudgetRow, { c, month: "2026-03", pace: 0.5, budgets: true, payAccounts: [], onchanged: vi.fn() });
 
-  it("edits in place on a phone: the amount and rolling over, from the row's ⋯ menu", async () => {
+  it("edits in place on a phone: the amount and rolling over, from the row's editor sheet", async () => {
     viewport.phone = true;
     show();
-    expect(screen.getByRole("button", { name: /^Edit Groceries budget/ })).toHaveTextContent("$500");
-    await userEvent.click(screen.getByRole("button", { name: "Actions for Groceries" }));
+    const field = screen.getByRole("button", { name: /^Edit Groceries budget/ });
+    expect(field).toHaveTextContent("$300 left");
+    await userEvent.click(field);
+    expect(screen.getByRole("dialog", { name: "Edit Groceries budget" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Roll over/ })).toBeInTheDocument();
-    expect(screen.getByText("$300 left")).toBeInTheDocument();
+    expect(screen.getByText("$200", { selector: "span.font-semibold" })).toBeInTheDocument();
   });
 });
 

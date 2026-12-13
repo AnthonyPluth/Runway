@@ -8,7 +8,7 @@
 if (typeof importScripts === "function") {
   importScripts("page.js", "util.js", "runway.js", "stores.js", "frames.js", "amazon.js", "target.js", "costco.js", "carta.js");
 }
-/* global store, settings, setStatus, importStore, importAmazon, importTarget, importCostco, importCarta, runway, waitForSignIn, forgetSignIns,
+/* global summary, store, settings, setStatus, importStore, importAmazon, importTarget, importCostco, importCarta, runway, waitForSignIn, forgetSignIns,
    tabLoaded -- from the other files here */
 
 const RETAILERS = { amazon: "Amazon", target: "Target", costco: "Costco", carta: "Carta" };
@@ -18,17 +18,6 @@ const JOINS_ONCE_WORKED = ["costco", "carta"];   // in the daily import; Costco 
 // ------------------------------------------------------------------------------------------------ running
 
 let running = null;
-
-function summary(r) {
-  if (r.grants !== undefined) return r.grants ? `${r.companies} compan${r.companies === 1 ? "y" : "ies"} · ${r.grants} grant${r.grants === 1 ? "" : "s"}`
-    : `No grants found in ${r.pages} replies (see Runway's Settings)`;
-  const bits = [`${r.orders} orders`];
-  if (r.matched) bits.push(`${r.matched} newly matched`);
-  if (r.split) bits.push(`${r.split} split`);
-  if (r.category) bits.push(`${r.category} categorized`);
-  if (r.unmatched) bits.push(`${r.unmatched} not matched yet`);
-  return bits.join(" · ");
-}
 
 async function run(which) {
   if (running) return running;

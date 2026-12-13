@@ -1,5 +1,5 @@
 // Where you can go (the sidebar on a computer, the tab bar on a phone), and what both say about you and syncing.
-import { api } from "./api";
+import { api, forgetReplies } from "./api";
 import { route } from "./app.svelte";
 import { isoDay, parseDate, relDay } from "./format";
 import type { AppState } from "./types";
@@ -12,7 +12,8 @@ import Repeat from "@lucide/svelte/icons/repeat";
 import List from "@lucide/svelte/icons/list";
 import TrendingUp from "@lucide/svelte/icons/trending-up";
 import { act } from "./act";
-import { forget as forgetLock } from "./lock.svelte";
+import { forgetDevice } from "./legacyCache";
+import { clearCache } from "./swr";
 
 /** `short`: a shorter label for the phone's tab bar. */
 export interface NavItem { page: string; label: string; icon: typeof House; short?: string }
@@ -100,15 +101,15 @@ export function balanceAsOf(dates: (string | null | undefined)[], today: string,
 }
 
 /** Signing out is a POST (so no other site can sign you out with a link); then on to the provider's sign-out page. The
- *  app lock on this device ends with the sign-in (the server's goes with the session; this is the device's note of it),
- *  and so do the replies kept in memory. */
+ *  replies kept in memory end with the sign-in. */
 export async function signOut(e: Event): Promise<void> {
   e.preventDefault();
   await act(async () => {
     const r = await api<{ redirect?: string }>("/auth/logout", { method: "POST" });
-    // (and with it the replies kept in memory, lib/swr.ts's and lib/api.ts's, and the device's encrypted cache: deleted
-    // before leaving the page, or at most a second's wait, since leaving can cut it short)
-    await Promise.race([forgetLock(), new Promise((done) => setTimeout(done, 1000))]);
+    clearCache(); forgetReplies();   // both kept copies of replies (lib/swr.ts, lib/api.ts's ETag ones)
+    // What the removed app lock left on the device (lib/legacyCache.ts): deleted before leaving the page, or at most a
+    // second's wait, since leaving can cut it short.
+    await Promise.race([forgetDevice(), new Promise((done) => setTimeout(done, 1000))]);
     location.href = r.redirect || "/auth/signed-out";
   });
 }

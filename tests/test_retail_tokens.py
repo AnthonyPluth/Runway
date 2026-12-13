@@ -45,7 +45,7 @@ class TokenTests(Base):
         self.assertEqual(retail.token_check(self.c, "Bearer rwx_other"), "unknown")
         self.assertEqual(set(retail.REFUSALS), {"owner_gone", "unknown"})            # no reason a key could expire
         for reason in retail.REFUSALS.values():
-            self.assertIn("Settings → Connections", reason)
+            self.assertIn("Settings → Accounts", reason)
             self.assertNotIn("expire", reason)
         retail.remove_token(self.c)
         self.assertEqual(retail.token_check(self.c, f"Bearer {token}"), "unknown")

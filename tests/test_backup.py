@@ -12,6 +12,7 @@ from datetime import date, datetime
 from unittest import mock
 
 from sqlalchemy import func, insert, select, update
+from sqlalchemy import inspect as sa_inspect
 
 from runway.storage import backup, db
 from runway.domain import networth
@@ -189,6 +190,58 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(db.get_settings(dst, [sk.RETAIL_TOKEN_HASH, sk.RETAIL_TOKEN_CREATED, sk.RETAIL_TOKEN_OWNER, sk.RETAIL_TOKEN_USED]),
                          dict.fromkeys([sk.RETAIL_TOKEN_HASH, sk.RETAIL_TOKEN_CREATED, sk.RETAIL_TOKEN_OWNER, sk.RETAIL_TOKEN_USED]))
         self.assertEqual(db.get_setting(dst, "retail_last_amazon"), "2026-01-01")
+        src.close(); dst.close()
+
+    def test_a_backup_from_when_plaid_was_asked_to_refresh_restores_without_it(self):
+        # Made at 0049, with a connection's refresh switch (0047) and the last refresh's time: restored after 0050, the
+        # connection and the daily sync's own time come back, the refresh's columns and setting don't.
+        from alembic import command
+        with db.engine(self.a).begin() as c:
+            command.downgrade(db.alembic_config(c), "0049")
+            c.exec_driver_sql("INSERT INTO plaid_items(item_id, access_token, institution_name, products, refresh, "
+                              "refresh_failures, refresh_paused, refresh_paused_at) VALUES "
+                              "('item-1', 'access-1', 'Bank', 'transactions', 1, 3, 'Plaid: no (X)', '2026-09-01 10:30:00')")
+            c.exec_driver_sql("INSERT INTO settings(key, value) VALUES ('last_plaid_refresh', '2026-09-25T06:30:00'), "
+                              "('last_plaid_bank_sync', '2026-09-25T07:00:00')")
+        src = db.connect(self.a)
+        data = backup.load(backup.dump(src))
+        self.assertEqual(data["revision"], "0049")
+        self.assertIn("refresh_paused", data["tables"]["plaid_items"]["columns"])
+        dst = db.connect(self.b)
+        backup.restore(dst, data)
+        dst.commit()
+        self.assertEqual(dst.execute(select(PlaidItem.item_id, PlaidItem.institution_name, PlaidItem.products)).fetchall(),
+                         [("item-1", "Bank", "transactions")])
+        self.assertEqual(db.get_setting(dst, sk.LAST_PLAID_BANK_SYNC), "2026-09-25T07:00:00")
+        self.assertIsNone(db.get_setting(dst, "last_plaid_refresh"))
+        src.close(); dst.close()
+
+    def test_a_backup_with_app_locks_restores_without_them(self):
+        # Made at 0050, before the app lock was removed, and holding app_locks rows (a lock on a sign-in that doesn't
+        # travel, with its encrypted cache key share): restored after 0052, the data comes back and the locks don't.
+        from alembic import command
+        with db.engine(self.a).begin() as c:
+            command.downgrade(db.alembic_config(c), "0050")
+            c.exec_driver_sql("INSERT INTO auth_sessions(token_hash, sub, email, created, expires) "
+                              "VALUES ('h1', 'u1', 'me@example.com', 1, 2)")
+            c.exec_driver_sql("INSERT INTO app_locks(id, session, credential_id, public_key, alg, idle, unlocked_until, "
+                              "created, key_share) VALUES ('dev_1', 'h1', 'Y3JlZA', 'a2V5', -7, 60, 5.5, 1, 'enc:v1:x')")
+        src = self.fill(self.a)
+        data = backup.load(backup.dump(src))
+        self.assertEqual(data["revision"], "0050")
+        self.assertNotIn("app_locks", data["tables"])   # a lock never travelled...
+        data["tables"]["app_locks"] = {   # ... but a backup that holds one still restores
+            "columns": ["id", "session", "credential_id", "public_key", "alg", "sign_count", "idle", "unlocked_at",
+                        "unlocked_until", "created", "last_used", "key_share"],
+            "rows": [["dev_1", "h1", "Y3JlZA", "a2V5", -7, 0, 60, None, 5.5, 1.0, None, "enc:v1:x"]]}
+        self.assertEqual(backup.preview(data)["warning"], None)
+        dst = db.connect(self.b)
+        counts = backup.restore(dst, data)
+        dst.commit()
+        self.assertEqual(counts["transactions"], 20)
+        self.assertEqual(dst.execute(select(Account.name)).scalar(), "Checking")
+        with db.engine(self.b).connect() as c:
+            self.assertNotIn("app_locks", sa_inspect(c).get_table_names())
         src.close(); dst.close()
 
     def test_a_backup_from_before_backups_recorded_their_revision(self):

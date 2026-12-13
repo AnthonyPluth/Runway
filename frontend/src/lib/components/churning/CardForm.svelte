@@ -174,7 +174,7 @@
       <p class="w-full text-xs text-muted-foreground" data-testid="ai-sources">
         {#if ai.sources.length}From: {#each ai.sources as u, i (u)}{i ? ", " : ""}<a href={u} target="_blank" rel="noopener noreferrer" class="underline" title={u}>{sourceHost(u)}</a>{/each}
         {:else if ai.web}It didn’t say where this came from: check it on the bank’s site.
-        {:else}From the model’s memory, without a web search (Settings → Connections → AI categorization): it may be out of date.{/if}
+        {:else}From the model’s memory, without a web search (Settings → Accounts → AI categorization): it may be out of date.{/if}
       </p>
     </div>
   {/if}

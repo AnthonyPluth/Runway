@@ -299,11 +299,6 @@ plaid_items = Table(
     Column('cursor', Text, doc='/transactions/sync position'),
     Column('inv_last_sync', Text, doc='the investment sync: holdings and activity (plaid.sync_investments)'),
     Column('inv_error', Text, doc='the investment sync\'s'),
-    Column('refresh', Integer, doc='1: ask Plaid to refresh its transactions before the daily sync (plaidbank.refresh_all); '
-                                   'NULL until its accounts are known, then on unless they are all cards'),
-    Column('refresh_failures', Integer, server_default=text('0'), doc='refreshes failed in a row'),
-    Column('refresh_paused', Text, doc="why refreshing stopped after REFRESH_PAUSE_AFTER failures in a row (Plaid's error)"),
-    Column('refresh_paused_at', Text, doc='when it stopped (UTC)'),
 )
 
 plaid_accounts = Table(
@@ -478,27 +473,10 @@ auth_sessions = Table(
     Column('created', Float),
     Column('expires', Float),
     Column('id_token', Text),
+    Column('grant_id', Integer, refers('auth_sessions', 'grant_id', 'oauth_grants.id', 'CASCADE'),
+           doc='the iPhone app grant that asked for this session (POST /auth/app-session); such a session ends with the '
+               'grant and is never renewed. NULL: a browser signed in itself'),
     info={'doc': 'signed-in browsers (only a hash of each session token is kept)'},
-)
-
-app_locks = Table(
-    'app_locks', metadata,
-    Column('id', Text, primary_key=True, doc="the device's id (dev_...): what's kept for this device later refers to it"),
-    Column('session', Text, refers('app_locks', 'session', 'auth_sessions.token_hash', 'CASCADE'), nullable=False,
-           doc='the signed-in browser it locks (auth_sessions), one lock each: it ends with that sign-in'),
-    Column('credential_id', Text, nullable=False, doc="the device's passkey for it, base64url"),
-    Column('public_key', Text, nullable=False, doc="the passkey's public key (SubjectPublicKeyInfo DER), base64url"),
-    Column('alg', Integer, nullable=False, doc='COSE algorithm: -7 (ES256) or -257 (RS256)'),
-    Column('sign_count', Integer, nullable=False, server_default=text('0'), doc="the authenticator's last signature counter"),
-    Column('idle', Integer, nullable=False, doc='seconds away from the app before it locks again'),
-    Column('unlocked_at', Float, doc='when it was last unlocked'),
-    Column('unlocked_until', Float, doc='when that unlock ends (moved on while the app is in use); NULL: locked'),
-    Column('created', Float, nullable=False),
-    Column('last_used', Float, doc='when it was last unlocked with'),
-    Column('key_share', Text, doc="the server's share of this device's cache key (secretbox-encrypted); NULL until asked "
-                                  'for, and gone with the row'),
-    info={'doc': 'app locks (Face ID / Touch ID): one row per signed-in device, removed (not marked) when it ends; '
-                 'what checks an unlock, and the one secret kept for the device (key_share)'},
 )
 
 oauth_clients = Table(
@@ -508,7 +486,7 @@ oauth_clients = Table(
     Column('redirect_uris', Text, nullable=False, doc='JSON list'),
     Column('auth_method', Text, nullable=False, doc='none | client_secret_post | client_secret_basic'),
     Column('secret_hash', Text, doc='sha256 of the client secret, for the two secret methods'),
-    Column('kind', Text, nullable=False, server_default=text("'dcr'"), doc='dcr: registered at /oauth/register'),
+    Column('kind', Text, nullable=False, server_default=text("'dcr'"), doc='dcr: registered at /oauth/register | app: the built-in Runway for iPhone (mcp_oauth.APP_CLIENT)'),
     Column('metadata_url', Text, doc='reserved for client ID metadata documents; unused'),
     Column('created', Float, nullable=False),
     Column('last_used', Float),
@@ -521,8 +499,8 @@ oauth_grants = Table(
     Column('client_id', Text, nullable=False),
     Column('sub', Text, doc='who approved it'),
     Column('email', Text),
-    Column('scope', Text, nullable=False, doc='space-separated: read, churning:write, categorize:write'),
-    Column('resource', Text, nullable=False, doc='the /mcp address its tokens are for'),
+    Column('scope', Text, nullable=False, doc='space-separated: read, churning:write, categorize:write, write; or app (the iPhone app)'),
+    Column('resource', Text, nullable=False, doc='the address its tokens are for: /mcp, or /app for the iPhone app'),
     Column('created', Float, nullable=False),
     Column('last_used', Float),
     Column('revoked', Float),
@@ -971,7 +949,6 @@ Index('oauth_grants_client', oauth_grants.c.client_id)
 Index('oauth_tokens_grant', oauth_tokens.c.grant_id)
 Index('oauth_codes_grant', oauth_codes.c.grant_id)
 Index('accounts_plaid_account', accounts.c.plaid_account_id, unique=True)   # a Plaid account is one of your accounts, never two
-Index('app_locks_session', app_locks.c.session, unique=True)   # one lock (one device) per sign-in
 
 # Tables whose integer id is assigned by the database.
 AUTO_ID = {t.name for t in metadata.tables.values() if 'id' in t.c and t.c.id.autoincrement is True}

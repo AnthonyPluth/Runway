@@ -170,7 +170,7 @@ def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
     caller = caller or categorize.call_llm
     api_key = categorize.ai_access(conn)
     if not api_key:
-        raise RetailError("Add an OpenRouter key or an Ollama address in Settings → Connections first")
+        raise RetailError("Add an OpenRouter key or an Ollama address in Settings → Accounts first")
     i, o = RetailItem, RetailOrder
     items = db.rows(conn.execute(
         select(i.id, i.title, i.amount, i.department, o.retailer).join(o, o.id == i.order_id)

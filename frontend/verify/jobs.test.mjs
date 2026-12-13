@@ -7,7 +7,7 @@ import { answers, freePort, itemCost, listensOn, notRun, queueOrder, runPool, st
 
 const flow = (name, steps = 3, extra = {}) => ({ id: `flow:${name}`, flow: { name, steps: Array.from({ length: steps }, () => ({ click: "a" })), ...extra } });
 const page = (name) => ({ id: `page:${name}`, page: name });
-const items = [page("overview"), page("budget"), flow("a", 9), flow("b", 2), flow("c", 5, { viewports: ["desktop"] }), { id: "device-cache" }];
+const items = [page("overview"), page("budget"), flow("a", 9), flow("b", 2), flow("c", 5, { viewports: ["desktop"] })];
 const ids = (list) => list.map((i) => i.id);
 const ok = (item, context, worker) => ({ problems: [], ranOn: `${context.name}/${worker}` });
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -17,7 +17,6 @@ describe("itemCost", () => {
     expect(itemCost(page("budget"))).toBe(6);
     expect(itemCost(flow("a", 9))).toBe(20);
     expect(itemCost(flow("c", 5, { viewports: ["desktop"] }))).toBe(6);
-    expect(itemCost({ id: "device-cache" })).toBe(40);
   });
 });
 
@@ -25,12 +24,12 @@ describe("queueOrder", () => {
   it("keeps the planned order for one worker, numbering each item by its place in the plan", () => {
     const queue = queueOrder(items, 1);
     expect(ids(queue)).toEqual(ids(items));
-    expect(queue.map((i) => i.index)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(queue.map((i) => i.index)).toEqual([0, 1, 2, 3, 4]);
   });
 
   it("puts the costliest first for several workers, ties in planned order, the same every time", () => {
     const queue = queueOrder(items, 4);
-    expect(ids(queue)).toEqual(["device-cache", "flow:a", "page:overview", "page:budget", "flow:b", "flow:c"]);
+    expect(ids(queue)).toEqual(["flow:a", "page:overview", "page:budget", "flow:b", "flow:c"]);
     expect(ids(queueOrder(items, 4))).toEqual(ids(queue));
   });
 
@@ -115,7 +114,7 @@ describe("runPool", () => {
     expect(failures).toEqual([{ worker: stopped, reason: "stopped: browser gone" }]);
     expect(failed[0].problems).toEqual([`not run: worker ${stopped + 1} stopped (browser gone)`]);
     expect(outcomes).toHaveLength(items.length);
-    expect(outcomes.filter((o) => o.item.id !== "flow:a" && o.item.id !== "device-cache").every((o) => o.worker === 1 - stopped)).toBe(true);
+    expect(outcomes.filter((o) => o.item.id !== "flow:a").every((o) => o.worker === 1 - stopped)).toBe(true);
   });
 
   it("lets every worker's browser go, and says when that fails", async () => {

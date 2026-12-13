@@ -63,7 +63,7 @@
 {:else}
   {#if st}
     <p class="flex flex-wrap items-center gap-x-2 text-sm tabular-nums">{line(st)}
-      <Button variant="link" size="sm" class="h-auto p-0 text-xs" aria-label={`Delete the statement that closed ${fmtDate(st.closed)}`}
+      <Button variant="link" size="sm" class="h-fit p-0 text-xs" aria-label={`Delete the statement that closed ${fmtDate(st.closed)}`}
         onclick={() => remove(st.closed)}>Delete</Button></p>
     {#if st.stale}
       <p class={`text-xs ${warnText}`}>Entered by you · the next one closed around {nb(fmtDate(st.next_close ?? st.closed))}: enter it so the card’s payment stays in the forecast</p>
@@ -98,7 +98,7 @@
         {#each earlier.slice(0, SHOWN) as s (s.statement_date)}
           <li class="flex flex-wrap items-center gap-x-2 tabular-nums text-muted-foreground">
             {line({ balance: s.balance, closed: s.statement_date, due: s.due_date, minimum: s.minimum_payment })}
-            <Button variant="link" size="sm" class="h-auto p-0 text-xs" aria-label={`Delete the statement that closed ${fmtDate(s.statement_date)}`}
+            <Button variant="link" size="sm" class="h-fit p-0 text-xs" aria-label={`Delete the statement that closed ${fmtDate(s.statement_date)}`}
               onclick={() => remove(s.statement_date)}>Delete</Button>
           </li>
         {/each}

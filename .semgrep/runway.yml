@@ -92,6 +92,17 @@ rules:
         - "/runway/server/sync.py"
         - "/runway/providers/"
 
+  - id: runway-plaid-transactions-refresh
+    message: >-
+      Runway doesn't call Plaid's /transactions/refresh (the paid Transactions Refresh add-on, removed in migration
+      0050): Plaid's transactions come in with the daily /transactions/sync.
+    severity: ERROR
+    languages: [python]
+    pattern-regex: /transactions/refresh\b
+    paths:
+      include: ["/runway/"]
+      exclude: ["/runway/storage/migrations/"]
+
   - id: runway-utcnow
     message: >-
       datetime.utcnow() is deprecated and gives a naive time that reads as local. "Today" is the machine's local

@@ -1,0 +1,8 @@
+{
+  "appId": "com.anthonypluth.runway",
+  "appName": "Runway",
+  "webDir": "Runway/public",
+  "ios": {
+    "contentInset": "never"
+  }
+}

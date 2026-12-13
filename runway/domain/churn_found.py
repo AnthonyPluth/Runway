@@ -395,7 +395,7 @@ def suggest(conn, issuer: str, product: str, caller=None) -> dict:
         said = monitoring.public_text(str(e)) or type(e).__name__
         if web:
             raise RuntimeError(f"The AI’s web search failed after {time.time() - began:.0f}s ({model}): {said}"[:240]
-                               + ". To ask without searching, turn off web search for card suggestions in Settings → Connections → AI categorization.") from e
+                               + ". To ask without searching, turn off web search for card suggestions in Settings → Accounts → AI categorization.") from e
         raise RuntimeError(f"The AI request failed after {time.time() - began:.0f}s: {said}"[:300]) from e
     parsed = _object(reply)
     if parsed is None:

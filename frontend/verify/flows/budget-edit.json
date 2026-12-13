@@ -3,6 +3,11 @@
   "page": "budget",
   "steps": [
     { "wait_for": "button[aria-label^='Edit Coffee & Snacks budget']" },
+    { "click": "button[aria-label^='Show Groceries subcategories']" },
+    { "wait_for": "button[aria-label='Hide Groceries subcategories'][aria-expanded=true]" },
+    { "wait_for": "button[aria-label^='Edit Snacks & Sweets budget']" },
+    { "screenshot": "subcategories" },
+    { "click": "button[aria-label='Hide Groceries subcategories']" },
     { "scroll_to": "button[aria-label^='Edit Coffee & Snacks budget']" },
     { "click": "button[aria-label^='Edit Coffee & Snacks budget']" },
     { "wait_for": "[role=dialog]:has-text('Edit Coffee & Snacks budget') [data-budget-editor]" },

@@ -10,8 +10,8 @@ from ..storage import db
 from ..storage import settings_keys as sk
 from .forecast import NO_STATEMENT_DUE_DAYS
 from .retail import token as retail_token
-from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, ManualStatement, MonthBudget, Price, PriceMeta,
-                              Recurring, RetailCharge, RetailItem, RetailOrder, Security, SyncLog, Transaction)
+from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, ManualStatement, MonthBudget, PlaidAccount,
+                              PlaidItem, Price, PriceMeta, Recurring, RetailCharge, RetailItem, RetailOrder, Security, SyncLog, Transaction)
 
 ACCOUNTS = [
     # id, name, org, kind, balance
@@ -55,6 +55,16 @@ HOLDINGS = [
     ("DEMOTM", "Sample Total Market ETF", "etf", 42.0, 205.00, 281.40, 284.95),
     ("DEMOIN", "Sample International ETF", "etf", 60.0, 61.00, 68.20, 67.55),
     ("DEMOSI", "Sample Industries Inc", "equity", 15.0, 140.00, 192.10, 192.15),
+]
+
+# Two people's logins at the same card issuer through Plaid, each bringing in one card's statements (the cards'
+# transactions still come through SimpleFIN), the second one needing its sign-in renewed, so Settings → Accounts has
+# two connections to tell apart by their cards: login id, its card's account, Plaid's name for the card, its last
+# digits, how many days ago it was connected and last synced, and its error. No Plaid keys are saved, so nothing syncs
+# them.
+PLAID_LOGINS = [
+    ("demo-login-1", "demo-card", "Rewards Visa", "4092", 150, 0, None),
+    ("demo-login-2", "demo-travel", "Travel Mastercard", "7731", 40, 3, "ITEM_LOGIN_REQUIRED"),
 ]
 
 PART_PAYMENT = 400.0   # paid toward the card's latest statement a few days after it closed (at most half of it)
@@ -128,6 +138,13 @@ def seed(conn, today: date | None = None) -> int:
                                                 due_date=(close + timedelta(days=NO_STATEMENT_DUE_DAYS)).isoformat()))
     conn.execute(insert(Asset).values(name="Sample House", kind="home", value=415000, as_of=today.isoformat(), yearly_change=3,
                                       loan_account_id="demo-mortgage"))
+    for item_id, acct, name, mask, made, synced, error in PLAID_LOGINS:
+        conn.execute(insert(PlaidItem).values(item_id=item_id, access_token="demo-not-a-token", institution_name="Sample Card Co",
+                                              env="production", created_at=f"{today - timedelta(days=made)} 14:00:00",
+                                              last_sync=f"{today - timedelta(days=synced)} 11:00:00", error=error, products="liabilities"))
+        conn.execute(insert(PlaidAccount).values(plaid_account_id=f"{item_id}-card", item_id=item_id, name=name, mask=mask, type="credit",
+                                                 subtype="credit card", ignored=0))
+        conn.execute(update(Account).where(Account.id == acct).values(plaid_account_id=f"{item_id}-card"))
     # The app shows its "connect your bank" screen until a bank is set up. This address never resolves (.invalid), so
     # a Sync in a preview just fails; nothing is ever fetched.
     db.set_setting(conn, sk.SIMPLEFIN_ACCESS_URL, "https://demo:demo@sample-bank.invalid/simplefin")
@@ -138,8 +155,8 @@ def seed(conn, today: date | None = None) -> int:
 def seed_ai_buttons(conn, today: date | None = None) -> None:
     """Opt-in, on top of `seed` (`run.py demo --ai-buttons`, which `make verify` passes): what the AI buttons need to show in
     a screenshot, so a plain demo never looks AI-enabled. Something waiting in To review, an order whose items have no
-    category, an OpenRouter key and the browser extension's key. The key is made up and nothing here sends anything: the
-    flows only look at the buttons, never click them."""
+    category (its store last imported by Runway for iPhone), an OpenRouter key and the browser extension's key. The key is
+    made up and nothing here sends anything: the flows only look at the buttons, never click them."""
     today = today or date.today()
     for i, (payee, amount) in enumerate([("Corner Market", -23.40), ("Lakeside Cafe", -8.75), ("Hardware Depot", -61.20)]):
         conn.execute(insert(Transaction).values(id=f"demo-card|demo-review-{i}", account_id="demo-card", amount=amount,
@@ -152,6 +169,9 @@ def seed_ai_buttons(conn, today: date | None = None) -> None:
         {"order_id": order, "position": 0, "title": "Bamboo cutting board", "quantity": 1, "amount": 24.99},
         {"order_id": order, "position": 1, "title": "Desk lamp with USB port", "quantity": 1, "amount": 28.98}])
     conn.execute(insert(RetailCharge).values(id=f"{order}|1", order_id=order, date=placed, amount=-53.97, payment="Visa 1234"))
+    # Imported that morning by Runway for iPhone, so the extension's store list shows that wording.
+    db.set_setting(conn, sk.retail_last("amazon"), f"{placed}T09:00:00")
+    db.set_setting(conn, sk.retail_last_via("amazon"), "app")
     retail_token.new_token(conn, {"sub": "demo", "email": "demo@example.invalid"})   # with an owner, as a real key has
     db.set_setting(conn, sk.OPENROUTER_API_KEY, "sk-or-demo-not-a-real-key")
 

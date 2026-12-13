@@ -49,6 +49,7 @@
     } catch (err) { box.checked = !allow; toast.error(errMsg(err)); await load(); }   // as it was: nothing changed
   }
   function access(scope: string[]): string {
+    if (scope.includes("app")) return "Signs in as you";   // Runway for iPhone: the web app, as whoever approved it
     if (scope.includes("write")) return "Read + any change";
     const extra = [scope.includes("churning:write") && "churning", scope.includes("categorize:write") && "categorizing"].filter(Boolean);
     return ["Read", ...extra].join(" + ");

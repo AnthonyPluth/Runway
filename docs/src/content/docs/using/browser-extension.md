@@ -24,11 +24,16 @@ A matched transaction has a **receipt** badge on Transactions: click it to see w
 
 It sends pages only to the Runway address you set, and never sees your passwords.
 
+[Runway for iPhone](/Runway/start/ios/#store-imports-amazon-target-costco-carta) can do these imports instead, signed in to each store inside the app so no browser has to stay open on a computer, and to Runway as you rather than with a key (it's connected and
+disconnected like an assistant: see [AI assistants](/Runway/using/mcp/#connecting)). When it did a store's last import,
+Settings says so: **imported … with Runway for iPhone**. It asks you to sign in to a store itself, so no notification is
+sent for it. It runs the extension's own importers. It hasn't been tried on a phone or against a real store yet, so this extension is still the way to import.
+
 ## Install
 
 Chrome, Edge, Brave, Arc or any other Chromium browser:
 
-1. In Runway, open **Settings → Connections** (the card that makes the key) and click **Make a key**. Copy it.
+1. In Runway, open **Settings → Accounts** (the card that makes the key) and click **Make a key**. Copy it.
    A key doesn't expire: it works until you make a new one (which replaces it) or remove it on that card, or until
    the person who made it can no longer sign in to Runway. Settings shows when the extension last used it. Treat it
    like a password: if it may have got out, make a new one. Keys used to last 90 days; one that had already passed
@@ -69,8 +74,8 @@ Chromium so far.
 ## If Runway is behind a sign-in proxy
 
 The extension signs its calls with the key rather than a sign-in, so a proxy in front of Runway (Authelia, Cloudflare
-Access, …) must let `/api/ext/*` through to Runway. Runway checks the key on every one of those calls. What the key
-can do is what the extension does: bring in orders and Carta grants, which Runway then matches to your card
+Access, …) must let `/api/ext/*` through to Runway (Runway for iPhone's imports use the same calls). Runway checks the
+key, or the app's sign-in, on every one of those calls. What the key can do is what the extension does: bring in orders and Carta grants, which Runway then matches to your card
 transactions (setting their category and splits) and to your equity; it can't read your finances, settings or bank
 connections.
 
@@ -88,5 +93,5 @@ only fetches pages; Runway reads them, so the fix is usually a Runway update, no
   left alone.
 - **Costco:** if the extension says it couldn't find how costco.com signs its requests, open Account → Orders &
   Purchases in that browser once and import again.
-- **Carta:** **Settings → Connections → Browser extension → Carta → Download what the extension read** shows what
+- **Carta:** **Settings → Accounts → Browser extension → Carta → Download what the extension read** shows what
   the extension sent, and why a grant was missed.

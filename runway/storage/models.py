@@ -289,10 +289,6 @@ class PlaidItem(Base):
     cursor: Mapped[str | None]
     inv_last_sync: Mapped[str | None]
     inv_error: Mapped[str | None]
-    refresh: Mapped[int | None]
-    refresh_failures: Mapped[int | None]
-    refresh_paused: Mapped[str | None]
-    refresh_paused_at: Mapped[str | None]
 
     accounts: Mapped[list[PlaidAccount]] = _rel("PlaidAccount", "foreign(PlaidAccount.item_id) == PlaidItem.item_id")
 
@@ -461,22 +457,7 @@ class AuthSession(Base):
     created: Mapped[float | None]
     expires: Mapped[float | None]
     id_token: Mapped[str | None]
-
-
-class AppLock(Base):
-    __table__ = schema.app_locks
-    id: Mapped[str]
-    session: Mapped[str]
-    credential_id: Mapped[str]
-    public_key: Mapped[str]
-    alg: Mapped[int]
-    sign_count: Mapped[int]
-    idle: Mapped[int]
-    unlocked_at: Mapped[float | None]
-    unlocked_until: Mapped[float | None]
-    created: Mapped[float]
-    last_used: Mapped[float | None]
-    key_share: Mapped[str | None]
+    grant_id: Mapped[int | None]
 
 
 class OAuthClient(Base):

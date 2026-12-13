@@ -3,7 +3,7 @@
 This extension reads your Amazon, Target and Costco orders and your Carta grants with the sign-in already in your
 browser, and sends them to **your** Runway, which splits each card charge by what you bought.
 
-To install it: in Runway, open **Settings → Connections**, click **Make a key** and copy it. Then go to
+To install it: in Runway, open **Settings → Accounts**, click **Make a key** and copy it. Then go to
 `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose this folder. On the options page
 that opens, enter Runway's address and the key, then **Save and test**.
 
@@ -22,5 +22,10 @@ Firefox from `background.scripts` in `manifest.json`: keep the two lists the sam
 - `amazon.js`, `target.js`, `costco.js`, `carta.js`: one importer per store.
 - `util.js`: timeouts, `inParallel` and other small helpers.
 - `page.js`, `frame.js`: what runs inside a store's page; `offscreen.js`: Chrome's hidden page.
+
+The iPhone app runs `page.js`, `util.js`, `stores.js` and the four importers too, unchanged, in a page of its own
+(`ios/Runway/StoreEngine/`, copied there when the Xcode project is generated): keep them free of `chrome` (`target.js`
+checks for it before using `webRequest`), and keep what both hosts share (`summary`, `stopsImport`) in `util.js`.
+`frontend/src/extension/ios-engine.test.ts` runs them as the app does.
 
 The pure helpers are tested with Vitest (`frontend/src/extension/`: `cd frontend && npm test`).

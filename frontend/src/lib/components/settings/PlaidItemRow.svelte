@@ -8,26 +8,25 @@
   import { fmtDateTime, plural } from "$lib/format";
   import { cn } from "$lib/utils";
   import { toast } from "svelte-sonner";
-  import BankIcon from "./BankIcon.svelte";
   import { openPlaidLink } from "./plaid.svelte";
   import { plaidProblem } from "./plaidErrors";
-  import type { PlaidItem } from "./types";
-  import type { PlaidRefresh } from "$lib/api-types";
-  import { checkCls, linkCls, warnText } from "./ui";
+  import type { PlaidItem, SettingsAccount } from "./types";
+  import { accountName } from "$lib/types";
+  import { linkCls, warnText } from "./ui";
   import { act } from "$lib/act";
-  import { apiCall } from "$lib/contract";
 
-  // A Plaid connection: its bank, when it last synced (or what's wrong), Sync/Reconnect and Remove. Its accounts are
-  // matched to yours under Settings → Accounts.
-  let { it, items }: { it: PlaidItem; items: PlaidItem[] } = $props();
+  // What a Plaid connection's row in Settings → Accounts opens to: that it's Plaid's, when it was made and last synced (or
+  // what's wrong), Sync/Reconnect and Remove. The row lists its accounts below this. `mine` (your
+  // accounts) names the cards it only brings statements for.
+  let { it, items, mine = [] }: { it: PlaidItem; items: PlaidItem[]; mine?: SettingsAccount[] } = $props();
 
   const utc = (t: string) => new Date(t.replace(" ", "T") + "Z");
   // Two connections to the same institution look alike, so each says when it was made (with the time, if there's a twin).
   const connectedOn = $derived.by(() => {
     const d = it.created_at ? utc(it.created_at) : null;
-    if (!d || isNaN(d.getTime())) return "";
+    if (!d || isNaN(d.getTime())) return "Plaid · ";
     const twin = items.some((o) => o !== it && (o.institution_name || "") === (it.institution_name || ""));
-    return `connected ${twin ? fmtDateTime(d) : d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" })} · `;
+    return `Plaid · connected ${twin ? fmtDateTime(d) : d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" })} · `;
   });
   // Beside an error, the time is when it last synced without one.
   const synced = $derived.by(() => {
@@ -49,6 +48,11 @@
 
   // Bank and card accounts wait until matched or left out (ignored); an investment account is left out as account_id "ignore".
   const accounts = $derived(it.bank ? it.accounts.filter((p) => p.type !== "investment") : it.accounts);
+  // Cards it reads only the statements of: matched to yours, whose transactions still come through SimpleFIN.
+  const statementsFor = $derived(accounts.flatMap((p) => {
+    const a = p.account_id ? mine.find((m) => m.id === p.account_id) : undefined;
+    return a && !isPlaidStub(a.id) && a.provider !== "plaid" ? [`${accountName(a)}${p.mask ? ` ··${p.mask}` : ""}`] : [];
+  }));
   const waiting = $derived(accounts.filter((p) => !p.account_id && !p.ignored).length);
   const problem = $derived(it.error ? plaidProblem(it.error) : null);
   // A plain bank connection needs no label; one that only brings in card statements, or investments, says so.
@@ -73,32 +77,6 @@
     });
     reload();
   }
-  // Refreshing early (Plaid's Transactions Refresh, before the daily sync): only a connection that brings in transactions.
-  // Turning it on again after a pause tries again; the server clears the pause either way.
-  const refreshable = $derived(it.bank && it.products.includes("transactions"));
-  // What the switch says once saved: the server's reply replaces the row's copy here, so only the switch and its pause
-  // note change. Reloading the page for it would redraw every connection (and the rest of the tab) under your finger.
-  let saved = $state<PlaidRefresh | null>(null);
-  $effect(() => { void it; saved = null; });   // fresher data from the server (a sync paused it) replaces what the switch last said
-  const refreshOn = $derived(saved ? saved.refresh : !!it.refresh);
-  const pausedWhy = $derived(saved ? saved.refresh_paused : it.refresh_paused);
-  const pausedAt = $derived(saved ? saved.refresh_paused_at : it.refresh_paused_at);
-  const paused = $derived(refreshOn && pausedWhy ? pausedWhy : "");
-  const pausedOn = $derived.by(() => {
-    const d = pausedAt ? utc(pausedAt) : null;
-    return d && !isNaN(d.getTime()) ? ` · since ${fmtDateTime(d)}` : "";
-  });
-  let savingRefresh = $state(false);
-  async function setRefresh(e: Event) {
-    const box = e.currentTarget as HTMLInputElement;
-    const on = box.checked;
-    const ok = await act(async () => {
-      saved = await apiCall<"POST /api/plaid/items/{id}/refresh">(`/api/plaid/items/${encodeURIComponent(it.item_id)}/refresh`,
-        { method: "POST", body: { on } });
-      toast.success(on ? "Refreshes early from now on" : "Waits for the daily sync from now on");
-    }, { busy: (b) => (savingRefresh = b) });
-    if (!ok) box.checked = !on;   // as it was: nothing changed
-  }
   async function reconnect() {
     await act(async () => { if (await openPlaidLink(it.item_id, "update")) reload(); });
   }
@@ -107,15 +85,13 @@
   }
 </script>
 
-<div class="rounded-xl border px-3 py-2.5">
-  <div class="flex flex-wrap items-center gap-3">
-    <BankIcon name={it.institution_name} />
-    <span class="flex min-w-0 flex-1 flex-col">
-      <span class="flex flex-wrap items-center gap-1.5 font-medium">{it.institution_name || "Connection"}
+<div class="flex flex-col gap-2">
+  <div class="flex flex-wrap items-start gap-x-3 gap-y-2">
+    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">{connectedOn}{synced}
         {#if it.env === "sandbox"}<Badge variant="secondary">sandbox</Badge>{/if}
         {#if kind}<Badge variant="secondary">{kind}</Badge>{/if}</span>
-      <span class="text-xs text-muted-foreground">{connectedOn}{synced}{#if problem}{synced ? " · " : ""}<span
-        class="text-warning">{problem.text}</span>{/if}</span>
+      {#if problem}<span class="text-sm text-warning">{problem.text}</span>{/if}
       {#if problem?.detail}
         <details class="text-xs text-muted-foreground">
           <summary class="w-fit cursor-pointer select-none hoverable:hover:text-foreground">Details</summary>
@@ -129,17 +105,12 @@
       <Button variant="link" size="sm" onclick={() => (removing = true)}>Remove</Button>
     </span>
   </div>
-  {#if duplicate}<p class={cn("mt-2 text-sm sm:ml-10", warnText)}>{duplicate}</p>{/if}
-  <div class="mt-1.5 sm:ml-10">
-    <p class="border-t pt-2 text-sm text-muted-foreground">{#if !accounts.length}no accounts yet{:else}{accounts.length === 1 ? "1 account" : `${accounts.length} accounts`}{#if waiting}{" · "}<a class={linkCls}
-      href="#setup/accounts">{waiting} {waiting === 1 ? "needs" : "need"} a decision →</a>{:else}{" · "}<a class={linkCls} href="#setup/accounts">Manage in Accounts</a>{/if}{/if}</p>
-    {#if refreshable}
-      <label class={cn(checkCls, "mt-1")} title="Asks Plaid to fetch new transactions from the bank before the daily sync. Off, they come in with the daily sync as usual.">
-        <input type="checkbox" checked={refreshOn} disabled={savingRefresh} onchange={setRefresh} />
-        Refresh transactions early</label>
-      {#if paused}<p class={cn("text-sm", warnText)}>Refresh paused: {paused}{pausedOn}</p>{/if}
-    {/if}
-  </div>
+  {#if duplicate}<p class={cn("text-sm", warnText)}>{duplicate}</p>{/if}
+  {#if !accounts.length}<p class="text-sm text-muted-foreground">No accounts yet</p>
+  {:else if waiting}<p class="text-sm text-muted-foreground">{waiting} {waiting === 1 ? "account needs" : "accounts need"} a decision under New from Plaid</p>{/if}
+  {#if statementsFor.length}
+    <p class="text-sm text-muted-foreground">Brings in the statements of {statementsFor.join(", ")}; {statementsFor.length === 1 ? "its" : "their"} transactions come through SimpleFIN.</p>
+  {/if}
 </div>
 
 <ConfirmDialog bind:open={removing} title={`Remove ${it.institution_name || "this connection"}?`} confirmLabel="Remove" busyLabel="Removing…"

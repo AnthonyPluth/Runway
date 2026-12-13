@@ -5,20 +5,16 @@ types it's given."""
 import ast
 import importlib.util
 import json
-import os
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from sqlalchemy import delete, insert, select, update
 
 from runway.domain import demo, splits
-from runway.storage.models import (Account, AuthSession, CardStatement, InvAccount, PlaidAccount, PlaidItem, RetailCharge, RetailOrder,
+from runway.storage.models import (Account, CardStatement, InvAccount, PlaidAccount, PlaidItem, RetailCharge, RetailOrder,
                                    Transaction)
-from runway.server.api import accounts, budget, budget_suggest, connections, investments, lock, transactions
-from runway.server.common import _current
+from runway.server.api import accounts, budget, budget_suggest, investments, transactions
 from tests.shared import TODAY, DbCase, freeze_today
-from tests.webauthn_support import ORIGIN, Authenticator
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("api_contract", ROOT / "tools" / "api_contract.py")
@@ -99,10 +95,8 @@ class Replies(DbCase):
         self.test_accounts()
         self.test_budget()
         self.test_transactions()
-        self.test_lock()
         self.test_investments_holding()
         self.test_investments_summary()
-        self.test_plaid_refresh()
         self.assertEqual(self.checked, covered(), "check each route the contract covers here")
 
     def test_accounts(self):
@@ -178,32 +172,6 @@ class Replies(DbCase):
         reply = investments.api_investments_holding(self.c, {"period": ["3M"]}, {}, "demo-DEMOTM")
         self.assertTrue(reply["history"]["prices"])
         self.check("GET /api/investments/holding/{id}", reply)
-
-    def test_plaid_refresh(self):
-        self.c.execute(insert(PlaidItem).values(item_id="it-r", access_token="x", institution_name="Bank", products="transactions",
-                                                refresh=1, refresh_failures=3, refresh_paused="Plaid: no (X)",
-                                                refresh_paused_at="2026-09-01 10:30:00"))
-        for on in (False, True):
-            self.check("POST /api/plaid/items/{id}/refresh", connections.api_plaid_item_refresh(self.c, {}, {"on": on}, "it-r"))
-
-    def test_lock(self):
-        # Without sign-in there's none; with it, this session's, turned on with a software passkey, locked and unlocked.
-        self.check("GET /api/lock", lock.api_lock(self.c, {}, {}))
-        env = {"OIDC_ISSUER": "https://idp.example", "OIDC_CLIENT_ID": "runway", "RUNWAY_PUBLIC_URL": ORIGIN}
-        self.c.execute(insert(AuthSession).values(token_hash="h1", sub="u1", email="me@example.com", created=1.0, expires=2e10))
-        with mock.patch.dict(os.environ, env), mock.patch.object(_current, "session_key", "h1", create=True):
-            a = Authenticator()
-            ch = lock.api_lock_challenge(self.c, {}, {"purpose": "register"})
-            self.check("POST /api/lock/challenge", ch)
-            self.check("POST /api/lock/register", lock.api_lock_register(self.c, {}, a.create(ch["challenge"])))
-            self.check("POST /api/lock/settings", lock.api_lock_settings(self.c, {}, {"idle": 300}))
-            self.check("POST /api/lock/engage", lock.api_lock_engage(self.c, {}, {}))
-            ch = lock.api_lock_challenge(self.c, {}, {"purpose": "unlock"})
-            self.check("POST /api/lock/challenge", ch)
-            self.check("POST /api/lock/unlock", lock.api_lock_unlock(self.c, {}, a.get(ch["challenge"])))
-            self.check("POST /api/lock/key-share", lock.api_lock_key_share(self.c, {}, {}))
-            self.check("GET /api/lock", lock.api_lock(self.c, {}, {}))
-            self.check("DELETE /api/lock", lock.api_lock_off(self.c, {}, {}))
 
 
 class Mismatches(unittest.TestCase):

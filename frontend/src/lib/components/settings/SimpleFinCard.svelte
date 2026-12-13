@@ -8,15 +8,16 @@
   import type { SettingsAccount } from "./types";
   import { helpCls, linkCls } from "./ui";
 
-  // Settings → Connections → SimpleFIN: the setup token when it isn't connected; once it is, when it last synced, which
-  // banks it brings in (their accounts are matched to yours under Accounts) and a way to replace the token. A failed
+  // Settings → Accounts → Connect a bank → SimpleFIN: the setup token when it isn't connected; once it is, when it last
+  // synced, which banks it brings in (each a row of its own under Bank connections) and a way to replace the token. A failed
   // sync, or one a bank still needs you for (an expired login, say), turns it to the warning tone and opens it: a failed
   // sync says so plainly, with SimpleFIN's own words under Details; a bank's message is shown as it is.
   let { accounts = [] }: { accounts?: SettingsAccount[] } = $props();
 
   const st = $derived(app.state!);
   const log = $derived(st.last_log);
-  const warnings = $derived(st.sync_warnings ?? []);
+  // SimpleFIN's own messages only: a Plaid connection's error is that connection's, shown on its row.
+  const warnings = $derived(st.simplefin_warnings ?? []);
   const failed = $derived(!!log && !log.ok);
   const problem = $derived(failed || warnings.length > 0);
   // When it ran, in this browser's time zone; the bank messages the log line also carries are shown on their own line.
@@ -40,8 +41,7 @@
     {#if failed}<ProblemNote text="The last sync didn’t finish. Runway tries again with the next one." detail={log?.message} />{/if}
     {#each warnings as w (w)}<p class="text-sm text-warning">{w}</p>{/each}
     {#if mine.length}
-      <p class="text-sm text-muted-foreground">{mine.length === 1 ? "1 account" : `${mine.length} accounts`}{#if banks.length}{" from "}{banks.join(", ")}{/if}{" · "}<a
-        class={linkCls} href="#setup/accounts">Manage in Accounts</a></p>
+      <p class="text-sm text-muted-foreground">{mine.length === 1 ? "1 account" : `${mine.length} accounts`}{#if banks.length}{" from "}{banks.join(", ")}{/if}</p>
     {/if}
     <div>
       <button type="button" class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-expanded={replacing}

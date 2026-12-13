@@ -9,7 +9,7 @@ Settings that belong to the app (bank connections, API keys, categories, rules) 
 
 | Variable | Default | What it does |
 |---|---|---|
-| `RUNWAY_PUBLIC_URL` | | The address you open Runway at, e.g. `https://runway.example.com`. Required with sign-in; also the OAuth issuer AI assistants connect to ([MCP](/Runway/using/mcp/)). |
+| `RUNWAY_PUBLIC_URL` | | The address you open Runway at, e.g. `https://runway.example.com`. Required with sign-in; also the OAuth issuer AI assistants ([MCP](/Runway/using/mcp/)) and the iPhone app sign in through, so neither can connect without it. |
 | `OIDC_ISSUER` | | Your identity provider's issuer URL. Setting it turns sign-in on. |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | | The client registered with your provider. Leave the secret empty for a public (PKCE-only) client. |
 | `OIDC_ALLOWED_EMAILS` | | Comma-separated emails allowed in. An email counts only if your provider marks it verified (`email_verified`). Taking an email off ends that person's sessions, the AI assistants they approved ([MCP](/Runway/using/mcp/)), the browser extension key they made and their devices' notifications. |

@@ -54,7 +54,7 @@
   <div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-b py-1.5 last:border-b-0">
     <b class="text-sm">Carta</b>
     <span class="text-xs text-muted-foreground">
-      {c.web_last ? `last read ${fmtDate(c.web_last)}` : "not read yet"}
+      {c.web_last ? `last read ${fmtDate(c.web_last)}${c.web_via === "app" ? " with Runway for iPhone" : ""}` : "not read yet"}
       {#if c.web_capture}{" · "}<a class={linkCls} href="/api/carta/capture" download>Download what the extension read</a> (to see why something's missing){/if}
     </span>
   </div>

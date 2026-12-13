@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("$lib/app.svelte", () => ({
-  app: { state: { owners: [], primary_account: null, horizon_days: 90 }, version: 0 },
+  app: { state: { owners: [], primary_account: null, horizon_days: 90, connected: true }, version: 0 },
   reload: vi.fn(), refreshState: vi.fn(),
 }));
 
@@ -15,7 +15,7 @@ import { reload } from "$lib/app.svelte";
 import { toast } from "svelte-sonner";
 import AccountsSection from "./AccountsSection.svelte";
 import PlaidItemRow from "./PlaidItemRow.svelte";
-import type { PlaidItem } from "./types";
+import type { PlaidItem, SettingsAccount } from "./types";
 import { acct, card, ignored, item, matchCall, matched, serve, status, unmatched } from "../../../test/plaidSettings";
 
 beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(reload).mockClear(); vi.mocked(toast.success).mockClear(); });
@@ -162,22 +162,23 @@ describe("Settings → Accounts: New from Plaid", () => {
   });
 });
 
-describe("Settings → Connections: a Plaid connection", () => {
-  const items = (it: PlaidItem) => render(PlaidItemRow, { it, items: [it] });
+describe("Settings → Accounts: what a Plaid connection's row opens to", () => {
+  const items = (it: PlaidItem, mine: SettingsAccount[] = []) => render(PlaidItemRow, { it, items: [it], mine });
 
-  it("has no per-account selects, just a count and a way to Accounts", () => {
+  it("has no per-account selects, and says how many wait for a decision under New from Plaid", () => {
     items(item([unmatched, matched, ignored]));
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.getByText(/3 accounts/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1 needs a decision →" })).toHaveAttribute("href", "#setup/accounts");
+    expect(screen.getByText("1 account needs a decision under New from Plaid")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Manage in Accounts" })).toBeNull();
+    expect(screen.getByText(/^Plaid · /)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sync" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
   });
 
-  it("points at Accounts when everything is decided", () => {
-    items(item([matched]));
-    expect(screen.getByText(/1 account/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Manage in Accounts" })).toHaveAttribute("href", "#setup/accounts");
+  it("names the cards it only brings statements for, whose transactions come through SimpleFIN", () => {
+    items(item([matched], { products: ["liabilities"] }), [acct({ provider: "simplefin" })]);
+    expect(screen.queryByText(/needs a decision/)).toBeNull();
+    expect(screen.getByText("Brings in the statements of Checking ··1111; its transactions come through SimpleFIN.")).toBeInTheDocument();
   });
 
   it("has no per-account selects on an investment connection either", () => {
@@ -185,14 +186,13 @@ describe("Settings → Connections: a Plaid connection", () => {
     items(item([iv, { ...iv, id: "iv2", account_id: "ignore" }, { ...iv, id: "iv3", account_id: "roth" }],
       { bank: false, products: ["investments"], candidates: [{ id: "roth", name: "Roth", balance: 5000, linked_to: null }] }));
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.getByText(/3 accounts/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1 needs a decision →" })).toHaveAttribute("href", "#setup/accounts");
+    expect(screen.getByText("1 account needs a decision under New from Plaid")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sync" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
   });
 
   it("says when an investment connection has no accounts yet", () => {
     items(item([], { bank: false, products: ["investments"] }));
-    expect(screen.getByText("no accounts yet")).toBeInTheDocument();
+    expect(screen.getByText("No accounts yet")).toBeInTheDocument();
   });
 });

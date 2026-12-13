@@ -10,6 +10,7 @@
   import AiButton from "$lib/components/AiButton.svelte";
   import AiSuggest from "$lib/components/transactions/AiSuggest.svelte";
   import ReviewGroups from "$lib/components/transactions/ReviewGroups.svelte";
+  import ListTabs, { type View } from "$lib/components/transactions/ListTabs.svelte";
   import FilterChips from "$lib/components/transactions/FilterChips.svelte";
   import ReviewCard from "$lib/components/transactions/ReviewCard.svelte";
   import TxTable from "$lib/components/transactions/TxTable.svelte";
@@ -92,6 +93,10 @@
   loadUpcoming();
 
   let selecting = $state(false);
+  // Which of the list's views shows (All only): the posted transactions, what's scheduled (projected), or both together.
+  let view = $state<View>("posted");
+  const showPosted = $derived(review || view !== "scheduled");
+  const showUpcoming = $derived(!review && view !== "posted");
   // On a phone: the filters behind one button, the review card behind a summary line. Both stay as the person left them.
   let filtersOpen = $state(false);
   let reviewOpen = $state(false);
@@ -364,7 +369,9 @@
     <ReviewCard items={queue} total={queueTotal} rows={txs.list?.items ?? []} bind:open={reviewOpen} onbar={(v) => (barShown = v)} onsubmit={decideCard} onmore={moreQueue} />
   {/if}
 
-  {#if !review && txs.list}
+  {#if !review}<ListTabs bind:view controls="tx-view" />{/if}
+  <div id="tx-view" role={review ? undefined : "tabpanel"} aria-labelledby={review ? undefined : `tx-tab-${view}`}>
+  {#if !review && txs.list && showPosted}
     <!-- How many, and what they add up to (as the day totals count: transfers aren't money in or out). Not up to date
          after a failed reload, so it's dimmed then. -->
     <p class={cn("mb-4 text-sm text-muted-foreground tabular-nums", (txs.refreshError || txs.stale) && "opacity-50")} data-summary>
@@ -377,12 +384,17 @@
     </p>
   {/if}
 
-  {#if !review}
+  {#if showUpcoming}
     {#if upcomingError}
       <p class="mb-3 text-sm text-muted-foreground" data-testid="upcoming-failed">Couldn’t load what’s coming up.
         <Button variant="link" size="sm" class="h-auto p-0" onclick={loadUpcoming}>Retry</Button></p>
     {/if}
-    <Upcoming events={shownEvents(upcoming)} oneAccount={!!txs.applied.account} onchanged={loadUpcoming} />
+    <Upcoming events={shownEvents(upcoming)} oneAccount={!!txs.applied.account} expanded={view === "scheduled"} onchanged={loadUpcoming} />
+    {#if view === "scheduled" && !upcomingError && !shownEvents(upcoming).length}
+      <Card.Root><Card.Content class="py-6 text-center text-sm text-muted-foreground" data-testid="nothing-scheduled">
+        {isFiltered(txs.f) ? "Nothing scheduled matches these filters." : "Nothing scheduled in the next few months."}
+      </Card.Content></Card.Root>
+    {/if}
   {/if}
 
   {#if txs.refreshError && txs.list}
@@ -391,11 +403,14 @@
       <Button variant="link" size="sm" class="ml-auto h-auto p-0" onclick={txs.load}>Retry</Button>
     </div>
   {/if}
+  <!-- A failed load of the list says so in every view: the scheduled items are filtered by what loaded last. -->
   {#if txs.listError && !txs.list}
     <Card.Root><Card.Content>
       <p class="text-sm">Something went wrong: {txs.listError}</p>
       <Button class="mt-3" variant="outline" onclick={txs.load}>Try again</Button>
     </Card.Content></Card.Root>
+  {:else if !showPosted}
+    <!-- Scheduled only: the projected items above are the list. -->
   {:else if !txs.list}
     <div class="h-40 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" role="status" aria-busy="true"><span class="sr-only">Loading…</span></div>
   {:else if !txs.list.items.length}
@@ -425,6 +440,7 @@
     {/if}
     </div>
   {/if}
+  </div>
 
   <TxSheet bind:open={sheetOpen} t={shown} {accounts} account={txs.applied.account} {recurring} family={txs.list?.family} onsave={saveFromSheet} onchanged={changed}
     onpatched={(x) => { if (sheetTx && x.id === sheetTx.id) sheetTx = { ...sheetTx, ...x }; }} />

@@ -2,9 +2,12 @@
   "name": "budget-month-reset",
   "page": "budget",
   "steps": [
-    { "wait_for": "[data-month-reset]" },
-    { "expect_text": { "selector": "[data-month-note]", "text": "other months" } },
-    { "scroll_to": "[data-month-reset]" },
-    { "screenshot": "reset-visible" }
+    { "wait_for": "button[aria-label^='Edit Shopping budget']" },
+    { "scroll_to": "button[aria-label^='Edit Shopping budget']" },
+    { "click": "button[aria-label^='Edit Shopping budget']" },
+    { "wait_for": "[role=dialog]:has-text('Edit Shopping budget') [data-month-reset]" },
+    { "expect_text": { "selector": "[role=dialog]:has-text('Edit Shopping budget') [data-scope-note]", "text": "Other months keep $" } },
+    { "screenshot": "reset-visible" },
+    { "click": "[role=dialog]:has-text('Edit Shopping budget') button:text-is('Cancel')" }
   ]
 }

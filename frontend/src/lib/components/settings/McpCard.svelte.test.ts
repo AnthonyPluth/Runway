@@ -53,6 +53,7 @@ describe("AI assistants (MCP)", () => {
       { id: 3, client: "Cat", who: null, scope: ["read", "categorize:write"], created: "2026-09-02T10:00:00", last_used: "2026-09-03T10:00:00" },
       { id: 4, client: "Both", who: null, scope: ["read", "churning:write", "categorize:write"], created: "2026-09-02T10:00:00", last_used: "2026-09-03T10:00:00" },
       { id: 5, client: "Everything", who: null, scope: ["read", "write"], created: "2026-09-02T10:00:00", last_used: "2026-09-03T10:00:00" },
+      { id: 6, client: "Runway for iPhone", who: "me@example.com", scope: ["app"], created: "2026-09-02T10:00:00", last_used: "2026-09-03T10:00:00" },
     ] });
     render(McpCard);
     expect(await screen.findByText("Claude")).toBeInTheDocument();
@@ -62,7 +63,9 @@ describe("AI assistants (MCP)", () => {
     expect(screen.getByText("Read + categorizing")).toBeInTheDocument();
     expect(screen.getByText("Read + churning + categorizing")).toBeInTheDocument();
     expect(screen.getByText("Read + any change")).toBeInTheDocument();
-    expect(screen.getByText(/by me@example.com/)).toBeInTheDocument();
+    expect(screen.getByText("Runway for iPhone")).toBeInTheDocument();
+    expect(screen.getByText("Signs in as you")).toBeInTheDocument();
+    expect(screen.getAllByText(/by me@example.com/)).toHaveLength(2);
     expect(screen.getByText(/not used yet/)).toBeInTheDocument();
     const revoke = screen.getAllByRole("button", { name: "Disconnect" })[0];
     await userEvent.click(revoke);

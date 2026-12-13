@@ -9,7 +9,7 @@ vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn
 import { api } from "$lib/api";
 import { categories } from "$lib/categories.svelte";
 import { toast } from "svelte-sonner";
-import { category, tx, txSplit } from "../../../test/fixtures";
+import { category, tx } from "../../../test/fixtures";
 import TxTable from "./TxTable.svelte";
 import { viewport } from "$lib/phone.svelte";
 import { pickCategory, pickedValue } from "../../../test/pick";
@@ -35,40 +35,24 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); viewport.phone = false; });
 
 describe("TxTable", () => {
-  it("groups by day, newest first, with each day's net", () => {
+  it("lists the rows in the order given in one card, each with its own date, under no day headings", () => {
     setup();
-    const days = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent!.replace(/\u00a0/g, " "));
-    expect(days).toEqual(["Tuesday, Mar 10 −$15.00", "Monday, Mar 9 +$100.00", "Wed, Dec 31, 2025 −$1.00"]);
+    expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+    expect(screen.getAllByRole("list")).toHaveLength(1);
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((r) => within(r).getByRole("button", { name: /^(Alpha|Bravo|Charlie|Delta)$/ }).textContent)).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+    expect(within(rows[0]).getByText("Mar 10")).toBeInTheDocument();
+    expect(within(rows[3]).getByText("Dec 31, 2025")).toBeInTheDocument();
   });
 
-  it("leaves out a day's net when it comes to nothing", () => {
-    setup({ items: [tx({ id: "x", amount: -5 }), tx({ id: "y", amount: 5 })], total: 2 });
-    expect(screen.getByRole("heading", { level: 3 })).not.toHaveTextContent("$");
-  });
-
-  it("leaves transfers and card payments out of a day's net, and the transfer part of a split", () => {
-    categories.list = [category("Groceries"), { ...category("Transfer"), is_transfer: 1 }];
-    setup({ items: [
-      tx({ id: "p", amount: 3000, payee: "Paycheck", category: "Income" }),
-      tx({ id: "t", amount: -500, payee: "To savings", category: "Transfer" }),
-      tx({ id: "u", amount: 500, payee: "From checking", category: "Transfer" }),
-      tx({ id: "s", amount: -100, payee: "Split", category: "Groceries", is_split: 1, splits: [txSplit("Groceries", -60), txSplit("Transfer", -40)] }),
-    ], total: 4 });
-    expect(screen.getByRole("heading", { level: 3 }).textContent!.replace(/\u00a0/g, " ")).toMatch(/\$2,940\.00$/);
-    expect(screen.getByText("+$2,940.00")).toHaveAttribute("title", "Transfers not counted");
-  });
-
-  it("says nothing about transfers on a day without one", () => {
-    setup();
-    expect(screen.getByText("−$15.00")).not.toHaveAttribute("title");
-  });
-
-  it("counts only the matching part of a split one under a category filter", () => {
-    setup({ only: "Groceries", items: [
-      tx({ id: "s", amount: -100, payee: "Split", is_split: 1, splits: [txSplit("Groceries", -60), txSplit("Shopping", -40)],
-        match: { amount: -60, categories: ["Groceries"] } }),
-    ], total: 1 });
-    expect(screen.getByRole("heading", { level: 3 }).textContent!.replace(/\u00a0/g, " ")).toMatch(/−\$60\.00$/);
+  // The Transactions page's tab bar and review bar (position: fixed, blurred) were seen scrolling with the page on an iPhone
+  // only on this page. What it had that no other page has was a sticky, blurred heading per day: hundreds of backdrop-filter
+  // layers beside the tab bar's. The list now has no sticky or blurred element of its own (the selection bar is the one
+  // sticky thing, and only while rows are ticked).
+  it("has nothing sticky or blurred in the list itself, so the page's fixed bars stay the only blurred layers", () => {
+    const { container } = render(TxTable, { items, total: items.length, review: false, recurring: [], onsave: vi.fn(), onchanged: vi.fn() });
+    const list = container.querySelector("[data-tx-list]")!;
+    expect(list.querySelectorAll("[class*='backdrop-blur'], .sticky, [class*='sticky']")).toHaveLength(0);
   });
 
   it("shows no count of its own, which the page heading and Show more already give", () => {
@@ -223,6 +207,7 @@ describe("TxTable", () => {
         await userEvent.type(screen.getByRole("textbox", { name: "New merchant name" }), "Acme");
         await userEvent.click(screen.getByRole("button", { name: "Rename" }));
         await userEvent.click(within(await screen.findByRole("dialog", { name: "Rename 12 transactions to Acme?" })).getByRole("button", { name: "Cancel" }));
+        await vi.waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));   // the closing dialog still holds the page
         await userEvent.click(screen.getByRole("button", { name: "Accept" }));
         expect(await screen.findByRole("dialog", { name: "Accept 12 transactions?" })).toBeInTheDocument();
         expect(api).not.toHaveBeenCalled();

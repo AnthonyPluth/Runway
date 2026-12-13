@@ -2,6 +2,7 @@
   "name": "card-projection-open-phone",
   "page": "transactions",
   "steps": [
+    { "click": "[role=tab]:has-text(\"All activity\")" },
     { "click": "button[aria-label^='Show upcoming']" },
     { "click": "text=/^Show all \\d+/" },
     { "wait_for": "[data-projected] [role=button][aria-expanded=false]" },

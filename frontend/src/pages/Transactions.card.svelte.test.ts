@@ -274,12 +274,11 @@ describe("Transactions: the card follows the list, and the queue past 20", () =>
     expect(within(card()!).queryByText("Merchant 0")).not.toBeInTheDocument();
   });
 
-  it("calls a day Today and Yesterday by the host's day (from the server), not the browser's", async () => {
-    serve([tx({ id: "x", payee: "Xray", posted: "2026-03-10" }), tx({ id: "y", payee: "Yank", posted: "2026-03-09" })], 2, (path) =>
-      path.startsWith("/api/overview") ? { events: [], today: "2026-03-10" } : path.includes("limit=20&") ? { items: [], total: 0 } : undefined);
+  it("decides whether a row's date needs its year by the host's day (from the server), not the browser's", async () => {
+    serve([tx({ id: "x", payee: "Xray", posted: "2025-12-31" })], 1, (path) =>
+      path.startsWith("/api/overview") ? { events: [], today: "2025-12-30" } : path.includes("limit=20&") ? { items: [], total: 0 } : undefined);
     render(Transactions);
     await screen.findByText("Xray");
-    await waitFor(() => expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument());
-    expect(screen.getByRole("region", { name: "Yesterday" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Dec 31")).toBeInTheDocument());
   });
 });
