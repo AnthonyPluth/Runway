@@ -11,12 +11,12 @@ import urllib.parse
 from http.server import HTTPServer
 from unittest import mock
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, select, update
 
 from runway import oidc
 from runway.server import handler, mcp_access, mcp_oauth
 from runway.storage import db
-from runway.storage.models import AppLock, AuthSession, OAuthClient, OAuthGrant, OAuthToken, User
+from runway.storage.models import AuthSession, OAuthClient, OAuthGrant, OAuthToken, User
 from tests import test_mcp_oauth_http as base
 from tests.shared import tag
 from tests.test_server import Provider
@@ -356,7 +356,7 @@ class AppSessionTests(AppServer):
             conn.execute(update(AuthSession).where(AuthSession.grant_id.is_not(None)).values(expires=time.time() - 1))
         self.assertEqual(self.state(cookie).status, 401)
         self.assertEqual(self.state(cookie).status, 401)
-        self.assertEqual(self.app_sessions(), 1)   # kept (unusable) until the app's next session replaces it, for its lock
+        self.assertEqual(self.app_sessions(), 1)   # kept (unusable) until the app's next session replaces it
 
     def test_disconnecting_it_in_settings_ends_the_app_and_its_web_session(self):
         t, cookie = self.minted()
@@ -437,65 +437,28 @@ class AppSessionTests(AppServer):
         self.assertEqual(self.state(cookie).status, 401)
         self.assertEqual(self.app_sessions(), 0)
 
-    def test_the_app_lock_treats_it_as_a_new_sign_in(self):
-        _t, cookie = self.minted()
-        r = self.http("GET", "/api/lock", cookies=cookie)
-        self.assertEqual(r.status, 200)
-        self.assertFalse(r.json["on"])                                           # a new session starts without a lock
-        key = oidc.session_key(cookie["runway_session"])
-        with db.session() as conn:
-            conn.execute(insert(AppLock).values(id="dev_" + tag(), session=key, credential_id="Y3JlZA", public_key="a2V5",
-                                                alg=-7, idle=60, created=time.time()))
-        r = self.state(cookie)
-        self.assertEqual((r.status, r.json.get("locked")), (423, True))         # locked like any session's
-        self.assertEqual(self.state(self.session).status, 200)                  # and only that one
-        with db.session() as conn:
-            mcp_oauth.revoke_grant(conn, self.app_grant(), "test")
-            self.assertEqual(conn.execute(select(func.count()).select_from(AppLock).where(AppLock.session == key)).scalar(), 0)
-
-    def test_opening_the_app_again_keeps_its_lock_locked(self):
+    def test_a_session_that_ran_out_is_replaced_after_any_tidying(self):
         t, cookie = self.minted()
         key = oidc.session_key(cookie["runway_session"])
         with db.session() as conn:
-            conn.execute(insert(AppLock).values(id="dev_" + tag(), session=key, credential_id="Y3JlZA", public_key="a2V5",
-                                                alg=-7, idle=60, created=time.time(), unlocked_until=time.time() + 600))
-        self.assertEqual(self.state(cookie).status, 200)                         # unlocked for now
-        r = self.app_session(t["access_token"])                                 # the app opened again
-        self.assertEqual(r.status, 200, r.body)
-        again = {"runway_session": r.json["value"]}
-        r = self.state(again)
-        self.assertEqual((r.status, r.json.get("locked")), (423, True))         # the lock came along, locked
-        self.assertEqual(self.state(cookie).status, 401)                         # and the earlier session is gone
-        self.assertEqual(self.app_sessions(), 1)                                 # no pile of them
-
-    def test_the_lock_outlives_the_session_running_out_and_any_tidying(self):
-        t, cookie = self.minted()
-        key = oidc.session_key(cookie["runway_session"])
-        with db.session() as conn:
-            conn.execute(insert(AppLock).values(id="dev_" + tag(), session=key, credential_id="Y3JlZA", public_key="a2V5",
-                                                alg=-7, idle=60, created=time.time()))
             conn.execute(update(AuthSession).where(AuthSession.token_hash == key).values(expires=time.time() - 1))
         self.assertEqual(self.state(cookie).status, 401)                         # the day is over ...
         with db.session() as conn:
             oidc.logout(conn, None)                                              # ... and a browser's sign-out tidies up
         r = self.app_session(t["access_token"])                                 # the app opens again
         self.assertEqual(r.status, 200, r.body)
-        r = self.state({"runway_session": r.json["value"]})
-        self.assertEqual((r.status, r.json.get("locked")), (423, True))         # still locked
+        self.assertEqual(self.state({"runway_session": r.json["value"]}).status, 200)
         self.assertEqual(self.app_sessions(), 1)
 
-    def test_launches_at_once_leave_one_session_and_it_is_locked(self):
-        t, cookie = self.minted()
-        with db.session() as conn:
-            conn.execute(insert(AppLock).values(id="dev_" + tag(), session=oidc.session_key(cookie["runway_session"]),
-                                                credential_id="Y3JlZA", public_key="a2V5", alg=-7, idle=60, created=time.time()))
+    def test_launches_at_once_leave_one_session(self):
+        t, _cookie = self.minted()
         with ThreadPoolExecutor(6) as pool:
             got = list(pool.map(lambda _: self.app_session(t["access_token"]), range(6)))
         made = [r.json["value"] for r in got if r.status == 200]
         self.assertTrue(made)
         self.assertEqual(self.app_sessions(), 1)                                 # one survives ...
-        for value in made:                                                       # ... and none of them opens unlocked
-            self.assertIn(self.state({"runway_session": value}).status, (401, 423))
+        live = [v for v in made if self.state({"runway_session": v}).status == 200]
+        self.assertEqual(len(live), 1)                                           # ... and only it opens
 
     def test_a_new_app_session_replaces_the_earlier_one(self):
         t, cookie = self.minted()

@@ -45,7 +45,7 @@ jobs:
     permissions:
       contents: read           # the checkout; the pull request is pushed with the App token
       issues: write            # the migration issue
-    uses: AnthonyPluth/fleet/.github/workflows/sync.yml@0ad4efba7e0c50ebbdc10830de8100ac01834659   # v7.3.0
+    uses: AnthonyPluth/fleet/.github/workflows/sync.yml@46ec842b02204ad2dec391ee5250414e6985af32   # v7.4.0
     with:
       app-id: ${{ vars.FLEET_BOT_APP_ID }}
       dry-run: ${{ inputs.dry-run || false }}

@@ -11,14 +11,14 @@ import with nothing there was the extension's.
 
 Going back down changes nothing: the key's hash is gone, and the older version then has no key until a new one is made.
 
-Revision ID: 0052
-Revises: 0051
+Revision ID: 0053
+Revises: 0052
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = '0052'
-down_revision = '0051'
+revision = '0053'
+down_revision = '0052'
 branch_labels = None
 depends_on = None
 

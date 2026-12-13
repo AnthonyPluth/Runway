@@ -230,7 +230,7 @@ final class UnauthorizedReportTests: XCTestCase {
 
     func testOtherStatusesAndPathsAreIgnored() {
         XCTAssertFalse(ended(["status": 403, "path": "/api/state"]))
-        XCTAssertFalse(ended(["status": 423, "path": "/api/state"]), "the app lock is the web app's own business")
+        XCTAssertFalse(ended(["status": 404, "path": "/api/state"]), "another refusal is the web app's own business")
         XCTAssertFalse(ended(["status": 401, "path": "/oauth/token"]))
         XCTAssertFalse(ended(["status": 401, "path": "/apix"]))
         XCTAssertFalse(ended(["status": 200, "path": "/api/state"]), "an ordinary answer ends nothing")

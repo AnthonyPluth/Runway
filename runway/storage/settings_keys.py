@@ -149,7 +149,7 @@ LOGODEV_LAST_ERROR_NAME = "logodev_last_error_name"  # ... and by name
 LOGODEV_THEME = "logodev_theme"     # the theme (merchants.THEME) the stored Logo.dev logos were fetched for
 
 # Retailer order import. ("retail_token_hash", "retail_token_created", "retail_token_owner" and "retail_token_used", the
-# browser extension's key, were removed by migration 0052.)
+# browser extension's key, were removed by migration 0053.)
 RETAIL_AI = "retail_ai"   # "1"/"0"; on unless switched off
 
 # MCP (runway/server/mcp_access.py). ("mcp_token_hash" and "mcp_token_created", the old key's, were removed by migration 0024.)

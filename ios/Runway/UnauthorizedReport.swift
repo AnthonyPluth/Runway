@@ -11,9 +11,9 @@ extension Notification.Name {
 /// `/api/` (its cookie expired, or the app's grant was revoked: the shell renews first, `WebSessionReport.refused`), a successful
 /// `/auth/logout` (the web app's own Sign out, which the server answers 200) or the main frame showing `/auth/signed-out` (where
 /// Sign out lands when the provider has no sign-out page of its own). On a Sign out the shell signs out natively (revoking the
-/// refresh token) instead of keeping tokens that would silently sign the person in again at the next launch. A 423 (the app
-/// lock) is not reported. The script also cancels the web app's `runway:signed-out` event, so on a 401 the page doesn't go to
-/// the provider's sign-in (which would open in Safari); the shell decides instead.
+/// refresh token) instead of keeping tokens that would silently sign the person in again at the next launch. The script also
+/// cancels the web app's `runway:signed-out` event, so on a 401 the page doesn't go to the provider's sign-in (which would open
+/// in Safari); the shell decides instead.
 enum UnauthorizedReport {
     static let handlerName = "runwayUnauthorized"
 

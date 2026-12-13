@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 // Stale while revalidate on the Transactions page (lib/swr.ts): the second visit paints the last list at once, the
-// fresh one swaps in where it is, a failed refresh takes the old rows down, and locking or a change forgets them.
+// fresh one swaps in where it is, a failed refresh takes the old rows down, and a 401 or a change forgets them.
 import { render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", () => ({ api: vi.fn(), forgetReplies: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 
-import { lock, lockNow } from "$lib/lock.svelte";
 import { clearCache } from "$lib/swr";
 import { tx } from "../test/fixtures";
 import { resetTxPage, rows, serve, summary } from "../test/txPage";
@@ -69,10 +68,9 @@ describe("Transactions page, seen before", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("shows the loading skeleton, not old rows, after the app locked", async () => {
+  it("shows the loading skeleton, not old rows, after the sign-in ran out (a 401)", async () => {
     await firstVisit();
-    lock.phase = "unlocked";
-    lockNow(false);   // the server said so (423), or Lock now
+    window.dispatchEvent(new CustomEvent("runway:signed-out", { cancelable: true, detail: { background: true } }));
     serve(rows(), 2, (path) => (isList(path) ? new Promise(() => {}) : undefined));
     render(Transactions);
     expect(await screen.findByRole("status")).toBeInTheDocument();
