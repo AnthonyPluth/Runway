@@ -31,9 +31,9 @@
   let moreBtn = $state<HTMLButtonElement | null>(null);
   // Set when a route change closes the sheet: focus then follows the new page, not back onto More.
   let leaving = false;
-  // Going to a page closes the sheet.
   // The overdue count on Recurring is as old as the last state: bring it up to date each time the sheet opens.
   $effect(() => { if (open) untrack(() => { refreshState(true).catch((err) => console.error(err)); }); });
+  // Going to a page closes the sheet.
   $effect(() => { void route.page; untrack(() => { if (open) leaving = true; open = false; }); });
 </script>
 
