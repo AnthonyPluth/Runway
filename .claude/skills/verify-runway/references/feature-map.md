@@ -33,7 +33,6 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#overview`.
 - **Widths:** phone, desktop.
-- **Touches:** `Forecast settings`.
 - **Drive it:** `tools/control flow overview-chart-keyboard`; or `make verify PAGES="overview-chart-keyboard"`.
 
 #### `overview-dismiss`
@@ -42,6 +41,14 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Touches:** `Dismiss `, `Show dismissed`, `Show again `.
 - **Drive it:** `tools/control flow overview-dismiss`; or `make verify PAGES="overview-dismiss"`.
+
+#### `overview-forecast-counts`
+
+- **Starts at:** `#overview`.
+- **Widths:** phone, desktop.
+- **Touches:** `See each scheduled item`.
+- **Expects to see:** `Balance on Sep`, `Mortgage`.
+- **Drive it:** `tools/control flow overview-forecast-counts`; or `make verify PAGES="overview-forecast-counts"`.
 
 #### `settings-stores`
 

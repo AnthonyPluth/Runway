@@ -272,6 +272,26 @@ describe("EventsList", () => {
     expect(screen.getByText("projected balance $900.00").parentElement).toHaveClass("max-sm:hidden");
   });
 
+  it("compact: a row an item with its date on a tile, its category and account under the name, and no Show all of its own", () => {
+    show([
+      ev({ key: "a", name: "Taxes", category: "Taxes", account: "Checking", account_id: "chk", balance_after: 5000 }),
+      ev({ key: "b", name: "Visa statement", kind: "card", account: "Checking", account_id: "chk", balance_after: -20 }),
+      ev({ key: "d", name: "Paycheck", date: "2026-03-16", amount: 3000, account_id: "chk", balance_after: 2980 }),
+    ], { compact: true, limit: 2 });
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(screen.queryByText(/^projected balance/)).toBeNull();
+    // every row says its own date: the month over the day, and the whole date for a screen reader
+    expect(screen.getAllByRole("time").map((t) => t.getAttribute("datetime"))).toEqual(["2026-03-15", "2026-03-15"]);
+    expect(screen.getAllByText("Mar")).toHaveLength(2);
+    expect(screen.getByText("Taxes · Checking")).toBeInTheDocument();
+    expect(screen.getByText("Card payment · Checking")).toBeInTheDocument();
+    // one balance a day for the account, as the amount's tooltip: after the statement, not after Taxes
+    expect(screen.queryByTitle("Balance after: $5,000.00")).toBeNull();
+    expect(screen.getByTitle("Balance after: -$20.00")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "−$1,500.00" })).toHaveLength(2);   // amounts stay editable
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();   // the caller offers it (Overview's "Full schedule")
+  });
+
   describe("limit", () => {
     const many = Array.from({ length: 10 }, (_, i) => ev({ name: `Bill ${i}`, key: `k${i}` }));
 

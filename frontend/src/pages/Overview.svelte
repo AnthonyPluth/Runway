@@ -16,18 +16,19 @@
   import CardsTable from "$lib/components/overview/CardsTable.svelte";
   import EventsList from "$lib/components/overview/EventsList.svelte";
   import BalanceCard from "$lib/components/overview/BalanceCard.svelte";
-  import InvestmentsCard from "$lib/components/overview/InvestmentsCard.svelte";
   import SummaryTiles from "$lib/components/overview/SummaryTiles.svelte";
   import { comingUp } from "$lib/components/overview/comingUp";
   import { setupReview } from "$lib/components/overview/forecastSheet.svelte";
   import SetupChecklist from "$lib/components/overview/SetupChecklist.svelte";
-  import ThisMonth from "$lib/components/overview/ThisMonth.svelte";
+  import Budgets from "$lib/components/overview/Budgets.svelte";
+  import { monthSpend } from "$lib/components/overview/monthSpend.svelte";
   import { Button } from "$lib/components/ui/button";
   import { parseDate } from "$lib/format";
   import { syncDot, syncStatus } from "$lib/nav.svelte";
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Group from "$lib/components/ui/group/Group.svelte";
 
@@ -94,6 +95,7 @@
 
   // Needs attention shows its first item and "+N more", which opens the rest (all of them while put-away ones are shown).
   let moreOpen = $state(false);
+  const spend = monthSpend();   // the month's spending, for its tile and the Budgets list
 
 </script>
 
@@ -109,7 +111,7 @@
 <!-- One that can be put away, by its message. `held` is one you've put away: shown again so it can be brought back. -->
 {#snippet warn(text: string, href: string, held: boolean)}
     <div class="banner" class:opacity-60={held}>
-      <a href={`/${href}`} class="flex min-w-0 flex-1 items-center gap-2">
+      <a href={`/${href}`} class="flex min-w-0 flex-1 items-center gap-2 phone:-my-1 phone:min-h-11">
         <TriangleAlert class="size-4 shrink-0 text-warning" aria-hidden="true" />
         <span class="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug">{text}</span>
         <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -141,20 +143,24 @@
       ...(fc.accounts.length ? [] : [{ id: "no-account", w: null, m: null }])]}
     {@const expanded = moreOpen || showDismissed}
     {@const sync = syncStatus(app.state)}
+    {@const coming = comingUp(fc)}
 
-    <header class="mb-4 flex items-start justify-between gap-3">
-      <div class="min-w-0">
+    <header class="mb-4 flex items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-col desktop:flex-row desktop:items-baseline desktop:gap-3">
+        <h1 class="text-[30px] leading-[1.1] font-extrabold tracking-[-0.03em]">Overview</h1>
         <div class="text-[13px] text-muted-foreground">
           {parseDate(fc.today).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
         </div>
-        <h1 class="text-[30px] leading-[1.1] font-extrabold tracking-[-0.03em]">Overview</h1>
       </div>
-      {#if sync.text}
-        {@const pill = "mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-edge bg-card px-2.5 py-1 text-[12px] text-muted-foreground"}
-        {#snippet inner()}<span class={cn("size-1.5 rounded-full", syncDot(sync.tone))} aria-hidden="true"></span>{sync.text}{/snippet}
-        {#if sync.href}<a class={cn(pill, "hover:text-foreground")} href={sync.href} title={sync.title || undefined}>{@render inner()}</a>
-        {:else}<span class={pill} title={sync.title || undefined}>{@render inner()}</span>{/if}
-      {/if}
+      <div class="flex shrink-0 items-center gap-2">
+        <!-- The sync status, where the sidebar isn't there to say it (a phone, and the tablet's rail). -->
+        {#if sync.text}
+          {@const pill = "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-edge bg-card px-2.5 py-1 text-[12px] text-muted-foreground wide:hidden"}
+          {#snippet inner()}<span class={cn("size-1.5 rounded-full", syncDot(sync.tone))} aria-hidden="true"></span>{sync.text}{/snippet}
+          {#if sync.href}<a class={cn(pill, "hover:text-foreground")} href={sync.href} title={sync.title || undefined}>{@render inner()}</a>
+          {:else}<span class={pill} title={sync.title || undefined}>{@render inner()}</span>{/if}
+        {/if}
+      </div>
     </header>
 
     {#if alerts || held.length}
@@ -174,7 +180,7 @@
             {:else}{@render attention("No account to forecast yet. Choose your forecast account.", "/#overview?forecast")}{/if}
           {/each}
           {#if items.length > 1 && !expanded}
-            <button type="button" class="self-start px-1 text-[13px] font-medium text-primary" aria-expanded="false" onclick={() => (moreOpen = true)}>+{items.length - 1} more</button>
+            <button type="button" class="self-start px-1 text-[13px] font-medium text-primary phone:min-h-11 phone:min-w-11" aria-expanded="false" onclick={() => (moreOpen = true)}>+{items.length - 1} more</button>
           {/if}
           {#if held.length && !alerts && !showDismissed}
             <!-- Every alert here is put away: the way back, so the section isn't left empty. -->
@@ -197,17 +203,23 @@
       {/if}
       <BalanceCard {fc} {days} shownDays={shown.days} {setDays} onchange={refresh} />
     </div>
-    <div class="mb-6"><SummaryTiles /></div>
+    <div class="mb-6"><SummaryTiles {spend} /></div>
 
-    <div class="grid items-start gap-6 lg:grid-cols-2">
+    <div class="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+      <Group title="Coming up" inset="1rem">
+        {#snippet action()}
+          {#if coming.length > 6 && !comingAll}
+            <button type="button" class="inline-flex items-center gap-1 text-[13px] font-medium text-primary phone:-my-3 phone:min-h-11" onclick={() => (comingAll = true)}>
+              Full schedule<span class="sr-only">, all {coming.length}</span><ArrowRight class="size-4" aria-hidden="true" />
+            </button>
+          {/if}
+        {/snippet}
+        <EventsList events={coming} limit={6} compact bind:all={comingAll} onchanged={refresh} />
+      </Group>
       <div class="flex min-w-0 flex-col gap-6">
-        <Group title="Coming up" inset="3.75rem"><EventsList events={comingUp(fc)} limit={6} bind:all={comingAll}
-          onchanged={refresh} /></Group>
+        <Budgets {spend} />
         <Group title="Credit cards"><CardsTable cards={fc.cards} onchanged={refresh} /></Group>
       </div>
-      <ThisMonth>
-        {#snippet after()}<InvestmentsCard />{/snippet}
-      </ThisMonth>
     </div>
   {/if}
 {/if}
