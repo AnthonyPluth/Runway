@@ -9,6 +9,7 @@ vi.mock("svelte-sonner", () => ({ toast: { error: vi.fn() } }));
 import { api, forgetReplies } from "./api";
 import { route } from "./app.svelte";
 import { balanceAsOf, currentPage, signOut, signedInUser, syncDot, syncStatus } from "./nav.svelte";
+import { recall, remember } from "./swr";
 
 const s = (x: Partial<AppState> = {}): AppState => ({ connected: true, ...x });
 
@@ -147,24 +148,31 @@ describe("signOut", () => {
     expect(toast.error).toHaveBeenCalledWith("Server down");
   });
 
-  it("forgets this device's app lock once signed out, and keeps it when signing out failed", async () => {
+  it("deletes what the removed app lock left on the device once signed out, and not when signing out failed", async () => {
     vi.stubGlobal("location", { href: "" });
+    const deleteDatabase = vi.fn(() => { const r = {} as IDBOpenDBRequest; queueMicrotask(() => r.onsuccess?.(new Event("success"))); return r; });
+    vi.stubGlobal("indexedDB", { deleteDatabase });
     localStorage.setItem("runway.lock", JSON.stringify({ on: true, idle: 60 }));
     vi.mocked(api).mockRejectedValueOnce(new Error("Server down"));
     await signOut(new Event("click"));
-    expect(localStorage.getItem("runway.lock")).not.toBeNull();   // still signed in, so still locked
+    expect(localStorage.getItem("runway.lock")).not.toBeNull();
+    expect(deleteDatabase).not.toHaveBeenCalled();
     vi.mocked(api).mockResolvedValueOnce({});
     await signOut(new Event("click"));
     expect(localStorage.getItem("runway.lock")).toBeNull();
+    expect(deleteDatabase).toHaveBeenCalledWith("runway-cache");
   });
 
   it("forgets the replies kept in memory once signed out", async () => {
     vi.stubGlobal("location", { href: "" });
+    remember("k", [1]);
     vi.mocked(api).mockRejectedValueOnce(new Error("Server down"));
     await signOut(new Event("click"));
     expect(forgetReplies).not.toHaveBeenCalled();
+    expect(recall("k")).toEqual([1]);
     vi.mocked(api).mockResolvedValueOnce({});
     await signOut(new Event("click"));
     expect(forgetReplies).toHaveBeenCalledOnce();
+    expect(recall("k")).toBeUndefined();
   });
 });

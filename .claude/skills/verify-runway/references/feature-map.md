@@ -338,7 +338,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Settings (`setup`)
 
-- **What exists:** Accounts, bank connections, categories, rules, notifications, the app lock, backups and assistants. Docs: [Settings](../../../../docs/src/content/docs/using/settings.md).
+- **What exists:** Accounts, bank connections, categories, rules, notifications, backups and assistants. Docs: [Settings](../../../../docs/src/content/docs/using/settings.md).
 - **Reach it:** desktop: the sidebar's Settings link; phone: tab bar > More; URL `#setup`; control `tools/control goto setup`.
 - **Drive it:** `tools/control goto setup`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="setup"`.
 - **What usually breaks:**
@@ -353,16 +353,6 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Touches:** `Browser extension`, `Recent orders`, `111-0000000-0000001`, `Suggest categories`.
 - **Drive it:** `tools/control flow ai-order-items`; or `make verify PAGES="ai-order-items"`.
-
-#### `app-lock`
-
-- **Starts at:** `#setup`; goes to: `#setup/data`.
-- **Widths:** phone, desktop; signed in (needs `start --signed-in`).
-- **Touches:** `Turn on app lock`, `Unlock`, `Turn off on this device`.
-- **Expects to see:** `Runway is locked`.
-- **Drive it:** `tools/control start --signed-in`, then `tools/control flow app-lock`; or `make verify PAGES="app-lock"`.
-- **What usually breaks:**
-  - Needs `tools/control start --signed-in`; it turns the lock on and must turn it off again, or later steps land on the Unlock screen.
 
 #### `categories-emoji`
 
