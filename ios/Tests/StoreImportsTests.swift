@@ -12,13 +12,13 @@ final class StoreRulesTests: XCTestCase {
         var signedInAt: SignIn
     }
 
-    /// The same cases the extension's `storeUrl` and `signedInAt` are tested against (frontend/src/extension/ios-engine.test.ts).
+    /// The same cases the importers' `storeUrl` and `signedInAt` are tested against (frontend/src/importers/ios-engine.test.ts).
     private func cases() throws -> Cases {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "StoreURLCases", withExtension: "json"))
         return try JSONDecoder().decode(Cases.self, from: Data(contentsOf: url))
     }
 
-    func testStoreAddressesAgreeWithTheExtension() throws {
+    func testStoreAddressesAgreeWithTheImporters() throws {
         let cases = try cases()
         for url in cases.storeUrl.allowed { XCTAssertNotNil(StoreRules.storeURL(url), url) }
         for url in cases.storeUrl.refused { XCTAssertNil(StoreRules.storeURL(url), url) }
@@ -90,7 +90,7 @@ final class EngineRequestTests: XCTestCase {
         }
     }
 
-    func testOnlyTheExtensionsPageCommandsRun() throws {
+    func testOnlyTheImportersPageCommandsRun() throws {
         refused(["op": "run", "page": 1, "cmd": "eval", "args": ["1"]])
         refused(["op": "run", "page": 1, "cmd": "readPasswords", "args": []])
         refused(["op": "run", "cmd": "html"])
@@ -129,16 +129,16 @@ final class EngineRequestTests: XCTestCase {
 
 @MainActor
 final class EnginePageTests: XCTestCase {
-    func testTheAppHoldsTheEnginePageAndTheExtensionsFiles() {
-        for name in EngineFiles.files.union(["extension/page.js"]) { XCTAssertNotNil(StoreEngine.bundled(name), name) }
+    func testTheAppHoldsTheEnginePageAndTheImporters() {
+        for name in EngineFiles.files.union(["importers/page.js"]) { XCTAssertNotNil(StoreEngine.bundled(name), name) }
         let page = String(decoding: StoreEngine.bundled("engine.html") ?? Data(), as: UTF8.self)
         XCTAssertTrue(page.contains("default-src 'none'"), "the engine page has no network of its own")
     }
 
     func testItServesOnlyItsOwnFiles() {
         XCTAssertEqual(EngineFiles.file(for: URL(string: "runway-engine://app/engine.html")), "engine.html")
-        XCTAssertEqual(EngineFiles.file(for: URL(string: "runway-engine://app/extension/amazon.js")), "extension/amazon.js")
-        XCTAssertNil(EngineFiles.file(for: URL(string: "runway-engine://app/extension/page.js")))
+        XCTAssertEqual(EngineFiles.file(for: URL(string: "runway-engine://app/importers/amazon.js")), "importers/amazon.js")
+        XCTAssertNil(EngineFiles.file(for: URL(string: "runway-engine://app/importers/page.js")))
         XCTAssertNil(EngineFiles.file(for: URL(string: "runway-engine://app/../Info.plist")))
         XCTAssertNil(EngineFiles.file(for: URL(string: "runway-engine://other/engine.html")))
         XCTAssertNil(EngineFiles.file(for: URL(string: "runway-engine://app/engine.html?x=1")))
@@ -664,7 +664,7 @@ final class StoreImportsTests: XCTestCase {
         record.lastSuccess = clock - 3 * 86_400
         XCTAssertTrue(StoreImports.due(record, store: .amazon, cartaEvery: 1, now: clock))
         let counted = StoreImports.counting(clock - 3600, in: record)
-        XCTAssertFalse(StoreImports.due(counted, store: .amazon, cartaEvery: 1, now: clock), "the extension imported it an hour ago")
+        XCTAssertFalse(StoreImports.due(counted, store: .amazon, cartaEvery: 1, now: clock), "an import elsewhere took it an hour ago")
         XCTAssertEqual(StoreImports.counting(clock - 9 * 86_400, in: record).lastSuccess, record.lastSuccess, "the app's is later")
         XCTAssertEqual(StoreImports.counting(nil, in: record), record)
     }

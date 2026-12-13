@@ -27,7 +27,7 @@ An error shows only on the connection it belongs to: a Plaid connection's proble
 
 You can mix the two account by account. Switching an account's source keeps its history; transactions both providers have are matched up so nothing is counted twice.
 
-The optional services follow, under **Optional**: **OpenRouter** or **Ollama** for [AI categorization](/Runway/using/transactions/#ai-categorization) and card lookups, **Realie** for home values, **Finnhub** for real-time prices, **Logo.dev** for merchant and bank logos, and the [browser extension](/Runway/using/browser-extension/) for Amazon, Target, Costco and Carta. A service with an error says **Needs attention** with the problem in a sentence. Keys are hidden as you type and stored encrypted.
+The optional services follow, under **Optional**: **OpenRouter** or **Ollama** for [AI categorization](/Runway/using/transactions/#ai-categorization) and card lookups, **Realie** for home values, **Finnhub** for real-time prices, **Logo.dev** for merchant and bank logos, and **Store imports**, which shows when each of Amazon, Target, Costco and Carta was last imported and points at [Runway for iPhone](/Runway/using/store-imports/), the app that does it. A service with an error says **Needs attention** with the problem in a sentence. Keys are hidden as you type and stored encrypted.
 
 **Sync** runs once a day at 7 AM in Runway's time zone (`TZ`), late enough for overnight ACH, and whenever you press **Sync now** in the sidebar.
 
@@ -51,7 +51,7 @@ Every account from your banks, under the connection that brings it in, with its 
 
 ## Notifications
 
-Web Push to your phone or computer: a card payment coming up, the forecast getting low, a recurring payment that didn't show up, a large charge, a sync that keeps failing, the browser extension waiting for a store sign-in, and Churning's deadlines. Each alert is sent once, and notifications are each person's own. Turn them on from the device that should get them (inside the installed app on an iPhone); the Devices list shows each one. Setting up the app on a phone is in [Phone, backups and Postgres](/Runway/start/deployment/#on-your-phone).
+Web Push to your phone or computer: a card payment coming up, the forecast getting low, a recurring payment that didn't show up, a large charge, a sync that keeps failing, and Churning's deadlines. Each alert is sent once, and notifications are each person's own. Turn them on from the device that should get them (inside the installed app on an iPhone); the Devices list shows each one. Setting up the app on a phone is in [Phone, backups and Postgres](/Runway/start/deployment/#on-your-phone).
 
 ## Data
 

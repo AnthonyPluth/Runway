@@ -57,7 +57,7 @@
   // Carta's last errors, as a plain first line and the reason (Settings → Accounts is where it's fixed).
   const cartaProblems = $derived([
     c?.last_error ? { title: "Couldn’t sync from Carta", detail: c.last_error } : null,
-    c?.web_error ? { title: "Couldn’t read Carta through the browser extension", detail: c.web_error } : null,
+    c?.web_error ? { title: "Couldn’t read Carta through Runway for iPhone", detail: c.web_error } : null,
   ].filter((x): x is { title: string; detail: string } => !!x));
   const today = isoDay();
   let syncing = $state(false);

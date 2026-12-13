@@ -96,5 +96,5 @@ def api_carta_disconnect(conn, _q, _b):
 
 
 def api_carta_capture(conn, _q, _b) -> Response:
-    """What the extension last read from Carta, as a file, to see why something wasn't picked up."""
+    """What Runway for iPhone last read from Carta, as a file, to see why something wasn't picked up."""
     return download((db.get_setting(conn, sk.CARTA_WEB_CAPTURE) or "[]").encode(), "application/json", "runway-carta-read.json")

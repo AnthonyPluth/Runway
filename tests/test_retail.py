@@ -1,4 +1,4 @@
-"""Amazon and Target orders: reading what the browser extension sends, matching charges to transactions, and splitting."""
+"""Amazon and Target orders: reading what Runway for iPhone sends, matching charges to transactions, and splitting."""
 import json
 from datetime import UTC, date, datetime, timedelta
 from unittest import mock
@@ -96,9 +96,10 @@ class AmazonPagesTests(Base):
         self.assertEqual(self.c.execute(select(func.count()).select_from(RetailCharge)).fetchone()[0], 4)
 
     def test_the_same_page_again_in_an_import_is_read_once(self):
-        # Amazon answering the request for the next page with the page it already gave: read once, and the extension
+        # Amazon answering the request for the next page with the page it already gave: read once, and the app
         # stops (rather than saving each charge again every time round, as many times as it pages). `next_form` stays,
-        # so an extension older than 1.4.1, which doesn't look at `repeated`, doesn't take it for a finished import.
+        # so an importer older than 1.4.1 (the browser extension's), which doesn't look at `repeated`, doesn't take it
+        # for a finished import.
         r = retail.amazon_transactions(self.c, fixture("transactions-page.html"))
         self.assertFalse(r["repeated"])
         again = retail.amazon_transactions(self.c, fixture("transactions-page.html"), r["seen"])

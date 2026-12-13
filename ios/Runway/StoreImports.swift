@@ -2,7 +2,7 @@ import Foundation
 
 /// How one store's import ended.
 enum ImportOutcome: Equatable, Sendable {
-    /// Read through; the line the Stores card shows (the extension's `summary`).
+    /// Read through; the line the Stores card shows (`summary` in `importers/util.js`).
     case done(String)
     /// Stopped at the store's sign-in or robot check; the page is kept for the person to sign in on.
     case needsSignIn(String)
@@ -55,7 +55,7 @@ struct LastImport: Codable, Equatable {
 struct StoresState: Codable, Equatable {
     /// The Runway these stores were set up for (`Endpoints.canonical`). Another one deletes them (`StoreImports.checkServer`).
     var server: String?
-    /// How often Carta is read in the automatic imports, in days: 1, 7 or 30 (the extension's Options).
+    /// How often Carta is read in the automatic imports, in days: 1, 7 or 30 (a setting of the app).
     var cartaEvery = 1
     var stores: [String: StoreRecord] = [:]
     /// Stores whose website data (their sign-in) WebKit hasn't deleted yet: tried again before anything opens that store's
@@ -152,7 +152,7 @@ final class StoreImports {
     func startDue() async {
         guard await checkServer() else { return }
         await finishDeletions()
-        // Runway's own record counts too: a store the browser extension imported today isn't due here.
+        // Runway's own record counts too: a store imported elsewhere today isn't due here.
         let elsewhere = StoreID.allCases.contains { state.record($0).setUp } ? await serverLast() : [:]
         for store in StoreID.allCases where Self.due(Self.counting(elsewhere[store], in: state.record(store)), store: store,
                                                      cartaEvery: state.cartaEvery, now: now()) {
@@ -209,7 +209,7 @@ final class StoreImports {
         record.prompted = false
         let hourAgo = now().addingTimeInterval(-3600)
         record.resumes = record.resumes.filter { $0 > hourAgo }
-        // A store that keeps asking: the next import is the person's to start (as the extension's SIGNIN_RESUMES).
+        // A store that keeps asking: the next import is the person's to start (a sign-in is only resumed a few times).
         let resume = record.resumes.count < Self.resumesPerHour
         if resume { record.resumes.append(now()) }
         update(store, record)

@@ -74,7 +74,7 @@ export interface PlaidStatus {
   simplefin_connected: boolean; simplefin_last_sync: string | null; simplefin_seen: SimplefinSeen[];
 }
 
-/** `via` "app": the last complete import (`last`) was Runway for iPhone's; nothing: the browser extension's. */
+/** `via` "app": the last complete import (`last`) was Runway for iPhone's; nothing: one from before it (the browser extension's). */
 interface StoreStatus { name: string; last?: string | null; via?: "app" | null; orders: number; read: number; matched: number; unmatched: number }
 export interface RecentOrder {
   id: string; retailer: string; order_number: string; channel?: string | null; placed?: string | null; total?: number | null;
@@ -82,14 +82,13 @@ export interface RecentOrder {
 }
 /** GET /api/retail */
 export interface RetailStatus {
-  token: boolean; token_created?: string | null; token_used?: string | null;
-  token_problem?: "owner_gone" | null; ai: boolean; stores: Record<"amazon" | "target" | "costco", StoreStatus>; recent: RecentOrder[];
+  ai: boolean; stores: Record<"amazon" | "target" | "costco", StoreStatus>; recent: RecentOrder[];
 }
 
 /** GET /api/equity (only the Carta part) */
 export interface CartaStatus {
   env: string; client_id?: string | null; has_secret: boolean; connected: boolean; last_sync?: string | null; last_error?: string | null;
-  /** `web_via` "app": that last read (`web_last`) was Runway for iPhone's; nothing: the browser extension's. */
+  /** `web_via` "app": that last read (`web_last`) was Runway for iPhone's; nothing: one from before it (the browser extension's). */
   web_last?: string | null; web_via?: "app" | null; web_error?: string | null; web_capture?: boolean;
 }
 

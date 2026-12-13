@@ -1,9 +1,9 @@
 <script lang="ts">
   import AiCard from "./AiCard.svelte";
-  import ExtensionSection from "./ExtensionSection.svelte";
   import FinnhubCard from "./FinnhubCard.svelte";
   import HomeValuesCard from "./HomeValuesCard.svelte";
   import LogoDevCard from "./LogoDevCard.svelte";
+  import StoreImportsSection from "./StoreImportsSection.svelte";
 
   // The end of Settings → Accounts: the outside services Runway can use besides your banks, each a row that opens to
   // its setup. All of them are optional.
@@ -12,7 +12,7 @@
 
 <section class="flex flex-col gap-3" aria-labelledby="connections-optional">
   <h2 id="connections-optional" class={heading}>Optional</h2>
-  <ExtensionSection />
+  <StoreImportsSection />
   <AiCard />
   <HomeValuesCard />
   <FinnhubCard />

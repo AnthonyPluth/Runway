@@ -138,19 +138,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/retail/extension.zip",
-      "handler": "runway/server/api/retail.py:api_extension_zip",
-      "web": [],
-      "tests": [
-        "tests/test_app_store_import.py",
-        "tests/test_http_pinned.py"
-      ],
-      "docs": [
-        "using/browser-extension"
-      ]
-    },
-    {
-      "method": "GET",
       "path": "/api/state",
       "handler": "runway/server/api/state.py:api_state",
       "web": [
@@ -2371,11 +2358,10 @@
       ],
       "tests": [
         "tests/test_app_store_import.py",
-        "tests/test_retail.py",
-        "tests/test_retail_tokens.py"
+        "tests/test_retail.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2456,48 +2442,17 @@
     },
     {
       "method": "POST",
-      "path": "/api/retail/token",
-      "handler": "runway/server/api/retail.py:api_retail_token",
-      "web": [
-        "frontend/src/lib/components/settings/RetailCard.svelte"
-      ],
-      "tests": [
-        "tests/test_agent_review_paths.py",
-        "tests/test_app_store_import.py",
-        "tests/test_mcp.py",
-        "tests/test_retail_tokens.py"
-      ],
-      "docs": [
-        "using/browser-extension"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/retail/token/remove",
-      "handler": "runway/server/api/retail.py:api_retail_token_remove",
-      "web": [
-        "frontend/src/lib/components/settings/RetailCard.svelte"
-      ],
-      "tests": [
-        "tests/test_mcp.py",
-        "tests/test_retail_tokens.py"
-      ],
-      "docs": [
-        "using/browser-extension"
-      ]
-    },
-    {
-      "method": "POST",
       "path": "/api/retail/settings",
       "handler": "runway/server/api/retail.py:api_retail_settings",
       "web": [
         "frontend/src/lib/components/settings/RetailCard.svelte"
       ],
       "tests": [
+        "tests/test_app_store_import.py",
         "tests/test_mcp.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2511,7 +2466,7 @@
         "tests/test_mcp.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2523,7 +2478,7 @@
       ],
       "tests": [],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2538,7 +2493,7 @@
         "tests/test_retail_stores.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2551,7 +2506,7 @@
         "tests/test_retail.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2563,7 +2518,7 @@
       ],
       "tests": [],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2575,7 +2530,7 @@
         "tests/test_retail.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2585,7 +2540,7 @@
       "web": [],
       "tests": [],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2597,7 +2552,7 @@
         "tests/test_retail.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2609,7 +2564,7 @@
         "tests/test_retail.py"
       ],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
@@ -2619,7 +2574,7 @@
       "web": [],
       "tests": [],
       "docs": [
-        "using/browser-extension"
+        "using/store-imports"
       ]
     },
     {
