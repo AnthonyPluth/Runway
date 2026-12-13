@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { captureOptions, capturing, DEVICE_CACHE, expectedErrors, expectedResponse, findChromium, flowProblems, frozenTime, HIDE_TOASTS, holdLayout, DEFAULT_VIEWPORTS, PAGE_STYLE, PAGES, screenshotFile, selectItems,
+import { captureOptions, capturing, expectedErrors, expectedResponse, findChromium, flowProblems, frozenTime, HIDE_TOASTS, holdLayout, DEFAULT_VIEWPORTS, PAGE_STYLE, PAGES, screenshotFile, selectItems,
   STILL, timeScale, TOP, unexpectedConsole, unknownPages, unsettled, VIEWPORTS, heldByClosingModal } from "./verify.mjs";
 
 describe("flowProblems", () => {
@@ -35,11 +35,9 @@ describe("flowProblems", () => {
     expect(flowProblems({ ...ok, steps: [{ scroll_to: 3 }] })).toEqual(["step 1: scroll_to takes a string"]);
   });
 
-  it("accepts a reload, and a signed-in flow's authenticator steps (only there, and only the two states)", () => {
+  it("accepts a reload, and signed_in as true or false", () => {
     expect(flowProblems({ ...ok, steps: [{ reload: true }] })).toEqual([]);
-    expect(flowProblems({ ...ok, signed_in: true, steps: [{ authenticator: "unverified" }, { authenticator: "verified" }] })).toEqual([]);
-    expect(flowProblems({ ...ok, steps: [{ authenticator: "verified" }] })).toEqual(['step 1: authenticator needs "signed_in": true']);
-    expect(flowProblems({ ...ok, signed_in: true, steps: [{ authenticator: "maybe" }] })).toEqual(["step 1: authenticator is verified or unverified"]);
+    expect(flowProblems({ ...ok, signed_in: true })).toEqual([]);
     expect(flowProblems({ ...ok, signed_in: "yes" })).toEqual(["signed_in is true or false"]);
     expect(flowProblems({ ...ok, fake_stores: true })).toEqual([]);
     expect(flowProblems({ ...ok, fake_stores: "yes" })).toEqual(["fake_stores is true or false"]);
@@ -137,8 +135,8 @@ describe("selectItems (PAGES=…)", () => {
   const flows = [{ name: "budget-edit", page: "budget", steps: [] }, { name: "emoji", page: "setup", steps: [] }, { name: "home", steps: [] }];
   const ids = (r) => r.items.map((i) => i.id);
 
-  it("runs everything when no names are given, the device cache check last", () => {
-    expect(ids(selectItems([], flows))).toEqual([...PAGES.map((p) => `page:${p}`), "flow:budget-edit", "flow:emoji", "flow:home", DEVICE_CACHE]);
+  it("runs everything when no names are given", () => {
+    expect(ids(selectItems([], flows))).toEqual([...PAGES.map((p) => `page:${p}`), "flow:budget-edit", "flow:emoji", "flow:home"]);
   });
 
   it("limits a run to a page and the flows that start on it", () => {
@@ -148,8 +146,7 @@ describe("selectItems (PAGES=…)", () => {
 
   it("takes a flow by its name alone, without its page", () => {
     expect(ids(selectItems(["emoji"], flows))).toEqual(["flow:emoji"]);
-    expect(ids(selectItems([DEVICE_CACHE], flows))).toEqual([DEVICE_CACHE]);
-    expect(ids(selectItems(["transactions"], flows))).toEqual(["page:transactions", DEVICE_CACHE]);
+    expect(ids(selectItems(["transactions"], flows))).toEqual(["page:transactions"]);
   });
 
   it("names what it doesn't know rather than running nothing (or everything)", () => {
@@ -161,7 +158,7 @@ describe("selectItems (PAGES=…)", () => {
   });
 
   it("keeps flow names apart from pages, so a name picks one thing", () => {
-    expect(flowProblems({ name: "budget", steps: [{ reload: true }] })).toEqual(["the name budget is taken (a page, or the device cache check)"]);
+    expect(flowProblems({ name: "budget", steps: [{ reload: true }] })).toEqual(["the name budget is taken (a page)"]);
   });
 });
 

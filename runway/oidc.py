@@ -39,7 +39,7 @@ from sqlalchemy import delete, insert, select, update
 
 from .storage import db, secretbox
 from . import tls
-from .storage.models import AppLock, AuthPending, AuthSession, OAuthGrant, User
+from .storage.models import AuthPending, AuthSession, OAuthGrant, User
 
 
 LOGIN_TTL = 600            # seconds to finish signing in at the provider
@@ -265,13 +265,11 @@ def create_session(conn, sub: str | None, email: str | None, name: str | None, m
     `max_life` seconds at most, never renewed (renew_session). With OIDC_ALLOWED_GROUPS, where who may sign in is known
     only at sign-in, it ends with that person's last sign-in's window too, as their browser's session would.
 
-    It replaces the grant's earlier sessions (they end here, so they don't pile up or stay usable), and takes over
-    their app lock (runway/applock.py), locked: opening the app again must not get past a lock turned on in it. The
-    lock moves as it is (the same device row, passkey and cache key share), so the person unlocks as before.
+    It replaces the grant's earlier sessions (they end here, so they don't pile up or stay usable).
 
     Two at once for the same grant (a launch and a retry) take turns: the first statement writes the grant's row, which
     waits for the other's transaction (a row lock on Postgres, the write lock on SQLite), so the second sees the
-    first's session as an earlier one and takes the lock over from it. Call it first in its transaction, so what it
+    first's session as an earlier one and ends it. Call it first in its transaction, so what it
     reads isn't from before that wait. Returns (the token for the cookie, its Max-Age in seconds), or None if the grant
     has ended meanwhile."""
     now = time.time()
@@ -287,10 +285,6 @@ def create_session(conn, sub: str | None, email: str | None, name: str | None, m
     conn.execute(insert(AuthSession).values(token_hash=_hash(token), sub=sub, email=email, name=name, created=now,
                                             expires=now + life, id_token=None, grant_id=grant_id))
     if earlier:
-        lock = conn.execute(select(AppLock.id).where(AppLock.session.in_(earlier))
-                            .order_by(AppLock.created.desc()).limit(1)).scalar()
-        if lock is not None:
-            conn.execute(update(AppLock).where(AppLock.id == lock).values(session=_hash(token), unlocked_until=None))
         conn.execute(delete(AuthSession).where(AuthSession.token_hash.in_(earlier)))
     return token, int(life)
 
@@ -408,8 +402,9 @@ def session_user(conn, token: str | None, cut_off=None) -> dict | None:
     """Who a session cookie belongs to, or None once it has ended: past its end, its person taken off the allow-list,
     or, for one the iPhone app made (grant_id), its grant ended or its approver no longer allowed in (access_lapsed, as
     the grant itself is judged). An ended session is deleted, except an app session that merely ran out: that one is
-    kept, unusable, so the app's next session (create_session) takes over its lock. cut_off(conn, grant_id, reason) is called for an
-    app session whose approver lost access, so its grant ends too and can't make new sessions if access comes back."""
+    kept, unusable, until the app's next session (create_session) replaces it. cut_off(conn, grant_id, reason) is called
+    for an app session whose approver lost access, so its grant ends too and can't make new sessions if access comes
+    back."""
     if not token:
         return None
     row = conn.execute(select(AuthSession).where(AuthSession.token_hash == _hash(token))).fetchone()
@@ -421,7 +416,7 @@ def session_user(conn, token: str | None, cut_off=None) -> dict | None:
         cut_off(conn, row["grant_id"], why)
     ended = why or not still_allowed(row["email"]) or not _grant_live(conn, row["grant_id"])
     if ended or row["expires"] < time.time():
-        if ended or not app:   # an app session that merely ran out is kept, with its lock, for the next one to take over
+        if ended or not app:   # an app session that merely ran out is kept until the next one replaces it
             conn.execute(delete(AuthSession).where(AuthSession.token_hash == row["token_hash"]))
         return None
     return {"sub": row["sub"], "email": row["email"], "name": row["name"]}
@@ -516,8 +511,8 @@ def logout(conn, token: str | None) -> str:
         except secretbox.SecretError:
             id_token = None   # only a hint for the provider's sign-out page
         conn.execute(delete(AuthSession).where(AuthSession.token_hash == _hash(token)))
-    # The iPhone app's sessions that ran out stay until the app's next one replaces them (create_session), so their
-    # app lock carries over; they end with their grant (mcp_oauth.revoke_grant).
+    # The iPhone app's sessions that ran out stay until the app's next one replaces them (create_session), or they end
+    # with their grant (mcp_oauth.revoke_grant).
     conn.execute(delete(AuthSession).where(AuthSession.expires < time.time(), AuthSession.grant_id.is_(None)))
     end = provider_sign_out()
     if end and id_token:

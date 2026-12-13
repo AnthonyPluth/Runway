@@ -132,7 +132,7 @@ def clean_env(data: str, base: Mapping[str, str] | None = None) -> dict[str, str
     return env
 
 
-# The signed-in demo server: the same demo data with sign-in on, for the flows that need a sign-in (the app lock). Its
+# The signed-in demo server: the same demo data with sign-in on, for the flows that need a sign-in. Its
 # issuer is never contacted: nobody signs in, the browser is handed the session seed_session made (its token passed in
 # SESSION_ENV). Only ever this loopback server and its throwaway database.
 SESSION_ENV = "RUNWAY_VERIFY_SESSION"

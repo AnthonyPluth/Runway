@@ -419,7 +419,7 @@ final class ServerReplyTests: XCTestCase {
     }
 
     func testAnythingElseIsNotARunwayAnswer() {
-        for (data, status) in [(cookieBody, 500), (cookieBody, 423), (Data("nope".utf8), 200)] {
+        for (data, status) in [(cookieBody, 500), (cookieBody, 404), (Data("nope".utf8), 200)] {
             XCTAssertThrowsError(try ServerClient.cookie(from: data, status: status)) { error in
                 XCTAssertEqual(error as? ServerError, .notRunway, "\(status)")
             }
