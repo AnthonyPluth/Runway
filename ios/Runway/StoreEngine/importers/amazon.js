@@ -1,5 +1,5 @@
 // Amazon: your payments pages, then each order's page.
-/* global runway, MAX_PAGES, sleep, PAUSE_MS, inParallel, stopsImport -- from the other files here (see background.js) */
+/* global runway, MAX_PAGES, sleep, PAUSE_MS, inParallel, stopsImport -- from the other files here (util.js, stores.js) and engine.js */
 /* exported importAmazon */
 
 const AMAZON = "https://www.amazon.com";

@@ -1,5 +1,6 @@
 // Target: its order history API, with the key its own orders page uses, then each order's details.
-/* global sleep, store, runway, HiddenUnavailable, MAX_PAGES, stopsImport -- from the other files here (see background.js) */
+/* global sleep, store, runway, HiddenUnavailable, MAX_PAGES, stopsImport -- from the other files here (util.js) and engine.js */
+/* global chrome -- a browser's webRequest, where there is one (the iPhone app has none: nothing below needs it) */
 /* exported importTarget */
 
 const TARGET_ORDERS = "https://www.target.com/orders";

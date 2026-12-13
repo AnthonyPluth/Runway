@@ -275,7 +275,6 @@ PLAINTEXT_RECEIVERS = {
     "runway/providers/finnhub.py": "investments.py reads the API key and passes it to the shared live connection",
     "runway/providers/prices.py": "the live quote stream takes the Finnhub key (live_key) and hands it to finnhub's feed",
     "runway/server/api/notifications.py": "api_push calls webpush.vapid_keys, which returns the decrypted VAPID private key",
-    "runway/server/api/retail.py": "api_retail_token returns the freshly generated browser-extension token",
 }
 
 # Modules that select settings rows themselves but never a secret one, and why.

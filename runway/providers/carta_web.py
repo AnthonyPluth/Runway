@@ -1,10 +1,10 @@
-"""Carta through the browser extension: your equity as carta.com shows it to you, with the sign-in in your browser.
+"""Carta through Runway for iPhone: your equity as carta.com shows it to you, with the sign-in you gave the app.
 
-Carta's API needs Carta to approve each app, so instead the extension (extension/) opens Carta in a background tab,
+Carta's API needs Carta to approve each app, so instead Runway for iPhone (ios/) opens Carta out of sight,
 notes the data requests Carta's own pages make, fetches the same addresses again (reads only, same site), and sends
 the replies here. Carta's web app isn't documented, so everything is read loosely: any object that looks like a
 security (an id and a quantity, plus an exercise price, an option type, a vesting schedule or a certificate) is a
-grant, and the nearest company around it is its company. What the extension read is kept (Settings -> Connections -> Browser extension ->
+grant, and the nearest company around it is its company. What the app read is kept (Settings -> Accounts -> Store imports ->
 Carta -> download) so the reading can be improved when Carta's pages differ from what's expected.
 """
 from __future__ import annotations
@@ -99,7 +99,7 @@ def _known(url: str, data, found: set) -> None:
 
 
 def ingest(conn, url: str, data) -> dict:
-    """One reply the extension read from Carta. Returns more Carta addresses worth reading."""
+    """One reply the app read from Carta. Returns more Carta addresses worth reading."""
     if not carta_url(url):
         raise CartaWebError("Only replies from carta.com are read")
     cap = _capture(conn)
@@ -165,7 +165,7 @@ def _security(d: dict) -> dict | None:
 
 
 def read(capture: list) -> dict:
-    """Companies and grants in everything the extension read."""
+    """Companies and grants in everything the app read."""
     companies: dict[str, dict] = {}
     grants: dict[str, tuple[str, dict, dict]] = {}
     gone: set[str] = set()
@@ -222,11 +222,11 @@ def read(capture: list) -> dict:
 
 def finish(conn, today: date | None = None, via: str | None = None) -> dict:
     """Save what was read: Carta's companies and grants replace the ones Carta sent before. A read that found grants
-    also notes what did it (`via`: "app" for Runway for iPhone, None for the extension), for Settings."""
+    also notes what did it (`via`: "app" for Runway for iPhone; None was the browser extension), for Settings."""
     found = read(_capture(conn))
     if not found["grants"]:
         db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, "Runway didn't find any grants in what it read from Carta. Download what "
-                                                      "it read (Settings -> Connections -> Browser extension -> Carta) so the reading can be fixed.")
+                                                      "it read (Settings -> Accounts -> Store imports -> Carta) so the reading can be fixed.")
         return {"companies": 0, "grants": 0, "pages": len(_capture(conn))}
     today = today or date.today()
     today_iso = today.isoformat()

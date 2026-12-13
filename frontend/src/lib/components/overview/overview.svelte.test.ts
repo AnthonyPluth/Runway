@@ -9,12 +9,13 @@ vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn
 import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
 import type { CardSummary, Overview as OverviewData } from "$lib/types";
-import { tx } from "../../../test/fixtures";
 import { toast } from "svelte-sonner";
 import CardsTable from "./CardsTable.svelte";
 import { forecastSheet, setupReview } from "./forecastSheet.svelte";
 import SetupChecklist from "./SetupChecklist.svelte";
-import ThisMonth from "./ThisMonth.svelte";
+import Budgets from "./Budgets.svelte";
+import { monthSpend } from "./monthSpend.svelte";
+import SpendTile from "./SpendTile.svelte";
 
 beforeEach(() => { vi.mocked(api).mockClear(); vi.mocked(toast.error).mockClear(); });
 afterEach(() => { app.state = null; forecastSheet.open = false; setupReview.open = false; vi.useRealTimers(); });
@@ -311,113 +312,82 @@ describe("SetupChecklist final review", () => {
   });
 });
 
-describe("ThisMonth", () => {
-  it("leaves ignored transactions out of Recent", () => {
-    for (let i = 0; i < 3; i++) vi.mocked(api).mockReturnValueOnce(new Promise(() => {}));
-    render(ThisMonth);
-    expect(api).toHaveBeenCalledWith("/api/transactions?limit=5&ignored=0");
-  });
-
+describe("This month's spending", () => {
   const mcat = (name: string, budget: number, spent: number) => ({ name, parent: null, path: [name], depth: 0, top: name, has_children: false,
     budget, pay_with: null, usual_account: null, available: budget, spent, own_spent: spent, left: budget - spent });
-  const monthData = (day: number, cats: ReturnType<typeof mcat>[]) => {
-    vi.mocked(api)
-      .mockResolvedValueOnce({ month: "2026-03", prev_month: "2026-02", this: [10], last: [12], spent: 640, last_same_point: 500, last_total: 1200 })
-      .mockResolvedValueOnce({ month: "2026-03", days_in_month: 30, day, categories: cats, income: 0, uncategorized: 0, pay_accounts: [] })
-      .mockResolvedValueOnce({ items: [], total: 0 });
-  };
+  const paceData = { month: "2026-03", prev_month: "2026-02", this: [10], last: [12], spent: 640, last_same_point: 500, last_total: 1200 };
+  const budgetData = (day = 15, categories = [mcat("Dining", 400, 300), mcat("Travel", 600, 340)]) =>
+    ({ month: "2026-03", days_in_month: 30, day, categories, income: 0, uncategorized: 0, pay_accounts: [] });
+  const monthData = (day: number, cats?: ReturnType<typeof mcat>[]) =>
+    vi.mocked(api).mockResolvedValueOnce(paceData).mockResolvedValueOnce(budgetData(day, cats));
+  const tile = () => render(SpendTile, { spend: monthSpend() });
 
-  it("links its heading to Budget, and draws the pace bar with its marker and wording", async () => {
+  it("asks for the pace and the month's budgets, and for no transactions", () => {
+    for (let i = 0; i < 2; i++) vi.mocked(api).mockReturnValueOnce(new Promise(() => {}));
+    tile();
+    expect(vi.mocked(api).mock.calls.map((c) => String(c[0]).split("?")[0])).toEqual(["/api/month_pace", "/api/budget"]);
+  });
+
+  it("is a link to Budget, with the pace bar, its marker and its wording", async () => {
     // $640 of $1,000 budgeted, half way through: $140 ahead of an even pace
-    monthData(15, [mcat("Dining", 400, 300), mcat("Travel", 600, 340)]);
-    const { container } = render(ThisMonth);
-    expect(await screen.findByRole("link", { name: "Spending this month, $640. Open Budget" })).toHaveAttribute("href", "#budget");
+    monthData(15);
+    const { container } = tile();
+    expect(await screen.findByRole("link", { name: /^Spent in Mar \$640/ })).toHaveAttribute("href", "#budget");
+    expect(screen.getByText("Spent in Mar")).toBeInTheDocument();
     expect(screen.getByText("$140 over pace")).toBeInTheDocument();
     expect(container.querySelector("[data-pace-marker]")).toHaveStyle({ left: "50%" });
     expect(screen.getByRole("img", { name: "$640 of $1,000 budgeted, 50% through the month" })).toBeInTheDocument();
-    expect(screen.getByText(/more than this point in Feb/)).toBeInTheDocument();
+    expect(screen.queryByText(/this point in Feb/)).not.toBeInTheDocument();   // one line: the pace, while there are budgets
   });
 
-  it("says under pace later in the month, and draws no bar when nothing is budgeted", async () => {
-    monthData(24, [mcat("Dining", 400, 300), mcat("Travel", 600, 340)]);
-    render(ThisMonth);
+  it("says under pace later in the month, and compares with last month when nothing is budgeted", async () => {
+    monthData(24);
+    tile();
     expect(await screen.findByText("$160 under pace")).toBeInTheDocument();
     cleanup();
     monthData(15, []);
-    const { container } = render(ThisMonth);   // the last month drawn is on screen until this one arrives
+    const { container } = tile();   // the last month drawn is on screen until this one arrives
     await waitFor(() => expect(container.querySelector("[data-pace-marker]")).toBeNull());
-    expect(screen.getByText(/more than this point in Feb/)).toBeInTheDocument();
+    expect(screen.getByText("$140 more than this point in Feb")).toBeInTheDocument();
   });
 
-  const paceData = { month: "2026-03", prev_month: "2026-02", this: [10], last: [12], spent: 640, last_same_point: 500, last_total: 1200 };
-  const budgetData = (day = 15) => ({ month: "2026-03", days_in_month: 30, day, categories: [mcat("Dining", 400, 300), mcat("Travel", 600, 340)],
-    income: 0, uncategorized: 0, pay_accounts: [] });
-
-  it("says the spending couldn't load, keeps Recent, and loads it on Try again", async () => {
-    vi.mocked(api)
-      .mockRejectedValueOnce(new Error("down"))
-      .mockResolvedValueOnce(budgetData())
-      .mockResolvedValueOnce({ items: [tx({ id: "a", amount: -12.5 })], total: 1 });
-    const { container } = render(ThisMonth);
+  it("says the spending couldn't load, and loads it on Try again", async () => {
+    vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(budgetData());
+    const { container } = tile();
     expect(await screen.findByText("Couldn’t load spending")).toBeInTheDocument();
-    expect(screen.getByText("−$12.50")).toBeInTheDocument();
     expect(container.querySelector("[data-pace-marker]")).toBeNull();
     vi.mocked(api).mockResolvedValueOnce(paceData).mockResolvedValueOnce(budgetData());
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("$140 over pace")).toBeInTheDocument();
     expect(screen.queryByText("Couldn’t load spending")).not.toBeInTheDocument();
-    expect(api).toHaveBeenCalledTimes(5);   // each of the two requests once more, Recent not asked again
+    expect(api).toHaveBeenCalledTimes(4);   // each of the two requests once more
   });
 
   it("doesn't leave the last month's spending on screen when a reload fails", async () => {
-    vi.mocked(api).mockResolvedValueOnce(paceData).mockResolvedValueOnce(budgetData()).mockResolvedValueOnce({ items: [], total: 0 });
-    render(ThisMonth);
+    monthData(15);
+    tile();
     expect(await screen.findByText("$140 over pace")).toBeInTheDocument();
     cleanup();   // Overview is drawn afresh after a change
-    vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(budgetData()).mockResolvedValueOnce({ items: [], total: 0 });
-    render(ThisMonth);
+    vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(budgetData());
+    tile();
     expect(await screen.findByText("Couldn’t load spending")).toBeInTheDocument();
     expect(screen.queryByText("$140 over pace")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Spending this month/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Spent in/ })).not.toBeInTheDocument();
   });
 
-  it("keeps the pace bar when Recent can't load, and says so", async () => {
-    vi.mocked(api).mockResolvedValueOnce(paceData).mockResolvedValueOnce(budgetData()).mockRejectedValueOnce(new Error("down"));
-    const { container } = render(ThisMonth);
-    expect(await screen.findByText("Couldn’t load recent transactions")).toBeInTheDocument();
-    expect(await screen.findByText("$140 over pace")).toBeInTheDocument();
-    expect(container.querySelector("[data-pace-marker]")).not.toBeNull();
-  });
-
-  it("signs Recent's amounts, and shows a dash, not 0%, for a budget with nothing spent", async () => {
-    const cat = (name: string, budget: number, spent: number) => ({ name, parent: null, path: [name], depth: 0, top: name, has_children: false,
-      budget, pay_with: null, usual_account: null, available: budget, spent, own_spent: spent, left: budget - spent });
-    vi.mocked(api)
-      .mockResolvedValueOnce({ month: "2026-03", prev_month: "2026-02", this: [10], last: [12], spent: 10, last_same_point: 12, last_total: 300 })
-      .mockResolvedValueOnce({ month: "2026-03", days_in_month: 31, day: 10, categories: [cat("Dining", 200, 50), cat("Travel", 500, 0)], income: 0, uncategorized: 0, pay_accounts: [] })
-      .mockResolvedValueOnce({ items: [tx({ id: "a", amount: -12.5 }), tx({ id: "b", payee: "Payroll", amount: 2000 })], total: 2 });
-    render(ThisMonth);
-    expect(await screen.findByText("−$12.50")).toBeInTheDocument();
-    expect(screen.getByText("+$2,000.00")).toHaveClass("text-good");
-    expect(screen.getByText("25%")).toBeInTheDocument();
-    expect(screen.queryByText("0%")).not.toBeInTheDocument();
-    expect(screen.getByText("nothing spent yet")).toHaveClass("sr-only");
-  });
-
-  it("puts each Recent transaction's bank on its logo, as Transactions does", async () => {
-    const was = app.state;
-    app.state = { ...(was ?? {}), brands: { a1: { institution: "Chase", initial: "C" } } } as typeof app.state;
-    try {
-      vi.mocked(api)
-        .mockResolvedValueOnce({ month: "2026-03", prev_month: "2026-02", this: [10], last: [12], spent: 10, last_same_point: 12, last_total: 300 })
-        .mockResolvedValueOnce({ month: "2026-03", days_in_month: 31, day: 10, categories: [], income: 0, uncategorized: 0, pay_accounts: [] })
-        .mockResolvedValueOnce({ items: [tx({ id: "a", account_id: "a1", account_name: "Sapphire", amount: -12.5 })], total: 1 });
-      const { container } = render(ThisMonth);
-      await screen.findByText("−$12.50");
-      const badge = container.querySelector("[data-account-badge]");
-      expect(badge).toHaveAttribute("title", "Sapphire");
-      expect(badge).toHaveTextContent("C");
-    } finally { app.state = was; }
+  it("lists the budgets closest to their limit with what's left or over, and nothing when the month can't load", async () => {
+    monthData(10, [mcat("Dining", 200, 50), mcat("Travel", 500, 0), mcat("Fuel", 100, 130)]);
+    const { unmount } = render(Budgets, { spend: monthSpend() });
+    expect(await screen.findByText("$150 left")).toBeInTheDocument();
+    expect(screen.getByText("$500 left")).toBeInTheDocument();
+    expect(screen.getByText("$30 over")).toHaveClass("text-destructive");
+    expect(screen.getAllByRole("button").map((b) => b.textContent!.match(/Fuel|Dining|Travel/)![0])).toEqual(["Fuel", "Dining", "Travel"]);
+    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#budget");
+    unmount();
+    vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(budgetData());
+    const { container } = render(Budgets, { spend: monthSpend() });
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(container.querySelector("button")).toBeNull());
   });
 });
 
@@ -462,13 +432,14 @@ describe("CardsTable", () => {
     expect(screen.getByText("None of your cards owe anything right now.")).toBeInTheDocument();
   });
 
-  it("says quietly when a statement was entered by hand", () => {
+  it("shows the balance only when it differs from what's due, and doesn't say how the statement was entered", () => {
     at("2026-03-10");
-    const { unmount } = render(CardsTable, { onchanged: vi.fn(), cards: [card()] });
-    expect(screen.queryByText("entered by hand")).toBeNull();
+    const { unmount } = render(CardsTable, { onchanged: vi.fn(), cards: [card({ statement_source: "manual" })] });
+    expect(screen.getByText("balance $800.00")).toBeInTheDocument();
+    expect(screen.queryByText(/entered by hand/)).toBeNull();
     unmount();
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ statement_source: "manual" })] });
-    expect(screen.getByText("entered by hand")).toBeInTheDocument();
+    render(CardsTable, { onchanged: vi.fn(), cards: [card({ owed_now: 600 })] });
+    expect(screen.queryByText(/^balance/)).toBeNull();
   });
 
   it("shows a card’s balance, what's due on its statement, the due date and minimum", () => {
@@ -519,8 +490,8 @@ describe("CardsTable", () => {
   it("separates the notes with dots and spaces", () => {
     at("2026-03-10");
     render(CardsTable, { onchanged: vi.fn(), cards: [card({ statement_source: "manual" })] });
-    const line = screen.getByText(/balance \$800\.00/).textContent!.replace(/\s+/g, " ");
-    expect(line).toBe("balance $800.00 · entered by hand");
+    const line = screen.getByText("due Mar 26").parentElement!.textContent!.replace(/\s+/g, " ").trim();
+    expect(line).toBe("due Mar 26 · min $35.00");
   });
 
   it("doesn't show an average spend a statement", () => {

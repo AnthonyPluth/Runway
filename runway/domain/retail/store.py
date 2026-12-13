@@ -20,7 +20,7 @@ MAX_ATTEMPTS = 3             # stop asking for an order's details page after thi
 class RetailError(ValueError):
     def __init__(self, message: str, code: str | None = None):
         super().__init__(message)
-        self.code = code   # "signin" or "robot": the store stopped answering, so the extension stops this import
+        self.code = code   # "signin" or "robot": the store stopped answering, so the app stops this import
 
 
 def order_key(retailer: str, number: str) -> str:
@@ -76,7 +76,7 @@ def need_details(conn, retailer: str, numbers) -> list[str]:
 
 
 def since(conn, retailer: str) -> str:
-    """The earliest date the extension should read back to this time."""
+    """The earliest date the app should read back to this time."""
     last = db.get_setting(conn, sk.retail_last(retailer))
     if last:
         start = datetime.fromisoformat(last).date() - timedelta(days=OVERLAP_DAYS)
@@ -96,7 +96,7 @@ def since(conn, retailer: str) -> str:
 
 
 def tried(conn, oid: str, final: bool) -> dict:
-    """An order's details couldn't be read. Only the extension's last try at it in an import counts towards giving
+    """An order's details couldn't be read. Only the app's last try at it in an import counts towards giving
     up on it, so one import (reading an order more than one way) uses at most one of its tries."""
     if final:
         conn.execute(update(RetailOrder).where(RetailOrder.id == oid)

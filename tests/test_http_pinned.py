@@ -8,7 +8,6 @@ nonce, a backup's size and today's date in its name."""
 import base64
 import gzip
 import http.client
-import io
 import json
 import os
 import re
@@ -18,7 +17,6 @@ import threading
 import time
 import unittest
 import urllib.parse
-import zipfile
 from datetime import date
 from unittest import mock
 
@@ -43,11 +41,11 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 PAGE_CSP = CSP.replace("script-src 'self'", "script-src 'nonce-N' 'strict-dynamic' 'self' https://cdn.plaid.com")
 
 
-def security(csp: str = CSP, resource: str = "same-origin") -> list[tuple[str, str]]:
+def security(csp: str = CSP) -> list[tuple[str, str]]:
     """The headers every answer carries, after its own."""
     return [("X-Content-Type-Options", "nosniff"), ("Content-Security-Policy", csp), ("X-Frame-Options", "DENY"),
             ("Referrer-Policy", "no-referrer"), ("Cross-Origin-Opener-Policy", "same-origin-allow-popups"),
-            ("Cross-Origin-Resource-Policy", resource), ("Permissions-Policy", PERMISSIONS)]
+            ("Cross-Origin-Resource-Policy", "same-origin"), ("Permissions-Policy", PERMISSIONS)]
 
 
 def json_answer(length: int | str, *extra: tuple[str, str]) -> list[tuple[str, str]]:
@@ -178,23 +176,6 @@ class Pinned(unittest.TestCase):
                                  ("Content-Disposition", 'attachment; filename="runway-carta-read.json"'),
                                  ("Content-Length", "15"), ("Cache-Control", "no-store"), *security()])
 
-    def test_extension_download(self):
-        with tempfile.TemporaryDirectory() as ext:
-            with open(os.path.join(ext, "manifest.json"), "w") as f:
-                f.write("{}")
-            with mock.patch.object(retail, "EXTENSION_DIR", ext):
-                code, heads, data = self.send("GET", "/api/retail/extension.zip")
-                with zipfile.ZipFile(io.BytesIO(data)) as z:
-                    self.assertEqual(z.namelist(), ["runway-orders/manifest.json"])
-            self.assertEqual(code, 200)
-            self.assertEqual(heads, [("Server", "Runway "), ("Content-Type", "application/zip"),
-                                     ("Content-Disposition", 'attachment; filename="runway-orders-extension.zip"'),
-                                     ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), *security()])
-            os.remove(os.path.join(ext, "manifest.json"))
-            with mock.patch.object(retail, "EXTENSION_DIR", ext):
-                self.assertJson(self.send("GET", "/api/retail/extension.zip"), 404,
-                                {"error": "The extension isn't included with this copy of Runway."})
-
     def test_a_merchants_logo(self):
         with db.session() as c:
             c.execute(insert(Merchant).values(id="pin:png", name="P", logo=base64.b64encode(PNG).decode(), logo_type="image/png"))
@@ -312,17 +293,18 @@ class Pinned(unittest.TestCase):
         with mock.patch.object(mcp_http, "authorized", return_value=mcp_access.Access(frozenset({"read"}), None, None)):
             code, _h, data = self.send("POST", "/mcp", deep, {"Content-Type": "application/json"})
         self.assertEqual((code, json.loads(data)["error"]["code"]), (400, -32700))
-        with mock.patch("runway.domain.retail.token_check", return_value=None):
+        with mock.patch.object(server.Handler, "_ext_caller", return_value=(retail.ExtCaller("u1"), None)):
             code, _h, data = self.send("POST", "/api/ext/start", nested)
         self.assertEqual((code, json.loads(data)), (400, {"error": "Bad JSON"}))
         code, _h, data = self.send("POST", "/oauth/register", b"[" * 4000 + b"]" * 4000, {"Content-Type": "application/json"})
         self.assertEqual((code, json.loads(data)["error"]), (400, "invalid_client_metadata"))
 
-    def test_the_extension_and_assistants_without_their_keys(self):
+    def test_the_iphone_app_and_assistants_without_their_tokens(self):
         code, heads, data = self.send("POST", "/api/ext/start", b"{}")
         self.assertEqual(code, 401)
+        # Same-origin, as every answer: the app reads it with URLSession, never as a page in a browser.
         self.assertEqual(heads, [("Server", "Runway "), ("Content-Type", "application/json"), ("Content-Length", str(len(data))),
-                                 ("Cache-Control", "no-store"), *security(resource="cross-origin")])
+                                 ("Cache-Control", "no-store"), *security()])
         code, heads, data = self.send("POST", "/mcp", b"{}", {"Content-Type": "application/json"})
         self.assertEqual(code, 401)
         challenge = f'Bearer realm="Runway", resource_metadata="http://127.0.0.1:{self.port}/.well-known/oauth-protected-resource/mcp"'
@@ -417,7 +399,7 @@ class SignInTests(unittest.TestCase):
     def test_signed_out(self):
         hsts = ("Strict-Transport-Security", "max-age=31536000")
         for method, path in (("GET", "/api/backup"), ("GET", "/api/merchants/x/logo"), ("GET", "/api/carta/capture"),
-                             ("GET", "/api/retail/extension.zip"), ("POST", "/api/backup/inspect"), ("POST", "/api/restore"),
+                             ("POST", "/api/backup/inspect"), ("POST", "/api/restore"),
                              ("POST", "/api/investments/sync"), ("POST", "/api/sync/auto"), ("POST", "/api/sync"),
                              ("GET", "/api/investments/stream"), ("GET", "/api/accounts"), ("GET", "/api/nothing-here")):
             with self.subTest(path=path):

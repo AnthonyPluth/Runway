@@ -9,7 +9,6 @@ from sqlalchemy import func, insert, select, update
 from ..storage import db
 from ..storage import settings_keys as sk
 from .forecast import NO_STATEMENT_DUE_DAYS
-from .retail import token as retail_token
 from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, ManualStatement, MonthBudget, PlaidAccount,
                               PlaidItem, Price, PriceMeta, Recurring, RetailCharge, RetailItem, RetailOrder, Security, SyncLog, Transaction)
 
@@ -155,7 +154,7 @@ def seed(conn, today: date | None = None) -> int:
 def seed_ai_buttons(conn, today: date | None = None) -> None:
     """Opt-in, on top of `seed` (`run.py demo --ai-buttons`, which `make verify` passes): what the AI buttons need to show in
     a screenshot, so a plain demo never looks AI-enabled. Something waiting in To review, an order whose items have no
-    category (its store last imported by Runway for iPhone), an OpenRouter key and the browser extension's key. The key is
+    category (its store last imported by Runway for iPhone) and an OpenRouter key. The key is
     made up and nothing here sends anything: the flows only look at the buttons, never click them."""
     today = today or date.today()
     for i, (payee, amount) in enumerate([("Corner Market", -23.40), ("Lakeside Cafe", -8.75), ("Hardware Depot", -61.20)]):
@@ -169,10 +168,9 @@ def seed_ai_buttons(conn, today: date | None = None) -> None:
         {"order_id": order, "position": 0, "title": "Bamboo cutting board", "quantity": 1, "amount": 24.99},
         {"order_id": order, "position": 1, "title": "Desk lamp with USB port", "quantity": 1, "amount": 28.98}])
     conn.execute(insert(RetailCharge).values(id=f"{order}|1", order_id=order, date=placed, amount=-53.97, payment="Visa 1234"))
-    # Imported that morning by Runway for iPhone, so the extension's store list shows that wording.
+    # Imported that morning by Runway for iPhone, so the store list under Settings shows that wording.
     db.set_setting(conn, sk.retail_last("amazon"), f"{placed}T09:00:00")
     db.set_setting(conn, sk.retail_last_via("amazon"), "app")
-    retail_token.new_token(conn, {"sub": "demo", "email": "demo@example.invalid"})   # with an owner, as a real key has
     db.set_setting(conn, sk.OPENROUTER_API_KEY, "sk-or-demo-not-a-real-key")
 
 

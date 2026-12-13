@@ -1,6 +1,5 @@
-// Small helpers every part of the background worker uses. Loaded by background.js (importScripts in Chrome, the manifest's
-// scripts list in Firefox), like the other files here: classic scripts that share one global scope. The iPhone app runs this
-// file and the importers too (ios/Runway/StoreEngine/), so nothing here may touch `chrome`.
+// Small helpers every importer uses. Loaded by engine.html, like the other files here: classic scripts that share one
+// global scope, so nothing here may touch `chrome`.
 /* exported MAX_PAGES, PAUSE_MS, sleep, withTimeout, inParallel, HiddenUnavailable, stopsImport, summary */
 
 const MAX_PAGES = 60;
@@ -36,7 +35,7 @@ async function inParallel(items, width, fn) {
 
 
 
-// The extension's hidden frame giving out: the import starts again in a tab. (Never thrown in the iPhone app.)
+// A hidden frame of the store giving out: the import starts again in a tab. (Never thrown in the iPhone app.)
 class HiddenUnavailable extends Error {}
 
 // Errors that end a store's import rather than skipping one order: signed out, a robot check, the store refusing

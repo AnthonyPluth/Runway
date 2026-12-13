@@ -10,9 +10,10 @@
   import { cn } from "$lib/utils";
   import { applyLive } from "./investmentsCard";
 
-  // The Overview's Investments card: the total, today's change, the last month's trend and the biggest movers. The
+  // The Overview's Investments tile: the total, today's change, the last month's trend and the biggest movers. The
   // whole card opens Investments. If it can't load it says so rather than show figures that may be old; with no
   // investment accounts there is no card.
+  let { class: className }: { class?: string } = $props();
   let base = $state.raw<InvestmentsSummary | null>(null);
   let shown = $state.raw<InvestmentsSummary | null>(null);
   let failed = $state(false);
@@ -51,47 +52,40 @@
 </script>
 
 {#if failed}
-  <section class="min-w-0" data-testid="investments-card">
-    <h2 class="eyebrow mb-1.5 px-4">Investments</h2>
-    <div class="group-list"><div class="cell text-sm text-muted-foreground">
-      <span class="min-w-0 flex-1">Couldn't load investments ·</span>
-      <Button variant="link" size="sm" class="h-auto px-0" onclick={load}>Try again</Button>
-    </div></div>
+  <section class={cn("tile flex min-w-0 flex-col justify-center gap-1 text-[13px] text-muted-foreground", className)} data-testid="investments-card">
+    <span>Couldn't load investments</span>
+    <Button variant="link" size="sm" class="h-auto self-start px-0" onclick={load}>Try again</Button>
   </section>
 {:else if s && !s.empty}
-  <section class="min-w-0" data-testid="investments-card">
-    <a href="#investments" class="group-list block transition-colors hover:bg-white/4">
-      <div class="px-4 pt-3 pb-3.5">
-        <div class="flex items-center gap-2">
-          <h2 class="eyebrow">Investments</h2>
-          {#if market === "open"}<span class="inline-flex items-center gap-1.5 text-[12px] text-foreground/80"><LiveDot /> Live</span>{/if}
-        </div>
-        <div class="mt-1 flex items-end justify-between gap-3">
-          <div class="min-w-0">
-            <div class="text-[28px] font-semibold tracking-tight tabular-nums">{fmt0(s.total)}</div>
-            {#if s.day_change != null}
-              <p class={cn("text-[13px] font-medium tabular-nums", gainCls(s.day_change) || "text-muted-foreground")}>
-                <span aria-hidden="true">{arrow(s.day_change)}</span>{signed(s.day_change)}{#if s.day_change_pct != null} ({pct(s.day_change_pct, 2)}){/if}
-                <span class="font-normal text-muted-foreground"> today</span>
-              </p>
-            {/if}
-          </div>
-          {#if line}
-            <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} class={cn("shrink-0", trendUp ? "text-good" : "text-loss")} role="img" aria-label="Value over the last month">
-              <polyline points={line} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-            </svg>
-          {/if}
-        </div>
-        {#if s.movers.length}
-          <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Biggest movers today">
-            {#each s.movers as m (m.ticker)}
-              <li class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[12px] tabular-nums">
-                <span class="font-semibold">{m.ticker}</span><span class={gainCls(m.day_change_pct)}>{pct(m.day_change_pct, 1)}</span>
-              </li>
-            {/each}
-          </ul>
+  <section class={cn("min-w-0", className)} data-testid="investments-card">
+    <a href="#investments" class="tile flex h-full flex-col transition-colors hover:bg-white/4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+      <div class="flex items-center gap-2">
+        <h2 class="text-[13px] font-normal text-muted-foreground">Investments</h2>
+        {#if market === "open"}<span class="inline-flex items-center gap-1.5 text-[12px] text-foreground/80"><LiveDot /> Live</span>{/if}
+      </div>
+      <div class="mt-1 flex items-end justify-between gap-3">
+        <div class="text-[24px] leading-tight font-semibold tracking-tight tabular-nums">{fmt0(s.total)}</div>
+        {#if line}
+          <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} class={cn("h-7 w-16 shrink-0", trendUp ? "text-good" : "text-loss")} preserveAspectRatio="none" role="img" aria-label="Value over the last month">
+            <polyline points={line} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+          </svg>
         {/if}
       </div>
+      {#if s.day_change != null}
+        <p class={cn("mt-auto pt-2 text-[13px] font-medium tabular-nums", gainCls(s.day_change) || "text-muted-foreground")}>
+          <span aria-hidden="true">{arrow(s.day_change)}</span>{signed(s.day_change)}{#if s.day_change_pct != null} ({pct(s.day_change_pct, 2)}){/if}
+          <span class="font-normal text-muted-foreground"> today</span>
+        </p>
+      {/if}
+      {#if s.movers.length}
+        <ul class="mt-2 flex flex-wrap gap-1.5" aria-label="Biggest movers today">
+          {#each s.movers as m (m.ticker)}
+            <li class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-[12px] tabular-nums">
+              <span class="font-semibold">{m.ticker}</span><span class={gainCls(m.day_change_pct)}>{pct(m.day_change_pct, 1)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </a>
   </section>
 {/if}

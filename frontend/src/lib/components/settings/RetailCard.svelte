@@ -1,8 +1,6 @@
 <script lang="ts">
   import { api } from "$lib/api";
-  import { copyText } from "$lib/copy";
   import { app, refreshState } from "$lib/app.svelte";
-  import ConfirmButton from "$lib/components/ConfirmButton.svelte";
   import OrderDetail from "$lib/components/orders/OrderDetail.svelte";
   import { orderLabel } from "$lib/components/orders/retail";
   import { Button } from "$lib/components/ui/button";
@@ -13,17 +11,16 @@
   import type { Snippet } from "svelte";
   import ServiceRow from "./ServiceRow.svelte";
   import type { RecentOrder, RetailStatus } from "./types";
-  import { checkCls, helpCls, inputCls, linkCls, warnText } from "./ui";
+  import { checkCls, helpCls, linkCls, warnText } from "./ui";
   import { act, errMsg } from "$lib/act";
 
-  // The Runway browser extension: how to set it up (with the key it needs), what it has imported from each store
-  // (`children` adds Carta's row to that list; an import Runway for iPhone did says so), and the recent orders, each
-  // opening to its items and charges. Its row under Accounts is On once it has a key, and needs attention when that
-  // key no longer works, or (`problem`) when Carta's last read went wrong.
-  let { children, problem = false }: { children?: Snippet; problem?: boolean } = $props();
+  // Store imports: what Runway for iPhone has imported from each store (`children` adds Carta's row to that list; an
+  // import the app did says so, one from before it doesn't), where to read how to set the app up, and the recent
+  // orders, each opening to its items and charges. Its row under Accounts is On once a store has been imported, and
+  // needs attention (`problem`) when Carta's last read went wrong.
+  let { children, problem = false, carta = false }: { children?: Snippet; problem?: boolean; carta?: boolean } = $props();
   let data = $state<RetailStatus | null>(null);
   let error = $state("");
-  let shownKey = $state("");
   let opened = $state(new Set<string>());
   let matching = $state(false);
 
@@ -36,17 +33,6 @@
   // A match you make (or undo) in an open order: update the counts, leaving the order open.
   async function recount() { try { data = await api<RetailStatus>("/api/retail", { keep: true }); } catch { /* keep what's shown */ } }
 
-  async function newKey() {
-    await act(async () => {
-      const { token } = await api<{ token: string }>("/api/retail/token", { method: "POST" });
-      await again();
-      shownKey = token;
-    });
-  }
-  async function removeKey() {
-    await act(async () => { await api("/api/retail/token/remove", { method: "POST" }); toast.success("Key removed"); shownKey = ""; again(); });
-  }
-  const copy = (input: HTMLInputElement | null) => copyText(shownKey, input);
   async function setAi(e: Event) {
     await act(async () => { await api("/api/retail/settings", { method: "POST", body: { ai: (e.currentTarget as HTMLInputElement).checked } }); toast.success("Saved"); });
   }
@@ -65,47 +51,19 @@
     opened = next;
   }
   const orderState = (o: RecentOrder) => !o.details ? "items not read" : !o.charges ? "no charge" : o.matched === o.charges ? "matched" : `${o.charges - (o.matched ?? 0)} not matched`;
-  let keyInput = $state<HTMLInputElement | null>(null);
-  const selectOnMount = (el: HTMLInputElement) => { el.select(); };
+  // `carta`: Carta has been read (its row is in this list too), so a Runway that only imports Carta is On as well.
+  const imported = $derived(carta || (!!data && Object.values(data.stores).some((s) => s.last || s.orders)));
 </script>
 
-<ServiceRow name="Browser extension" purpose="Amazon, Target, Costco and Carta, read in your browser" on={!!data?.token}
-  status={data?.token_problem ? "New key needed" : undefined} warn={!!data?.token_problem || problem}>
+<ServiceRow name="Store imports" purpose="Amazon, Target, Costco and Carta, read by Runway for iPhone" on={imported} warn={problem}>
   {#if error}
     <p class="text-sm text-muted-foreground">{error}</p>
   {:else if !data}
     <p class="text-sm text-muted-foreground">Loading…</p>
   {:else}
     {@const r = data}
-    {#if r.token}
-      <div class={`${helpCls} flex flex-wrap items-center gap-x-2`}>
-        <span>Key made {relTime(r.token_created)}{r.token_used ? `, last used ${relTime(r.token_used)}` : ", not used yet"}.
-          It doesn't expire: it works until you make a new one or remove it, or until whoever made it can no longer sign in.</span>
-        {#if r.token_problem}
-          <span class={warnText}>The person who made this key can no longer sign in: make a new one.</span>
-        {/if}
-        <ConfirmButton class="h-auto min-h-6 px-1 phone:min-h-11" confirm="Replace the key? The extension will need the new one" onconfirm={newKey}>Make a new key</ConfirmButton>
-        <ConfirmButton class="h-auto min-h-6 px-1 phone:min-h-11" confirm="Remove? The extension stops working" onconfirm={removeKey}>Remove</ConfirmButton>
-      </div>
-      {#if shownKey}
-        <span class={`${helpCls} flex flex-wrap items-center gap-2`}>
-          <input class={`${inputCls} w-full font-mono sm:w-96`} readonly value={shownKey} aria-label="Extension key" bind:this={keyInput} use:selectOnMount />
-          <Button variant="outline" size="sm" onclick={() => copy(keyInput)}>Copy</Button>
-          <span class="text-xs">Shown once: paste it into the extension's options now.</span>
-        </span>
-      {/if}
-    {/if}
-    <!-- Set once: open until there's a key, then folded away. -->
-    <details class="group" open={!r.token}>
-      <summary class="flex cursor-pointer list-none items-center gap-1.5 py-1 text-sm text-muted-foreground select-none [&::-webkit-details-marker]:hidden">
-        <ChevronRight class="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />Install steps</summary>
-      <ol class={`${helpCls} mt-1 list-decimal space-y-1.5 pl-5`}>
-        <li><a class={linkCls} href="/api/retail/extension.zip" download>Download the extension</a>, unzip it, and in Chrome (or Edge, Brave, Arc) open
-          <code class="rounded bg-muted px-1 text-foreground">chrome://extensions</code>, turn on Developer mode and choose <b class="text-foreground">Load unpacked</b>.</li>
-        <li>Give it Runway's address ({location.origin}) and a key{#if !r.token}: <Button variant="outline" size="sm" class="ml-1" onclick={newKey}>Make a key</Button>{/if}.</li>
-        <li>Stay signed in to Amazon, Target, Costco and Carta in that browser, and use the extension's <b class="text-foreground">Import</b> button.</li>
-      </ol>
-    </details>
+    <p class={helpCls}>Runway for iPhone reads your orders and your Carta grants with your sign-in to each store, and sends them
+      here. <a class={linkCls} href="https://anthonypluth.github.io/Runway/start/ios/" target="_blank" rel="noopener">How to set it up</a></p>
 
     <div class="flex flex-col">
       {#each (["amazon", "target", "costco"] as const) as k (k)}

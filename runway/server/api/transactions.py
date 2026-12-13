@@ -167,7 +167,7 @@ def _net(conn, where: list, family: list[str], kind: str) -> float:
 
 # At most this many transactions asked for by id (?id=…&id=…): the rows a change touched, loaded again on their own.
 MAX_IDS = 100
-# Columns no one reads from a row of the list (the web app, the extension, the assistants): left out of it.
+# Columns no one reads from a row of the list (the web app, the iPhone app, the assistants): left out of it.
 _UNREAD = ("created_at", "merchant_id")
 
 

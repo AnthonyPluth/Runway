@@ -7,7 +7,7 @@
   import Logo from "$lib/components/Logo.svelte";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
-  import { fmt, fmtDate, fmtDow, fmtSigned } from "$lib/format";
+  import { fmt, fmtDate, fmtDow, fmtSigned, isoDay } from "$lib/format";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import type { ForecastEvent } from "$lib/types";
@@ -25,10 +25,14 @@
   // `quiet`: no category emoji or bank badge on the logo (Transactions's quieter rows): the item's first letter in a tile instead.
   // `marked`: set each row apart from a posted transaction (Transactions lists them above real ones, under
   // a heading that already says they're projected): an italic name. Amounts are untouched.
-  let { events, limit = 8, accounts = false, marked = false, quiet = false, all = $bindable(false), onchanged }: {
+  // `compact` (Overview): a row an item, each with its date on a tile where the logo would be and its category and account
+  // on a line under the name; no day headings, and the balance after an item is its amount's tooltip. "Show all" is the
+  // caller's to offer (Overview's "Full schedule").
+  let { events, limit = 8, accounts = false, marked = false, quiet = false, compact = false, all = $bindable(false), onchanged }: {
     events: (ForecastEvent & { late_from?: string | null })[];
-    limit?: number; accounts?: boolean; marked?: boolean; quiet?: boolean; all?: boolean; onchanged: () => void;
+    limit?: number; accounts?: boolean; marked?: boolean; quiet?: boolean; compact?: boolean; all?: boolean; onchanged: () => void;
   } = $props();
+  const todayIso = isoDay();
   const shown = $derived(all ? events : events.slice(0, limit));
   // Estimated statements whose breakdown is open under the row (by the row's id): its asterisk toggles it.
   let explained = $state<Record<string, boolean>>({});
@@ -45,7 +49,7 @@
   // (an annual fee or a recurring charge on a card is a card charge: it never moves one).
   const days = $derived.by(() => {
     type Ev = (typeof events)[number];
-    const out: { date: string; rows: { e: Ev; i: number }[]; balances: { account?: string | null; amount: number }[] }[] = [];
+    const out: { date: string; rows: { e: Ev; i: number }[]; balances: { account?: string | null; amount: number; after: Ev }[] }[] = [];
     shown.forEach((e, i) => {
       if (out.at(-1)?.date !== e.date) out.push({ date: e.date, rows: [], balances: [] });
       out.at(-1)!.rows.push({ e, i });
@@ -53,7 +57,7 @@
     for (const d of out) {
       const last = new Map<string, Ev>();
       for (const { e } of d.rows) if (e.kind !== "fee" && e.balance_after != null) last.set(e.account_id ?? "", e);
-      d.balances = [...last.values()].map((e) => ({ account: e.account, amount: e.balance_after ?? 0 }));
+      d.balances = [...last.values()].map((e) => ({ account: e.account, amount: e.balance_after ?? 0, after: e }));
     }
     return out;
   });
@@ -108,18 +112,27 @@
   {#each days as d (d.date)}
   <!-- One block a day: the group's hairlines fall between days, not between a day's items. -->
   <div data-day={d.date}>
-  <div class="px-4 pt-2.5 pb-1 text-[13px] font-medium text-muted-foreground" role="heading" aria-level="3">{fmtDow(d.date)}</div>
-  {#each d.rows as { e, i } (e.key ?? `${e.date}-${e.name}-${i}`)}
+  {#if !compact}<div class="px-4 pt-2.5 pb-1 text-[13px] font-medium text-muted-foreground" role="heading" aria-level="3">{fmtDow(d.date)}</div>{/if}
+  {#each d.rows as { e, i }, n (e.key ?? `${e.date}-${e.name}-${i}`)}
     {@const bank = e.kind === "card" && e.card_id ? app.state?.brands?.[e.card_id] : undefined}
     {@const rid = e.key ?? `${e.date}-${e.name}-${i}`}
     {@const open = !!(e.estimate && !e.overridden && explained[rid])}
     <!-- A statement estimate's breakdown also opens from the row's text, not only its asterisk (a recurring item's name is a
          link, so that one keeps the asterisk alone). -->
     {@const clickable = !!(e.estimate && !e.overridden && !e.recurring_id)}
+    {@const after = compact ? d.balances.find((x) => x.after === e) : undefined}
     <!-- An estimate's breakdown, opened, takes a line of its own under the name (the icon and amount stay with the name). -->
     <!-- On a phone the row is the same height as a Recent transaction's (the .cell default), so the day's projected balance
          isn't shown there; from sm up the rows are tighter and the balance is the day's line below. -->
-    <div class={["cell flex-wrap sm:min-h-12 sm:py-2", open && "items-start"]} data-projected={marked || undefined}>
+    <div class={["cell flex-wrap", compact ? ["py-3", n > 0 && "relative before:pointer-events-none before:absolute before:top-0 before:right-0 before:left-(--inset) before:border-t-[0.5px] before:border-border before:content-['']"] : "sm:min-h-12 sm:py-2", open && "items-start"]} data-projected={marked || undefined}>
+      {#if compact}
+        <!-- The date where a logo would be: the month over the day. -->
+        <time class="flex size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[10px] border border-edge bg-foreground/5 leading-none" datetime={d.date} title={fmtDow(d.date)}>
+          <span class="sr-only">{d.date === todayIso ? "Today" : fmtDow(d.date)}</span>
+          <span class="text-[10px] font-medium tracking-wide text-muted-foreground uppercase" aria-hidden="true">{fmtDate(d.date, { month: "short" })}</span>
+          <span class="text-[17px] font-bold tabular-nums" aria-hidden="true">{fmtDate(d.date, { day: "numeric" })}</span>
+        </time>
+      {:else}
       <!-- Logos as they are, with nothing behind them, as in Transactions; with several accounts' items together, the
            item's account is its bank on the logo's corner, as there, not a line of its own. -->
       <span class="relative shrink-0">
@@ -134,12 +147,13 @@
         {/if}
         {#if accounts && !quiet && e.account_id}<BankBadge accountId={e.account_id} name={e.account ?? ""} />{/if}
       </span>
+      {/if}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (a button only when `clickable`) -->
       <div class={["min-w-0 flex-1", clickable && "cursor-pointer"]}
         role={clickable ? "button" : undefined} tabindex={clickable ? 0 : undefined}
         aria-expanded={clickable ? open : undefined} aria-controls={clickable ? `${uid}-${rid}` : undefined}
         onclick={clickable ? () => toggle(rid) : undefined} onkeydown={clickable ? (ev) => onKey(ev, rid) : undefined}>
-        <div class="flex flex-wrap items-center gap-1.5 text-[15px]">
+        <div class={["flex flex-wrap items-center gap-1.5 text-[15px]", compact && "font-semibold"]}>
           {#if e.recurring_id}
             <!-- A recurring item's name opens it in Recurring, to change every one. -->
             <a class={["truncate hover:underline", marked && "italic pr-0.5"]} href={`#recurring?item=${e.recurring_id}`} title="Open in Recurring">{e.name}</a>
@@ -157,9 +171,13 @@
             {:else if e.paid_on}on {e.account}, paid with its {fmtDate(e.paid_on)} payment
             {:else}on {e.account}; its payment isn’t in the forecast{/if}
           </div>
+        {:else if compact}
+          {@const about = [e.kind === "card" ? "Card payment" : e.category, e.account].filter(Boolean).join(" · ")}
+          {#if about}<div class="truncate text-[13px] text-muted-foreground">{about}</div>{/if}
         {/if}
       </div>
-      <div class={["flex shrink-0 flex-col items-end text-[15px] tabular-nums", e.amount > 0 && "text-good"]}>
+      <div class={["flex shrink-0 flex-col items-end text-[15px] tabular-nums", e.amount > 0 && "text-good", compact && "font-semibold"]}
+        title={after ? `Balance after: ${fmt(after.amount)}` : undefined}>
         <!-- An estimate is marked with an asterisk after its amount; what it's based on is in its tooltip. A card statement's
              asterisk is a button: its tooltip lists what the estimate is made of, and a tap shows the same under the row.
              An amount you've changed is yours, not an estimate: no asterisk. -->
@@ -176,11 +194,11 @@
       </div>
       {#if open && e.estimate}
         <!-- under the name (past the icon), its amounts lined up under the row's -->
-        <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class="-mt-2 basis-full pl-11" />
+        <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class={compact ? "-mt-1 basis-full pl-14" : "-mt-2 basis-full pl-11"} />
       {/if}
     </div>
   {/each}
-  {#each d.balances as b, k (k)}
+  {#each compact ? [] : d.balances as b, k (k)}
     <div class="flex flex-wrap justify-end gap-x-1.5 px-4 pt-0.5 pb-3 max-sm:hidden text-[13px] text-muted-foreground tabular-nums">
       {#if accounts && b.account}<span class="truncate">{b.account} ·</span>{/if}
       <span class={b.amount < 0 ? "font-medium text-destructive" : ""}>projected balance {fmt(b.amount)}</span>
@@ -188,7 +206,7 @@
   {/each}
   </div>
   {/each}
-  {#if events.length > shown.length}
+  {#if events.length > shown.length && !compact}
     <button type="button" class="cell justify-between text-[15px] text-primary" onclick={() => (all = true)}>
       Show all {events.length}<ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
     </button>
