@@ -207,6 +207,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Drive it:** `tools/control goto budget`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="budget"`.
 - **What usually breaks:**
   - Amounts apply to every month unless "This month only" is chosen; check which scope a dialog is on before saving.
+  - A budget row has one figure (what is left, or how far over): it is the button that opens the editor, which also holds rollover, "Reset this month to usual" and the account its spending goes on. Rows show no emoji; a calendar or repeat icon before the figure marks a month of its own or a rollover.
 
 ### Flows on Budget
 
@@ -214,7 +215,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#budget`.
 - **Widths:** phone, desktop.
-- **Touches:** `Edit Coffee & Snacks budget`, `This month only`, `Cancel`, `Edit Shopping budget`.
+- **Touches:** `Show Groceries subcategories`, `Hide Groceries subcategories`, `Edit Coffee & Snacks budget`, `This month only`, `Cancel`, `Edit Shopping budget`.
 - **Expects to see:** `Used in months without their own amount`, `only. Other months keep $`, `This month only`.
 - **Drive it:** `tools/control flow budget-edit`; or `make verify PAGES="budget-edit"`.
 
@@ -222,14 +223,15 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#budget`.
 - **Widths:** phone, desktop.
-- **Expects to see:** `other months`.
+- **Touches:** `Edit Shopping budget`, `Cancel`.
+- **Expects to see:** `Other months keep $`.
 - **Drive it:** `tools/control flow budget-month-reset`; or `make verify PAGES="budget-month-reset"`.
 
 #### `budget-rollover-menu`
 
 - **Starts at:** `#budget`.
 - **Widths:** phone, desktop.
-- **Touches:** `Edit Coffee & Snacks budget`, `Actions for Coffee & Snacks`.
+- **Touches:** `Edit Coffee & Snacks budget`, `Cancel`.
 - **Drive it:** `tools/control flow budget-rollover-menu`; or `make verify PAGES="budget-rollover-menu"`.
 
 #### `budget-suggest`

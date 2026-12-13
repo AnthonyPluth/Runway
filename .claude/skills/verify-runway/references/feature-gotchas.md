@@ -8,6 +8,7 @@ Hand-edited. `tools/user_feature_map.py` merges these into [feature-map.md](feat
 
 ## budget
 - Amounts apply to every month unless "This month only" is chosen; check which scope a dialog is on before saving.
+- A budget row has one figure (what is left, or how far over): it is the button that opens the editor, which also holds rollover, "Reset this month to usual" and the account its spending goes on. Rows show no emoji; a calendar or repeat icon before the figure marks a month of its own or a rollover.
 
 ## setup
 - Settings has tabs that are routes of their own (`#setup/categories`, `#setup/data`); `goto` the tab, not just `setup`.
