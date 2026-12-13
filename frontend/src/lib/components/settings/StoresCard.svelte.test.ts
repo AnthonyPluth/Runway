@@ -150,6 +150,14 @@ describe("Settings' store imports section", () => {
     expect(screen.queryByText("Stores")).toBeNull();
   });
 
+  it("shows the row On when only Carta has been read", async () => {
+    vi.mocked(api).mockImplementation((async (path: string) => (path === "/api/retail" ? retail
+      : path === "/api/equity" ? { carta: { web_last: "2026-06-14", web_via: "app" } } : new Promise(() => {}))) as never);
+    render(StoreImportsSection);
+    await screen.findByText("Store imports");
+    await waitFor(() => expect(document.querySelector("summary [data-status]")).toHaveTextContent("On"));
+  });
+
   it("puts the Stores card before the store imports' inside the app", async () => {
     bridge(status());
     render(StoreImportsSection);
