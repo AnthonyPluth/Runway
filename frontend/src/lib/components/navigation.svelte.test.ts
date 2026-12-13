@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn(), session: {} }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
+import { api } from "$lib/api";
 import { app, route } from "$lib/app.svelte";
 import type { AppState } from "$lib/types";
 import MobileNav from "./MobileNav.svelte";
@@ -21,7 +22,8 @@ const clickBackdrop = async () => {
   await fireEvent.pointerUp(overlay, { clientX: 5, clientY: 5, button: 0 });
   await fireEvent.click(overlay);
 };
-beforeEach(() => { app.state = null; route.page = "overview"; route.sub = ""; });
+// Opening the More sheet reloads the state; here that gives back what the test set.
+beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(api).mockImplementation(async () => app.state); app.state = null; route.page = "overview"; route.sub = ""; });
 
 describe("Sidebar", () => {
   it("links to every page and marks the current one", () => {
@@ -301,7 +303,7 @@ describe("MobileNav", () => {
     expect(screen.getByTestId("sync-dot")).toHaveClass("bg-warning");
     const more = screen.getByRole("button", { name: "More, Synced · 1 bank needs attention" });
     await userEvent.click(more);
-    const sheet = screen.getByRole("dialog", { name: "More pages" });
+    const sheet = screen.getByRole("dialog", { name: "More" });
     expect(within(sheet).getByRole("link", { name: "Synced · 1 bank needs attention" })).toHaveAttribute("href", "#setup/connections");
     expect(within(sheet).getByText("Chase: log in again")).toBeInTheDocument();
   });
@@ -322,7 +324,7 @@ describe("MobileNav", () => {
     app.state = state({ version: "1.4.0", user: { name: "Ann", email: "ann@x.com" } });
     render(MobileNav);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    const sheet = screen.getByRole("dialog", { name: "More pages" });
+    const sheet = screen.getByRole("dialog", { name: "More" });
     for (const name of ["Reports", "Net worth", "Churning", "Settings"]) expect(within(sheet).getByRole("link", { name })).toBeInTheDocument();
     expect(within(sheet).queryByRole("link", { name: "Investments" })).not.toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Recurring" })).toHaveAttribute("href", "#recurring");
@@ -356,6 +358,100 @@ describe("MobileNav", () => {
     expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").some((l) => l.hasAttribute("aria-current"))).toBe(false);
   });
 
+  describe("More sheet list", () => {
+    const open = async (extra: Partial<AppState> = {}) => {
+      app.state = state(extra);
+      render(MobileNav);
+      await userEvent.click(screen.getByRole("button", { name: /^More/ }));
+      return screen.getByRole("dialog", { name: "More" });
+    };
+
+    it("is titled More, with the five pages as one list in order, each with a hidden chevron", async () => {
+      const sheet = await open();
+      expect(within(sheet).getByRole("heading", { name: "More" })).toHaveClass("text-[17px]", "font-semibold");
+      const nav = within(sheet).getByRole("navigation", { name: "More pages" });
+      const links = within(nav).getAllByRole("link");
+      expect(links.map((a) => a.textContent!.trim())).toEqual(["Recurring", "Reports", "Net worth", "Churning", "Settings"]);
+      for (const a of links) {
+        expect(a).toHaveClass("min-h-14", "border-t", "border-border");
+        expect(a.querySelector("svg.lucide-chevron-right")).toHaveAttribute("aria-hidden", "true");
+      }
+    });
+
+    it("marks the current page with a medium label and a brighter icon, and no box", async () => {
+      route.page = "networth";
+      const sheet = await open();
+      const here = within(sheet).getByRole("link", { name: "Net worth" });
+      expect(here).toHaveAttribute("aria-current", "page");
+      expect(here).not.toHaveClass("bg-muted", "border");
+      expect(within(here).getByText("Net worth")).toHaveClass("font-medium");
+      expect(here.querySelector("svg")).toHaveClass("text-foreground");
+      const other = within(sheet).getByRole("link", { name: "Reports" });
+      expect(within(other).getByText("Reports")).not.toHaveClass("font-medium");
+      expect(other.querySelector("svg")).toHaveClass("text-muted-foreground");
+    });
+
+    it("says how many recurring items are overdue on Recurring's row, and nothing when none are", async () => {
+      const sheet = await open({ recurring_missed: 7 });
+      expect(within(within(sheet).getByRole("link", { name: /Recurring/ })).getByText("7 overdue")).toHaveClass("text-warning");
+      expect(within(sheet).getAllByText(/overdue/)).toHaveLength(1);
+      await userEvent.keyboard("{Escape}");
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      app.state = state({ recurring_missed: 0 });
+      await userEvent.click(screen.getByRole("button", { name: "More" }));
+      expect(screen.queryByText(/overdue/)).toBeNull();
+    });
+
+    it("loads the state again each time it opens, so the count follows what you did on Recurring", async () => {
+      await open({ recurring_missed: 3 });
+      expect(api).toHaveBeenCalledWith("/api/state", expect.anything());
+      vi.mocked(api).mockImplementation(async () => state({ recurring_missed: 2 }));
+      await userEvent.keyboard("{Escape}");
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await userEvent.click(screen.getByRole("button", { name: "More" }));
+      expect(await screen.findByText("2 overdue")).toBeInTheDocument();
+    });
+
+    it("keeps the two columns for a phone on its side and one column upright", async () => {
+      const nav = within(await open()).getByRole("navigation", { name: "More pages" });
+      expect(nav).toHaveClass("landscape:grid", "landscape:grid-cols-2", "landscape:gap-x-6");
+      expect(nav).not.toHaveClass("grid");
+    });
+
+    it("ends with Sign out at the left and the version at the right, and no line when there is neither", async () => {
+      const sheet = await open({ version: "1.4.0", user: { name: "Ann", email: "ann@x.com" } });
+      const out = within(sheet).getByRole("link", { name: "Sign out ann@x.com" });
+      expect(out.parentElement).toHaveTextContent("Sign out ann@x.com Runway 1.4.0");
+      expect(out.querySelector("svg")).toBeNull();
+      expect(out.parentElement).toHaveClass("min-h-11", "justify-between", "text-[13px]", "text-muted-foreground");
+      await userEvent.keyboard("{Escape}");
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("has no last line without a user or a version", async () => {
+      const sheet = await open({ user: { local: true } });
+      expect(within(sheet).queryByRole("link", { name: /Sign out/ })).toBeNull();
+      expect(sheet).not.toHaveTextContent("Runway ");
+    });
+
+    it("shows the sync line with its dot, status and detail, and a labelled Sync now", async () => {
+      const sheet = await open({ sync_warnings: ["Chase: log in again"] });
+      const status = within(sheet).getByRole("status");
+      expect(within(status).getByRole("link", { name: /Synced/ })).toHaveClass("min-h-11", "underline", "text-warning");
+      expect(status.querySelector(".bg-warning")).toHaveClass("size-2");
+      expect(within(status).getByText("Chase: log in again")).toHaveClass("text-[13px]", "text-muted-foreground");
+      const sync = within(sheet).getByRole("button", { name: "Sync now" });
+      expect(sync).toHaveTextContent("Sync now");
+      expect(sync).toHaveClass("h-11", "rounded-xl", "bg-secondary");
+    });
+
+    it("shows the sync text plainly when nothing is wrong, and no Sync now without a bank", async () => {
+      const sheet = await open({ connected: false, last_sync_ok: null });
+      expect(within(sheet).queryByRole("button", { name: "Sync now" })).toBeNull();
+      expect(within(sheet).getByRole("status")).toHaveTextContent("Bank not connected");
+    });
+  });
+
   describe("More sheet focus", () => {
     // jsdom has no layout, so every element looks hidden to the focus trap's tabbable check; give each a box.
     beforeEach(() => { vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList); });
@@ -365,7 +461,7 @@ describe("MobileNav", () => {
       render(MobileNav);
       const more = screen.getByRole("button", { name: "More" });
       await userEvent.click(more);
-      return { more, sheet: await screen.findByRole("dialog", { name: "More pages" }) };
+      return { more, sheet: await screen.findByRole("dialog", { name: "More" }) };
     };
     const tabbables = (sheet: HTMLElement) => Array.from(sheet.querySelectorAll<HTMLElement>("a[href], button:not([disabled])"));
 
@@ -448,7 +544,7 @@ describe("MobileNav", () => {
         await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
         await vi.waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
         await userEvent.click(more);
-        await screen.findByRole("dialog", { name: "More pages" });
+        await screen.findByRole("dialog", { name: "More" });
       }
       await userEvent.keyboard("{Escape}");
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

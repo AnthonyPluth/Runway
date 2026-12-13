@@ -113,6 +113,17 @@ describe("SyncButton", () => {
     expect(screen.getByRole("button", { name: "Sync now" })).toBeDisabled();
   });
 
+  it("is icon-only by default, and says Sync now beside its icon when labelled", () => {
+    const { unmount } = render(SyncButton);
+    expect(screen.getByRole("button", { name: "Sync now" })).toHaveTextContent("");
+    expect(screen.getByRole("button", { name: "Sync now" })).toHaveClass("size-7");
+    unmount();
+    render(SyncButton, { labelled: true });
+    const button = screen.getByRole("button", { name: "Sync now" });
+    expect(button).toHaveTextContent("Sync now");
+    expect(button.querySelector("svg")).toHaveClass("size-4");
+  });
+
   it("is hidden when no bank is connected", () => {
     app.state = state({ connected: false });
     render(Sidebar);
@@ -120,10 +131,11 @@ describe("SyncButton", () => {
   });
 
   it("is in the More sheet on a phone", async () => {
+    vi.mocked(api).mockImplementation(async (path: string) => path === "/api/sync" ? { new: 0, bank_messages: [] } : state());
     render(MobileNav);
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    vi.mocked(api).mockImplementation(async (path: string) => path === "/api/sync" ? { new: 0, bank_messages: [] } : state());
+    expect(screen.getByRole("button", { name: "Sync now" })).toHaveTextContent("Sync now");
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
     expect(api).toHaveBeenCalledWith("/api/sync", { method: "POST" });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Synced · 0 new transactions"));

@@ -45,6 +45,8 @@ export interface AppState {
   /** When a backup was last downloaded from Settings → Data, ISO with its UTC offset. */
   last_backup?: string | null;
   review_count?: number;
+  /** Active recurring items with a missed payment (what Recurring's Needs attention lists). */
+  recurring_missed?: number;
   plaid_undecided?: number;
   horizon_days?: number;
   syncing?: boolean;

@@ -152,6 +152,7 @@ def old_api_state(conn):
         "last_backup": state.with_offset(db.get_setting(conn, sk.LAST_BACKUP)),
         "review_count": conn.execute(select(func.count()).select_from(Transaction)
                                      .where(Transaction.needs_review == 1, db.not_investment())).fetchone()[0],
+        "recurring_missed": len({m["recurring_id"] for m in old_missed(conn, date.today())}),
         "plaid_undecided": plaid.undecided_count(conn),
         "horizon_days": int(db.get_setting(conn, sk.HORIZON_DAYS, "90") or 90),
         "syncing": False,
