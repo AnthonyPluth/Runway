@@ -1,5 +1,5 @@
-// What the extension does inside a store's page. Each function is self-contained: it's run in a store tab
-// (chrome.scripting) or, from frame.js, in the extension's own hidden frame of the store.
+// What the importers do inside a store's page. Each function is self-contained: the iPhone app runs it in the store's
+// web view (StoreEngine.swift's `callAsyncJavaScript`).
 
 function pageHtml() { return { url: location.href, html: document.documentElement.outerHTML }; }
 
@@ -120,7 +120,7 @@ async function costcoFetch(url, init, storage) {
   }
 }
 
-// name -> [function, world it needs when run in a tab]. Used by background.js and frame.js, which load after this file.
+// name -> [function, world it runs in]. StoreEngine.swift wraps the script and calls PAGE_COMMANDS[name][0] in the store page.
 /* exported PAGE_COMMANDS */
 const PAGE_COMMANDS = {
   html: [pageHtml, "ISOLATED"],

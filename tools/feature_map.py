@@ -37,7 +37,7 @@ AREA_DOCS = {
     "recurring": "using/recurring", "budget": "using/budget", "reports": "using/reports", "investments": "using/investments",
     "tracked": "using/investments", "finnhub": "using/investments", "networth": "using/net-worth", "assets": "using/net-worth",
     "realie": "using/net-worth", "equity": "using/net-worth", "carta": "using/net-worth", "churning": "using/churning",
-    "retail": "using/browser-extension", "mcp-settings": "using/mcp",
+    "retail": "using/store-imports", "mcp-settings": "using/mcp",
     "backup": "start/deployment", "restore": "start/deployment", "lock": "start/deployment",
 }
 

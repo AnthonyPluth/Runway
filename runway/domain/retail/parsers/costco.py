@@ -4,7 +4,7 @@ service returns with every line in one reply. Each receipt counts as one charge 
 costco.com's Orders & Purchases page reads your receipts (in the warehouse, at the gas station, the car wash) from a
 GraphQL service. One request for a range of dates returns every receipt in it with all of its lines, so there's
 no second request per order for the details, as there is for Amazon and Target. The query is kept here rather
-than in the extension, so a change on Costco's side is an update to Runway. (Orders placed on costco.com are a
+than in the app, so a change on Costco's side is an update to Runway. (Orders placed on costco.com are a
 different query and aren't read yet: only what you bought in a warehouse or at a gas station.)"""
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ def _costco_receipt(conn, r: dict) -> str | None:
 
 def costco_history(conn, data) -> dict:
     """One reply from Costco's receipts service (a stretch of dates). Every receipt in it comes with its items, so
-    there's nothing more to ask for: the extension asks for the next stretch back until it passes `since`."""
+    there's nothing more to ask for: the app asks for the next stretch back until it passes `since`."""
     err = _costco_error(data)
     if err:
         raise err

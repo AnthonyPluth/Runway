@@ -5,7 +5,8 @@ export const SECTIONS = [
 ];
 
 // Tabs that were renamed or merged into another, so old links still land there: Advanced is now Data (which holds
-// Backup too); Connections (the banks, the browser extension and the optional services) is now part of Accounts.
+// Backup too); Connections (the banks and the optional services) is now part of Accounts, and so is Extension (the
+// browser extension's, whose store list is now the store imports').
 const ALIASES: Record<string, string> = {
   advanced: "data", backup: "data", connections: "accounts", extension: "accounts", services: "accounts",
 };

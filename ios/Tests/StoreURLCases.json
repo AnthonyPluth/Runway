@@ -1,5 +1,5 @@
 {
-  "about": "Addresses the store imports may and may not use, checked against both the extension's storeUrl and signedInAt (stores.js, frontend/src/extension/ios-engine.test.ts) and the app's StoreRules (Tests/StoreImportsTests.swift), so the two sides agree.",
+  "about": "Addresses the store imports may and may not use, checked against both the importers' storeUrl and signedInAt (importers/stores.js, frontend/src/importers/ios-engine.test.ts) and the app's StoreRules (Tests/StoreImportsTests.swift), so the two sides agree.",
   "storeUrl": {
     "allowed": [
       "https://www.amazon.com/gp/your-account/order-details?orderID=1",

@@ -1,1 +1,1 @@
-"""One module per store: reading what the browser extension sends from its pages and saving the orders in it."""
+"""One module per store: reading what Runway for iPhone sends from their pages and saving the orders in it."""

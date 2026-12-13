@@ -1,4 +1,4 @@
-"""Carta through the browser extension: finding companies and grants in whatever carta.com's pages load."""
+"""Carta through Runway for iPhone: finding companies and grants in whatever carta.com's pages load."""
 import unittest
 from datetime import date
 

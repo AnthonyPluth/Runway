@@ -206,13 +206,13 @@ def target_history(conn, data, purchase_type: str | None = None) -> dict:
 
 
 def target_order(conn, number: str, data, final: bool = True) -> dict:
-    """The details of one Target order (online order or store receipt). `final` is the extension's last try at it
+    """The details of one Target order (online order or store receipt). `final` is the app's last try at it
     in this import, the only one that counts towards giving up on it."""
     number = str(number or "").strip()
     if not number:
         raise RetailError("Which order is this?")
     oid = order_key("target", number)
-    if not data:   # the extension found nowhere to read it: keeps what the history said
+    if not data:   # the app found nowhere to read it: keeps what the history said
         return tried(conn, oid, final)
     top = _first(data, _NUMBER, ()) if isinstance(data, dict) else None
     if isinstance(data, dict) and str(top) == number:

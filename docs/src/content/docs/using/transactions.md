@@ -53,6 +53,6 @@ Suggestions show as High, Medium or Low. Confident ones can be applied during sy
 ## Splits and receipts
 
 - **Split transactions:** a $100 run to Target can be $60 Groceries and $40 Shopping. The editor shows what's left to assign and splits evenly in one click; Save waits until the parts add up. Budgets, reports and filters count each part on its own, and filtered by a category a split transaction shows just its part ("−$42.44 of $60.88").
-- **Receipts:** with the [browser extension](/Runway/using/browser-extension/), a card charge matched to an Amazon, Target or Costco order has a **receipt** badge. Click it for the items, each with its category (the AI's, if set up, or one you picked, which sticks for that item in every order), and Runway splits the charge by what you bought, tax and shipping shared out.
+- **Receipts:** with [store imports from Runway for iPhone](/Runway/using/store-imports/), a card charge matched to an Amazon, Target or Costco order has a **receipt** badge. Click it for the items, each with its category (the AI's, if set up, or one you picked, which sticks for that item in every order), and Runway splits the charge by what you bought, tax and shipping shared out.
 
 ![A receipt open on a phone, listing the order's items](../../../../../screenshots/flow-transactions-receipt-receipt-phone.png)

@@ -29,7 +29,7 @@ let statuses: Record<string, unknown> = {};
 const serve = (st: PlaidStatus | Error) => vi.mocked(api).mockImplementation(async (path: string) => {
   if (path in statuses) return statuses[path];
   if (path === "/api/plaid/status") { if (st instanceof Error) throw st; return st; }
-  if (path === "/api/retail") throw new Error("The extension's status didn't load");
+  if (path === "/api/retail") throw new Error("The store imports' status didn't load");
   if (path.endsWith("/status")) return statuses[path] ?? {};
   return { ok: true, new: 3 };
 });
@@ -61,7 +61,7 @@ describe("Settings → Accounts, connecting a bank", () => {
     await renderPage();
     await screen.findByText(/Plaid needs API keys first/);
     expect([...document.querySelectorAll(NAMES)].map((e) => e.textContent)).toEqual(
-      ["SimpleFIN", "Plaid", "Browser extension", "AI categorization", "Home values", "Live stock prices", "Merchant and bank logos"]);
+      ["SimpleFIN", "Plaid", "Store imports", "AI categorization", "Home values", "Live stock prices", "Merchant and bank logos"]);
     expect(card("SimpleFIN").open).toBe(false);
     expect(card("Plaid").open).toBe(false);
     expect(within(card("SimpleFIN").querySelector("summary")!).getByText("Recommended")).toBeInTheDocument();
@@ -247,7 +247,7 @@ describe("Settings → Accounts, connecting a bank", () => {
     let calls = 0;
     vi.mocked(api).mockImplementation((async (path: string) => {
       if (path === "/api/plaid/status") { if (++calls > 1) throw new Error("down"); return status([], { configured: false, client_id: "" }); }
-      if (path === "/api/retail") throw new Error("The extension's status didn't load");
+      if (path === "/api/retail") throw new Error("The store imports' status didn't load");
       return {};
     }) as never);
     await renderPage();
@@ -288,7 +288,7 @@ describe("Settings → Accounts, connecting a bank", () => {
     let calls = 0;
     vi.mocked(api).mockImplementation((async (path: string) => {
       if (path === "/api/plaid/status") return ++calls === 1 ? status([], { configured: false, client_id: "" }) : status([]);
-      if (path === "/api/retail") throw new Error("The extension's status didn't load");
+      if (path === "/api/retail") throw new Error("The store imports' status didn't load");
       return {};
     }) as never);
     await renderPage();
@@ -482,17 +482,17 @@ describe("Settings → Accounts, the optional services", () => {
     expect(badge("Home values")).toHaveTextContent("Not set");
   });
 
-  it("shows the browser extension's row needing attention when Carta's last read went wrong", async () => {
+  it("shows the store imports' row needing attention when Carta's last read went wrong", async () => {
     state.connected = true;
     const store = { name: "Store", orders: 0, read: 0, matched: 0, unmatched: 0 };
     statuses = { "/api/equity": { carta: { env: "production", has_secret: false, connected: false, web_error: "Carta changed its page" } },
-      "/api/retail": { token: true, ai: false, stores: { amazon: store, target: store, costco: store }, recent: [] } };
+      "/api/retail": { ai: false, stores: { amazon: store, target: store, costco: store }, recent: [] } };
     serve(status());
     await renderPage();
-    await waitFor(() => expect(badge("Browser extension")).toHaveTextContent("Needs attention"));
-    expect(card("Browser extension").open).toBe(true);
-    expect(within(card("Browser extension")).getByText("The extension couldn’t read Carta last time.")).toBeInTheDocument();
-    expect(within(card("Browser extension")).getByText("Carta changed its page").closest("details")).not.toHaveAttribute("open");
+    await waitFor(() => expect(badge("Store imports")).toHaveTextContent("Needs attention"));
+    expect(card("Store imports").open).toBe(true);
+    expect(within(card("Store imports")).getByText("Runway for iPhone couldn’t read Carta last time.")).toBeInTheDocument();
+    expect(within(card("Store imports")).getByText("Carta changed its page").closest("details")).not.toHaveAttribute("open");
   });
 
   it("say what the AI is sent, link to a key, and show the default models as placeholders", async () => {
