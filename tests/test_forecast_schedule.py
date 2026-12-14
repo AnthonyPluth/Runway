@@ -307,7 +307,10 @@ class ForecastTests(LedgerCase):
         self.assertEqual(fc["warnings"], ["Plaid hasn’t sent a statement for cc yet. Enter its latest statement so its "
                                           "payment is in the forecast."])
         self.assertEqual((fc["cards"], fc["unlinked_cards"]), ([], [{"id": "cc", "name": "cc", "owed_now": 900.0, "linked": True}]))
-        self.assertEqual(fc["warning_links"], [{"text": fc["warnings"][0], "href": "#setup/accounts?account=cc", "setting": True}])
+        self.assertEqual(fc["warning_links"], [{"text": fc["warnings"][0], "href": "#setup/accounts?account=cc", "setting": True,
+                                                "group": "cards", "subject": "cc", "short": "No statement from Plaid yet · enter one",
+                                                "forecast": True, "headline": "cc isn’t in the forecast",
+                                                "why": "It has no statement yet"}])
         self.conn.execute(update(Account).where(Account.id == "cc").values(plaid_account_id=None))
         fc = forecast.build(self.conn, TODAY, 30)
         self.assertEqual(fc["warnings"], ["Enter cc’s latest statement so its payment is in the forecast."])
@@ -322,7 +325,10 @@ class ForecastTests(LedgerCase):
     def test_warnings_link_to_where_they_are_fixed(self):
         self.conn.execute(update(Account).where(Account.id == "cc").values(pay_from=None))
         fc = forecast.build(self.conn, TODAY, 30)
-        self.assertEqual(fc["warning_links"], [{"text": "cc: choose which account pays it in Settings.", "href": "#setup/accounts", "setting": True}])
+        self.assertEqual(fc["warning_links"], [{"text": "cc: choose which account pays it in Settings.", "href": "#setup/accounts", "setting": True,
+                                                "group": "cards", "subject": "cc", "short": "No paying account · choose one",
+                                                "forecast": True, "headline": "cc isn’t in the forecast",
+                                                "why": "It has no paying account"}])
         self.assertEqual(fc["warnings"], ["cc: choose which account pays it in Settings."])
 
     def test_paid_statement_no_event(self):
@@ -416,6 +422,9 @@ class ForecastEdgeTests(LedgerCase):
         self.assertTrue(any("hasn't sent the statement after Jun 10" in w for w in fc["warnings"]), fc["warnings"])
         stale = next(w for w in fc["warning_links"] if "hasn't sent the statement" in w["text"])
         self.assertEqual((stale["href"], stale["setting"]), ("#setup/connections", False))
+        self.assertEqual((stale["short"], stale["forecast"], stale["headline"], stale["why"]),
+                         ("No statement since Jun 10", True, "cc’s next payment isn’t in the forecast",
+                          "The bank hasn’t sent its statement"))
 
     def test_a_late_payment_is_flagged_as_not_a_setting(self):
         self.stmt("cc", 800.0, "2026-08-10", "2026-09-05")

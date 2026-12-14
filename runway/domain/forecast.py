@@ -761,9 +761,16 @@ def move_old_keys(conn, moving: dict[str, str]) -> None:
         pass
 
 
-def warning(text: str, href: str, setting: bool = True) -> dict:
-    """What's wrong, the page about it, and whether a setting there puts it right."""
-    return {"text": text, "href": href, "setting": setting}
+def warning(text: str, href: str, setting: bool = True, *, group: str = "cards", subject: str, short: str,
+            forecast: bool = False, headline: str = "", why: str = "") -> dict:
+    """What's wrong, the page about it, and whether a setting there puts it right. For a row of Needs attention: its
+    `group` ("cards" or "recurring"), what it's about (`subject`, a card's name) and the problem in a few words
+    (`short`). `forecast`: it leaves something out of the forecast, which `headline` and `why` say in two lines."""
+    out = {"text": text, "href": href, "setting": setting, "group": group, "subject": subject, "short": short,
+           "forecast": forecast}
+    if forecast:
+        out.update(headline=headline, why=why)
+    return out
 
 
 def forecast_accounts(conn, accounts: list[dict], today: date) -> tuple[list[dict], dict[str, float]]:
@@ -1054,27 +1061,37 @@ def card_payments(conn, cards: list[dict], banks: dict[str, dict | None], on_car
         out["card_status"].append(info)
         if info["statement_stale"]:
             warnings.append(warning(f"Enter {label}’s latest statement so its payment stays in the forecast.",
-                                    statement_href(card["id"])))
+                                    statement_href(card["id"]), subject=label,
+                                    short="Statement out of date · enter the latest", forecast=True,
+                                    headline=f"{label}’s later payments aren’t in the forecast",
+                                    why="Its statement is out of date"))
         payer = by_id.get(card["pay_from"] or "")
         if not payer:
-            warnings.append(warning(f"{label}: choose which account pays it in Settings.", "#setup/accounts"))
+            warnings.append(warning(f"{label}: choose which account pays it in Settings.", "#setup/accounts",
+                                    subject=label, short="No paying account · choose one", forecast=True,
+                                    headline=f"{label} isn’t in the forecast", why="It has no paying account"))
             continue
         if payer not in cash:
             continue
         if info["pay_mode"] == "fixed" and info["pay_amount"] is None:
             warnings.append(warning(f"{label}: no amount entered for its fixed payment, so the forecast pays each statement "
-                                    "in full.", "#setup/accounts"))
+                                    "in full.", "#setup/accounts", subject=label,
+                                    short="No fixed payment amount · paying in full"))
         if info["minimum_estimated"] and info["remaining"] > CENT:
             warnings.append(warning(f"{label}: the bank didn’t report a minimum payment, so the forecast pays the larger of "
                                     f"${MIN_PAYMENT_FLOOR:,.0f} and {MIN_PAYMENT_RATE:.0%} of the statement plus its "
-                                    "interest.", "#setup/accounts"))
+                                    "interest.", "#setup/accounts", subject=label, short="Minimum payment estimated"))
         if pays >= today and planned > CENT:
             out["events"].append({"date": pays.isoformat(), "account_id": payer["id"], "name": f"{label} statement",
                                   "amount": -planned, "kind": "card", "estimated": False,
                                   "key": key, "category": "Credit Card Payment", "card_id": card["id"]})
         elif pays < today and info["payment"] > CENT:
-            warnings.append(warning(f"{label}: ${info['payment']:,.2f} was due {due:%b %-d} and no payment has shown up yet.",
-                                    "#setup/accounts", setting=False))
+            amount, on = f"${info['payment']:,.2f}", f"{due:%b %-d}"
+            warnings.append(warning(f"{label}: {amount} was due {on} and no payment has shown up yet.",
+                                    "#setup/accounts", setting=False, subject=label,
+                                    short=f"{amount} was due {on} · no payment yet", forecast=True,
+                                    headline=f"{label}’s {amount} payment isn’t in the forecast",
+                                    why=f"It was due {on} and hasn’t shown up"))
         if info["statement_stale"]:
             out["stale_cards"].add(card["id"])
             continue
@@ -1096,10 +1113,14 @@ def card_payments(conn, cards: list[dict], banks: dict[str, dict | None], on_car
                     f.update(paid_on=c["pays"].isoformat(), paid_from=db.account_label(payer))
         if any(c["pays"] < today for c in cycles):
             warnings.append(warning(f"{label}: the bank hasn't sent the statement after {last_close:%b %-d} yet, so its "
-                                    "payment isn't in the forecast.", "#setup/connections", setting=False))
+                                    "payment isn't in the forecast.", "#setup/connections", setting=False, subject=label,
+                                    short=f"No statement since {last_close:%b %-d}", forecast=True,
+                                    headline=f"{label}’s next payment isn’t in the forecast",
+                                    why="The bank hasn’t sent its statement"))
         if (info["carried"] > CENT or any(c["carried"] > CENT for c in cycles)) and info["apr"] is None:
             warnings.append(warning(f"{label}: the forecast carries part of its statements to the next one, but doesn’t "
-                                    "count the interest on it: enter the card’s APR in Settings.", "#setup/accounts"))
+                                    "count the interest on it: enter the card’s APR in Settings.", "#setup/accounts",
+                                    subject=label, short="No APR · interest not counted"))
     return out
 
 
@@ -1143,28 +1164,37 @@ def setup_warnings(conn, unlinked: list[dict], cash: list[dict], today: date, re
     out = []
     plaid_on = plaidapi.configured(conn)
     for c in unlinked:
+        name, left_out = c["name"], f"{c['name']} isn’t in the forecast"
         if c["linked"]:
-            out.append(warning(f"Plaid hasn’t sent a statement for {c['name']} yet. Enter its latest statement so its "
-                               "payment is in the forecast.", statement_href(c["id"])))
+            out.append(warning(f"Plaid hasn’t sent a statement for {name} yet. Enter its latest statement so its "
+                               "payment is in the forecast.", statement_href(c["id"]), subject=name,
+                               short="No statement from Plaid yet · enter one", forecast=True, headline=left_out,
+                               why="It has no statement yet"))
         else:
-            out.append(warning(f"Enter {c['name']}’s latest statement{' (or link it through Plaid)' if plaid_on else ''} so "
-                               "its payment is in the forecast.", statement_href(c["id"])))
+            out.append(warning(f"Enter {name}’s latest statement{' (or link it through Plaid)' if plaid_on else ''} so "
+                               "its payment is in the forecast.", statement_href(c["id"]), subject=name,
+                               short="No statement · enter one", forecast=True, headline=left_out,
+                               why="It has no statement yet"))
     if plaid_on and any(not c["linked"] for c in unlinked):
         waiting = conn.execute(
             select(func.count()).select_from(PlaidAccount)
             .where(PlaidAccount.type == "credit", PlaidAccount.ignored == 0, PlaidAccount.plaid_account_id.not_in(
                 select(Account.plaid_account_id).where(Account.plaid_account_id.is_not(None))))).fetchone()[0]
         if waiting:
-            out.append(warning(f"Plaid has {waiting} card{'s' if waiting != 1 else ''} waiting to be matched: in Settings → "
-                               "Accounts, choose “Same as …” for each under “New from Plaid”.", "#setup/accounts"))
+            cards = f"{waiting} card{'s' if waiting != 1 else ''}"
+            out.append(warning(f"Plaid has {cards} waiting to be matched: in Settings → "
+                               "Accounts, choose “Same as …” for each under “New from Plaid”.", "#setup/accounts",
+                               subject="Plaid", short=f"{cards} to match"))
     big = large_one_offs(conn, [a["id"] for a in cash], today, recurring)
     if big:
         payees = [p for p in dict.fromkeys((t["payee"] or t["description"] or "").strip() for t in big) if p]
         one = len(big) == 1
         named = f" ({', '.join(payees[:3])}{'…' if len(payees) > 3 else ''})" if payees else ""
-        out.append(warning(f"{len(big)} payment{'' if one else 's'} over ${ONE_OFF_LIMIT:,.0f} in the last {SPEND_WINDOW_DAYS} "
+        payments = f"{len(big)} payment{'' if one else 's'} over ${ONE_OFF_LIMIT:,.0f}"
+        out.append(warning(f"{payments} in the last {SPEND_WINDOW_DAYS} "
                            f"days {'isn’t' if one else 'aren’t'} in the forecast{named}; add "
-                           f"{'it as a recurring item' if one else 'them as recurring items'}.", "#recurring"))
+                           f"{'it as a recurring item' if one else 'them as recurring items'}.", "#recurring",
+                           group="recurring", subject=payments, short="Not in the forecast · add as recurring"))
     return out
 
 
