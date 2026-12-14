@@ -84,6 +84,20 @@ class DemoTests(DbCase):
         self.assertTrue(token.startswith(secretbox.PREFIX))
         self.assertEqual(secretbox.decrypt(token), "demo-not-a-token")
 
+    def test_the_mailbox_has_a_made_up_receipt_on_a_purchase_that_its_items_categorize(self):
+        demo.seed(self.c, today=date(2026, 10, 9))
+        demo.seed_mailbox(self.c, today=date(2026, 10, 9))
+        oid = retail.order_key("receipt", demo.DEMO_MESSAGE)
+        [(tx_id, order)] = retail.for_transactions(self.c, [r[0] for r in self.c.execute(select(Transaction.id))]).items()
+        self.assertEqual((order["order_id"], order["retailer"], order["items"]), (oid, "receipt", 2))
+        tx = self.c.execute(select(Transaction).where(Transaction.id == tx_id)).fetchone()
+        self.assertEqual((tx["payee"], tx["category"], tx["category_source"]), ("Online Store", "Shopping", "retail"))
+        o = retail.order_detail(self.c, oid)
+        self.assertEqual((o["payee"], o["url"]), ("Online Store", f"https://mail.google.com/mail/?authuser=receipts%40example.com#all/{demo.DEMO_MESSAGE}"))
+        self.assertAlmostEqual(o["subtotal"] + o["tax"], -tx["amount"], places=2)
+        self.assertAlmostEqual(sum(i["amount"] for i in o["items"]), o["subtotal"], places=2)
+        self.assertEqual(o["charges"][0]["applied"], "category")
+
     def test_the_brokerage_has_a_gain_a_loss_and_a_flat_day(self):
         demo.seed(self.c, today=date(2026, 10, 9))
         self.assertEqual(portfolio.holdings(self.c), [])   # opt-in, so tests built on the plain sample see no investments

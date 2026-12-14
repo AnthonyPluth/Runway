@@ -25,6 +25,40 @@ describe("an order's link to the store", () => {
   });
 });
 
+describe("an emailed receipt", () => {
+  const receipt = { id: "receipt:m1", retailer: "receipt", channel: "email", order_number: "m1", placed: "2026-09-26", total: 12.5, details: 1,
+    payee: "Fernhill Outfitters", url: "https://mail.google.com/mail/?authuser=sam%40example.com#all/m1",
+    items: [{ id: 1, title: "Trail socks", quantity: 1, amount: 12.5, category: "Shopping" }],
+    charges: [{ id: "receipt|m1", amount: -12.5, date: "2026-09-26", tx_id: "t1", payee: "Fernhill Outfitters", posted: "2026-09-26", account_name: "Visa", applied: "category" }] };
+
+  it("is headed by the payee, says it came from your email, links the email and is unpaired with Not this receipt", async () => {
+    vi.mocked(api).mockResolvedValue(receipt as never);
+    render(OrderDetail, { orderId: "receipt:m1" });
+    expect(await screen.findByText("Fernhill Outfitters", { selector: "b" })).toBeInTheDocument();
+    expect(screen.getByText(/^From your email receipt · Sep 26, 2026 · \$12\.50/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the email" })).toHaveAttribute("href", receipt.url);
+    expect(screen.getByRole("combobox", { name: "Category for Trail socks" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Not this receipt" })).toBeInTheDocument();
+    expect(screen.queryByText(/receipt order|Open on/)).not.toBeInTheDocument();
+  });
+
+  it("has no link once its mailbox is gone", async () => {
+    vi.mocked(api).mockResolvedValue({ ...receipt, url: null } as never);
+    render(OrderDetail, { orderId: "receipt:m1" });
+    await screen.findByText("Fernhill Outfitters", { selector: "b" });
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("leaves a store order's wording as it was", async () => {
+    vi.mocked(api).mockResolvedValue({ ...receipt, id: "x", retailer: "amazon", channel: "online", order_number: "111-1", payee: undefined, url: "https://www.amazon.com" } as never);
+    render(OrderDetail, { orderId: "x" });
+    expect(await screen.findByText("Amazon order 111-1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open on amazon.com" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Not this transaction" })).toBeInTheDocument();
+    expect(screen.queryByText(/From your email receipt/)).not.toBeInTheDocument();
+  });
+});
+
 describe("a receipt opened from a category filter", () => {
   const order = { id: "x", retailer: "amazon", order_number: "1", placed: "2026-09-26", total: 110, subtotal: 100, details: 1, url: "https://www.amazon.com", charges: [],
     items: [{ id: 1, title: "Tea", quantity: 1, amount: 30, category: "Groceries" }, { id: 2, title: "Lamp", quantity: 1, amount: 70, category: "Shopping" }] };

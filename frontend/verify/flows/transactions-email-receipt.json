@@ -1,0 +1,13 @@
+{
+  "name": "transactions-email-receipt",
+  "page": "transactions",
+  "inherits_page_baseline": true,
+  "steps": [
+    { "goto": "#transactions" },
+    { "click": "button[aria-label='Receipt: Online Store']" },
+    { "wait_for": "text=From your email receipt" },
+    { "expect_text": { "selector": "a[href^='https://mail.google.com/']", "text": "Open the email" } },
+    { "scroll_to": "button:has-text('Not this receipt')" },
+    { "screenshot": "receipt" }
+  ]
+}

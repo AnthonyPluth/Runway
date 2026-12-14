@@ -163,7 +163,8 @@ class FindsTheReceipt(Base):
         log = self.c.execute(select(AiLog).where(AiLog.purpose == "receipts").order_by(AiLog.id)).fetchall()
         self.assertEqual([(r["message"], r["reply"], r["ok"]) for r in log],
                          [(retail.items.RECEIPT_ITEMS_DONE, "", 1), ("Read 1 receipt", "", 1)])
-        self.assertEqual(retail.for_transactions(self.c, ["t1"]), {})   # no page shows it yet (#672)
+        shown = retail.for_transactions(self.c, ["t1"])["t1"]            # the transaction shows its receipt (#672)
+        self.assertEqual({k: shown[k] for k in ("order_id", "retailer", "items")}, {"order_id": "receipt:m1", "retailer": "receipt", "items": 2})
         self.assertEqual(retail.status(self.c)["recent"], [])           # nor Settings' stores
         self.assertNotIn("receipt", retail.status(self.c)["stores"])
         self.assertEqual(retail.match(self.c), 0)                       # a store's matching leaves it be

@@ -182,6 +182,17 @@ def receipt(conn, pattern: str, args) -> bool:
     return conn.execute(select(RetailOrder.retailer).where(RetailOrder.id == order)).scalar() == RECEIPT
 
 
+def without_receipts(pattern: str, result):
+    """The transactions list as an assistant reads it: an emailed receipt's order left off its transaction (its id is
+    the email's and its item count what the email listed). A store order's stays."""
+    if pattern != "/api/transactions" or not isinstance(result, dict):
+        return result
+    for t in result.get("items") or []:
+        if isinstance(t, dict) and (t.get("retail") or {}).get("retailer") == RECEIPT:
+            t["retail"] = None
+    return result
+
+
 def switched_on(conn, scope: str) -> bool:
     """Whether the changes `scope` allows are switched on right now. False for a scope that allows none."""
     return scope in SWITCHES and db.get_setting(conn, SWITCHES[scope]) == "1"

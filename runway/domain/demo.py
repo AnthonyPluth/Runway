@@ -10,8 +10,11 @@ from ..providers import gmail
 from ..storage import db
 from ..storage import settings_keys as sk
 from .forecast import NO_STATEMENT_DUE_DAYS
-from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, ManualStatement, MonthBudget, PlaidAccount,
-                              PlaidItem, Price, PriceMeta, Recurring, RetailCharge, RetailItem, RetailOrder, Security, SyncLog, Transaction)
+from .retail import apply
+from .retail.store import RECEIPT, order_key
+from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, Mailbox, ManualStatement, MonthBudget, PlaidAccount,
+                              PlaidItem, Price, PriceMeta, ReceiptLookup, Recurring, RetailCharge, RetailItem, RetailOrder, Security,
+                              SyncLog, Transaction)
 
 ACCOUNTS = [
     # id, name, org, kind, balance
@@ -205,17 +208,50 @@ def seed_receipt(conn, today: date | None = None) -> None:
 
 # The made-up Gmail mailbox `seed_mailbox` connects (example.com: nobody's address).
 DEMO_MAILBOX = "receipts@example.com"
+# The made-up Gmail message id of the receipt `seed_mailbox` finds there.
+DEMO_MESSAGE = "18c0000000000001"
 
 
 def seed_mailbox(conn, today: date | None = None) -> None:
     """Opt-in, on top of `seed` (`run.py demo --mailbox`, which `make verify` passes): Email receipts set up, with a
-    made-up Google OAuth client and one Gmail mailbox connected, so Settings has a mailbox to show. The client and the
-    token are made up and nothing here reaches Google: the row is on only with the demo's Ollama address
-    (`seed_ai_buttons`), and Disconnect's revoke goes to make verify's dead proxy."""
+    made-up Google OAuth client and one Gmail mailbox connected, so Settings has a mailbox to show, and a purchase's
+    receipt found in it, so Transactions has one to show. The client, the token and the receipt are made up and nothing
+    here reaches Google: the row is on only with the demo's Ollama address (`seed_ai_buttons`), and Disconnect's revoke
+    goes to make verify's dead proxy."""
     today = today or date.today()
     db.set_setting(conn, sk.GOOGLE_CLIENT_ID, "000000000000-demo.apps.googleusercontent.com")
     db.set_setting(conn, sk.GOOGLE_CLIENT_SECRET, "demo-not-a-secret")
     gmail.keep(conn, DEMO_MAILBOX, "demo-not-a-token", datetime.combine(today - timedelta(days=12), time(9)).timestamp())
+    _seed_email_receipt(conn, today)
+
+
+def _seed_email_receipt(conn, today: date) -> None:
+    """The emailed receipt of the latest Online Store purchase on the card, found in the demo mailbox: two made-up items
+    and the tax, already categorized, with the purchase categorized by them, so Transactions has one to expand."""
+    tx = conn.execute(select(Transaction.id, Transaction.amount, Transaction.posted)
+                      .where(Transaction.account_id == "demo-card", Transaction.payee == "Online Store",
+                             Transaction.posted <= today.isoformat())
+                      .order_by(Transaction.posted.desc(), Transaction.id).limit(1)).fetchone()
+    if not tx:
+        return
+    total = round(-tx["amount"], 2)
+    subtotal = round(total / 1.07, 2)
+    socks = round(subtotal * 0.6, 2)
+    order, charge = order_key(RECEIPT, DEMO_MESSAGE), f"{RECEIPT}|{DEMO_MESSAGE}"
+    conn.execute(insert(RetailOrder).values(id=order, retailer=RECEIPT, order_number=DEMO_MESSAGE, channel="email",
+                                            placed=tx["posted"], total=total, subtotal=subtotal, tax=round(total - subtotal, 2),
+                                            details=1))
+    conn.execute(insert(RetailItem), [
+        {"order_id": order, "position": 0, "title": "Merino hiking socks, 3 pair", "quantity": 1, "amount": socks,
+         "category": "Shopping", "category_source": "ai", "confidence": 0.92},
+        {"order_id": order, "position": 1, "title": "Insulated water bottle", "quantity": 1, "amount": round(subtotal - socks, 2),
+         "category": "Shopping", "category_source": "ai", "confidence": 0.88}])
+    conn.execute(insert(RetailCharge).values(id=charge, order_id=order, date=tx["posted"], amount=tx["amount"], tx_id=tx["id"],
+                                             match_source=RECEIPT))
+    mailbox = conn.execute(select(Mailbox.id).where(Mailbox.address == DEMO_MAILBOX)).scalar()
+    conn.execute(insert(ReceiptLookup).values(tx_id=tx["id"], tries=0, last_try=tx["posted"], outcome="found",
+                                              mailbox_id=mailbox, message_id=DEMO_MESSAGE))
+    apply(conn, charge)
 
 
 # parent, name, emoji: subcategories for the screens that show a hierarchy (opt-in: `seed_subcategories`)

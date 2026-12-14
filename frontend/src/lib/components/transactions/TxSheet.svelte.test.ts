@@ -10,7 +10,7 @@ import { api } from "$lib/api";
 import { toast } from "svelte-sonner";
 import { app } from "$lib/app.svelte";
 import { categories } from "$lib/categories.svelte";
-import { category, tx } from "../../../test/fixtures";
+import { category, tx, txOrder } from "../../../test/fixtures";
 import TxSheet from "./TxSheet.svelte";
 import type { Account } from "$lib/types";
 import type { Tx } from "./types";
@@ -53,6 +53,12 @@ describe("transaction sheet", () => {
   it("says who set the category in words", () => {
     setup(tx({ category_source: "rule" }));
     expect(screen.getByText("Set by a rule")).toBeInTheDocument();
+  });
+
+  it.each([["receipt", "Set from receipt"], ["amazon", "Set by the store order"]])("says how a %s order's items set the category", (retailer, said) => {
+    vi.mocked(api).mockResolvedValue({ id: "o1", retailer, order_number: "1", items: [], charges: [], url: null } as never);
+    setup(tx({ category_source: "retail", retail: txOrder({ retailer }) }));
+    expect(screen.getByText(said)).toBeInTheDocument();
   });
 
   it("renames it when you leave the field, and Undo puts back exactly what was there", async () => {

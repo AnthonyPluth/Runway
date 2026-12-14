@@ -2,7 +2,7 @@
   import { app } from "$lib/app.svelte";
   import CategorySelect from "$lib/components/CategorySelect.svelte";
   import OrderDetail from "$lib/components/orders/OrderDetail.svelte";
-  import { orderLabel } from "$lib/components/orders/retail";
+  import { receiptLabel, receiptTitle } from "$lib/components/orders/retail";
   import { Button } from "$lib/components/ui/button";
   import { fmt, fmtDate, fmtSigned } from "$lib/format";
   import { categories } from "$lib/categories.svelte";
@@ -22,14 +22,14 @@
   import Repeat from "@lucide/svelte/icons/repeat";
   import Check from "@lucide/svelte/icons/check";
   import TxDelete from "./TxDelete.svelte";
-  import { sourceLabel } from "./sources";
+  import { setByLabel } from "./sources";
 
   // One transaction, in one quiet style at every width: a rounded tile with the merchant's logo (or its letter), the
   // merchant's name over one muted line of plain text, "Dec 8 · Checking · Household" (date · account · category), and
   // the amount, with "Needs review" under it when it's waiting. No emoji, no bank badge, no chevron. The whole row opens
   // the details (`onopen`: the sheet, where it can be edited) from the merchant's name; the category in the muted line is
   // a button that opens the picker and saves as soon as you pick, the repeat icon links it to a recurring item, and under
-  // the row open the split editor and (from its receipt icon) the Amazon or Target order it was matched to.
+  // the row open the split editor and (from its receipt icon) the store order or emailed receipt it was matched to.
   // Pending reads "Pending" first in the muted line (and its amount is dimmed); a transfer between your own accounts has a
   // small ⇄ before its category; a split one says "Split · 3 parts" where the category would be.
   // `family`: under a category filter, that category and its subcategories. A split transaction then shows only its part
@@ -57,13 +57,12 @@
   let splitFrom = $state<HTMLElement | null>(null);   // what opened the split editor: focus goes back there when it closes
   function openSplit(e: MouseEvent) { splitFrom = e.currentTarget as HTMLElement; splitting = true; }
   const showOrder = $derived(openOrders.has(t.id));
-  const store = $derived(t.retail?.retailer === "amazon" ? "Amazon" : t.retail?.retailer === "target" ? "Target" : "store");
   function toggleOrder() { if (showOrder) openOrders.delete(t.id); else openOrders.add(t.id); }
 
   const suggestion = $derived(!!t.needs_review && !!t.category && t.category_source === "ai");
   // Waiting for review with a category already (the AI's, a rule's, or what it was last time): one click keeps it.
   const acceptable = $derived(!!t.needs_review && !!t.category && !t.is_split && !t.match && !!onaccept);
-  const acceptTitle = $derived(`Accept ${t.category}${t.category_source && t.category_source !== "manual" ? ` · set by ${sourceLabel(t.category_source)}` : ""}${suggestion && t.confidence != null ? ` (${Math.round(t.confidence * 100)}%)` : ""}`);
+  const acceptTitle = $derived(`Accept ${t.category}${t.category_source && t.category_source !== "manual" ? ` · set ${setByLabel(t.category_source, t.retail?.retailer)}` : ""}${suggestion && t.confidence != null ? ` (${Math.round(t.confidence * 100)}%)` : ""}`);
   const linked = $derived((t.recurring_id ?? 0) > 0);
   const split = $derived(!!t.is_split && !!t.splits?.length);
   const part = $derived(split && t.match ? t.match : null);
@@ -151,9 +150,9 @@
           </button>
         {/if}
         {#if t.retail}
-          <button type="button" aria-expanded={showOrder} aria-controls={`order-${t.id}`} aria-label={`Receipt: ${orderLabel(t.retail)}`} onclick={toggleOrder}
-            title={showOrder ? `Hide the ${store} order` : `Show what was in this ${store} order`}
-            class={cn("relative z-[1] -my-3 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors phone:-mx-2.5 phone:size-11",
+          <button type="button" aria-expanded={showOrder} aria-controls={`order-${t.id}`} aria-label={receiptLabel(t.retail, name)} onclick={toggleOrder}
+            title={receiptTitle(t.retail, showOrder)}
+            class={cn("relative z-[2] -my-3 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors phone:-mx-2.5 phone:size-11",
               showOrder ? "bg-primary/18 text-primary" : "text-muted-foreground hover:text-foreground")}>
             <Receipt class="size-4 shrink-0" aria-hidden="true" /></button>
         {/if}

@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from typing import Any
 
 from sqlalchemy import case, func, select
 
 from ...storage import db
 from ...storage import settings_keys as sk
-from ...storage.models import Account, RetailCharge, RetailItem, RetailOrder, Transaction
+from ...storage.models import Account, Mailbox, ReceiptLookup, RetailCharge, RetailItem, RetailOrder, Transaction
 from .match import unmatched_count
 from .store import NAMES, RECEIPT, RETAILERS, RetailError
 
@@ -20,8 +21,8 @@ def _item_count():
 
 
 def for_transactions(conn, tx_ids: list[str]) -> dict[str, dict]:
-    """{tx_id: {order_id, retailer, order_number, items}} for transactions that are store charges (or refunds). An
-    emailed receipt isn't shown here yet: no page has its own wording for one, and a store's would be wrong."""
+    """{tx_id: {order_id, retailer, order_number, items}} for transactions that are store charges (or refunds), or that
+    have their emailed receipt (retailer RECEIPT)."""
     if not tx_ids:
         return {}
     c, o = RetailCharge, RetailOrder
@@ -31,7 +32,7 @@ def for_transactions(conn, tx_ids: list[str]) -> dict[str, dict]:
         for r in conn.execute(
                 select(c.tx_id, c.id.label("charge_id"), o.id, o.retailer, o.order_number, o.channel,
                        _item_count().label("items"))
-                .join(o, o.id == c.order_id).where(c.tx_id.in_(chunk), o.retailer != RECEIPT)):
+                .join(o, o.id == c.order_id).where(c.tx_id.in_(chunk))):
             out[r["tx_id"]] = {"order_id": r["id"], "charge_id": r["charge_id"], "retailer": r["retailer"],
                                "order_number": r["order_number"], "channel": r["channel"], "items": r["items"]}
     return out
@@ -56,10 +57,28 @@ def order_detail(conn, oid: str) -> dict:
         applied = json.loads(c.pop("applied") or "null")
         c["applied"] = ("split" if applied and applied.get("parts") else "category" if applied else None)
     out["charges"] = charges
+    if o["retailer"] == RECEIPT:
+        out.update(_receipt(conn, o["order_number"], charges))
+        return out
     out["url"] = (f"https://www.amazon.com/gp/your-account/order-details?orderID={o['order_number']}" if o["retailer"] == "amazon"
                   else "https://www.costco.com/myaccount/" if o["retailer"] == "costco"
                   else "https://www.target.com/orders")
     return out
+
+
+def _receipt(conn, message_id: str, charges: list[dict]) -> dict:
+    """An emailed receipt's name and link: its transaction's payee in place of a store's, and the message in Gmail, in
+    the mailbox it was found in (no link once that mailbox is disconnected)."""
+    lr, t = ReceiptLookup, Transaction
+    found = conn.execute(select(t.payee, t.description, Mailbox.address).select_from(lr)
+                         .outerjoin(t, t.id == lr.tx_id).outerjoin(Mailbox, Mailbox.id == lr.mailbox_id)
+                         .where(lr.message_id == message_id).order_by((lr.outcome == "found").desc(), lr.tx_id)).fetchone()
+    paid = next((c for c in charges if c["tx_id"]), None)
+    payee = ((paid and (paid["payee"] or paid["description"])) or (found and (found["payee"] or found["description"]))
+             or None)
+    url = (f"https://mail.google.com/mail/?authuser={urllib.parse.quote(found['address'], safe='')}"
+           f"#all/{urllib.parse.quote(message_id, safe='')}" if found and found["address"] else None)
+    return {"payee": payee, "url": url}
 
 
 def status(conn) -> dict:

@@ -214,6 +214,14 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `Green Grocer Market`.
 - **Drive it:** `tools/control flow transactions-detail-subcategory`; or `make verify PAGES="transactions-detail-subcategory"`.
 
+#### `transactions-email-receipt`
+
+- **Starts at:** `#transactions`.
+- **Widths:** phone, desktop.
+- **Touches:** `Receipt: Online Store`.
+- **Expects to see:** `Open the email`.
+- **Drive it:** `tools/control flow transactions-email-receipt`; or `make verify PAGES="transactions-email-receipt"`.
+
 #### `transactions-first-screen-phone`
 
 - **Starts at:** `#transactions`.

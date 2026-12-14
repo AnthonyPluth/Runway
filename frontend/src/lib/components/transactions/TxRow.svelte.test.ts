@@ -357,6 +357,28 @@ describe("TxRow", () => {
       await userEvent.click(toggle);
       expect(toggle).toHaveAttribute("aria-expanded", "false");
     });
+
+    it("titles a store order's button by its store", () => {
+      render(TxRow, props(withOrder));
+      expect(screen.getByRole("button", { name: "Receipt: Amazon · 3 items" })).toHaveAttribute("title", "Show what was in this Amazon order");
+    });
+
+    it("labels an emailed receipt's button by the payee, and says it's a receipt", async () => {
+      vi.mocked(api).mockResolvedValue({ id: "receipt:m1", retailer: "receipt", order_number: "m1", items: [], charges: [], url: null, payee: "Fernhill Outfitters" });
+      render(TxRow, props(tx({ payee: "Fernhill Outfitters", retail: txOrder({ order_id: "receipt:m1", retailer: "receipt", items: 2 }) })));
+      const toggle = screen.getByRole("button", { name: "Receipt: Fernhill Outfitters" });
+      expect(toggle).toHaveAttribute("title", "Show what was on this receipt");
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute("title", "Hide the receipt");
+    });
+
+    it("says a category its receipt's items set came from the receipt, and a store order's as before", () => {
+      const { unmount } = render(TxRow, props(tx({ needs_review: 1, category_source: "retail", retail: txOrder({ retailer: "receipt" }) }), { onaccept: vi.fn() }));
+      expect(screen.getByRole("button", { name: "Accept Coffee for Blue Bottle" })).toHaveAttribute("title", "Accept Coffee · set from receipt");
+      unmount();
+      render(TxRow, props(tx({ needs_review: 1, category_source: "retail", retail: txOrder() }), { onaccept: vi.fn() }));
+      expect(screen.getByRole("button", { name: "Accept Coffee for Blue Bottle" })).toHaveAttribute("title", "Accept Coffee · set by the store order");
+    });
   });
 
   describe("quiet row", () => {

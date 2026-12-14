@@ -20,7 +20,7 @@
   import Switch from "./Switch.svelte";
   import type { Tx } from "./types";
   import TxDelete from "./TxDelete.svelte";
-  import { sourceLabel } from "./sources";
+  import { setByLabel } from "./sources";
   import { act, errMsg } from "$lib/act";
 
   // One transaction in the sheet: its name, category, date, amount and note, each saved when you leave it (or pick
@@ -41,7 +41,7 @@
   const linked = $derived((t.recurring_id ?? 0) > 0);
   const brand = $derived(app.state?.brands?.[t.account_id]);
   // Who chose its category, said as "Set by …".
-  const setBy = $derived(sourceLabel(t.category_source));
+  const setBy = $derived(setByLabel(t.category_source, t.retail?.retailer));
   const from = $derived(manual ? "Added by you" : [brand?.institution, t.source === "plaid" ? "via Plaid" : t.source === "simplefin" ? "via SimpleFIN" : ""].filter(Boolean).join(" "));
   const top = (c: string | null | undefined) => categories.list.find((x) => x.name === c);
   const ignored = $derived(!!t.category && (t.category === "Ignore" || top(t.category)?.top === "Ignore"));
@@ -183,7 +183,7 @@
       </span>
     {:else}
       <CategorySelect bind:value={fCat} label="Category" class="h-10 w-full text-foreground" repick={!!t.needs_review} onchange={setCategory} />
-      {#if t.category && setBy}<span>Set by {setBy}{t.needs_review && t.category_source === "ai" ? " · to review" : ""}</span>{/if}
+      {#if t.category && setBy}<span>Set {setBy}{t.needs_review && t.category_source === "ai" ? " · to review" : ""}</span>{/if}
     {/if}
   </div>
 
