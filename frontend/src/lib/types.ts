@@ -21,19 +21,11 @@ export interface AppState {
   /** Each bank connection's logo by its institution's name (null: its letter). */
   connection_logos?: Record<string, string | null>;
   simplefin?: boolean;
-  has_api_key?: boolean;
-  /** Who the AI requests go to. */
-  ai_provider?: "openrouter" | "ollama";
   ollama_url?: string | null;
   ollama_model?: string;
   ollama_model_default?: string;
-  /** The chosen provider is set up (an OpenRouter key, or an Ollama address): the AI can be asked. */
+  /** An Ollama address is saved: the AI can be asked. */
   ai_configured?: boolean;
-  llm_model?: string;
-  card_ai_model?: string;
-  /** The models an empty model field stands for. */
-  llm_model_default?: string;
-  card_ai_model_default?: string;
   /** When the banks last synced without an error, ISO with its UTC offset. */
   last_sync_ok?: string | null;
   last_log?: SyncLog | null;
@@ -52,7 +44,6 @@ export interface AppState {
   syncing?: boolean;
   primary_account?: string | null;
   auto_ai_on_sync?: boolean;
-  churn_ai_web?: boolean;   // Churning's "Fill in the rest with AI" searches the web
   realie_configured?: boolean;
   finnhub_configured?: boolean;
   logodev_configured?: boolean;

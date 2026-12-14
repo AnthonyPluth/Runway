@@ -26,7 +26,7 @@
   import { validateCard } from "./validate";
   import { act } from "$lib/act";
   import { AddForm } from "./addForm.svelte";
-  import { CardSuggest, sourceHost } from "./cardSuggest.svelte";
+  import { CardSuggest } from "./cardSuggest.svelte";
 
   // Adding a card, or editing one (each field saves as you change it, as elsewhere in Runway; Close redraws the page).
   // The essentials (whose card, bank, name, opened, annual fee) are always showing; the rest sits in sections that start
@@ -106,7 +106,7 @@
     changed = true;
   }
 
-  // "Fill in the rest" (when an OpenRouter key or an Ollama address is set): see cardSuggest.svelte.ts.
+  // "Fill in the rest" (when an Ollama address is set): see cardSuggest.svelte.ts.
   const canSuggest = $derived(!!app.state?.ai_configured);
   const ai = new CardSuggest({ get card() { return c; }, v, rates, open: form.open, ratesBody, saved: () => { changed = true; }, onchanged: () => onchanged() });
 
@@ -138,7 +138,7 @@
     </div>
     {#if canSuggest}
       <AiButton busy={ai.suggesting} busyLabel="Filling in…" label="Fill in the rest" disabled={!v.product.trim()} onclick={ai.suggest}
-        title="Asks an AI model about this card, searching the web unless that’s off in Settings. Only the bank and the card’s name are sent." />
+        title="Asks an AI model about this card. Only the bank and the card’s name are sent." />
       <span class="self-center text-xs text-muted-foreground" data-testid="ai-consent">Sends only the bank and card name.</span>
     {/if}
   </div>
@@ -171,11 +171,7 @@
       <span class="text-muted-foreground">Suggested by AI, check before saving. The fields it filled are below; change anything that’s wrong.</span>
       {#if c}<Button size="sm" onclick={ai.save}>Save these</Button>{/if}
       <Button size="sm" variant="ghost" onclick={ai.discard}>Discard</Button>
-      <p class="w-full text-xs text-muted-foreground" data-testid="ai-sources">
-        {#if ai.sources.length}From: {#each ai.sources as u, i (u)}{i ? ", " : ""}<a href={u} target="_blank" rel="noopener noreferrer" class="underline" title={u}>{sourceHost(u)}</a>{/each}
-        {:else if ai.web}It didn’t say where this came from: check it on the bank’s site.
-        {:else}From the model’s memory, without a web search (Settings → Accounts → AI categorization): it may be out of date.{/if}
-      </p>
+      <p class="w-full text-xs text-muted-foreground" data-testid="ai-memory">From the model’s memory, without a web search: it may be out of date.</p>
     </div>
   {/if}
 

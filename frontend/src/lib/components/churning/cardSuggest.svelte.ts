@@ -1,5 +1,5 @@
-// "Fill in the rest" on the card form (when an OpenRouter key is set): what the AI knows of the card from its bank and
-// name alone. It only fills what's still empty, and everything stays in the form, marked, until you save: adding saves
+// "Fill in the rest" on the card form (when an Ollama address is set): what the AI knows of the card from its bank and
+// name alone, from the model's memory. It only fills what's still empty, and everything stays in the form, marked, until you save: adding saves
 // it with the card; editing asks first (Save these / Discard).
 import { act } from "$lib/act";
 import { api } from "$lib/api";
@@ -26,9 +26,6 @@ type Host = {
   onchanged: () => void | Promise<void>;
 };
 
-/** A source page's host name, for its link ("https://www.example.com/cards" → "example.com"). */
-export const sourceHost = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
-
 const benefitBody = ({ ai: _ai, ...b }: DraftBenefit) => ({ ...b, amount: b.amount === null || String(b.amount) === "" ? null : b.amount });
 
 export class CardSuggest {
@@ -37,9 +34,6 @@ export class CardSuggest {
   marked = $state(false);
   /** The benefits it suggested, shown (and editable) in the Benefits section. */
   benefits = $state<DraftBenefit[]>([]);
-  /** Where the suggestions came from (web pages, http(s) only), and whether the AI searched the web at all. */
-  sources = $state<string[]>([]);
-  web = $state(false);
   #undo: (() => void) | null = null;
   #fields: Record<string, unknown> = {};
   #rates = false;
@@ -88,8 +82,6 @@ export class CardSuggest {
     if (fields.currency || fields.portal_name || rates) open.rates = true;
     if (fresh.length) open.benefits = true;
     if (fields.bonus) open.bonus = true;
-    this.sources = [...new Set([...this.sources, ...(s.sources ?? []).filter((u) => /^https?:\/\//i.test(u))])];
-    this.web = !!s.web;
     this.#fields = { ...this.#fields, ...fields };
     this.#rates = this.#rates || rates;
     const prev = this.#undo;
@@ -108,7 +100,7 @@ export class CardSuggest {
     this.marked = true;
   }
 
-  private clear() { this.#undo = null; this.#fields = {}; this.#rates = false; this.marked = false; this.sources = []; }
+  private clear() { this.#undo = null; this.#fields = {}; this.#rates = false; this.marked = false; }
 
   discard = () => { this.#undo?.(); this.clear(); };
 

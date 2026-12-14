@@ -27,10 +27,10 @@
 
   // Email receipts: Gmail mailboxes connected read-only (gmail.readonly), so Runway can find the receipt a shop emailed
   // for an online purchase. It needs a Google OAuth client of your own (its id and secret, and this redirect URI
-  // registered on it). Only your own Ollama server reads the receipts, so with another AI provider it's off: then only
-  // that is said, and a mailbox still connected can be disconnected but not used. It's On only once Ollama is set up
-  // too (its address saved, as AI categorization says). A mailbox Google stopped honouring shows Reconnect, and the
-  // row needs attention.
+  // registered on it). Only your own Ollama server reads the receipts, so until it's set up (its address saved, as AI
+  // categorization says) it's off: then only that is said, and a mailbox still connected can be disconnected but not
+  // used. It's On with a mailbox connected and Ollama set up. A mailbox Google stopped honouring shows Reconnect, and
+  // the row needs attention.
   let list = $state<MailboxList | null>(null);
   let clientId = $state("");
   let secret = $state("");
@@ -38,10 +38,9 @@
   let field = $state<HTMLInputElement | null>(null);
   const redirectId = $props.id();
   const returned = OUTCOMES[new URLSearchParams(location.search).get("gmail") ?? ""];
-  const ollama = $derived(app.state?.ai_provider === "ollama");
-  const ready = $derived(ollama && !!app.state?.ai_configured);
+  const ready = $derived(!!app.state?.ai_configured);
   const boxes = $derived(list?.mailboxes ?? []);
-  const trouble = $derived(ollama && boxes.some((m) => m.status !== "connected"));
+  const trouble = $derived(ready && boxes.some((m) => m.status !== "connected"));
   const redirect = $derived(list?.redirect_uri || `${location.origin}/api/mailboxes/callback`);
 
   const refresh = async () => (list = await api<MailboxList>("/api/mailboxes"));
@@ -77,8 +76,8 @@
 
 <ServiceRow name="Email receipts" purpose="Gmail, read-only · finds the receipt for an online purchase" on={ready && boxes.length > 0}
   status={!ready && boxes.length ? "Off" : undefined} warn={trouble} open={!!returned}>
-  {#if !ollama}
-    <p class={helpCls}>Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.</p>
+  {#if !ready}
+    <p class={helpCls}>Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.</p>
   {:else if list}
     <p class={helpCls}>
       Runway asks Google only to read your email (gmail.readonly), never to send, change or delete it. Make an OAuth client
@@ -102,18 +101,18 @@
       {#each boxes as m (m.id)}
         <div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 last:border-b-0" data-mailbox>
           <span class="min-w-0 flex-1 truncate text-sm font-medium">{m.address}</span>
-          {#if ollama && m.status === "reconnect"}
+          {#if ready && m.status === "reconnect"}
             <Button variant="outline" size="sm" disabled={connecting || !list.configured} onclick={connect}>Reconnect</Button>
           {/if}
           <ConfirmButton confirm="Disconnect?" class="text-destructive" onconfirm={() => disconnect(m)}>Disconnect</ConfirmButton>
         </div>
-        {#if ollama && m.status !== "connected"}
+        {#if ready && m.status !== "connected"}
           <ProblemNote class="py-1.5" text={m.last_error || (m.status === "reconnect" ? "Google no longer lets Runway read this mailbox." : "Couldn’t reach Google just now.")} />
         {/if}
       {/each}
     </div>
   {/if}
-  {#if ollama && list}
+  {#if ready && list}
     <div><Button variant="outline" disabled={connecting || !list.configured} onclick={connect}>Connect Gmail</Button></div>
   {/if}
 </ServiceRow>
