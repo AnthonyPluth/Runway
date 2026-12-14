@@ -38,6 +38,19 @@ The first alert shows as a banner, with **+N more** for the rest. Each links to 
 
 **Dismiss** puts an alert away, with Undo; it stays away while its message reads the same and comes back when the problem changes. **Show dismissed** brings one back.
 
+### The Needs attention page
+
+Needs attention also has a page of its own (`#overview/attention`), with how many things are left beside its title and **×** back to the Overview. Each row says what it's about over the problem in a few words, and opens where it's put right. The sections, each only when it has something in it:
+
+- **Forecast:** no account to forecast yet, which opens the forecast settings.
+- **Connections:** a sync that failed, with what went wrong; bank data more than a day old ("Updated 3 days ago"); and what each bank said on the last sync, the bank's name over its message. Each opens the bank connections in Settings → Accounts.
+- **Cards:** the forecast's warnings about cards, the card's name over the problem ("No paying account · choose one", "No statement · enter one").
+- **Recurring:** big payments the forecast leaves out, and each recurring item whose payment didn't show up ("5 days late · expected Jun 12", or "2 missed since May 5" for more than one), which opens the item on Recurring. Linking the payment or skipping it is done there.
+
+The first seven rows show, with **Show N more** for the rest. **×** on a row puts it away, with Undo, as Dismiss does on the Overview: it stays away while it reads the same, and a recurring item comes back when it misses another payment. **Show N dismissed** lists the rows put away, dimmed, each with **Show again**, and **Hide dismissed** puts them out of sight again. With nothing left, the page says "Nothing needs attention."
+
+While the setup checklist is up, getting started is a row of its own at the end: **Finish setting up** with how many of the four steps are done, or **Setup is done** once they all are. Tapping it opens the checklist on the page, straight to its review when every step is done; **Finish setup** there goes back to the Overview, and **×** puts the checklist away as its own **Dismiss** does.
+
 ## The rest of the page
 
 - **Spent this month:** a tile that opens Budget. A bar shows what your budgeted categories have spent against what they're budgeted, with a marker for how far through the month it is and a line saying how far over or under pace you are; with no budgets, the line compares with the same point last month.
@@ -48,4 +61,4 @@ The first alert shows as a banner, with **+N more** for the rest. Each links to 
 
 ## The setup checklist
 
-A new Runway opens with four steps: connect a bank, choose your forecast account, add paychecks and bills, set budgets. Each has a line on what it means, and the later steps wait until there's an account. When all four are done the card shrinks to one line; **Review your forecast** on it opens a review of what the forecast uses (the account, the next income, upcoming bills, card payments that need attention, the budgets in the forecast), each with an **Edit** link. **Finish setup** puts the checklist away, with Undo. To see the review again, open the forecast settings from the account name and choose **Review your setup**.
+A new Runway opens with four steps: connect a bank, choose your forecast account, add paychecks and bills, set budgets. Each has a line on what it means, and the later steps wait until there's an account. When all four are done the card shrinks to one line; **Review your forecast** on it opens a review of what the forecast uses (the account, the next income, upcoming bills, card payments that need attention, the budgets in the forecast), each with an **Edit** link. **Finish setup** puts the checklist away, with Undo. To see the review again, open the forecast settings from the account name and choose **Review your setup**; on a phone, that opens the [Needs attention page](#the-needs-attention-page), where setup is.

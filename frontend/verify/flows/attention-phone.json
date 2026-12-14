@@ -1,0 +1,17 @@
+{
+  "name": "attention-phone",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "viewports": ["phone"],
+  "steps": [
+    { "goto": "#overview/attention" },
+    { "wait_for": "text=Needs attention" },
+    { "screenshot": "list" },
+    { "click": "[aria-label^='Dismiss ']" },
+    { "wait_for": "button:text-is('Show 1 dismissed')" },
+    { "screenshot": "dismissed" },
+    { "click": "button:text-is('Show 1 dismissed')" },
+    { "wait_for": "[aria-label^='Show again']" },
+    { "screenshot": "shown-again" }
+  ]
+}
