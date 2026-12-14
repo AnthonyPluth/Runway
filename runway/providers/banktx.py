@@ -76,9 +76,9 @@ def kept_payee(prior, payee: str | None) -> str | None:
 
 
 def store(conn, row: dict, prior=None) -> bool:
-    """Save a new transaction (row: id, account_id, posted, amount, description, payee, pending), taking over what you
-    did with its pending version `prior` (a row of PENDING, already deleted) if it had one. Returns whether it needs
-    categorizing: it's new, or its pending version was never categorized or split."""
+    """Save a new transaction (row: id, account_id, posted, amount, description, payee, pending, and from Plaid channel),
+    taking over what you did with its pending version `prior` (a row of PENDING, already deleted) if it had one. Returns
+    whether it needs categorizing: it's new, or its pending version was never categorized or split."""
     if prior is None:
         conn.execute(insert(Transaction).values(**row))
         return True

@@ -7,7 +7,7 @@ description: Every API route, with its handler, the web app files that call it, 
 
 Where each feature lives. Every route in `runway/server/routes.py` is listed with its handler, the web app files that call it, the tests that exercise it and the docs page that describes it. The same data, for tools and agents, is in [`docs/feature-map.json`](https://github.com/AnthonyPluth/Runway/blob/main/docs/feature-map.json). `make feature-map` regenerates both; `make check` and CI fail when they are out of date, or when a route has no test and isn't on `tools/feature_map_allowlist.txt` (a list that only shrinks).
 
-177 routes; 26 have no test yet.
+182 routes; 26 have no test yet.
 
 A route counts as tested when a file in `tests/` names its handler, or calls its address (with its method, when the test writes one). A web app caller is an `api(` or `apiCall(` call with a literal address; one built in a variable isn't seen.
 
@@ -172,6 +172,11 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/carta/connect` | `equity.py:api_carta_connect` | `lib/components/settings/CartaCard.svelte` | `test_mcp.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/carta/sync` | `equity.py:api_carta_sync` | `lib/components/networth/EquityView.svelte`, `lib/components/settings/CartaCard.svelte` | `test_routes.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/carta/disconnect` | `equity.py:api_carta_disconnect` | `lib/components/settings/CartaCard.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
+| `GET /api/mailboxes` | `mailboxes.py:api_mailboxes` | `lib/components/settings/ReceiptsCard.svelte` | `test_gmail.py`, `test_mcp.py` | [reference/configuration](/Runway/reference/configuration/) |
+| `POST /api/mailboxes/settings` | `mailboxes.py:api_mailbox_settings` | `lib/components/settings/ReceiptsCard.svelte` | `test_gmail.py`, `test_mcp.py` | [using/settings](/Runway/using/settings/) |
+| `POST /api/mailboxes/connect` | `mailboxes.py:api_mailbox_connect` | `lib/components/settings/ReceiptsCard.svelte` | `test_gmail.py`, `test_mcp.py` | [using/settings](/Runway/using/settings/) |
+| `GET /api/mailboxes/callback` | `mailboxes.py:api_mailbox_callback` | - | `test_gmail.py`, `test_mcp.py`, `test_routes.py` | [reference/configuration](/Runway/reference/configuration/) |
+| `DELETE /api/mailboxes/{id}` | `mailboxes.py:api_mailbox_disconnect` | `lib/components/settings/ReceiptsCard.svelte` | `test_gmail.py`, `test_mcp.py` | [using/settings](/Runway/using/settings/) |
 | `GET /api/retail` | `retail.py:api_retail` | `lib/components/settings/RetailCard.svelte` | `test_app_store_import.py`, `test_retail.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `GET /api/mcp-settings` | `mcp.py:api_mcp_settings` | `lib/components/settings/McpCard.svelte` | `test_app_sign_in.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
 | `POST /api/mcp-settings/writes` | `mcp.py:api_mcp_writes` | `lib/components/settings/McpCard.svelte` | `test_api_validation.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |

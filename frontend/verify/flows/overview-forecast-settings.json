@@ -1,0 +1,13 @@
+{
+  "name": "overview-forecast-settings",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "steps": [
+    { "click": "role=button[name^='Forecast settings']" },
+    { "wait_for": "role=dialog[name='Forecast settings']" },
+    { "expect_text": { "selector": "role=dialog[name='Forecast settings']", "text": "Cushion" } },
+    { "screenshot": "open" },
+    { "press": { "selector": "role=dialog[name='Forecast settings']", "key": "Escape" } },
+    { "expect_focus": "[data-slot=sheet-trigger][aria-label^='Forecast settings']" }
+  ]
+}

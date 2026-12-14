@@ -2351,6 +2351,80 @@
     },
     {
       "method": "GET",
+      "path": "/api/mailboxes",
+      "handler": "runway/server/api/mailboxes.py:api_mailboxes",
+      "web": [
+        "frontend/src/lib/components/settings/ReceiptsCard.svelte"
+      ],
+      "tests": [
+        "tests/test_gmail.py",
+        "tests/test_mcp.py"
+      ],
+      "docs": [
+        "reference/configuration"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/mailboxes/settings",
+      "handler": "runway/server/api/mailboxes.py:api_mailbox_settings",
+      "web": [
+        "frontend/src/lib/components/settings/ReceiptsCard.svelte"
+      ],
+      "tests": [
+        "tests/test_gmail.py",
+        "tests/test_mcp.py"
+      ],
+      "docs": [
+        "using/settings"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/mailboxes/connect",
+      "handler": "runway/server/api/mailboxes.py:api_mailbox_connect",
+      "web": [
+        "frontend/src/lib/components/settings/ReceiptsCard.svelte"
+      ],
+      "tests": [
+        "tests/test_gmail.py",
+        "tests/test_mcp.py"
+      ],
+      "docs": [
+        "using/settings"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/mailboxes/callback",
+      "handler": "runway/server/api/mailboxes.py:api_mailbox_callback",
+      "web": [],
+      "tests": [
+        "tests/test_gmail.py",
+        "tests/test_mcp.py",
+        "tests/test_routes.py"
+      ],
+      "docs": [
+        "reference/configuration"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/mailboxes/{id}",
+      "handler": "runway/server/api/mailboxes.py:api_mailbox_disconnect",
+      "web": [
+        "frontend/src/lib/components/settings/ReceiptsCard.svelte"
+      ],
+      "tests": [
+        "tests/test_gmail.py",
+        "tests/test_mcp.py"
+      ],
+      "docs": [
+        "using/settings"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/retail",
       "handler": "runway/server/api/retail.py:api_retail",
       "web": [

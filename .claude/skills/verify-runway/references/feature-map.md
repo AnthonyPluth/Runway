@@ -57,6 +57,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Expects to see:** `Balance on Sep`, `Mortgage`.
 - **Drive it:** `tools/control flow overview-forecast-counts`; or `make verify PAGES="overview-forecast-counts"`.
 
+#### `overview-forecast-settings`
+
+- **Starts at:** `#overview`.
+- **Widths:** phone, desktop.
+- **Expects to see:** `Cushion`.
+- **Drive it:** `tools/control flow overview-forecast-settings`; or `make verify PAGES="overview-forecast-settings"`.
+
 #### `settings-stores`
 
 - **Starts at:** `#overview`; goes to: `#setup/connections`.
@@ -376,6 +383,22 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Touches:** `Emoji for `.
 - **Drive it:** `tools/control flow categories-emoji`; or `make verify PAGES="categories-emoji"`.
+
+#### `settings-receipts-phone`
+
+- **Starts at:** `#setup`; goes to: `#setup/accounts`.
+- **Widths:** phone.
+- **Touches:** `Email receipts`, `AI categorization`, `Disconnect`, `Disconnect?`.
+- **Expects to see:** `Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.`, `Not set`, `On`, `receipts@example.com`.
+- **Drive it:** `tools/control flow settings-receipts-phone`; or `make verify PAGES="settings-receipts-phone"`.
+
+#### `settings-receipts`
+
+- **Starts at:** `#setup`; goes to: `#setup/accounts`.
+- **Widths:** desktop.
+- **Touches:** `Email receipts`, `AI categorization`, `Disconnect`, `Disconnect?`.
+- **Expects to see:** `Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.`, `Not set`, `On`, `receipts@example.com`.
+- **Drive it:** `tools/control flow settings-receipts`; or `make verify PAGES="settings-receipts"`.
 
 #### `setup-account-delete`
 

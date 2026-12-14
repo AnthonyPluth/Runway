@@ -92,6 +92,15 @@ export interface CartaStatus {
   web_last?: string | null; web_via?: "app" | null; web_error?: string | null; web_capture?: boolean;
 }
 
+/** A Gmail mailbox connected read-only for Email receipts (GET /api/mailboxes): never its token. "reconnect": Google
+ * no longer honours the grant (or this Runway's key can't unlock it); "error": Google failed the last time. */
+export interface Mailbox { id: number; address: string; status: "connected" | "reconnect" | "error"; last_error?: string | null }
+/** GET /api/mailboxes: the mailboxes and the Google OAuth client's settings. `redirect_uri` is set when RUNWAY_PUBLIC_URL
+ * decides it (else it's this page's own address). */
+export interface MailboxList {
+  configured: boolean; client_id?: string | null; has_secret: boolean; redirect_uri?: string | null; mailboxes: Mailbox[];
+}
+
 type PushPrefs = Record<string, boolean | number>;
 export interface PushDevice {
   endpoint: string; device?: string | null; created?: number | null; last_ok?: number | null; last_error?: string | null;

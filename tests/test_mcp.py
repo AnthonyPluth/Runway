@@ -10,12 +10,14 @@ import urllib.request
 
 from sqlalchemy import delete, func, insert, select, update
 
-from runway.storage import db
+from runway.storage import db, secretbox
+from runway.storage import settings_keys as sk
 from runway.server import mcp_access, mcp_oauth, mcp_server
 from runway import server
 from runway.server import mcp_http
 from runway.storage.models import (Account, Category, ChurnBenefit, ChurnBenefitUse, ChurnCard, ChurnTask, ChurnWish,
-                                   OAuthGrant, RetailItem, RetailItemMemory, RetailOrder, Rule, Transaction, TxSplit)
+                                   Mailbox, MailboxPending, OAuthGrant, RetailItem, RetailItemMemory, RetailOrder, Rule,
+                                   Transaction, TxSplit)
 from tests.shared import ServerCase, forget_oauth, tag
 
 VERIFIER = "v" * 50
@@ -153,7 +155,7 @@ class PagesTests(RunwayServer):
         gets = {p for m, p, _ in server.ROUTES if m == "GET"}
         self.assertLessEqual(mcp_access.READABLE, gets)
         for path in mcp_access.READABLE:   # read-only: nothing that carries credentials or changes state
-            self.assertNotRegex(path, r"plaid|settings|backup|token|key|sync|carta|simplefin|mcp")
+            self.assertNotRegex(path, r"plaid|settings|backup|token|key|sync|carta|simplefin|mcp|mailbox")
 
     def test_changes_need_the_scope_and_the_switch_every_time(self):
         with db.session() as conn:
@@ -393,6 +395,32 @@ class AnythingTests(RunwayServer):
             self.assertIsNone(conn.execute(select(OAuthGrant.revoked).where(OAuthGrant.id == grant)).scalar())
         self.assertTrue(token)
 
+    def test_gmail_mailboxes_are_never_reached(self):
+        self.all(True)
+        routes = [(m, p) for m, p, _fn in server.ROUTES if p == "/api/mailboxes" or p.startswith("/api/mailboxes/")]
+        self.assertEqual(sorted(routes), [("DELETE", "/api/mailboxes/{id}"), ("GET", "/api/mailboxes"),
+                                          ("GET", "/api/mailboxes/callback"), ("POST", "/api/mailboxes/connect"),
+                                          ("POST", "/api/mailboxes/settings")])
+        with db.session() as conn:
+            conn.execute(insert(Mailbox).values(address="sample@example.com", token=secretbox.encrypt("refresh-1"),
+                                                status="connected", created=1.0))
+            mailbox = conn.execute(select(Mailbox.id).where(Mailbox.address == "sample@example.com")).scalar()
+        try:
+            for m, p in routes:
+                path = p[len("/api/"):].replace("{id}", str(mailbox))
+                body = None if m == "GET" else {"client_id": "changed", "client_secret": "changed", "origin": self.base}
+                for access in (READ, WRITE, ANY):
+                    with self.subTest(route=f"{m} {p}", scopes=sorted(access.scopes)), \
+                            self.assertRaisesRegex(mcp_server.ToolError, "^" + mcp_http.OUT_OF_REACH):
+                        mcp_http.local_fetch(path, {"state": "s", "code": "c"} if m == "GET" else {}, body, access, m)
+            with db.session() as conn:                                           # nothing ran
+                self.assertEqual(conn.execute(select(Mailbox.address)).scalars(), ["sample@example.com"])
+                self.assertEqual(conn.execute(select(func.count()).select_from(MailboxPending)).scalar(), 0)
+                self.assertIsNone(db.get_setting(conn, sk.GOOGLE_CLIENT_ID))
+        finally:
+            with db.session() as conn:
+                conn.execute(delete(Mailbox).where(Mailbox.id == mailbox))
+
     def test_nothing_outside_the_routes_and_no_other_page(self):
         self.all(True)
         for path in ("backup", "restore", "sync", "investments/sync", "ext/ping", "auth/login", "../oauth/token", "../mcp",
@@ -439,15 +467,16 @@ class AllowlistTests(unittest.TestCase):
                 with self.subTest(route=f"{m} {p}"):
                     self.assertNotEqual(f"{m} {p}" in allowed, mcp_access.blocked(p))
         for path in ALLOWED:
-            self.assertNotRegex(path, r"mcp|settings|plaid|carta|finnhub|logodev|realie|token|push|connect|logo|backup")
+            self.assertNotRegex(path, r"mcp|settings|plaid|carta|finnhub|logodev|realie|token|push|connect|logo|backup|mailbox")
 
     def test_the_blocked_set(self):
         for p in ("/api/mcp-settings", "/api/mcp-settings/all", "/api/mcp-settings/connections/{id}/revoke", "/api/settings",
                   "/api/connect", "/api/plaid/items/{id}/remove", "/api/carta/connect", "/api/finnhub/settings", "/api/logodev/fetch",
                   "/api/realie/settings", "/api/retail/settings", "/api/push",
-                  "/api/push/test", "/api/accounts/{id}/logo", "/api/merchants/logo", "/api/investments/logo", "/api/state"):
+                  "/api/push/test", "/api/accounts/{id}/logo", "/api/merchants/logo", "/api/investments/logo", "/api/state",
+                  "/api/mailboxes", "/api/mailboxes/{id}", "/api/mailboxes/callback", "/api/mailboxes/connect"):
             self.assertTrue(mcp_access.blocked(p), p)
-        for p in ("/api/settingsx", "/api/retail/tokens", "/api/accounts/{id}", "/api/pushed", "/api/retail/match"):
+        for p in ("/api/settingsx", "/api/retail/tokens", "/api/accounts/{id}", "/api/pushed", "/api/retail/match", "/api/mailboxesx"):
             self.assertFalse(mcp_access.blocked(p), p)
         # The app lock's routes (/api/lock and below) were blocked; they're gone, so nothing an assistant can reach is new.
         self.assertEqual([p for _m, p, _ in server.ROUTES if p == "/api/lock" or p.startswith("/api/lock/")], [])

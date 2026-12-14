@@ -54,6 +54,7 @@ AUTO_AI_ON_SYNC = "auto_ai_on_sync"   # "1"/"0"; on unless switched off
 # General preferences
 PRIMARY_ACCOUNT = "primary_account"
 HORIZON_DAYS = "horizon_days"
+FORECAST_CUSHION = "forecast_cushion"   # the forecast's cushion, in whole dollars: it reads Tight when its low is under it; unset means $500
 SETUP_DISMISSED = "setup_dismissed"
 OVERVIEW_WARNINGS_DISMISSED = "overview_warnings_dismissed"   # JSON: the Overview's alerts put away, each by its message
 LAST_BACKUP = "last_backup"   # when a backup was last downloaded from Settings (ISO, the machine's local time)
@@ -128,6 +129,11 @@ CARTA_WEB_LAST = "carta_web_last"
 CARTA_WEB_LAST_VIA = "carta_web_last_via"   # "app": that last read came from Runway for iPhone (nothing: from before it, the browser extension)
 CARTA_WEB_LAST_ERROR = "carta_web_last_error"
 
+# Gmail, read-only (runway/providers/gmail.py): the OAuth client made in Google's console, for Email receipts
+GOOGLE_CLIENT_ID = "google_client_id"
+GOOGLE_CLIENT_SECRET = "google_client_secret"
+GMAIL_LAST_CHECK = "gmail_last_check"   # when the daily check last asked Google about each mailbox (gmail.check_all)
+
 # Realie (home values)
 REALIE_API_KEY = "realie_api_key"
 
@@ -176,4 +182,4 @@ def retail_summary(retailer: str) -> str:
 # and encrypted in backups too (runway/storage/backup.py).
 SECRETS = frozenset({SIMPLEFIN_ACCESS_URL, PLAID_SECRET, OPENROUTER_API_KEY, REALIE_API_KEY, FINNHUB_API_KEY, LOGODEV_TOKEN, LOGODEV_SECRET,
                      VAPID_PRIVATE_KEY, CARTA_CLIENT_SECRET, CARTA_ACCESS_TOKEN, CARTA_REFRESH_TOKEN, PLAID_PENDING_LINK,
-                     CARTA_WEB_CAPTURE})
+                     CARTA_WEB_CAPTURE, GOOGLE_CLIENT_SECRET})

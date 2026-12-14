@@ -8,11 +8,13 @@
   import ForecastBreakdown from "./ForecastBreakdown.svelte";
   import ForecastChart from "./ForecastChart.svelte";
   import ForecastSettings from "./ForecastSettings.svelte";
+  import { DEFAULT_CUSHION, forecastStatus, STATUS_WORDS } from "./status";
 
   // The Overview's first card: which cash the forecast shows (the account switcher is its label) and for how long, today's
-  // balance with whether it holds up, the forecast chart and the two facts that matter, the next money in and the lowest
-  // point. "What the forecast counts" opens how its last balance is reached (ForecastBreakdown). Display only: the figures are the
-  // forecast's own. The chart is green while the balance stays above zero and red when it dips below.
+  // balance with whether it holds up (On track, Tight under the cushion, Heads up below zero), the forecast chart and the
+  // two facts that matter, the next money in and the lowest point. "What the forecast counts" opens how its last balance
+  // is reached (ForecastBreakdown). Display only: the figures are the forecast's own. The chart is green while the balance
+  // stays above zero and red when it dips below.
   let { fc, days, shownDays, setDays, onchange }: {
     fc: Overview; days: number; shownDays: number; setDays: (v: string) => void; onchange: () => void;
   } = $props();
@@ -46,6 +48,8 @@
   const cashNow = $derived(fc.accounts.reduce((s, a) => s + a.balance, 0));
   const low = $derived(fc.low);
   const lowBad = $derived(!!low && low.balance < 0);
+  const status = $derived(forecastStatus(low, app.state?.forecast_cushion ?? DEFAULT_CUSHION));
+  const lowOn = $derived(lowWhen(fc) === "today" ? "today" : "on " + lowWhen(fc));   // "on Oct 14", or "today"
   const allChecking = $derived(fc.accounts.length > 0 && fc.accounts.every((a) => a.kind === "checking"));
   const lowEvents = $derived(fc.events.filter((e) => e.date === low?.date && e.amount < 0).sort((a, b) => a.amount - b.amount));
   const nextIn = $derived(fc.events.find((e) => e.amount > 0 && e.date > fc.today));
@@ -71,11 +75,13 @@
       <span class="sr-only">{fmt(cashNow)}</span>
       <span aria-hidden="true">{money[0]}<span class="text-[0.55em] font-semibold tracking-normal text-muted-foreground">{money[1]}</span></span>
     </div>
-    <!-- Whether it holds up, in a line beside the balance: the low the balance stays above, or the day it dips below zero. -->
-    {#if low && fc.accounts.length}
-      <p class={cn("text-[15px] leading-snug font-medium", lowBad ? "text-destructive" : "text-good")}>
-        <span class="font-semibold">{lowBad ? "Heads up" : "On track"}</span> ·
-        {#if lowBad}dips to {fmt0Down(low.balance)} {nb(lowWhen(fc) === "today" ? "today" : "on " + lowWhen(fc))}
+    <!-- Whether it holds up, in a line beside the balance: the low the balance stays above, the day it gets down under the
+         cushion, or the day it dips below zero. -->
+    {#if low && status && fc.accounts.length}
+      <p class={cn("text-[15px] leading-snug font-medium", status === "heads-up" ? "text-destructive" : status === "tight" ? "text-warning" : "text-good")}>
+        <span class="font-semibold">{STATUS_WORDS[status]}</span> ·
+        {#if status === "heads-up"}dips to {fmt0Down(low.balance)} {nb(lowOn)}
+        {:else if status === "tight"}gets down to {fmt0Down(low.balance)} {nb(lowOn)}
         {:else}stays above {fmt0Down(low.balance)} for {nb(span(shownDays))}{/if}
       </p>
     {/if}

@@ -67,6 +67,7 @@ def api_state(conn, _q, _b):
         "recurring_missed": len({m["recurring_id"] for m in recurring.missed(conn)}),   # the items Recurring's Needs attention lists
         "plaid_undecided": plaid.undecided_count(conn),   # accounts from Plaid waiting for you to say what they are
         "horizon_days": int(s[sk.HORIZON_DAYS] or 90),
+        "forecast_cushion": int(s[sk.FORECAST_CUSHION] or 500),   # whole dollars: the forecast reads Tight under it
         "syncing": _sync_lock.locked() or _inv_lock.locked(),
         "primary_account": s[sk.PRIMARY_ACCOUNT],
         "auto_ai_on_sync": (s[sk.AUTO_AI_ON_SYNC] or "1") == "1",
@@ -158,7 +159,7 @@ def api_override_delete(conn, _q, body):
 SECRETS_SET = (sk.SIMPLEFIN_ACCESS_URL, sk.OPENROUTER_API_KEY, sk.REALIE_API_KEY, sk.FINNHUB_API_KEY, sk.LOGODEV_TOKEN)
 # The settings api_state reads, in one go.
 STATE_SETTINGS = (sk.AI_PROVIDER, sk.OLLAMA_URL, sk.OLLAMA_MODEL, sk.LLM_MODEL, sk.CARD_AI_MODEL, sk.LAST_SYNC_OK, sk.LAST_SYNC_WARNINGS, sk.LAST_SIMPLEFIN_WARNINGS, sk.LAST_LLM_ERROR, sk.LAST_BACKUP,
-                  sk.HORIZON_DAYS, sk.PRIMARY_ACCOUNT, sk.AUTO_AI_ON_SYNC, sk.CHURN_AI_WEB, sk.SETUP_DISMISSED, *SECRETS_SET)
+                  sk.HORIZON_DAYS, sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.AUTO_AI_ON_SYNC, sk.CHURN_AI_WEB, sk.SETUP_DISMISSED, *SECRETS_SET)
 
 
 def setup_steps(conn, settings: dict | None = None, connected: bool | None = None) -> dict:
@@ -192,6 +193,13 @@ def api_settings(conn, _q, body):
         if body["horizon_days"] in (None, ""):
             raise ApiError("Enter the number of days")
         days = clamped_int(body["horizon_days"], "number of days", 90, 14, 365)
+    # The forecast's cushion, in whole dollars (half a dollar up); left empty, it goes back to $500.
+    cushion = None
+    if "forecast_cushion" in body:
+        n = _amount.amount(body["forecast_cushion"], "cushion", cents=False)
+        if n is not None and n < 0:
+            raise ApiError("Enter a cushion of $0 or more")
+        cushion = None if n is None else str(int(n + 0.5))
     dismissed = None
     if "overview_warnings_dismissed" in body:
         dismissed = _dismissed_warnings(body.get("overview_warnings_dismissed"))
@@ -237,6 +245,8 @@ def api_settings(conn, _q, body):
         db.set_setting(conn, sk.CHURN_AI_WEB, str(validate.flag(body.get("churn_ai_web"))))
     if days is not None:
         db.set_setting(conn, sk.HORIZON_DAYS, str(days))
+    if "forecast_cushion" in body:
+        db.set_setting(conn, sk.FORECAST_CUSHION, cushion)
     if dismissed is not None:
         db.set_setting(conn, sk.OVERVIEW_WARNINGS_DISMISSED, json.dumps(dismissed) if dismissed else None)
     if "setup_dismissed" in body:

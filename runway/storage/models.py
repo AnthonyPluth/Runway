@@ -77,6 +77,7 @@ class Transaction(Base):
     notes: Mapped[str | None]
     bank_posted: Mapped[str | None]
     bank_amount: Mapped[float | None]
+    channel: Mapped[str | None]
 
     account: Mapped[Account] = _rel("Account", "foreign(Transaction.account_id) == Account.id")
     splits: Mapped[list[TxSplit]] = _rel("TxSplit", "foreign(TxSplit.tx_id) == Transaction.id",
@@ -543,6 +544,27 @@ class User(Base):
     name: Mapped[str | None]
     first_name: Mapped[str | None]
     last_seen: Mapped[float | None]
+
+
+class Mailbox(Base):
+    __table__ = schema.mailboxes
+    id: Mapped[int]
+    address: Mapped[str]
+    token: Mapped[str]
+    status: Mapped[str]
+    last_error: Mapped[str | None]
+    created: Mapped[float | None]
+    owner_sub: Mapped[str | None]
+    owner_email: Mapped[str | None]
+
+
+class MailboxPending(Base):
+    __table__ = schema.mailbox_pending
+    state: Mapped[str]
+    started_by: Mapped[str]
+    verifier: Mapped[str]
+    created: Mapped[float]
+    redirect_uri: Mapped[str]
 
 
 class AiLog(Base):
