@@ -49,7 +49,7 @@ class FakeGoogle(BaseHTTPRequestHandler):
     def moved(self):
         """A redirect to another host (Google.redirect_to): never followed."""
         self.send_response(302)
-        self.send_header("Location", self.server.redirect_to + self.path)
+        self.send_header("Location", self.server.redirect_to + "/token")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
