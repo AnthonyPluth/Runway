@@ -69,6 +69,11 @@ class SettingsKeysTest(unittest.TestCase):
     def test_secrets_are_known_keys(self):
         self.assertLessEqual(set(sk.SECRETS), set(constants().values()))
 
+    def test_the_google_client_secret_is_kept_encrypted_and_its_id_is_not(self):
+        self.assertIn(sk.GOOGLE_CLIENT_SECRET, sk.SECRETS)
+        self.assertNotIn(sk.GOOGLE_CLIENT_ID, sk.SECRETS)
+        self.assertEqual((sk.GOOGLE_CLIENT_ID, sk.GOOGLE_CLIENT_SECRET), ("google_client_id", "google_client_secret"))
+
     def test_every_key_is_used(self):
         code = "\n".join(src for _name, src, _tree in sources())
         unused = [k for k in constants() if not re.search(rf"\bsk\.{k}\b", code)]

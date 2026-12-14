@@ -1,0 +1,98 @@
+{
+  "name": "settings-receipts",
+  "page": "setup",
+  "inherits_page_baseline": true,
+  "viewports": [
+    "desktop"
+  ],
+  "steps": [
+    {
+      "goto": "#setup/accounts"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Email receipts')) > summary [data-status=off]:text-is('Off')"
+    },
+    {
+      "scroll_to": "details:has([data-service]:text-is('Email receipts'))"
+    },
+    {
+      "screenshot": "closed"
+    },
+    {
+      "click": "details:has([data-service]:text-is('Email receipts')) > summary"
+    },
+    {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('Email receipts'))[open]",
+        "text": "Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on."
+      }
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Email receipts')) [data-mailbox]:has-text('receipts@example.com')"
+    },
+    {
+      "scroll_to": "details:has([data-service]:text-is('Email receipts'))"
+    },
+    {
+      "screenshot": "not-ollama"
+    },
+    {
+      "click": "details:has([data-service]:text-is('AI categorization')) > summary"
+    },
+    {
+      "press": {
+        "selector": "details:has([data-service]:text-is('AI categorization')) select",
+        "key": "ArrowDown"
+      }
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('AI categorization')):not([open]) > summary:has-text('Ollama · sorts new transactions into categories')"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Email receipts')) button:text-is('Connect Gmail')"
+    },
+    {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('Email receipts')) > summary",
+        "text": "On"
+      }
+    },
+    {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('Email receipts')) [data-mailbox]",
+        "text": "receipts@example.com"
+      }
+    },
+    {
+      "scroll_to": "details:has([data-service]:text-is('Email receipts'))"
+    },
+    {
+      "screenshot": "connected"
+    },
+    {
+      "click": "details:has([data-service]:text-is('Email receipts')) [data-mailbox] button:has-text('Disconnect')"
+    },
+    {
+      "click": "details:has([data-service]:text-is('Email receipts')) [data-mailbox] button:has-text('Disconnect?')"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Email receipts'))[open]:not(:has([data-mailbox]))"
+    },
+    {
+      "wait_for": "body:not(:has([data-sonner-toast]))",
+      "timeout": 20000
+    },
+    {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('Email receipts')) > summary",
+        "text": "Not set"
+      }
+    },
+    {
+      "scroll_to": "details:has([data-service]:text-is('Email receipts'))"
+    },
+    {
+      "screenshot": "open"
+    }
+  ]
+}

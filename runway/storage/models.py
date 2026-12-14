@@ -545,6 +545,25 @@ class User(Base):
     last_seen: Mapped[float | None]
 
 
+class Mailbox(Base):
+    __table__ = schema.mailboxes
+    id: Mapped[int]
+    address: Mapped[str]
+    token: Mapped[str]
+    status: Mapped[str]
+    last_error: Mapped[str | None]
+    created: Mapped[float | None]
+
+
+class MailboxPending(Base):
+    __table__ = schema.mailbox_pending
+    state: Mapped[str]
+    started_by: Mapped[str]
+    verifier: Mapped[str]
+    created: Mapped[float]
+    redirect_uri: Mapped[str]
+
+
 class AiLog(Base):
     __table__ = schema.ai_log
     id: Mapped[int]

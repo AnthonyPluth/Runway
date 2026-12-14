@@ -1,6 +1,6 @@
 """Every request Runway makes to another service over the web (Plaid, SimpleFIN, prices, Finnhub, Logo.dev, Carta, Realie,
-the AI provider, sign-in): one place, so none of them checks certificates differently from the others, and none can be
-pointed at anything but a web address.
+Gmail, the AI provider, sign-in): one place, so none of them checks certificates differently from the others, and none
+can be pointed at anything but a web address.
 
 urllib on its own also opens file:, ftp: and data: addresses, and follows a redirect to ftp:. urlopen() here opens https
 only (http too where a caller allows it, for an address you set yourself: a sign-in provider on your network, or a test

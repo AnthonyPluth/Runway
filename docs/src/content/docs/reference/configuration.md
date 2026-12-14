@@ -38,3 +38,26 @@ Rarely needed, so `.env.example` leaves them out. They work when set in `.env` (
 | `OIDC_SCOPES` | `openid email profile` | Add `groups` if your provider needs it to send group membership. |
 | `OIDC_TRUST_UNVERIFIED_EMAIL` | | `1` lets `OIDC_ALLOWED_EMAILS` match an email your provider doesn't mark verified. Only for a provider where nobody can register or change their own email (Microsoft Entra ID never sends `email_verified`). |
 | `RUNWAY_ALLOWED_HOSTS` | | Extra host names Runway answers to (local IPs, `*.local`, bare names and Tailscale names always work). |
+
+## Gmail for Email receipts
+
+[Email receipts](/Runway/using/settings/#email-receipts) reads Gmail with a Google OAuth client that **you** create in your own Google Cloud project, so no one else's app sits between your mailbox and your server. None of it is an environment variable: the client's id and secret are entered in **Settings → Accounts → Email receipts** and kept in the database (the secret encrypted).
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (any name, such as "Runway").
+2. **APIs & Services → Library**: enable the **Gmail API**.
+3. **APIs & Services → OAuth consent screen**: choose **External**, give it a name and your email, and add one scope, `https://www.googleapis.com/auth/gmail.readonly`. Runway asks for nothing else, so it can't send, delete, label or change anything.
+4. Set the publishing status to **In production** (**Publish app**). Leave it unverified: Google doesn't need to review an app only your household uses, and whoever connects a mailbox clicks through its "Google hasn't verified this app" warning once.
+
+   :::caution[Don't leave it in "Testing"]
+   While an app is in **Testing**, Google expires its refresh tokens after 7 days, so every mailbox would turn to **Reconnect** weekly.
+   :::
+5. **APIs & Services → Credentials → Create credentials → OAuth client ID**: choose **Web application** and add the **authorized redirect URI** the Email receipts row shows (it has a **Copy** button): `<RUNWAY_PUBLIC_URL>/api/mailboxes/callback`, such as
+
+   ```
+   https://runway.example.com/api/mailboxes/callback
+   ```
+
+   Without `RUNWAY_PUBLIC_URL`, on your own machine, it's the address you open Runway at instead, such as `http://localhost:8765/api/mailboxes/callback`.
+6. Enter the client ID and secret in the Email receipts row, then choose **Connect Gmail**, pick the Google account and agree to read-only access.
+
+Access is read-only: Runway asks Google only for `gmail.readonly`, and a grant of anything else, or of more, is revoked at Google at once and nothing is kept. It talks only to Google's sign-in, token, revoke and Gmail API addresses. **Disconnect** under the mailbox tells Google to revoke Runway's access, then forgets the mailbox, even when Google can't be reached; you can always remove Runway at [myaccount.google.com/permissions](https://myaccount.google.com/permissions) too, and the row then asks you to reconnect it.

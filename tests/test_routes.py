@@ -57,6 +57,12 @@ class RouteTests(ServerCase):
                 if "{id}" not in pattern:
                     break
 
+    def test_the_gmail_callback_without_a_connection_in_progress_goes_back_to_settings(self):
+        for query in ("", "?code=c&state=made-up", "?error=access_denied"):
+            with self.subTest(query=query):
+                status, headers, body = fetch(self.base, "GET", "/api/mailboxes/callback" + query, follow=False)
+                self.assertEqual((status, headers["Location"], body), (302, "/?gmail=refused#setup/accounts", b""))
+
     def test_list_filters(self):
         month = date.today().strftime("%Y-%m")
         for path in (f"/api/transactions?q=gro&month={month}&limit=5", "/api/transactions?review=1&limit=abc",

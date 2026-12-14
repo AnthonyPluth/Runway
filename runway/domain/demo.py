@@ -2,10 +2,11 @@
 budgets and a home. Nothing here is real, and seeding refuses to touch a database that already has accounts."""
 import math
 import random
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, insert, select, update
 
+from ..providers import gmail
 from ..storage import db
 from ..storage import settings_keys as sk
 from .forecast import NO_STATEMENT_DUE_DAYS
@@ -196,6 +197,21 @@ def seed_receipt(conn, today: date | None = None) -> None:
                                       for n, (title, qty, amount, category) in enumerate(items)])
     conn.execute(insert(RetailCharge).values(id=f"{order}|1", order_id=order, date=day, amount=-total, payment="Visa 1234",
                                              tx_id="demo-card|demo-receipt", match_source="auto"))
+
+
+# The made-up Gmail mailbox `seed_mailbox` connects (example.com: nobody's address).
+DEMO_MAILBOX = "receipts@example.com"
+
+
+def seed_mailbox(conn, today: date | None = None) -> None:
+    """Opt-in, on top of `seed` (`run.py demo --mailbox`, which `make verify` passes): Email receipts set up, with a
+    made-up Google OAuth client and one Gmail mailbox connected, so Settings has a mailbox to show. The client and the
+    token are made up and nothing here reaches Google: with the demo's AI on OpenRouter the row is off, and Disconnect's
+    revoke goes to make verify's dead proxy."""
+    today = today or date.today()
+    db.set_setting(conn, sk.GOOGLE_CLIENT_ID, "000000000000-demo.apps.googleusercontent.com")
+    db.set_setting(conn, sk.GOOGLE_CLIENT_SECRET, "demo-not-a-secret")
+    gmail.keep(conn, DEMO_MAILBOX, "demo-not-a-token", datetime.combine(today - timedelta(days=12), time(9)).timestamp())
 
 
 # parent, name, emoji: subcategories for the screens that show a hierarchy (opt-in: `seed_subcategories`)

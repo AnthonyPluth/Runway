@@ -1,9 +1,6 @@
 """Equity (companies and grants you enter) and the Carta connection that can fill it in."""
 from __future__ import annotations
 
-import os
-import urllib.parse
-
 from sqlalchemy import select
 
 from ...providers import carta
@@ -11,16 +8,13 @@ from ...storage import db
 from ...domain import equity
 from ...storage import settings_keys as sk
 from ...storage.models import EquityGrant
-from ..common import ApiError, Response, download, host_allowed, text
+from ..common import ApiError, Response, download, public_address, text
 
 
 def carta_redirect_uri(origin: str | None = None) -> str:
     """Where Carta sends you back: Runway's public address (or the one you're using) + /carta/callback. It must be
     registered as a redirect URI for your app in Carta's developer portal."""
-    base = (os.environ.get("RUNWAY_PUBLIC_URL") or "").rstrip("/")
-    if not base and origin and host_allowed(urllib.parse.urlsplit(origin).netloc):
-        base = origin.rstrip("/")
-    return (base or "http://localhost:8765") + "/carta/callback"
+    return public_address(origin) + "/carta/callback"
 
 
 def api_equity(conn, _q, _b):

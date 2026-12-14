@@ -34,7 +34,7 @@ export const PROG = "tools/control";
 export const STATE_VERSION = 1;
 export const VIEWPORT_NAMES = ["phone", "desktop"];
 /** What make verify seeds besides the plain demo data (runway/verify.py's SEED_OPTIONS, less the signed-in session). */
-export const SEED_FLAGS = ["ai-buttons", "investments", "receipt", "subcategories"];
+export const SEED_FLAGS = ["ai-buttons", "investments", "receipt", "subcategories", "mailbox"];
 export const DEFAULT_IDLE_MINUTES = 30;
 /** runway/verify.py's FAKES_ENV: with it, each demo server it serves gets its stand-in bank and price service. */
 export const FAKES_ENV = "RUNWAY_VERIFY_FAKES";
@@ -90,13 +90,14 @@ export const COMMANDS = {
       investments: { type: "boolean", help: "seed a sample brokerage" },
       receipt: { type: "boolean", help: "seed a store purchase with its receipt" },
       subcategories: { type: "boolean", help: "seed subcategories with transactions in them" },
+      mailbox: { type: "boolean", help: "seed a connected Gmail mailbox for Email receipts" },
       plain: { type: "boolean", help: "only the plain demo data (none of the above)" },
       "signed-in": { type: "boolean", help: "sign-in on, the browser signed in (for signed_in flows)" },
       viewport: { type: "string", values: VIEWPORT_NAMES, default: "phone", help: "the browser's size to start at" },
       "idle-minutes": { type: "number", default: DEFAULT_IDLE_MINUTES, help: "stop by itself after this long with no command" },
       anyway: { type: "boolean", help: "start even though the machine is busy (waits stretch with the load)" },
     },
-    details: ["Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories), so pages look as in screenshots/.",
+    details: ["Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories, mailbox), so pages look as in screenshots/.",
       "The server and the seed run under libfaketime at make verify's frozen day, and the browser's clock is fixed at noon that day.",
       "One session per checkout, on ports and data of its own: it never takes make verify's machine lock, and a running make verify is left alone.",
       "Refuses when the machine is busy (make verify's load check) unless --anyway. A stale session (its process gone) is cleaned up first.",

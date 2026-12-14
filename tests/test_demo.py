@@ -3,10 +3,12 @@ from datetime import date
 
 from sqlalchemy import func, select
 
-from runway.storage import db
+from runway.providers import gmail
+from runway.storage import db, secretbox
+from runway.storage import settings_keys as sk
 from runway.domain import demo, forecast, networth, portfolio
 from runway.domain import retail
-from runway.storage.models import Account, Category, Recurring, RetailItem, RetailOrder, Transaction
+from runway.storage.models import Account, Category, Mailbox, Recurring, RetailItem, RetailOrder, Transaction
 from tests.shared import DbCase
 
 
@@ -69,6 +71,18 @@ class DemoTests(DbCase):
             self.assertGreater(self.c.execute(select(func.count()).select_from(Transaction).where(Transaction.category == name)).scalar()
                                + self.c.execute(select(func.count()).select_from(RetailItem).where(RetailItem.category == name)).scalar(), 0, name)
         self.assertEqual(self.c.execute(select(RetailItem.category).where(RetailItem.title == "Dark chocolate bar")).scalar(), "Snacks & Sweets")
+
+    def test_the_gmail_mailbox_is_opt_in_made_up_and_its_token_encrypted(self):
+        demo.seed(self.c, today=date(2026, 10, 9))
+        self.assertEqual((gmail.listing(self.c), gmail.configured(self.c)), ([], False))
+        demo.seed_mailbox(self.c, today=date(2026, 10, 9))
+        [m] = gmail.listing(self.c)
+        self.assertEqual((m["address"], m["status"], m["last_error"]), ("receipts@example.com", "connected", None))
+        self.assertTrue(gmail.configured(self.c))
+        self.assertTrue(db.get_setting(self.c, sk.GOOGLE_CLIENT_ID).endswith("-demo.apps.googleusercontent.com"))
+        token = self.c.execute(select(Mailbox.token)).scalar()
+        self.assertTrue(token.startswith(secretbox.PREFIX))
+        self.assertEqual(secretbox.decrypt(token), "demo-not-a-token")
 
     def test_the_brokerage_has_a_gain_a_loss_and_a_flat_day(self):
         demo.seed(self.c, today=date(2026, 10, 9))

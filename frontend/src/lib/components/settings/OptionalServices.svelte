@@ -3,6 +3,7 @@
   import FinnhubCard from "./FinnhubCard.svelte";
   import HomeValuesCard from "./HomeValuesCard.svelte";
   import LogoDevCard from "./LogoDevCard.svelte";
+  import ReceiptsCard from "./ReceiptsCard.svelte";
   import StoreImportsSection from "./StoreImportsSection.svelte";
 
   // The end of Settings → Accounts: the outside services Runway can use besides your banks, each a row that opens to
@@ -14,6 +15,7 @@
   <h2 id="connections-optional" class={heading}>Optional</h2>
   <StoreImportsSection />
   <AiCard />
+  <ReceiptsCard />
   <HomeValuesCard />
   <FinnhubCard />
   <LogoDevCard />
