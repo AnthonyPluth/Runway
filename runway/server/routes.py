@@ -43,6 +43,7 @@ from .api.investments import (
     api_cost_basis, api_finnhub_settings, api_finnhub_status, api_investments, api_investments_holding, api_investments_summary, api_investments_sync, api_live_quotes, api_plan_save,
     api_quote_stream, api_tracked_get, api_tracked_save
 )
+from .api.mailboxes import api_mailbox_callback, api_mailbox_connect, api_mailbox_disconnect, api_mailbox_settings, api_mailboxes
 from .api.mcp import api_mcp_all, api_mcp_categorize, api_mcp_revoke, api_mcp_settings, api_mcp_writes
 from .api.merchants import (
     api_holding_logo, api_holding_logo_options, api_logodev_fetch, api_logodev_settings, api_logodev_status, api_merchant_logo,
@@ -234,6 +235,11 @@ ROUTES: list[tuple[str, str, Callable[..., Any]]] = [
     ("POST", "/api/carta/connect", api_carta_connect),
     ("POST", "/api/carta/sync", api_carta_sync),
     ("POST", "/api/carta/disconnect", api_carta_disconnect),
+    ("GET", "/api/mailboxes", api_mailboxes),
+    ("POST", "/api/mailboxes/settings", api_mailbox_settings),
+    ("POST", "/api/mailboxes/connect", api_mailbox_connect),
+    ("GET", "/api/mailboxes/callback", api_mailbox_callback),
+    ("DELETE", "/api/mailboxes/{id}", api_mailbox_disconnect),
     ("GET", "/api/retail", api_retail),
     ("GET", "/api/mcp-settings", api_mcp_settings),
     ("POST", "/api/mcp-settings/writes", api_mcp_writes),

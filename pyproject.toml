@@ -113,7 +113,7 @@ type = "forbidden"
 source_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank"]
 forbidden_modules = ["runway.providers.simplefin", "runway.providers.sfinvest", "runway.providers.carta",
                      "runway.providers.carta_web", "runway.providers.finnhub", "runway.providers.prices",
-                     "runway.providers.realie", "runway.providers.webpush"]
+                     "runway.providers.realie", "runway.providers.webpush", "runway.providers.gmail"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -123,7 +123,8 @@ type = "forbidden"
 source_modules = ["runway.providers.simplefin", "runway.providers.sfinvest"]
 forbidden_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank",
                      "runway.providers.carta", "runway.providers.carta_web", "runway.providers.finnhub",
-                     "runway.providers.prices", "runway.providers.realie", "runway.providers.webpush"]
+                     "runway.providers.prices", "runway.providers.realie", "runway.providers.webpush",
+                     "runway.providers.gmail"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -133,7 +134,8 @@ type = "forbidden"
 source_modules = ["runway.providers.carta", "runway.providers.carta_web"]
 forbidden_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank",
                      "runway.providers.simplefin", "runway.providers.sfinvest", "runway.providers.finnhub",
-                     "runway.providers.prices", "runway.providers.realie", "runway.providers.webpush"]
+                     "runway.providers.prices", "runway.providers.realie", "runway.providers.webpush",
+                     "runway.providers.gmail"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -144,7 +146,7 @@ source_modules = ["runway.providers.finnhub"]
 forbidden_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank",
                      "runway.providers.simplefin", "runway.providers.sfinvest", "runway.providers.carta",
                      "runway.providers.carta_web", "runway.providers.prices", "runway.providers.realie",
-                     "runway.providers.webpush"]
+                     "runway.providers.webpush", "runway.providers.gmail"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -155,7 +157,7 @@ source_modules = ["runway.providers.prices"]
 forbidden_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank",
                      "runway.providers.simplefin", "runway.providers.sfinvest", "runway.providers.carta",
                      "runway.providers.carta_web", "runway.providers.finnhub", "runway.providers.realie",
-                     "runway.providers.webpush"]
+                     "runway.providers.webpush", "runway.providers.gmail"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -166,7 +168,7 @@ source_modules = ["runway.providers.realie"]
 forbidden_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank",
                      "runway.providers.simplefin", "runway.providers.sfinvest", "runway.providers.carta",
                      "runway.providers.carta_web", "runway.providers.finnhub", "runway.providers.prices",
-                     "runway.providers.webpush"]
+                     "runway.providers.webpush", "runway.providers.gmail"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -177,7 +179,18 @@ source_modules = ["runway.providers.webpush"]
 forbidden_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank",
                      "runway.providers.simplefin", "runway.providers.sfinvest", "runway.providers.carta",
                      "runway.providers.carta_web", "runway.providers.finnhub", "runway.providers.prices",
-                     "runway.providers.realie"]
+                     "runway.providers.realie", "runway.providers.gmail"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "provider-gmail"
+name = "Gmail doesn't import another provider"
+type = "forbidden"
+source_modules = ["runway.providers.gmail"]
+forbidden_modules = ["runway.providers.plaid", "runway.providers.plaidapi", "runway.providers.plaidbank",
+                     "runway.providers.simplefin", "runway.providers.sfinvest", "runway.providers.carta",
+                     "runway.providers.carta_web", "runway.providers.finnhub", "runway.providers.prices",
+                     "runway.providers.realie", "runway.providers.webpush"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

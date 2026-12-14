@@ -709,6 +709,37 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(c.exec_driver_sql("SELECT token_hash FROM auth_sessions").fetchall(), [("h1",)])
             self.assertEqual(c.exec_driver_sql("SELECT id FROM app_locks").fetchall(), [("dev_1",)])
 
+    def test_0055_adds_gmail_mailboxes_one_per_address_and_connections_in_progress(self):
+        from alembic import command
+        db.init(self.path)
+        tables = lambda c: set(sa.inspect(c).get_table_names())
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0054")
+        with db.engine(self.path).begin() as c:
+            self.assertFalse({"mailboxes", "mailbox_pending"} & tables(c))
+            c.exec_driver_sql("INSERT INTO settings(key, value) VALUES ('ai_provider', 'ollama')")
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:
+            self.assertEqual([col["name"] for col in sa.inspect(c).get_columns("mailboxes")],
+                             ["id", "address", "token", "status", "last_error", "created", "owner_sub", "owner_email"])
+            self.assertEqual([col["name"] for col in sa.inspect(c).get_columns("mailbox_pending")],
+                             ["state", "started_by", "verifier", "created", "redirect_uri"])
+            c.exec_driver_sql("INSERT INTO mailboxes(address, token, status, created) VALUES "
+                              "('a@example.com', 'enc:v1:x', 'connected', 1), ('b@example.com', 'enc:v1:y', 'connected', 2)")
+            self.assertEqual(c.exec_driver_sql("SELECT id, address FROM mailboxes ORDER BY id").fetchall(),
+                             [(1, "a@example.com"), (2, "b@example.com")])
+            c.exec_driver_sql("INSERT INTO mailbox_pending(state, started_by, verifier, created, redirect_uri) "
+                              "VALUES ('s1', 'local', 'v1', 1, 'http://localhost:8765/api/mailboxes/callback')")
+            self.assertEqual(c.exec_driver_sql("SELECT value FROM settings WHERE key = 'ai_provider'").scalar(), "ollama")
+        with self.assertRaises(sa.exc.IntegrityError), db.engine(self.path).begin() as c:   # one row per address
+            c.exec_driver_sql("INSERT INTO mailboxes(address, token, status, created) VALUES ('a@example.com', 'z', 'connected', 3)")
+        with db.engine(self.path).begin() as c:   # and back down: both go, the rest stays
+            command.downgrade(db.alembic_config(c), "0054")
+            self.assertFalse({"mailboxes", "mailbox_pending"} & tables(c))
+            self.assertEqual(c.exec_driver_sql("SELECT value FROM settings WHERE key = 'ai_provider'").scalar(), "ollama")
+
     def test_0053_removes_the_browser_extensions_key_and_sign_in_notifications_and_keeps_the_rest(self):
         from alembic import command
         db.init(self.path)

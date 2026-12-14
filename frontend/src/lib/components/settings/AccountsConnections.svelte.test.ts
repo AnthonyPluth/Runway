@@ -61,7 +61,8 @@ describe("Settings → Accounts, connecting a bank", () => {
     await renderPage();
     await screen.findByText(/Plaid needs API keys first/);
     expect([...document.querySelectorAll(NAMES)].map((e) => e.textContent)).toEqual(
-      ["SimpleFIN", "Plaid", "Store imports", "AI categorization", "Home values", "Live stock prices", "Merchant and bank logos"]);
+      ["SimpleFIN", "Plaid", "Store imports", "AI categorization", "Email receipts", "Home values", "Live stock prices",
+        "Merchant and bank logos"]);
     expect(card("SimpleFIN").open).toBe(false);
     expect(card("Plaid").open).toBe(false);
     expect(within(card("SimpleFIN").querySelector("summary")!).getByText("Recommended")).toBeInTheDocument();
@@ -428,11 +429,14 @@ describe("Settings → Accounts, the optional services", () => {
     state.connected = true; state.has_api_key = true; state.ai_configured = true; state.finnhub_configured = true;
     serve(status());
     await renderPage();
-    for (const name of ["AI categorization", "Home values", "Live stock prices", "Merchant and bank logos"]) expect(card(name).open).toBe(false);
+    for (const name of ["AI categorization", "Email receipts", "Home values", "Live stock prices", "Merchant and bank logos"]) {
+      expect(card(name).open).toBe(false);
+    }
     expect(badge("AI categorization")).toHaveTextContent("On");
     expect(badge("Live stock prices")).toHaveTextContent("On");
     expect(badge("Home values")).toHaveTextContent("Not set");
     expect(badge("Merchant and bank logos")).toHaveTextContent("Not set");
+    expect(badge("Email receipts")).toHaveTextContent("Not set");
   });
 
   it("open to the key field, and never show a saved key", async () => {

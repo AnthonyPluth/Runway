@@ -187,3 +187,13 @@ def host_allowed(host_header: str) -> bool:
     except ValueError:
         pass
     return host.endswith(SAFE_SUFFIXES) or "." not in host   # bare names like "nas" or "homeserver"
+
+
+def public_address(origin: str | None = None) -> str:
+    """Runway's address for another service to send the browser back to (an OAuth redirect URI starts with it):
+    RUNWAY_PUBLIC_URL, else the address you're using (`origin`, the page's, when it's one Runway answers to), else
+    http://localhost:8765."""
+    base = (os.environ.get("RUNWAY_PUBLIC_URL") or "").rstrip("/")
+    if not base and origin and host_allowed(urllib.parse.urlsplit(origin).netloc):
+        base = origin.rstrip("/")
+    return base or "http://localhost:8765"

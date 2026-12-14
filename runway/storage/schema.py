@@ -574,6 +574,29 @@ users = Table(
     info={'doc': 'people who have signed in (for account owners)'},
 )
 
+mailboxes = Table(
+    'mailboxes', metadata,
+    Column('id', Integer, primary_key=True, autoincrement=True),
+    Column('address', Text, nullable=False, doc='the Gmail address, in lower case: one row each (connecting it again replaces the token)'),
+    Column('token', Text, nullable=False, doc="Google's refresh token, encrypted (secretbox)"),
+    Column('status', Text, nullable=False, doc="connected | reconnect (Google no longer honours it, or Runway's key can't unlock it) | error"),
+    Column('last_error', Text, doc='why it last failed, in a fixed sentence: never what Google sent'),
+    Column('created', Float),
+    Column('owner_sub', Text, doc="who connected it (their sign-in sub), or null without sign-in: it ends when they can no longer sign in"),
+    Column('owner_email', Text, doc='their email when they connected it, for the allow-list check (oidc.access_lapsed)'),
+    info={'doc': 'Gmail mailboxes connected read-only (gmail.readonly), for finding receipts'},
+)
+
+mailbox_pending = Table(
+    'mailbox_pending', metadata,
+    Column('state', Text, primary_key=True),
+    Column('started_by', Text, nullable=False, doc="the signed-in person's sub, or local without sign-in: only they may finish it"),
+    Column('verifier', Text, nullable=False, doc='PKCE'),
+    Column('created', Float, nullable=False),
+    Column('redirect_uri', Text, nullable=False, doc='where Google sends the browser back to: the token request repeats it'),
+    info={'doc': 'Gmail connections in progress at Google, single use, for 10 minutes'},
+)
+
 ai_log = Table(
     'ai_log', metadata,
     Column('id', Integer, primary_key=True, autoincrement=True),
@@ -950,6 +973,7 @@ Index('oauth_grants_client', oauth_grants.c.client_id)
 Index('oauth_tokens_grant', oauth_tokens.c.grant_id)
 Index('oauth_codes_grant', oauth_codes.c.grant_id)
 Index('accounts_plaid_account', accounts.c.plaid_account_id, unique=True)   # a Plaid account is one of your accounts, never two
+Index('mailboxes_address', mailboxes.c.address, unique=True)   # a mailbox is connected once
 
 # Tables whose integer id is assigned by the database.
 AUTO_ID = {t.name for t in metadata.tables.values() if 'id' in t.c and t.c.id.autoincrement is True}

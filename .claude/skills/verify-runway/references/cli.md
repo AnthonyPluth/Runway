@@ -73,7 +73,7 @@ tools/control start [options]
 
 Start a session: a demo server on fresh demo data under the frozen clock, and a browser on it.
 
-Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories), so pages look as in screenshots/.
+Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories, mailbox), so pages look as in screenshots/.
 The server and the seed run under libfaketime at make verify's frozen day, and the browser's clock is fixed at noon that day.
 One session per checkout, on ports and data of its own: it never takes make verify's machine lock, and a running make verify is left alone.
 Refuses when the machine is busy (make verify's load check) unless --anyway. A stale session (its process gone) is cleaned up first.
@@ -85,6 +85,7 @@ Options:
   --investments  seed a sample brokerage
   --receipt  seed a store purchase with its receipt
   --subcategories  seed subcategories with transactions in them
+  --mailbox  seed a connected Gmail mailbox for Email receipts
   --plain  only the plain demo data (none of the above)
   --signed-in  sign-in on, the browser signed in (for signed_in flows)
   --viewport <phone|desktop>  the browser's size to start at (default phone)

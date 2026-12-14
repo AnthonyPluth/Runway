@@ -1,12 +1,13 @@
 """Backups that work across databases: one gzip'd JSON file with every table's rows.
 
 Use it to move Runway (Mac -> server, SQLite -> Postgres) or just to keep a copy. It includes your settings, and so
-your SimpleFIN access, API keys and Plaid tokens: those stay encrypted in the file, as they are in the database
-(runway/storage/secretbox.py), so a backup on its own doesn't give them away. Restoring on a machine with the same
-RUNWAY_SECRET_KEY (or a copy of secret.key) reads them again; under another key they can't be read (the restore says
-which): set the key the backup was made with as RUNWAY_SECRET_KEY_OLD for one start, and they're re-encrypted with the
-current one, or enter them again in Settings. Sign-in sessions and assistants connected with OAuth aren't included, so
-you sign in (and reconnect them) again after restoring.
+your SimpleFIN access, API keys, Plaid tokens and Gmail mailboxes' access: those stay encrypted in the file, as they
+are in the database (runway/storage/secretbox.py), so a backup on its own doesn't give them away. Restoring on a
+machine with the same RUNWAY_SECRET_KEY (or a copy of secret.key) reads them again; under another key they can't be
+read (the restore says which): set the key the backup was made with as RUNWAY_SECRET_KEY_OLD for one start, and
+they're re-encrypted with the current one, or enter them again in Settings. Sign-in sessions, assistants connected
+with OAuth and Gmail connections still in progress at Google aren't included, so you sign in (and reconnect them)
+again after restoring.
 
 A backup records the schema it was made with (its Alembic revision). Restoring one made by an older version loads its
 rows into a database of their own at that revision, runs the migrations since over them (so what they change in the
@@ -40,13 +41,14 @@ from sqlalchemy.schema import CreateColumn
 from . import db, schema, secretbox
 from .. import monitoring
 from . import settings_keys as sk
-from .models import PlaidItem, Setting
+from .models import Mailbox, PlaidItem, Setting
 
 FORMAT = "runway-backup"
 VERSION = 2   # 2: it records its schema (revision); a Runway that reads only 1 refuses it rather than lose what's new
-# Sign-ins, and the assistants connected with OAuth: neither travels (reconnect them after a restore).
+# Sign-ins, and the assistants connected with OAuth: neither travels (reconnect them after a restore). Nor does a Gmail
+# connection still in progress at Google (its state and PKCE verifier).
 SKIP = {"auth_sessions", "auth_pending", "oauth_clients", "oauth_grants", "oauth_codes", "oauth_tokens",
-        "oauth_consents"}
+        "oauth_consents", "mailbox_pending"}
 # Tables an older Runway had and this one doesn't: a backup holding rows in them restores without those rows (they're
 # left out before its migrations run, so a row whose sign-in didn't travel can't hold the restore up on Postgres).
 GONE = {"app_locks"}   # the app lock (removed by 0052)
@@ -80,6 +82,9 @@ def _secret_columns(table: str, cols: list[str]):
     if table == "plaid_items" and "access_token" in cols:
         i = cols.index("access_token")
         return lambda row: [i]
+    if table == "mailboxes" and "token" in cols:
+        t = cols.index("token")
+        return lambda row: [t]
     return None
 
 
@@ -230,7 +235,7 @@ def safety_copy(conn, directory: str | None = None) -> str | None:
 
 def unreadable_secrets(conn) -> list[str]:
     """The settings that hold a secret this Runway's key can't read (a backup from a machine with another key): what
-    to enter again in Settings, by name, then Plaid connections (one entry each)."""
+    to enter again in Settings, by name, then Plaid connections and Gmail mailboxes (one entry each, by id)."""
     out = []
     for r in conn.execute(select(Setting.key, Setting.value).where(Setting.key.in_(sorted(secretbox.SECRET_SETTINGS)))
                           .order_by(Setting.key)).fetchall():
@@ -243,6 +248,11 @@ def unreadable_secrets(conn) -> list[str]:
             secretbox.decrypt(r["access_token"])
         except secretbox.SecretError:
             out.append(f"plaid:{r['item_id']}")
+    for r in conn.execute(select(Mailbox.id, Mailbox.token).order_by(Mailbox.id)).fetchall():
+        try:
+            secretbox.decrypt(r["token"])
+        except secretbox.SecretError:
+            out.append(f"mailbox:{r['id']}")
     return out
 
 
@@ -253,17 +263,21 @@ SECRET_LABELS = {
     sk.LOGODEV_TOKEN: "Logo.dev publishable key", sk.LOGODEV_SECRET: "Logo.dev secret key",
     sk.VAPID_PRIVATE_KEY: "notifications' signing key (devices sign up for notifications again)",
     sk.CARTA_CLIENT_SECRET: "Carta client secret", sk.CARTA_ACCESS_TOKEN: "Carta sign-in", sk.CARTA_REFRESH_TOKEN: "Carta sign-in",
-    sk.CARTA_WEB_CAPTURE: "what was read from Carta",
+    sk.CARTA_WEB_CAPTURE: "what was read from Carta", sk.GOOGLE_CLIENT_SECRET: "Google client secret",
 }
 
 
 def unreadable_summary(unreadable: list[str]) -> str:
-    """unreadable_secrets() for people: each setting by its name in Settings, and Plaid connections as a count. Only
-    these fixed labels and a count are said, never anything read from the rows (a connection's id)."""
+    """unreadable_secrets() for people: each setting by its name in Settings, and Plaid connections and Gmail mailboxes
+    as counts. Only these fixed labels and a count are said, never anything read from the rows (a connection's id, a
+    mailbox's address)."""
     labels = list(dict.fromkeys(label for key, label in SECRET_LABELS.items() if key in unreadable))
     plaid = sum(1 for u in unreadable if u.startswith("plaid:"))
     if plaid:
         labels.append(f"{plaid} Plaid connection{'s' if plaid != 1 else ''}")
+    mailboxes = sum(1 for u in unreadable if u.startswith("mailbox:"))
+    if mailboxes:
+        labels.append(f"{mailboxes} Gmail mailbox{'es' if mailboxes != 1 else ''}")
     return ", ".join(labels)
 
 

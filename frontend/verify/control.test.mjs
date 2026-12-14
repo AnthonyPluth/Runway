@@ -50,7 +50,7 @@ describe("parseArgs", () => {
   });
 
   it("seeds what make verify does unless told otherwise", () => {
-    expect(c.seedOptions({})).toEqual(["ai-buttons", "investments", "receipt", "subcategories"]);
+    expect(c.seedOptions({})).toEqual(["ai-buttons", "investments", "receipt", "subcategories", "mailbox"]);
     expect(c.seedOptions({ receipt: true })).toEqual(["receipt"]);
     expect(c.seedOptions({ plain: true })).toEqual([]);
   });

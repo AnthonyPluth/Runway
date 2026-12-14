@@ -1,6 +1,6 @@
-"""Encrypting the secrets Runway keeps: bank access (SimpleFIN access URL, Plaid access tokens), API keys, the
-push-notification signing key. A copy of the database on its own (a Postgres dump, a stolen disk image of just the
-database, a misplaced file) doesn't give those away.
+"""Encrypting the secrets Runway keeps: bank access (SimpleFIN access URL, Plaid access tokens), Gmail access (each
+mailbox's refresh token), API keys, the push-notification signing key. A copy of the database on its own (a Postgres
+dump, a stolen disk image of just the database, a misplaced file) doesn't give those away.
 
 The key comes from RUNWAY_SECRET_KEY (a long random string; best, since it lives apart from the data), or else from
 a key file Runway creates next to the database (RUNWAY_DATA/secret.key). Values are stored as "enc:v1:<Fernet token>";
@@ -28,7 +28,7 @@ from sqlalchemy import select, update
 
 from .. import monitoring
 from . import settings_keys
-from .models import PlaidItem, Setting
+from .models import Mailbox, PlaidItem, Setting
 
 PREFIX = "enc:v1:"
 KEY_FILE = "secret.key"
@@ -183,5 +183,14 @@ def encrypt_stored(conn) -> int:
             continue
         if new != r["access_token"]:
             conn.execute(update(PlaidItem).where(PlaidItem.item_id == r["item_id"]).values(access_token=new))
+            changed += 1
+    for r in conn.execute(select(Mailbox.id, Mailbox.token)).fetchall():
+        try:
+            new = reencrypt(r["token"])
+        except InvalidToken:
+            monitoring.log("Warning: a Gmail mailbox's access can't be decrypted with the current key; connect it again.")
+            continue
+        if new != r["token"]:
+            conn.execute(update(Mailbox).where(Mailbox.id == r["id"]).values(token=new))
             changed += 1
     return changed

@@ -14,12 +14,12 @@ from unittest import mock
 from sqlalchemy import func, insert, select, update
 from sqlalchemy import inspect as sa_inspect
 
-from runway.storage import backup, db
+from runway.storage import backup, db, secretbox
 from runway.domain import networth, notify
 from runway import server
 from runway.storage import settings_keys as sk
-from runway.storage.models import (Account, AuthSession, Budget, Category, DeletedCharge, MonthBudget, OAuthClient, OAuthGrant,
-                                   NotifyLog, OAuthToken, PlaidItem, Rule, Transaction)
+from runway.storage.models import (Account, AuthSession, Budget, Category, DeletedCharge, Mailbox, MailboxPending, MonthBudget,
+                                   NotifyLog, OAuthClient, OAuthGrant, OAuthToken, PlaidItem, Rule, Transaction)
 from tests.shared import add_database, fetch, own_database, serve
 
 db_session = db.session
@@ -146,7 +146,7 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(added, {("recurring", "category"), ("transactions", "channel")})
         self.assertEqual({v for t, c in added for (v,) in rows(now[t], [c])}, {None})   # columns added since: empty
         self.assertEqual({t: rows(p, p["columns"]) for t, p in now.items() if t not in then},
-                         {"budget_months": [], "deleted_charges": []})   # tables added since: empty
+                         {"budget_months": [], "deleted_charges": [], "mailboxes": []})   # tables added since: empty
         if db.using_postgres():   # the database it was brought up to date in is gone, never committed
             self.assertEqual(dst.sa.exec_driver_sql("SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'runway_restore_%%'").scalar(), 0)
         src.close(); dst.close()
@@ -432,7 +432,43 @@ class BackupTests(unittest.TestCase):
     def test_every_secret_has_a_label(self):
         self.assertEqual(set(backup.SECRET_LABELS), set(sk.SECRETS))
         self.assertEqual(backup.unreadable_summary([sk.PLAID_SECRET, "plaid:abc"]), "Plaid secret, 1 Plaid connection")
+        self.assertEqual(backup.unreadable_summary([sk.GOOGLE_CLIENT_SECRET, "mailbox:3"]), "Google client secret, 1 Gmail mailbox")
+        self.assertEqual(backup.unreadable_summary(["mailbox:3", "mailbox:4", "plaid:abc"]), "1 Plaid connection, 2 Gmail mailboxes")
         self.assertEqual(backup.unreadable_summary([]), "")
+
+    def test_a_gmail_mailbox_travels_encrypted_and_under_another_key_is_named_unreadable(self):
+        src = db.connect(self.a)
+        db.set_setting(src, sk.GOOGLE_CLIENT_ID, "google-client.example")
+        db.set_setting(src, sk.GOOGLE_CLIENT_SECRET, "canary-client-secret")
+        src.execute(insert(Mailbox).values(address="sample@example.com", token=secretbox.encrypt("canary-refresh-token"),
+                                           status="connected", created=1.0))
+        src.execute(insert(MailboxPending).values(state="s", started_by="local", verifier="canary-verifier", created=1.0,
+                                                  redirect_uri="http://localhost:8765/api/mailboxes/callback"))
+        src.commit()
+        [mailbox_id] = src.execute(select(Mailbox.id)).scalars()
+        raw = backup.dump(src)
+        for secret in (b"canary-refresh-token", b"canary-client-secret", b"canary-verifier"):
+            self.assertNotIn(secret, gzip.decompress(raw))
+        data = backup.load(raw)
+        self.assertNotIn("mailbox_pending", data["tables"])          # a connection in progress at Google doesn't travel
+        table = data["tables"]["mailboxes"]
+        [row] = table["rows"]
+        token = row[table["columns"].index("token")]
+        self.assertTrue(token.startswith(secretbox.PREFIX))
+        with db.session(self.b) as dst:                                # the same key: it reads as before
+            backup.restore(dst, data)
+            self.assertEqual(backup.unreadable_secrets(dst), [])
+            self.assertEqual(secretbox.decrypt(dst.execute(select(Mailbox.token)).scalar()), "canary-refresh-token")
+            self.assertEqual(dst.execute(select(Mailbox.address)).scalar(), "sample@example.com")
+        elsewhere = add_database(self, os.path.join(self.dir, "elsewhere.db"))
+        with mock.patch.dict(os.environ, {"RUNWAY_SECRET_KEY": "another-machine-key-abcdefghijklmnopqrstuv"}):
+            with db.session(elsewhere) as other:
+                backup.restore(other, data)
+                unreadable = backup.unreadable_secrets(other)
+                self.assertEqual(unreadable, [sk.GOOGLE_CLIENT_SECRET, f"mailbox:{mailbox_id}"])
+                self.assertEqual(backup.unreadable_summary(unreadable), "Google client secret, 1 Gmail mailbox")
+                self.assertNotIn("sample@example.com", backup.unreadable_summary(unreadable))
+        src.close()
 
     def test_preview_says_what_a_backup_holds(self):
         src = self.fill(self.a)
