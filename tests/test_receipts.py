@@ -174,6 +174,51 @@ class FindsTheReceipt(Base):
         self.assertEqual(self.row("t1")["needs_review"], 1)
         self.assertEqual(len(self.parts("t1")), 2)
 
+    def test_items_the_model_failed_to_categorize_are_tried_again_on_the_next_sync_and_then_split(self):
+        self.purchase()
+        mail = FakeMail({"m1": receipt_email(ITEMS)})
+        reads = FakeModel()
+
+        def fails_on_items(server, model, prompt):   # reads the receipt, then fails on the second request
+            if "Items (JSON):" in prompt:
+                raise RuntimeError("Ollama HTTP 500")
+            return reads(server, model, prompt)
+        self.assertEqual(self.look(mail, fails_on_items), {"looked": 1, "found": 1})
+        self.assertEqual(self.lookup()["outcome"], "found")
+        self.assertEqual(self.parts("t1"), [])                          # waiting: the transaction as it was
+        self.assertEqual(self.row("t1")["is_split"], 0)
+        self.assertEqual(self.c.execute(select(func.count()).where(RetailItem.category_source.is_not(None))).scalar(), 0)
+        retail.match_and_apply(self.c)                                  # a bank sync's matching doesn't categorize
+        self.assertEqual(self.parts("t1"), [])
+
+        model = FakeModel()
+        self.assertEqual(self.look(mail, model, today=TODAY + timedelta(days=1)), {"looked": 0, "found": 0})
+        self.assertEqual(len(mail.searches), 1)                         # not searched again, only categorized
+        self.assertEqual(model.receipts_read, [])
+        self.assertEqual(self.parts("t1"), [("Shopping", -30.0), ("Groceries", -24.97)])
+        self.assertEqual(self.row("t1")["is_split"], 1)
+        self.assertIsNotNone(self.c.execute(select(RetailCharge.applied)).scalar())
+
+        again = FakeModel()                                             # done: no more model requests for it
+        self.look(mail, again, today=TODAY + timedelta(days=2))
+        self.assertEqual(again.prompts, [])
+
+    def test_waiting_items_are_left_alone_without_an_ollama_server(self):
+        self.purchase()
+        mail = FakeMail({"m1": receipt_email(ITEMS)})
+
+        def fails_on_items(server, model, prompt):
+            if "Items (JSON):" in prompt:
+                raise RuntimeError("Ollama HTTP 500")
+            return FakeModel()(server, model, prompt)
+        self.look(mail, fails_on_items)
+        db.set_setting(self.c, sk.OLLAMA_URL, None)
+        self.c.commit()
+        model = FakeModel()
+        self.look(mail, model, today=TODAY + timedelta(days=1))
+        self.assertEqual(model.prompts, [])
+        self.assertEqual(self.parts("t1"), [])
+
     def test_the_search_names_the_amount_as_a_shop_prints_it_the_merchant_and_the_days_around_it(self):
         self.purchase("t1", -1254.97, "FERNHILL OUTFITTERS CO")
         self.c.execute(insert(Merchant).values(id="m-pine", name="Pine & Pebble", website="https://www.PinePebble.example/shop"))

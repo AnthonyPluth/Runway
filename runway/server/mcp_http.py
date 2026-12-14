@@ -144,4 +144,4 @@ def local_fetch(path: str, params: dict[str, Any], body: dict | None, access: mc
         raise ToolError(str(e)) from None
     if isinstance(result, Response):   # a download or a stream is the web app's (BLOCKED keeps them out anyway)
         raise ToolError("Not found")
-    return result
+    return mcp_access.hide_receipt_notes(result)   # an emailed receipt's split names its items in its notes

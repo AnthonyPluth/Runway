@@ -9,7 +9,8 @@ categorized yourself (or a rule did), or one bought in a shop (the bank said so,
 Each is tried at most once a day and MAX_TRIES times in all: one Gmail search per mailbox (the amount as a shop prints
 it and the merchant, around the day it posted), reading at most the MAX_READ newest messages found. A mailbox that
 needs reconnecting, Google asking Runway to slow down or being unreachable, and the AI model failing aren't a try. Not
-finding a receipt is never shown anywhere: the next transaction is tried.
+finding a receipt is never shown anywhere: the next transaction is tried. A receipt found when the model then failed
+to categorize its items has them tried again on each later sync until it does (_categorize_waiting).
 
 Privacy: the email's text goes only to your own Ollama server (categorize.chat), and only while one is set up, as
 plain text (no HTML, scripts, styles, images or links). The model reads out the merchant, the total and the items; the
@@ -282,6 +283,7 @@ def run(conn, today: date | None = None, caller=categorize.chat, mail: Mail = GM
     server = categorize.ai_access(conn)
     if not mailboxes or not server:
         return out
+    _categorize_waiting(conn, caller)
     tokens: dict[int, str | None] = {}
     for tx in due(conn, today):
         try:
@@ -384,6 +386,12 @@ def _keep(conn, tx: dict, oid: str, message_id: str, receipt: dict, caller) -> N
     store.save_charge(conn, charge, oid, tx["posted"], tx["amount"], None)
     conn.execute(update(RetailCharge).where(RetailCharge.id == charge).values(tx_id=tx["id"], match_source="receipt"))
     conn.commit()
+    _categorize(conn, oid, charge, tx["id"], caller)
+
+
+def _categorize(conn, oid: str, charge: str, tx_id: str, caller) -> None:
+    """Categorize a receipt's items, then categorize or split its transaction by them. When the model couldn't be
+    asked, its items stay uncategorized and the transaction as it was, for _categorize_waiting to try again."""
     retail.categorize_items(conn, caller=caller, orders=[oid])
     if retail.apply(conn, charge) not in ("split", "category"):
         return
@@ -391,7 +399,23 @@ def _keep(conn, tx: dict, oid: str, message_id: str, receipt: dict, caller) -> N
     unsure = conn.execute(select(i.id).where(i.order_id == oid, i.category_source == "ai",
                                              i.confidence < categorize.REVIEW_THRESHOLD).limit(1)).fetchone()
     if unsure:
-        conn.execute(update(Transaction).where(Transaction.id == tx["id"]).values(needs_review=1))
+        conn.execute(update(Transaction).where(Transaction.id == tx_id).values(needs_review=1))
+
+
+def _categorize_waiting(conn, caller) -> None:
+    """A receipt found on an earlier sync whose items the model didn't categorize then (it failed after reading the
+    receipt), so its transaction was left as it was: try its items again. Nothing else ever would: the lookup is
+    finished, and a bank sync's retail.match_and_apply doesn't categorize items."""
+    c, i, o = RetailCharge, RetailItem, RetailOrder
+    categorized = select(i.order_id).where(i.category_source.is_not(None))
+    waiting = conn.execute(
+        select(c.id, c.order_id, c.tx_id).join(o, o.id == c.order_id)
+        .where(o.retailer == store.RECEIPT, c.tx_id.is_not(None), c.applied.is_(None),
+               c.order_id.in_(select(i.order_id)), c.order_id.not_in(categorized))
+        .order_by(c.id)).fetchall()
+    for ch in waiting:
+        _categorize(conn, ch["order_id"], ch["id"], ch["tx_id"], caller)
+        conn.commit()
 
 
 def _missed(conn, tx_id: str, today: date) -> None:
