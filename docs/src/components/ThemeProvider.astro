@@ -1,0 +1,8 @@
+---
+// Replaces Starlight's: the documentation site is dark only, like the app. Starlight's own reads the theme saved in the
+// browser (`starlight-theme`) or the system's preference; this ignores both.
+---
+{/* Inlined, like Starlight's, so the page never paints in another theme first. */}
+<script is:inline>
+	document.documentElement.dataset.theme = 'dark';
+</script>

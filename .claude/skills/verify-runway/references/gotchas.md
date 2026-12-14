@@ -22,7 +22,7 @@ What usually goes wrong when driving Runway with `tools/control`, and what to do
 
 ## The theme
 
-- make verify, and so this session, shows the dark theme only. For a change that depends on the theme, check the light theme by hand and say so in the PR.
+- Dark is the app's only theme, and make verify, and so this session, shows it.
 
 ## Settling and flakes
 
