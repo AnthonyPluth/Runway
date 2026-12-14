@@ -2,6 +2,7 @@
 import { api, forgetReplies } from "./api";
 import { route } from "./app.svelte";
 import { isoDay, parseDate, relDay } from "./format";
+import { daysBetween, staleSince } from "./syncAge";
 import type { AppState } from "./types";
 import ChartColumn from "@lucide/svelte/icons/chart-column";
 import ChartPie from "@lucide/svelte/icons/chart-pie";
@@ -45,9 +46,6 @@ export const currentPage = () => (route.page === "review" ? "transactions" : rou
 
 export const signedInUser = (s: AppState | null) => (s?.user && !s.user.local ? s.user : null);
 
-/** After this long without a good sync, the data is called out as old (a day, and some slack for a late sync). */
-const STALE_HOURS = 26;
-
 type SyncTone = "" | "busy" | "warn" | "bad";
 /** The sync line: its text and tone, a visible second line (`detail`), the full story on hover (`title`), and where to
  * go about a problem (`href`, only when there is one). */
@@ -56,10 +54,6 @@ interface SyncStatus { text: string; tone: SyncTone; title: string; detail: stri
 const FIX = "#setup/connections";
 const time = (t: Date) => t.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const day = (t: Date) => t.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-/** Whole calendar days (in the browser's time zone) from `t` to `now`. */
-const daysBetween = (t: Date, now: Date) =>
-  Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    - new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime()) / 864e5);
 
 /** The dot beside the sync line, by tone. */
 export const syncDot = (tone: SyncTone) =>
@@ -79,10 +73,8 @@ export function syncStatus(s: AppState | null, now: Date = new Date()): SyncStat
     const t = new Date(s.last_sync_ok), warnings = s.sync_warnings ?? [];
     const when = `Last synced ${day(t)}, ${time(t)}`;
     const title = [when, ...warnings].join("\n"), detail = warnings.join("; ");
-    if ((now.getTime() - t.getTime()) / 36e5 > STALE_HOURS) {
-      const ago = daysBetween(t, now);
-      return { text: ago <= 1 ? "Updated yesterday" : `Updated ${ago} days ago`, tone: "warn", title, detail, href: FIX };
-    }
+    const stale = staleSince(t, now);
+    if (stale) return { text: stale, tone: "warn", title, detail, href: FIX };
     if (warnings.length)
       return { text: `Synced · ${warnings.length} ${warnings.length === 1 ? "bank needs" : "banks need"} attention`, tone: "warn", title, detail, href: FIX };
     return { text: "Up to date · " + (daysBetween(t, now) === 0 ? time(t) : day(t)), tone: "", title: when, detail: "", href: "" };

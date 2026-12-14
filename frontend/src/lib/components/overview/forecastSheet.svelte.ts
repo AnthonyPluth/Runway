@@ -6,8 +6,11 @@ export const forecastSheet = $state({ open: false });
 // it back from the forecast settings after setup was finished.
 export const setupReview = $state({ open: false });
 
+/** The sheet lives on the Overview itself: from another view of it (Needs attention, #overview/attention, where the
+ *  getting-started checklist can be), it goes there with the sheet open. */
 export function openForecastSettings(): void {
   forecastSheet.open = true;
+  if (location.hash.slice(1).split("?")[0].startsWith("overview/")) location.hash = "#overview";
 }
 
 // #overview?forecast opens it from anywhere (Settings → Accounts, the README). The hash goes back to #overview, so

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { loadAccounts } from "$lib/accounts";
   import { isCash } from "$lib/accounts";
+  import { viewport } from "$lib/phone.svelte";
   import { api } from "$lib/api";
   import { app, refreshState } from "$lib/app.svelte";
   import { autosave } from "$lib/autosave";
@@ -42,6 +43,7 @@
   }
   async function reviewSetup() {
     setupReview.open = true; forecastSheet.open = false;
+    if (viewport.phone) { location.hash = "#overview/attention"; return; }   // on a phone, setup is on Needs attention
     await tick();
     document.getElementById("setup-checklist")?.scrollIntoView({ block: "start" });
   }

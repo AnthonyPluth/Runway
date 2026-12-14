@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { app, refreshState } from "$lib/app.svelte";
+  import { app } from "$lib/app.svelte";
   import { Button } from "$lib/components/ui/button";
   import * as Card from "$lib/components/ui/card";
   import { barWidth, plural } from "$lib/format";
-  import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
   import Check from "@lucide/svelte/icons/check";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import { untrack } from "svelte";
   import { openForecastSettings, setupReview } from "./forecastSheet.svelte";
   import ForecastReview from "./ForecastReview.svelte";
-  import { act, errMsg } from "$lib/act";
+  import { dismissSetup, putSetupAway, setSetupDismissed, setupBefore } from "./setupDismiss";
+  import { errMsg } from "$lib/act";
   import type { Overview } from "$lib/types";
 
   // Getting started: four steps that tick themselves off as you do them, each with a short line on what it means. On its
@@ -22,9 +22,9 @@
   // forecast uses, from `fc` (the Overview's own figures: loading until it arrives, or its error), and Finish setup puts
   // the checklist away like Dismiss does, then `onfinish` brings the forecast into view. With every step done the card
   // starts as one row (its review one tap away, a chevron folds it back); that's per visit, not remembered. A review
-  // brought back from the forecast settings opens in full.
-  let { welcome = false, fc = null, fcError = null, onretry, onfinish }: {
-    welcome?: boolean; fc?: Overview | null; fcError?: Error | null; onretry?: () => void; onfinish?: () => void;
+  // brought back from the forecast settings opens in full, and so does one opened from Needs attention (`open`).
+  let { welcome = false, fc = null, fcError = null, onretry, onfinish, open = false }: {
+    welcome?: boolean; fc?: Overview | null; fcError?: Error | null; onretry?: () => void; onfinish?: () => void; open?: boolean;
   } = $props();
   const s = $derived(app.state?.setup);
   const undecided = $derived(app.state?.plaid_undecided ?? 0);
@@ -48,26 +48,12 @@
   const doneCount = $derived(steps.filter((x) => x.done).length);
   const next = $derived(steps.findIndex((x) => !x.done));
   const reviewing = $derived(!welcome && (doneCount === 4 || setupReview.open));
-  let expanded = $state(false);
+  let expanded = $state(untrack(() => open));
   const foldable = $derived(!welcome && doneCount === 4 && !setupReview.open);
   const collapsed = $derived(foldable && !expanded);
 
-  const setDismissed = async (on: boolean) => {
-    await api("/api/settings", { method: "POST", body: { setup_dismissed: on } });
-    await refreshState();
-  };
-  // Undo puts back what was there: the saved flag as it was (a reopened review starts from dismissed) and the reopened
-  // review. A brought-back review goes with the checklist too, not only the saved flag.
-  const before = () => ({ dismissed: !!s?.dismissed, reopened: setupReview.open });   // read before saving
-  function putAway(was: { dismissed: boolean; reopened: boolean }) {
-    setupReview.open = false;
-    undoable("Setup checklist dismissed", async () => { await setDismissed(was.dismissed); setupReview.open = was.reopened; });
-  }
-  async function dismiss() {
-    const was = before();
-    if (!(await act(async () => { await setDismissed(true); }))) return;
-    putAway(was);
-  }
+  // Dismiss and Finish setup put it away with Undo (setupDismiss.ts), as its row on Needs attention does.
+  const dismiss = dismissSetup;
 
   // Saved first: the checklist only goes (and the forecast comes into view) once the server has it. A failure is said
   // here, beside the button, which stays for another try.
@@ -75,9 +61,9 @@
   let finishError = $state("");
   async function finish() {
     finishing = true; finishError = "";
-    const was = before();
-    try { await setDismissed(true); } catch (e) { finishError = errMsg(e); return; } finally { finishing = false; }
-    putAway(was);
+    const was = setupBefore();
+    try { await setSetupDismissed(true); } catch (e) { finishError = errMsg(e); return; } finally { finishing = false; }
+    putSetupAway(was);
     onfinish?.();
   }
 </script>

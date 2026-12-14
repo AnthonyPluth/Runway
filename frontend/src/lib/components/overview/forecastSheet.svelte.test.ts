@@ -15,6 +15,16 @@ describe("opening the forecast settings from a link", () => {
     expect(location.hash).toBe("#overview");
   });
 
+  it("opens on the Overview itself when asked from Needs attention", async () => {
+    history.replaceState(null, "", "#overview/attention");
+    const { forecastSheet, openForecastSettings } = await import("./forecastSheet.svelte");
+    openForecastSettings();
+    expect(forecastSheet.open).toBe(true);
+    expect(location.hash).toBe("#overview");
+    await new Promise((done) => setTimeout(done, 0));   // the hashchange it sets off keeps it open
+    expect(forecastSheet.open).toBe(true);
+  });
+
   it("stays shut on a plain #overview, and closes when you leave Overview", async () => {
     history.replaceState(null, "", "#overview");
     const { forecastSheet, openForecastSettings } = await import("./forecastSheet.svelte");
