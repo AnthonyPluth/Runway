@@ -77,6 +77,7 @@ class Transaction(Base):
     notes: Mapped[str | None]
     bank_posted: Mapped[str | None]
     bank_amount: Mapped[float | None]
+    channel: Mapped[str | None]
 
     account: Mapped[Account] = _rel("Account", "foreign(Transaction.account_id) == Account.id")
     splits: Mapped[list[TxSplit]] = _rel("TxSplit", "foreign(TxSplit.tx_id) == Transaction.id",
