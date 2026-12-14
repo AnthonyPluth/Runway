@@ -14,13 +14,18 @@ from ... import monitoring
 from ...storage import settings_keys as sk
 from ...storage.models import Category, RetailCharge, RetailItem, RetailItemMemory, RetailOrder
 from .split import apply
-from .store import NAMES, RetailError, item_key
+from .store import NAMES, RECEIPT, RetailError, item_key
 
 AI_BATCH = 50
 
 # What a Costco receipt adds to an item's name that says nothing about what it is: its price-code and the warehouse's
 # shelf and sale codes ("P=120", "P432", "#00123", "SL60", "DOM120", "T6H7P504", "CU38").
 _COSTCO_CODES = re.compile(r"\bP=?\d{2,4}\b|#\d+|\b(?:SL|DOM|CU)\d+\b|\b[A-Z]\d{1,2}[A-Z]\d[A-Z]?\d*\b")
+
+
+def _shop_name(retailer: str) -> str:
+    """Whose orders the items come from, as the prompt says it: an emailed receipt's are an online shop's."""
+    return "online" if retailer == RECEIPT else NAMES.get(retailer, retailer)
 
 
 def ai_title(retailer: str, title: str | None) -> str:
@@ -85,19 +90,20 @@ def item_prompt(retailer_names: str, categories: list[str], subcategories: list[
     return "\n".join(lines)
 
 
-def categorize_items(conn, use_ai: bool = True, caller=None) -> dict:
-    """Give a category to every item that doesn't have one: what you picked for the same item before, then the AI
-    model (if set up), then the store's department. Items nothing decides are left for the transaction's own
-    category."""
+def categorize_items(conn, use_ai: bool = True, caller=None, orders: list[str] | None = None) -> dict:
+    """Give a category to every item that doesn't have one (or, with `orders`, every one of those orders' items that
+    doesn't): what you picked for the same item before, then the AI model (if set up), then the store's department.
+    Items nothing decides are left for the transaction's own category."""
     caller = caller or categorize.chat
     counts = {"memory": 0, "ai": 0, "department": 0, "left": 0}
     memory = {r["key"]: r["category"] for r in conn.execute(select(RetailItemMemory.key, RetailItemMemory.category))}
     have = {r["name"] for r in conn.execute(select(Category.name))}
     spend = {r["name"] for r in conn.execute(select(Category.name).where(Category.is_transfer == 0, Category.is_income == 0))}
     i, o = RetailItem, RetailOrder
-    todo = db.rows(conn.execute(
-        select(i.id, i.title, i.amount, i.department, o.retailer).join(o, o.id == i.order_id)
-        .where(i.category_source.is_(None)).order_by(i.id)))
+    q = select(i.id, i.title, i.amount, i.department, o.retailer).join(o, o.id == i.order_id).where(i.category_source.is_(None))
+    if orders is not None:
+        q = q.where(i.order_id.in_(orders or [""]))
+    todo = db.rows(conn.execute(q.order_by(i.id)))
     left = []
     for it in todo:
         cat = memory.get(item_key(it["title"]))
@@ -134,7 +140,7 @@ def _items_with_ai(conn, left: list[dict], caller, server: str, spend: set[str])
     examples = [{"title": r["title"][:80], "category": r["category"]} for r in conn.execute(
         select(RetailItem.title, RetailItem.category).where(RetailItem.category_source == "manual")
         .order_by(RetailItem.id.desc()).limit(40))]
-    names = " and ".join(sorted({NAMES.get(it["retailer"], it["retailer"]) for it in left}))
+    names = " and ".join(sorted({_shop_name(it["retailer"]) for it in left}))
     conn.commit()   # don't hold the database while the model thinks
     done = 0
     for start in range(0, len(left), AI_BATCH):
@@ -183,7 +189,7 @@ def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
     examples = [{"title": r["title"][:80], "category": r["category"]} for r in conn.execute(
         select(RetailItem.title, RetailItem.category).where(RetailItem.category_source == "manual")
         .order_by(RetailItem.id.desc()).limit(40))]
-    names = " and ".join(sorted({NAMES.get(it["retailer"], it["retailer"]) for it in items}))
+    names = " and ".join(sorted({_shop_name(it["retailer"]) for it in items}))
     model = categorize.ollama_model(conn)
     payload = [{"i": n, "item": ai_title(it["retailer"], it["title"])[:200], "price": round(it["amount"] or 0, 2),
                 **({"department": it["department"]} if it["department"] else {})} for n, it in enumerate(items[:AI_BATCH])]

@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import insert, or_, select
 
-from ..domain import categorize, merchants, networth, notify, portfolio, recurring, retail
+from ..domain import categorize, merchants, networth, notify, portfolio, receipts, recurring, retail
 from ..storage import db
 from .. import monitoring
 from ..providers import gmail, plaid, plaidbank, prices, realie, sfinvest, simplefin
@@ -79,6 +79,10 @@ def run_sync(ask_plaid: bool = False) -> dict:
                     retail.match_and_apply(conn)
                 except Exception:
                     monitoring.report()
+                try:   # online purchases' emailed receipts (a connected mailbox and an Ollama server), split by item
+                    receipts.run(conn)
+                except Exception:
+                    monitoring.report(values=False)   # what an error says may quote an email
                 if conn.execute(select(InvAccount.id).where(InvAccount.source == "simplefin")).fetchone():
                     try:
                         refresh_prices(conn)

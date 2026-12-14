@@ -157,6 +157,7 @@
         "tests/test_http_server.py",
         "tests/test_mcp.py",
         "tests/test_monitoring.py",
+        "tests/test_receipts.py",
         "tests/test_security.py",
         "tests/test_server.py",
         "tests/test_verify_fakes.py"

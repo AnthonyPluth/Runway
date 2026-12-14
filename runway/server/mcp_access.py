@@ -23,7 +23,8 @@ from sqlalchemy import select
 from ..storage import db
 from . import mcp_oauth
 from ..storage import settings_keys as sk
-from ..storage.models import Transaction
+from ..domain.retail.store import RECEIPT
+from ..storage.models import RetailItem, RetailOrder, Transaction
 
 # The GET /api/... pages an assistant may read (each also has to be a route in server/routes.py).
 READABLE = frozenset({
@@ -34,6 +35,10 @@ READABLE = frozenset({
 })
 # Readable pages with an id in the path (an order, with its items and their categories).
 READABLE_PATTERNS = ("/api/retail/orders/{id}",)
+# An emailed receipt's order and its items (domain/receipts.py) stay out of an assistant's reach, whatever its scope:
+# what was bought comes from your email. Its transaction's categories and split are read like any other's.
+RECEIPT_ORDER, RECEIPT_ITEM = "/api/retail/orders/{id}", "/api/retail/items/{id}"
+RECEIPT_REFUSED = "That order is an emailed receipt: assistants can't read or change its items. Open it in Runway itself."
 
 
 # The churning changes an assistant may make with churning:write while they're switched on: adding and changing,
@@ -157,6 +162,23 @@ def set_allow_all(conn, on: bool) -> None:
 def is_split(conn, tx_id: str) -> bool:
     row = conn.execute(select(Transaction.is_split).where(Transaction.id == tx_id)).fetchone()
     return bool(row and row["is_split"])
+
+
+def receipt(conn, pattern: str, args) -> bool:
+    """Whether a call reaches an emailed receipt's order or one of its items (under RECEIPT_ORDER or RECEIPT_ITEM)."""
+    if not args:
+        return False
+    if pattern == RECEIPT_ORDER or pattern.startswith(RECEIPT_ORDER + "/"):
+        order = args[0]
+    elif pattern == RECEIPT_ITEM or pattern.startswith(RECEIPT_ITEM + "/"):
+        try:
+            item = int(args[0])
+        except (TypeError, ValueError):
+            return False
+        order = conn.execute(select(RetailItem.order_id).where(RetailItem.id == item)).scalar()
+    else:
+        return False
+    return conn.execute(select(RetailOrder.retailer).where(RetailOrder.id == order)).scalar() == RECEIPT
 
 
 def switched_on(conn, scope: str) -> bool:

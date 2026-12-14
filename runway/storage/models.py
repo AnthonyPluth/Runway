@@ -567,6 +567,16 @@ class MailboxPending(Base):
     redirect_uri: Mapped[str]
 
 
+class ReceiptLookup(Base):
+    __table__ = schema.receipt_lookups
+    tx_id: Mapped[str]
+    tries: Mapped[int]
+    last_try: Mapped[str | None]
+    outcome: Mapped[str | None]
+    mailbox_id: Mapped[int | None]
+    message_id: Mapped[str | None]
+
+
 class AiLog(Base):
     __table__ = schema.ai_log
     id: Mapped[int]

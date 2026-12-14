@@ -597,6 +597,17 @@ mailbox_pending = Table(
     info={'doc': 'Gmail connections in progress at Google, single use, for 10 minutes'},
 )
 
+receipt_lookups = Table(
+    'receipt_lookups', metadata,
+    Column('tx_id', Text, primary_key=True, doc='the transaction whose emailed receipt Runway looked for'),
+    Column('tries', Integer, nullable=False, server_default=text('0'), doc='searches that found nothing: at most one a day, three in all'),
+    Column('last_try', Text, doc='the day of the last search (YYYY-MM-DD)'),
+    Column('outcome', Text, doc='null while it may be tried again | found | missed (the third try found nothing) | not_this (you said so)'),
+    Column('mailbox_id', Integer, doc='the mailbox the receipt was found in'),
+    Column('message_id', Text, doc="the receipt's Gmail message id: nothing else of the email is kept"),
+    info={'doc': 'looking for the emailed receipt of an online purchase in a connected Gmail mailbox'},
+)
+
 ai_log = Table(
     'ai_log', metadata,
     Column('id', Integer, primary_key=True, autoincrement=True),

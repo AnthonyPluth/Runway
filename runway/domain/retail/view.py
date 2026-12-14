@@ -10,7 +10,7 @@ from ...storage import db
 from ...storage import settings_keys as sk
 from ...storage.models import Account, RetailCharge, RetailItem, RetailOrder, Transaction
 from .match import unmatched_count
-from .store import NAMES, RETAILERS, RetailError
+from .store import NAMES, RECEIPT, RETAILERS, RetailError
 
 
 def _item_count():
@@ -20,7 +20,8 @@ def _item_count():
 
 
 def for_transactions(conn, tx_ids: list[str]) -> dict[str, dict]:
-    """{tx_id: {order_id, retailer, order_number, items}} for transactions that are store charges (or refunds)."""
+    """{tx_id: {order_id, retailer, order_number, items}} for transactions that are store charges (or refunds). An
+    emailed receipt isn't shown here yet: no page has its own wording for one, and a store's would be wrong."""
     if not tx_ids:
         return {}
     c, o = RetailCharge, RetailOrder
@@ -30,7 +31,7 @@ def for_transactions(conn, tx_ids: list[str]) -> dict[str, dict]:
         for r in conn.execute(
                 select(c.tx_id, c.id.label("charge_id"), o.id, o.retailer, o.order_number, o.channel,
                        _item_count().label("items"))
-                .join(o, o.id == c.order_id).where(c.tx_id.in_(chunk))):
+                .join(o, o.id == c.order_id).where(c.tx_id.in_(chunk), o.retailer != RECEIPT)):
             out[r["tx_id"]] = {"order_id": r["id"], "charge_id": r["charge_id"], "retailer": r["retailer"],
                                "order_number": r["order_number"], "channel": r["channel"], "items": r["items"]}
     return out
@@ -79,5 +80,5 @@ def status(conn) -> dict:
     out["recent"] = db.rows(conn.execute(
         select(o.id, o.retailer, o.order_number, o.channel, o.placed, o.total, o.details, _item_count().label("items"),
                charge_count().label("charges"), charge_count(c.tx_id.is_not(None)).label("matched"))
-        .order_by(func.coalesce(o.placed, "9999").desc(), o.id).limit(60)))
+        .where(o.retailer.in_(RETAILERS)).order_by(func.coalesce(o.placed, "9999").desc(), o.id).limit(60)))
     return out

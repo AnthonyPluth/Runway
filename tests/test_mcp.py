@@ -133,6 +133,47 @@ class PagesTests(RunwayServer):
                 conn.execute(delete(RetailItem).where(RetailItem.order_id == "costco|9"))
                 conn.execute(delete(RetailOrder).where(RetailOrder.id == "costco|9"))
 
+    def test_an_emailed_receipts_order_and_items_are_refused_and_a_stores_still_read(self):
+        receipt, shop, acct, tx = "receipt:msg-" + self.tag, "costco|" + self.tag, "mcp-acct-" + self.tag, "mcp-" + self.tag
+        with db.session() as conn:
+            conn.execute(insert(Account).values(id=acct, name="Card", kind="credit"))
+            conn.execute(insert(Transaction).values(id=tx, account_id=acct, posted="2026-09-20", amount=-30,
+                                                    payee="Fernhill Outfitters", category="Shopping"))
+            for oid, retailer in ((receipt, "receipt"), (shop, "costco")):
+                conn.execute(insert(RetailOrder).values(id=oid, retailer=retailer, order_number=oid.split(":")[-1].split("|")[-1],
+                                                        channel="email", placed="2026-09-20", total=30, details=1))
+                conn.execute(insert(RetailItem).values(order_id=oid, title="Trail socks " + self.tag, amount=10, quantity=1,
+                                                       category="Shopping", category_source="ai"))
+            item = conn.execute(select(RetailItem.id).where(RetailItem.order_id == receipt)).scalar()
+            from runway.domain import splits
+            splits.set_splits(conn, tx, [{"amount": -20, "category": "Shopping", "note": "Trail socks"},
+                                         {"amount": -10, "category": "Groceries", "note": "Trail mix"}])
+            mcp_access.set_allow_categorize(conn, True)
+            mcp_access.set_allow_all(conn, True)
+        try:
+            for path, body, access in ((f"retail/orders/receipt%3Amsg-{self.tag}", None, READ),
+                                       (f"retail/orders/receipt%3Amsg-{self.tag}/suggest", {}, ANY),
+                                       (f"retail/items/{item}", {"category": "Groceries", "remember": False}, CATEGORIZE),
+                                       (f"retail/items/{item}/restore", {"was": {}}, ANY)):
+                with self.subTest(path=path), self.assertRaisesRegex(mcp_server.ToolError, "emailed receipt"):
+                    mcp_http.local_fetch(path, {}, body, access)
+            with db.session() as conn:   # its item as it was
+                self.assertEqual(conn.execute(select(RetailItem.category_source).where(RetailItem.id == item)).scalar(), "ai")
+            order = mcp_http.local_fetch(f"retail/orders/costco%7C{self.tag}", {}, None, READ)   # a store's: read as before
+            self.assertEqual([i["title"] for i in order["items"]], ["Trail socks " + self.tag])
+            self.assertNotIn(receipt, json.dumps(mcp_http.local_fetch("retail", {}, None, READ)))
+            listed = mcp_http.local_fetch("transactions", {"search": "Fernhill"}, None, READ)    # its transaction: categories and split
+            got = next(t for t in listed["items"] if t["id"] == tx)
+            self.assertEqual(got["category"], "Shopping")
+            self.assertEqual(sorted(p["category"] for p in got["splits"]), ["Groceries", "Shopping"])
+        finally:
+            with db.session() as conn:
+                conn.execute(delete(TxSplit).where(TxSplit.tx_id == tx))
+                conn.execute(delete(Transaction).where(Transaction.id == tx))
+                conn.execute(delete(RetailItem).where(RetailItem.order_id.in_([receipt, shop])))
+                conn.execute(delete(RetailOrder).where(RetailOrder.id.in_([receipt, shop])))
+                conn.execute(delete(Account).where(Account.id == acct))
+
     def test_nothing_else_is_reachable(self):
         for path in ("state", "settings", "plaid/status", "backup", "retail/token", "push", "mcp-settings", "", "../accounts",
                      "accounts/x", "access/x"):

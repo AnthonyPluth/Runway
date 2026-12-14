@@ -132,6 +132,10 @@ def local_fetch(path: str, params: dict[str, Any], body: dict | None, access: mc
         with db.session() as conn:
             if mcp_access.is_split(conn, args[0]):
                 raise ToolError(mcp_access.SPLIT_REFUSED)
+    if pattern.startswith((mcp_access.RECEIPT_ORDER, mcp_access.RECEIPT_ITEM)):
+        with db.session() as conn:
+            if mcp_access.receipt(conn, pattern, args):
+                raise ToolError(mcp_access.RECEIPT_REFUSED)
     query = {k: [str(v)] for k, v in params.items() if v not in (None, "")}
     _current.user = None   # an assistant: no signed-in person
     try:

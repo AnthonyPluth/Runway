@@ -774,6 +774,32 @@ class MigrationTests(unittest.TestCase):
             with db.engine(self.path).begin() as c:
                 self.assertEqual(c.exec_driver_sql("SELECT key, value FROM settings ORDER BY key").fetchall(), [("retail_ai", "1")])
 
+    def test_0057_adds_receipt_lookups_one_per_transaction(self):
+        from alembic import command
+        db.init(self.path)
+        tables = lambda c: set(sa.inspect(c).get_table_names())
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0056")
+        with db.engine(self.path).begin() as c:
+            self.assertNotIn("receipt_lookups", tables(c))
+            c.exec_driver_sql("INSERT INTO accounts(id, name, kind) VALUES ('card', 'Card', 'credit')")
+            c.exec_driver_sql("INSERT INTO transactions(id, account_id, posted, amount, description) "
+                              "VALUES ('t1', 'card', '2026-09-20', -54.97, 'FERNHILL OUTFITTERS')")
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:
+            self.assertEqual([col["name"] for col in sa.inspect(c).get_columns("receipt_lookups")],
+                             ["tx_id", "tries", "last_try", "outcome", "mailbox_id", "message_id"])
+            c.exec_driver_sql("INSERT INTO receipt_lookups(tx_id) VALUES ('t1')")
+            self.assertEqual(c.exec_driver_sql("SELECT tx_id, tries, outcome FROM receipt_lookups").fetchall(), [("t1", 0, None)])
+        with self.assertRaises(sa.exc.IntegrityError), db.engine(self.path).begin() as c:   # one row per transaction
+            c.exec_driver_sql("INSERT INTO receipt_lookups(tx_id, tries) VALUES ('t1', 1)")
+        with db.engine(self.path).begin() as c:   # and back down: it goes, the transaction stays
+            command.downgrade(db.alembic_config(c), "0056")
+            self.assertNotIn("receipt_lookups", tables(c))
+            self.assertEqual(c.exec_driver_sql("SELECT id FROM transactions").fetchall(), [("t1",)])
+
     def test_0053_removes_the_browser_extensions_key_and_sign_in_notifications_and_keeps_the_rest(self):
         from alembic import command
         db.init(self.path)

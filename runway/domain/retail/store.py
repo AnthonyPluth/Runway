@@ -12,6 +12,9 @@ from ...storage.models import RetailCharge, RetailItem, RetailOrder
 
 RETAILERS = ("amazon", "target", "costco")
 NAMES = {"amazon": "Amazon", "target": "Target", "costco": "Costco"}
+# An emailed receipt for an online purchase (domain/receipts.py): kept as an order with this retailer, but not a store
+# (no import, no row in Settings, never matched to a transaction by `match`: it comes already paired with its one).
+RECEIPT = "receipt"
 FIRST_IMPORT_DAYS = 180      # how far back the first import reads
 OVERLAP_DAYS = 30            # later imports start this long before the last one (orders ship, charges post)
 MAX_ATTEMPTS = 3             # stop asking for an order's details page after this many that couldn't be read
