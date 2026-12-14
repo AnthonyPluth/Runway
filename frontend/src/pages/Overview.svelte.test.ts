@@ -203,10 +203,33 @@ describe("Overview", () => {
     expect(within(sheet).queryByText("Other adjustments")).not.toBeInTheDocument();   // the lines add up
     expect(row(/^Balance on Oct\s9$/)).toHaveTextContent("$2,550.00");
     expect(row(/^Lowest on the way/)).toHaveTextContent("$900.00");
-    expect(within(sheet).getByText(/Amex: not in the forecast until it has a paying account/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/Amex: not in the forecast until it has a statement\./)).toBeInTheDocument();
+    expect(within(sheet).getByRole("link", { name: "Enter one" })).toHaveAttribute("href", "#setup/accounts?account=amex");
+    expect(within(sheet).queryByText(/paying account/)).not.toBeInTheDocument();
     // every scheduled item, behind a disclosure
     await userEvent.click(within(sheet).getByText("See each scheduled item"));
     expect(within(sheet).getByText(/Visa statement/)).toHaveTextContent(/Visa statement\s*· estimate/);
+  });
+
+  it("names the cards the forecast leaves out: one without a paying account, or several without a statement", async () => {
+    serve(() => fc({ cards_without_payer: [{ id: "visa", name: "Visa" }] }));
+    render(Overview);
+    await openCounts();
+    let sheet = await screen.findByRole("dialog", { name: "What the forecast counts" });
+    expect(within(sheet).getByText(/Visa: not in the forecast until it has a paying account\./)).toBeInTheDocument();
+    expect(within(sheet).getByRole("link", { name: "Choose one" })).toHaveAttribute("href", "#setup/accounts");
+    expect(within(sheet).queryByText(/a statement/)).not.toBeInTheDocument();
+    cleanup();
+    serve(() => fc({
+      unlinked_cards: [{ id: "amex", name: "Amex" }, { id: "disc", name: "Discover" }] as OverviewData["unlinked_cards"],
+      cards_without_payer: [{ id: "visa", name: "Visa" }, { id: "mc", name: "Mastercard" }],
+    }));
+    render(Overview);
+    await openCounts();
+    sheet = await screen.findByRole("dialog", { name: "What the forecast counts" });
+    expect(within(sheet).getByText(/Amex, Discover: not in the forecast until each has a statement\./)).toBeInTheDocument();
+    expect(within(sheet).getByRole("link", { name: "Enter one" })).toHaveAttribute("href", "#setup/accounts");
+    expect(within(sheet).getByText(/Visa, Mastercard: not in the forecast until each has a paying account\./)).toBeInTheDocument();
   });
 
   it("says what the parts don't explain, so the lines still add up", async () => {
