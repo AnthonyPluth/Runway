@@ -4,9 +4,12 @@
 
   // An amount you can click to change. `save` gets the new (positive) number; the caller decides the sign. A dotted
   // underline says it can be changed, since a phone has no hover to show it.
-  let { amount, label, title, signed = false, class: className, save }: {
-    amount: number; label: string; title: string; signed?: boolean; class?: string; save: (value: number) => Promise<void>;
+  // `split` (the phone Overview's rows) writes the cents muted, or in the amount's own green for money in.
+  let { amount, label, title, signed = false, split = false, class: className, save }: {
+    amount: number; label: string; title: string; signed?: boolean; split?: boolean; class?: string; save: (value: number) => Promise<void>;
   } = $props();
+  const text = $derived(signed ? fmtSigned(amount) : fmt(amount));
+  const dot = $derived(text.lastIndexOf("."));
 
   let editing = $state(false);
   // A number input bound to `value` reads as null (not "") once it has been emptied.
@@ -31,6 +34,6 @@
 {:else}
   <button type="button" {title} onclick={start}
     class={cn("cursor-pointer rounded-md px-1 py-0.5 tabular-nums underline decoration-muted-foreground/60 decoration-dotted underline-offset-4 hover:bg-muted", signed && amount > 0 && "font-semibold text-good", className)}>
-    {signed ? fmtSigned(amount) : fmt(amount)}
+    {#if split && dot > 0}{text.slice(0, dot)}<span class={amount > 0 && signed ? "" : "text-muted-foreground"}>{text.slice(dot)}</span>{:else}{text}{/if}
   </button>
 {/if}

@@ -32,17 +32,17 @@ describe("syncStatus", () => {
 
   it("shows the time when the last good sync was today", () => {
     const r = syncStatus(s({ last_sync_ok: "2026-03-10T09:05:00" }));
-    expect(r.text).toBe("Up to date · 9:05 AM");
+    expect(r.text).toBe("Synced 9:05 AM");
     expect(r).toMatchObject({ tone: "", detail: "", href: "", title: "Last synced Mar 10, 9:05 AM" });
   });
 
   it("reads the sync's UTC offset, so the time is this browser's", () => {
-    expect(syncStatus(s({ last_sync_ok: "2026-03-10T13:05:00+00:00" })).text).toBe("Up to date · 9:05 AM");
-    expect(syncStatus(s({ last_sync_ok: "2026-03-10T08:05:00-06:00" })).text).toBe("Up to date · 10:05 AM");
+    expect(syncStatus(s({ last_sync_ok: "2026-03-10T13:05:00+00:00" })).text).toBe("Synced 9:05 AM");
+    expect(syncStatus(s({ last_sync_ok: "2026-03-10T08:05:00-06:00" })).text).toBe("Synced 10:05 AM");
   });
 
   it("shows the date when the last good sync was yesterday but still recent", () => {
-    expect(syncStatus(s({ last_sync_ok: "2026-03-09T18:00:00" }))).toMatchObject({ text: "Up to date · Mar 9", tone: "" });
+    expect(syncStatus(s({ last_sync_ok: "2026-03-09T18:00:00" }))).toMatchObject({ text: "Synced Mar 9", tone: "" });
   });
 
   it("calls a sync over a day old out as old, in amber", () => {

@@ -19,8 +19,9 @@
   // Overview's forecast settings: the account the forecast shows, how far it looks and the cushion under which it reads Tight. The account's name above the balance is the trigger, so switching account is one click away; anything
   // else can open it too (see forecastSheet.svelte.ts). Saved like Settings used to (POST /api/settings), then
   // Overview loads its figures again in place (`onchange`), so the sheet stays open.
-  let { label, onhorizon, onchange }: {
-    label: string; onhorizon?: (days: number) => void; onchange?: () => void;
+  // `phone` is the phone Overview's account picker: its names at 15px/500 in a 44px-tall button, cut off with an ellipsis.
+  let { label, onhorizon, onchange, phone = false }: {
+    label: string; onhorizon?: (days: number) => void; onchange?: () => void; phone?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -67,8 +68,10 @@
 
 <Sheet.Root bind:open={forecastSheet.open}>
   <Sheet.Trigger aria-label={`Forecast settings, ${label}`}
-    class="-mx-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[15px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-    {label}<ChevronDown class="size-4" aria-hidden="true" />
+    class={phone
+      ? "inline-flex h-11 min-w-0 cursor-pointer items-center gap-1 rounded-md text-[15px] font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      : "-mx-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[15px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"}>
+    {#if phone}<span class="truncate">{label}</span>{:else}{label}{/if}<ChevronDown class={phone ? "size-4 shrink-0" : "size-4"} aria-hidden="true" />
   </Sheet.Trigger>
   <Sheet.Content>
     <Sheet.Header>

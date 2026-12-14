@@ -13,7 +13,11 @@
   // that isn't paid in full, how much of it the forecast pays. The card's balance is under its name when it differs from
   // what's due. The statement itself is only in the amount's tooltip.
   // `onchanged` loads the forecast again after an amount due is corrected, in place.
-  let { cards, onchanged }: { cards: CardSummary[]; onchanged: () => void } = $props();
+  // `variant="phone"` (the phone Overview): 58px rows on a surface the caller draws, the card's name over a line that wraps
+  // ("Due Jun 22 · pays $X of $Y · min $Z · balance $B", or "Paid"), the amount due at the right with its cents muted. A
+  // due date is never amber there.
+  let { cards, variant = "", onchanged }: { cards: CardSummary[]; variant?: "" | "phone"; onchanged: () => void } = $props();
+  const phone = $derived(variant === "phone");
   // A card that owes nothing (owed_now is never below zero: a credit reads as $0), with nothing left to pay on its
   // statement, has nothing to say here. The rest in the order they're due: the soonest (or overdue) first, then the
   // ones already paid, by name.
@@ -46,6 +50,31 @@
   <p class="cell text-sm text-muted-foreground">Enter each card’s latest statement in <a class="font-medium text-foreground underline underline-offset-4" href="#setup/accounts">Settings → Accounts</a> (or link it through Plaid) to see what’s due and when.</p>
 {:else if !shown.length}
   <p class="cell text-sm text-muted-foreground">None of your cards owe anything right now.</p>
+{:else if phone}
+  {#each shown as c, i (c.id)}
+    {@const differs = Math.abs(c.owed_now - c.remaining) >= 0.005}
+    <div class={["flex min-h-[58px] items-center gap-3 px-3 py-2", i > 0 && "border-t border-border"]}>
+      <div class="min-w-0 flex-1">
+        <div class="truncate text-[15px] leading-[18px]">{c.name}</div>
+        <div class="text-[13px] leading-[18px] text-muted-foreground tabular-nums">
+          {#if c.remaining > 0}
+            Due {fmtDate(c.due_date)}
+            {#if c.pay_mode && c.pay_mode !== "full"}
+              · <span title={(c.carried ?? 0) < 0 ? `The extra ${fmt(-(c.carried ?? 0))} comes off the next statement` : `The rest, ${fmt(c.carried ?? 0)}, carries into the next statement`}>{nb(`pays ${fmt(c.payment ?? 0)} of ${fmt(c.remaining)}`)}</span>
+            {/if}{#if c.minimum_payment} · {nb(`min ${fmt(c.minimum_payment)}`)}{/if}
+          {:else}<span class="text-good">Paid</span>{/if}
+          {#if differs} · {nb(`balance ${fmt(c.owed_now)}`)}{/if}
+        </div>
+      </div>
+      {#if c.statement_set}
+        <span class="shrink-0 text-[13px] text-muted-foreground" title={`Entered by you · the bank’s statement leaves ${fmt(bankDue(c))} due`}>set</span>
+        <Button variant="link" size="sm" class="h-11 min-w-11 shrink-0 px-1 text-[13px]" title={`Go back to the amount due on the bank's statement (${fmt(bankDue(c))})`} onclick={() => reset(c)}>reset</Button>
+      {/if}
+      <span class="shrink-0 text-[15px] font-medium tabular-nums">
+        <AmountEdit amount={c.remaining} split label="Amount due" title={dueTitle(c)} class="flex h-11 min-w-11 items-center justify-end font-medium" save={(v) => setDue(c, v)} />
+      </span>
+    </div>
+  {/each}
 {:else}
   {#each shown as c (c.id)}
     {@const soon = (c.payment ?? c.remaining) > 0 && (parseDate(c.due_date).getTime() - today.getTime()) / 864e5 <= 7}

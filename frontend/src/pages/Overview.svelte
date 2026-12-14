@@ -17,6 +17,7 @@
   import CardsTable from "$lib/components/overview/CardsTable.svelte";
   import EventsList from "$lib/components/overview/EventsList.svelte";
   import BalanceCard from "$lib/components/overview/BalanceCard.svelte";
+  import PhoneOverview from "$lib/components/overview/PhoneOverview.svelte";
   import SummaryTiles from "$lib/components/overview/SummaryTiles.svelte";
   import { comingUp } from "$lib/components/overview/comingUp";
   import { setupReview } from "$lib/components/overview/forecastSheet.svelte";
@@ -25,6 +26,7 @@
   import { monthSpend } from "$lib/components/overview/monthSpend.svelte";
   import { Button } from "$lib/components/ui/button";
   import { parseDate } from "$lib/format";
+  import { viewport } from "$lib/phone.svelte";
   import { syncDot, syncStatus } from "$lib/nav.svelte";
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
@@ -139,6 +141,9 @@
     </div>
   {:else if !shown}
     <div class="space-y-4" aria-busy="true"><div class="h-24 w-72 animate-pulse motion-reduce:animate-none rounded-2xl bg-card"></div><div class="h-64 animate-pulse motion-reduce:animate-none rounded-2xl bg-card"></div></div>
+  {:else if viewport.phone}
+    <PhoneOverview fc={shown.fc} {days} shownDays={shown.days} {requested} {failed} spend={spend!} {dismissed} {setDays} onchange={refresh}
+      retry={() => { const d = failed!.days; picked = d !== shown!.days; load(d); }} />
   {:else}
     {@const fc = shown.fc}
     {@const gone = new Set(dismissed)}

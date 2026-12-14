@@ -7,7 +7,7 @@ vi.mock("$lib/api", async (orig) => ({ ...(await orig()), api: vi.fn(), newPage:
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 import { api } from "$lib/api";
-import { app, route } from "$lib/app.svelte";
+import { app, overviewMemory, route } from "$lib/app.svelte";
 import { viewport } from "$lib/phone.svelte";
 import { forecastSheet, setupReview } from "$lib/components/overview/forecastSheet.svelte";
 import type { Overview as OverviewData } from "$lib/types";
@@ -380,23 +380,40 @@ describe("Overview", () => {
 describe("Overview on a phone", () => {
   afterEach(() => { cleanup(); viewport.phone = false; });
 
-  it("links the no-account alert to the forecast settings", async () => {
+  it("shows the count of what needs attention as a link to Needs attention, and no chip at zero", async () => {
     viewport.phone = true;
-    serve(() => fc({ accounts: [], total: [], events: [] }));
+    app.state = { ...app.state!, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: true } };
+    serve(() => fc({ warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" }] }));
+    const { unmount } = render(Overview);
+    expect(await screen.findByRole("link", { name: "1 thing needs attention" })).toHaveAttribute("href", "#overview/attention");
+    unmount();
+    serve(() => fc());
     render(Overview);
-    expect(await screen.findByRole("link", { name: /No account to forecast/ })).toHaveAttribute("href", "/#overview?forecast");
-    expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
+    expect(screen.queryByRole("link", { name: /need.* attention/ })).not.toBeInTheDocument();
   });
 
-  it("links alerts to their Settings fix", async () => {
+  it("gives a row to what leaves a card out of the forecast, and none to a payment that is only left out", async () => {
     viewport.phone = true;
-    serve(() => fc({ warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" },
+    serve(() => fc({ warning_links: [
+      { text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts", forecast: true, headline: "Visa isn’t in the forecast", why: "It has no paying account" },
       { text: "2 payments over $1,000 aren’t in the forecast.", href: "#recurring" }] }));
     render(Overview);
-    expect(await screen.findByRole("link", { name: /Visa: choose which account/ })).toHaveAttribute("href", "/#setup/accounts");
-    await userEvent.click(screen.getByRole("button", { name: "+1 more" }));
-    expect(screen.getByRole("link", { name: /2 payments over/ })).toHaveAttribute("href", "/#recurring");
-    expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
+    const row = await screen.findByRole("link", { name: /Visa isn’t in the forecast/ });
+    expect(row).toHaveAttribute("href", "/#setup/accounts");
+    expect(row).toHaveTextContent("It has no paying account");
+    expect(screen.queryByRole("link", { name: /2 payments over/ })).not.toBeInTheDocument();
+  });
+
+  it("has no Budgets, no setup checklist and no dismiss buttons", async () => {
+    viewport.phone = true;
+    app.state = { ...app.state!, setup: { bank: true, primary: true, recurring: false, budgets: false, dismissed: false } };
+    serve(() => fc(alerts()));
+    render(Overview);
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
+    expect(screen.queryByRole("heading", { name: "Budgets" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Finish setting up")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Dismiss / })).not.toBeInTheDocument();
   });
 
   it("opens the forecast settings sheet from the account name", async () => {
@@ -407,24 +424,33 @@ describe("Overview on a phone", () => {
     expect(await screen.findByLabelText("Default forecast length (days)")).toBeInTheDocument();
   });
 
-  it("shows the setup checklist while steps are left", async () => {
+  it("changes the length from the range picker, posting nothing", async () => {
     viewport.phone = true;
-    app.state = { ...app.state!, setup: { bank: true, primary: true, recurring: false, budgets: false, dismissed: false } };
+    overviewMemory.horizon = null; overviewMemory.last = null;
     serve(() => fc());
     render(Overview);
-    expect(await screen.findByText("Finish setting up")).toBeInTheDocument();
+    const pick = await screen.findByRole("combobox", { name: "Forecast range" });
+    expect(pick).toHaveValue("90");
+    vi.mocked(api).mockClear();
+    await userEvent.selectOptions(pick, "180");
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/overview?days=180"));
+    expect(vi.mocked(api).mock.calls.filter((c) => (c[1] as { method?: string } | undefined)?.method)).toHaveLength(0);
   });
 
-  it("ends setup in a review of the forecast once all four steps are done, and Finish setup puts it away", async () => {
+  it("opens What the forecast counts from the info button", async () => {
     viewport.phone = true;
     serve(() => fc());
     render(Overview);
-    await userEvent.click(await screen.findByRole("button", { name: "Review your forecast" }));
-    expect(await screen.findByRole("heading", { name: "Review your forecast" })).toBeInTheDocument();
-    expect(screen.getByText("No income scheduled")).toBeInTheDocument();
-    expect(screen.getByText("Rent, Oct 1 · $100.00")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Finish setup" }));
-    expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { setup_dismissed: true } });
+    await openCounts();
+    expect(await screen.findByRole("heading", { name: "What the forecast counts" })).toBeInTheDocument();
+  });
+
+  it("says On track, Tight or Heads up with the amount and when", async () => {
+    viewport.phone = true;
+    serve(() => fc({ low: { date: "2026-10-01", balance: 300 }, total: [1000, 300] }));
+    render(Overview);
+    expect(await screen.findByText("Tight")).toBeInTheDocument();
+    expect(screen.getByText(/gets down to \$300 tomorrow/)).toBeInTheDocument();
   });
 
   it("welcomes a phone with the checklist before a bank is connected", async () => {

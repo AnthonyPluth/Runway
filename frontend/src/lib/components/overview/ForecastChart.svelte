@@ -1,19 +1,25 @@
 <script lang="ts">
-  import { fmt, fmt0, fmtDate, fmtSigned, fmtDow, parseDate } from "$lib/format";
+  import { app } from "$lib/app.svelte";
+  import { fmt, fmt0, fmtDate, fmtSigned, fmtDow, parseDate, shortMoney } from "$lib/format";
   import YAxis from "../YAxis.svelte";
   import { niceTicks, sideways, xScale, yScale } from "$lib/chart";
   import type { ForecastEvent, Overview } from "$lib/types";
+  import { DEFAULT_CUSHION, forecastStatus } from "./status";
 
   // The projected balance, day by day: what each day brings (hover or drag for a day's readout). The chart is one
   // focus stop, like a slider: the arrow keys step the readout a day (a tenth of the chart with Shift), Home and End go
   // to the first and last day, Escape puts it away, and L puts it on the lowest day.
   // `compact` is the Overview card's version: about 120px tall, the value axis kept and the last day's balance written
   // at the line's end.
-  let { fc, compact = false }: { fc: Overview; compact?: boolean } = $props();
+  // `variant="phone"` is the phone Overview's: 150px of plot and 23px of month labels across the whole width, no value axis
+  // (at most two gridlines, labelled at their left edge), the balance drawn in steps, a ring on the lowest point, and no
+  // event ticks or end label. The slider, its keys and its readout are the same.
+  let { fc, compact = false, variant = "" }: { fc: Overview; compact?: boolean; variant?: "" | "phone" } = $props();
 
+  const phone = $derived(variant === "phone");
   let width = $state(0);
-  const H = $derived(compact ? 120 : 280);
-  const m = $derived(compact ? { top: 20, right: 8, bottom: 22, left: 52 } : { top: 30, right: 8, bottom: 28, left: 52 });
+  const H = $derived(phone ? 173 : compact ? 120 : 280);
+  const m = $derived(phone ? { top: 0, right: 0, bottom: 23, left: 0 } : compact ? { top: 20, right: 8, bottom: 22, left: 52 } : { top: 30, right: 8, bottom: 28, left: 52 });
   const W = $derived(Math.max(320, width));
   const iw = $derived(W - m.left - m.right), ih = $derived(H - m.top - m.bottom);
   const series = $derived(fc.total);
@@ -29,17 +35,29 @@
   const inView = (i: number) => i >= v0 && i <= v1;
   const shown = (vals: number[]) => vals.slice(v0, v1 + 1);
 
-  const ticks = $derived.by(() => {
-    // The axis always starts at $0, so the line's height is the balance; it only goes lower to show
-    // a balance that dips below zero.
-    const lo = Math.min(0, ...shown(series)), hi = Math.max(0, ...shown(series));
-    return niceTicks(lo, hi);
-  });
+  // The axis always starts at $0, so the line's height is the balance; it only goes lower to show
+  // a balance that dips below zero.
+  const lo = $derived(Math.min(0, ...shown(series))), hi = $derived(Math.max(0, ...shown(series)));
+  const ticks = $derived(niceTicks(lo, hi));
   const scale = $derived(yScale(ticks, m.top, ih));
-  const y0 = $derived(scale.y0), y1 = $derived(scale.y1);
+  // The phone's scale runs from $0 (or the lowest balance) to the highest balance, which sits 8px under the plot's top.
+  const TOP_GAP = 8;
+  const y0 = $derived(phone ? lo : scale.y0), y1 = $derived(phone ? hi : scale.y1);
   const x = (i: number) => xScale(v0, v1, m.left, iw)(i);
-  const y = (v: number) => scale.y(v);
+  const y = (v: number) => (phone ? m.top + TOP_GAP + (1 - (v - lo) / (hi - lo || 1)) * (ih - TOP_GAP) : scale.y(v));
   const path = (vals: number[]) => shown(vals).map((v, k) => `${x(v0 + k).toFixed(1)},${y(v).toFixed(1)}`).join(" L");
+  // Flat, then straight up or down on the day the balance changes.
+  const stepPath = $derived.by(() => {
+    const vals = shown(series);
+    let d = `M${x(v0).toFixed(1)},${y(vals[0]).toFixed(1)}`;
+    for (let k = 1; k < vals.length; k++)
+      if (vals[k] !== vals[k - 1]) d += ` H${x(v0 + k).toFixed(1)} V${y(vals[k]).toFixed(1)}`;
+    return `${d} H${x(v1).toFixed(1)}`;
+  });
+  // At most two gridlines, at round values inside the range ($0 is the baseline).
+  const grid = $derived(phone ? niceTicks(lo, hi, 3).filter((t) => t !== 0 && t >= lo && t <= hi).slice(0, 2) : []);
+  const status = $derived(forecastStatus(fc.low, app.state?.forecast_cushion ?? DEFAULT_CUSHION));
+  const lowRing = $derived(status === "heads-up" ? "var(--destructive)" : status === "tight" ? "var(--warning)" : "var(--muted-foreground)");
 
   const eventsByDate = $derived.by(() => {
     const by: Record<string, ForecastEvent[]> = {};
@@ -143,14 +161,34 @@
   {#if !n}
     <p class="py-6 text-center text-sm text-muted-foreground">No cash accounts in the forecast yet.</p>
   {:else}
-    <svg bind:this={svgEl} viewBox={`0 0 ${W} ${H}`} class="block w-full rounded-md text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
+    <svg bind:this={svgEl} viewBox={`0 0 ${W} ${H}`} class={["block w-full rounded-md text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-ring", phone && "overflow-visible"]}
       role="slider" tabindex="0" aria-label={summary} aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={at}
       aria-valuetext={spoken(at)} aria-keyshortcuts="L" onkeydown={key} onfocus={focused} onblur={() => (pointed = null)} data-testid="forecast-chart">
       <defs>
         <linearGradient id="fc-area" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stop-color="var(--chart-1)" stop-opacity="0.22" /><stop offset="1" stop-color="var(--chart-1)" stop-opacity="0" />
+          <stop offset="0" stop-color="var(--chart-1)" stop-opacity={phone ? 0.2 : 0.22} /><stop offset="1" stop-color="var(--chart-1)" stop-opacity="0" />
         </linearGradient>
       </defs>
+      {#if phone}
+        {#each grid as t (t)}
+          <line x1="0" x2={W} y1={y(t)} y2={y(t)} stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
+          <text x="0" y={y(t) - 5} fill="var(--muted-foreground)" font-size="11">{shortMoney(t)}</text>
+        {/each}
+        <!-- The first of each month, left-aligned under its day; a label that would run off the edge ends at it. -->
+        {#each months as ml (ml.i)}
+          <text x={x(ml.i)} y={H - 6} text-anchor={x(ml.i) > W - 40 ? "end" : "start"} fill="var(--muted-foreground)" font-size="11">{ml.label}</text>
+        {/each}
+        {#if lo < 0}
+          <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--destructive)" stroke-dasharray="3 3" opacity="0.6" />
+        {:else}
+          <line x1="0" x2={W} y1={m.top + ih} y2={m.top + ih} stroke="var(--muted-foreground)" stroke-width="1" opacity="0.4" shape-rendering="crispEdges" />
+        {/if}
+        <path d={`${stepPath} V${y(lo)} H${x(v0)} Z`} fill="url(#fc-area)" />
+        <path d={stepPath} fill="none" stroke="var(--chart-1)" stroke-width="2" stroke-linejoin="round" />
+        {#if fc.low && lowAt < n}
+          <circle cx={x(lowAt)} cy={y(series[lowAt])} r="4.5" fill="var(--background)" stroke={lowRing} stroke-width="2" data-low />
+        {/if}
+      {:else}
       <YAxis {ticks} {y} left={m.left} right={W - m.right} />
       {#each months as ml (ml.i)}
         <text x={x(ml.i)} y={H - (compact ? 4 : 8)} text-anchor={ml.i === 0 ? "start" : "middle"} fill="var(--muted-foreground)">{ml.label}</text>
@@ -161,7 +199,8 @@
       {/each}
       <path d={`M${path(series)} L${x(v1)},${y(y0)} L${x(v0)},${y(y0)} Z`} fill="url(#fc-area)" />
       <path d={`M${path(series)}`} fill="none" stroke="var(--chart-1)" stroke-width="2.2" stroke-linejoin="round" />
-      {#if compact}
+      {/if}
+      {#if compact && !phone}
         <text x={x(v1)} y={Math.max(11, y(series[v1]) - 8)} text-anchor="end" fill="var(--foreground)" font-weight="600" data-end>{fmt0(series[v1])}</text>
       {/if}
       {#if hover != null}

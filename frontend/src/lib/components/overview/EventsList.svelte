@@ -15,6 +15,7 @@
   import { toast } from "svelte-sonner";
   import EstimateBreakdown from "./EstimateBreakdown.svelte";
   import { estimateTitle } from "./estimate";
+  import type { ForecastStatus } from "./status";
   import { act, actGet } from "$lib/act";
 
   // What's coming up. Click an amount to change just that one occurrence; a recurring item's name opens it in Recurring, to
@@ -28,12 +29,18 @@
   // `compact` (Overview): a row an item, each with its date on a tile where the logo would be and its category and account
   // on a line under the name; no day headings, and the balance after an item is its amount's tooltip. "Show all" is the
   // caller's to offer (Overview's "Full schedule").
-  let { events, limit = 8, accounts = false, marked = false, quiet = false, compact = false, all = $bindable(false), onchanged }: {
+  // `variant="phone"` (the phone Overview) is a list of one-line rows on a surface the caller draws: the date, the name, then
+  // "late", "rest", "edited" and "skipped" as words, the amount with its cents muted. A second line says "Lowest point"
+  // (`lowEvent` is the outflow on the lowest day, `lowTone` the colour of the chart's marker), an annual fee, or the
+  // account (with `accounts`). It lists the first `limit` and never expands: the caller links to the full schedule.
+  let { events, limit = 8, accounts = false, marked = false, quiet = false, compact = false, variant = "", lowEvent = null, lowTone = null, all = $bindable(false), onchanged }: {
     events: (ForecastEvent & { late_from?: string | null })[];
-    limit?: number; accounts?: boolean; marked?: boolean; quiet?: boolean; compact?: boolean; all?: boolean; onchanged: () => void;
+    limit?: number; accounts?: boolean; marked?: boolean; quiet?: boolean; compact?: boolean; variant?: "" | "phone";
+    lowEvent?: ForecastEvent | null; lowTone?: ForecastStatus | null; all?: boolean; onchanged: () => void;
   } = $props();
+  const phone = $derived(variant === "phone");
   const todayIso = isoDay();
-  const shown = $derived(all ? events : events.slice(0, limit));
+  const shown = $derived(all && !phone ? events : events.slice(0, limit));
   // Estimated statements whose breakdown is open under the row (by the row's id): its asterisk toggles it.
   let explained = $state<Record<string, boolean>>({});
   const uid = $props.id();
@@ -105,6 +112,71 @@
   }
 </script>
 
+{#snippet phoneRow(e: ForecastEvent & { late_from?: string | null }, first: boolean, rid: string, open: boolean, clickable: boolean, after: { amount: number } | undefined)}
+  {@const fee = e.kind === "fee"}
+  {@const isLow = !!lowEvent && e === lowEvent}
+  {@const account = accounts && !!e.account && !fee}
+  {@const second = fee || isLow || account}
+  <div class={["relative flex flex-wrap items-center gap-x-3 px-3", second ? "min-h-[58px]" : "min-h-[46px]", !first && "border-t border-border"]} data-projected={marked || undefined}>
+    <time class="w-12 shrink-0 text-[13px] text-muted-foreground" datetime={e.date} title={fmtDow(e.date)}>
+      <span class="sr-only">{e.date === todayIso ? "Today" : fmtDow(e.date)}</span><span aria-hidden="true">{fmtDate(e.date)}</span>
+    </time>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (a button only when `clickable`) -->
+    <div class={["min-w-0 flex-1 py-2", clickable && "cursor-pointer"]}
+      role={clickable ? "button" : undefined} tabindex={clickable ? 0 : undefined}
+      aria-expanded={clickable ? open : undefined} aria-controls={clickable ? `${uid}-${rid}` : undefined}
+      onclick={clickable ? () => toggle(rid) : undefined} onkeydown={clickable ? (ev) => onKey(ev, rid) : undefined}>
+      <div class="flex items-baseline gap-2 text-[15px] leading-[18px]">
+        {#if e.recurring_id}
+          <a class="-my-[13px] flex min-h-11 min-w-11 items-center truncate focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" href={`#recurring?item=${e.recurring_id}`} title="Open in Recurring"><span class="truncate">{e.name}</span></a>
+        {:else}<span class="truncate">{e.name}</span>{/if}
+        {#if e.paid_so_far}<span class="shrink-0 text-[13px] text-muted-foreground" title={`${fmt(Math.abs(e.paid_so_far))} has ${e.amount > 0 ? "come in" : "gone out"} already; this is the rest`}>rest</span>{/if}
+        {#if e.late_from}<span class="shrink-0 text-[13px] text-warning" title={`Was due ${e.late_from} and ${e.paid_so_far ? "the rest " : ""}hasn't shown up yet`}>late</span>{/if}
+        {#if e.overridden}<span class="shrink-0 text-[13px] text-muted-foreground" title={`Usually ${fmt(e.original_amount)}`}>{e.recurring_id && Math.abs(e.amount) < 0.005 ? "skipped" : "edited"}</span>{/if}
+      </div>
+      {#if second}
+        <div class="flex items-center gap-x-1.5 text-[13px] leading-[18px] text-muted-foreground">
+          {#if fee}
+            <span class="truncate" title="Charged to the card: it's paid with the card's statement, so it's in that payment rather than taken out of your balance on its own">
+              {#if !e.account}card not linked to an account, so not in the forecast
+              {:else if e.paid_on}on {e.account}, paid with its {fmtDate(e.paid_on)} payment
+              {:else}on {e.account}; its payment isn’t in the forecast{/if}
+            </span>
+          {:else}
+            {#if isLow}
+              <span class="size-1.5 shrink-0 rounded-full" style:background={lowTone === "heads-up" ? "var(--destructive)" : lowTone === "tight" ? "var(--warning)" : "var(--muted-foreground)"} aria-hidden="true"></span><span class="shrink-0">Lowest point</span>
+            {/if}
+            {#if account}<span class="truncate">{isLow ? "· " : ""}{e.account}</span>{/if}
+          {/if}
+        </div>
+      {/if}
+    </div>
+    {#if e.overridden}
+      <Button variant="link" size="sm" class="h-11 min-w-11 shrink-0 px-1 text-[13px]" title="Go back to the usual amount" onclick={() => reset(e)}>reset</Button>
+    {/if}
+    <div class={["relative flex shrink-0 items-baseline text-[15px] font-medium tabular-nums", e.amount > 0 && "text-good"]}
+      title={after ? `Balance after: ${fmt(after.amount)}` : undefined}>
+      {#if e.key}<AmountEdit amount={e.amount} signed split label="Amount" title="Change this amount for this date only" class="flex h-11 min-w-11 items-center justify-end font-medium" save={(v) => change(e, v)} />
+      {:else}<span class="py-3">{@render split(fmtSigned(e.amount), e.amount > 0)}</span>{/if}
+      {#if e.estimated && !e.overridden}
+        {#if e.estimate}{@const est = e.estimate}<button type="button"
+          class="absolute top-1/2 left-full ml-0.5 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-start pl-0.5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label="What this estimate is made of" aria-expanded={open} aria-controls={`${uid}-${rid}`}
+          title={estimateTitle(est)} onclick={() => toggle(rid)}>*</button>{:else}<span class="absolute top-1/2 left-full ml-0.5 -translate-y-1/2 cursor-help text-muted-foreground" role="img" aria-label="estimate" title={`Estimate: ${e.kind !== "card" ? "based on recent payments"
+            : "the statement hasn't closed yet; what's on the card so far, plus your budgets paid with it and its recurring charges"}`}>*</span>{/if}
+      {/if}
+    </div>
+    {#if open && e.estimate}
+      <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class="-mt-1 mb-2 basis-full pl-[60px]" />
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet split(text: string, money: boolean)}
+  {@const dot = text.lastIndexOf(".")}
+  {#if dot > 0}{text.slice(0, dot)}<span class={money ? "" : "text-muted-foreground"}>{text.slice(dot)}</span>{:else}{text}{/if}
+{/snippet}
+
 <!-- Rows of a grouped list (the caller puts them in a Group). -->
 {#if !events.length}
   <p class="cell text-sm text-muted-foreground">Nothing scheduled. Add paychecks and bills on&nbsp;<a class="font-medium text-primary" href="#recurring">Recurring</a>.</p>
@@ -112,7 +184,7 @@
   {#each days as d (d.date)}
   <!-- One block a day: the group's hairlines fall between days, not between a day's items. -->
   <div data-day={d.date}>
-  {#if !compact}<div class="px-4 pt-2.5 pb-1 text-[13px] font-medium text-muted-foreground" role="heading" aria-level="3">{fmtDow(d.date)}</div>{/if}
+  {#if !compact && !phone}<div class="px-4 pt-2.5 pb-1 text-[13px] font-medium text-muted-foreground" role="heading" aria-level="3">{fmtDow(d.date)}</div>{/if}
   {#each d.rows as { e, i }, n (e.key ?? `${e.date}-${e.name}-${i}`)}
     {@const bank = e.kind === "card" && e.card_id ? app.state?.brands?.[e.card_id] : undefined}
     {@const rid = e.key ?? `${e.date}-${e.name}-${i}`}
@@ -120,10 +192,11 @@
     <!-- A statement estimate's breakdown also opens from the row's text, not only its asterisk (a recurring item's name is a
          link, so that one keeps the asterisk alone). -->
     {@const clickable = !!(e.estimate && !e.overridden && !e.recurring_id)}
-    {@const after = compact ? d.balances.find((x) => x.after === e) : undefined}
+    {@const after = compact || phone ? d.balances.find((x) => x.after === e) : undefined}
     <!-- An estimate's breakdown, opened, takes a line of its own under the name (the icon and amount stay with the name). -->
     <!-- On a phone the row is the same height as a Recent transaction's (the .cell default), so the day's projected balance
          isn't shown there; from sm up the rows are tighter and the balance is the day's line below. -->
+    {#if phone}{@render phoneRow(e, i === 0, rid, open, clickable, after)}{:else}
     <div class={["cell flex-wrap", compact ? ["py-3", n > 0 && "relative before:pointer-events-none before:absolute before:top-0 before:right-0 before:left-(--inset) before:border-t-[0.5px] before:border-border before:content-['']"] : "sm:min-h-12 sm:py-2", open && "items-start"]} data-projected={marked || undefined}>
       {#if compact}
         <!-- The date where a logo would be: the month over the day. -->
@@ -197,8 +270,9 @@
         <EstimateBreakdown estimate={e.estimate} id={`${uid}-${rid}`} class={compact ? "-mt-1 basis-full pl-14" : "-mt-2 basis-full pl-11"} />
       {/if}
     </div>
+    {/if}
   {/each}
-  {#each compact ? [] : d.balances as b, k (k)}
+  {#each compact || phone ? [] : d.balances as b, k (k)}
     <div class="flex flex-wrap justify-end gap-x-1.5 px-4 pt-0.5 pb-3 max-sm:hidden text-[13px] text-muted-foreground tabular-nums">
       {#if accounts && b.account}<span class="truncate">{b.account} ·</span>{/if}
       <span class={b.amount < 0 ? "font-medium text-destructive" : ""}>projected balance {fmt(b.amount)}</span>
@@ -206,12 +280,12 @@
   {/each}
   </div>
   {/each}
-  {#if events.length > shown.length && !compact}
+  {#if events.length > shown.length && !compact && !phone}
     <button type="button" class="cell justify-between text-[15px] text-primary" onclick={() => (all = true)}>
       Show all {events.length}<ChevronRight class="size-4 text-muted-foreground" aria-hidden="true" />
     </button>
   {/if}
-  {#if all && events.length > limit}
+  {#if all && events.length > limit && !phone}
     <button type="button" class="cell justify-between text-[15px] text-primary" onclick={() => (all = false)}>
       Show fewer<ChevronUp class="size-4 text-muted-foreground" aria-hidden="true" />
     </button>

@@ -7,6 +7,7 @@ vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 
 import { api } from "$lib/api";
+import { route } from "$lib/app.svelte";
 import { txFilters } from "$lib/filters.svelte";
 import { viewport } from "$lib/phone.svelte";
 import { tx } from "../test/fixtures";
@@ -252,5 +253,48 @@ describe("Transactions on a phone: the review bar", () => {
     render(Transactions);
     await screen.findByText("Zulu");
     expect(bar()).toBeNull();
+  });
+});
+
+describe("Transactions opened from the Overview's Full schedule", () => {
+  afterEach(() => { route.query = ""; });
+
+  it("opens on Scheduled with no filter set for #transactions?view=scheduled, and on Posted for #transactions", async () => {
+    open();
+    txFilters.transactions.q = "left over from last time";
+    route.query = "view=scheduled";
+    const { unmount } = render(Transactions);
+    expect(await screen.findByRole("tab", { name: "Scheduled" })).toHaveAttribute("aria-selected", "true");
+    expect(txFilters.transactions.q).toBe("");
+    unmount();
+    route.query = "";
+    render(Transactions);
+    expect(await screen.findByRole("tab", { name: "Posted" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  const overviewDays = () => vi.mocked(api).mock.calls.map(([path]) => String(path)).filter((p) => p.startsWith("/api/overview")).map((p) => p.split("days=")[1]);
+
+  it("asks for the forecast length the Overview showed, when the address carries one", async () => {
+    open();
+    route.query = "view=scheduled&days=180";
+    render(Transactions);
+    await screen.findByRole("tab", { name: "Scheduled" });
+    expect(overviewDays()).toEqual(["180"]);
+  });
+
+  it.each(["abc", "0", "-5", "9.5", "99999", ""])("ignores days=%s and uses the app's own length", async (days) => {
+    open();
+    route.query = `view=scheduled&days=${days}`;
+    render(Transactions);
+    await screen.findByRole("tab", { name: "Scheduled" });
+    expect(overviewDays()).toEqual(["90"]);
+  });
+
+  it("still opens on Scheduled with view=scheduled alone", async () => {
+    open();
+    route.query = "view=scheduled";
+    render(Transactions);
+    expect(await screen.findByRole("tab", { name: "Scheduled" })).toHaveAttribute("aria-selected", "true");
+    expect(overviewDays()).toEqual(["90"]);
   });
 });

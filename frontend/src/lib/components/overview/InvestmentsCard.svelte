@@ -7,13 +7,16 @@
   import type { Quote } from "$lib/components/investments/types";
   import { Button } from "$lib/components/ui/button";
   import { fmt0 } from "$lib/format";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { cn } from "$lib/utils";
   import { applyLive } from "./investmentsCard";
 
   // The Overview's Investments tile: the total, today's change, the last month's trend and the biggest movers. The
   // whole card opens Investments. If it can't load it says so rather than show figures that may be old; with no
   // investment accounts there is no card.
-  let { class: className }: { class?: string } = $props();
+  // `variant="phone"` is the closing list's row: the total, and under "Investments" today's change in dollars (no percentage,
+  // trend or movers). Live prices still re-price it.
+  let { class: className, variant = "" }: { class?: string; variant?: "" | "phone" } = $props();
   let base = $state.raw<InvestmentsSummary | null>(null);
   let shown = $state.raw<InvestmentsSummary | null>(null);
   let failed = $state(false);
@@ -51,7 +54,27 @@
   const trendUp = $derived((s?.trend.at(-1) ?? 0) >= (s?.trend[0] ?? 0));
 </script>
 
-{#if failed}
+{#if variant === "phone"}
+  {#if failed}
+    <li class="flex min-h-[58px] items-center gap-3 px-3" data-testid="investments-card">
+      <span class="min-w-0 flex-1 text-[15px]">Investments</span>
+      <button type="button" class="h-11 min-w-11 shrink-0 rounded-md px-1 text-[13px] font-medium text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" onclick={load}>Couldn’t load · Try again</button>
+    </li>
+  {:else if s && !s.empty}
+    <li data-testid="investments-card">
+      <a href="#investments" class="flex min-h-[58px] items-center gap-3 px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
+        <span class="min-w-0 flex-1">
+          <span class="block text-[15px] leading-[18px]">Investments</span>
+          {#if s.day_change != null}
+            <span class={cn("block text-[13px] leading-[18px] tabular-nums", gainCls(s.day_change) || "text-muted-foreground")}>{signed(s.day_change)} today</span>
+          {/if}
+        </span>
+        <span class="shrink-0 text-[15px] font-medium tabular-nums">{fmt0(s.total)}</span>
+        <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </a>
+    </li>
+  {/if}
+{:else if failed}
   <section class={cn("tile flex min-w-0 flex-col justify-center gap-1 text-[13px] text-muted-foreground", className)} data-testid="investments-card">
     <span>Couldn't load investments</span>
     <Button variant="link" size="sm" class="h-auto self-start px-0" onclick={load}>Try again</Button>

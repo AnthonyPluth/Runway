@@ -9,7 +9,8 @@
   // balance now, the money in, the payments out by kind, what the budgets take out of the account), with every scheduled
   // item behind a disclosure and what the forecast leaves out said plainly. Display only: every figure is the forecast's
   // own. `skipped` is the sentence about the budgets left out, with why (BalanceCard writes it).
-  let { fc, skipped = "" }: { fc: Overview; skipped?: string } = $props();
+  // `trigger="icon"` (the phone's Overview) is an info button at the end of the status line; the desktop keeps its text.
+  let { fc, skipped = "", trigger = "text" }: { fc: Overview; skipped?: string; trigger?: "text" | "icon" } = $props();
 
   let open = $state(false);
   const sum = (xs: { amount: number }[]) => xs.reduce((t, e) => t + e.amount, 0);
@@ -32,9 +33,16 @@
 </script>
 
 <Sheet.Root bind:open>
+  {#if trigger === "icon"}
+    <Sheet.Trigger aria-label="What the forecast counts"
+      class="-my-2.5 -mr-3.5 ml-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+      <Info class="size-[18px]" aria-hidden="true" />
+    </Sheet.Trigger>
+  {:else}
   <Sheet.Trigger class="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-md hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none phone:min-h-11">
     <Settings2 class="size-4" aria-hidden="true" />What the forecast counts
   </Sheet.Trigger>
+  {/if}
   <Sheet.Content>
     <Sheet.Header>
       <Sheet.Title>What the forecast counts</Sheet.Title>
