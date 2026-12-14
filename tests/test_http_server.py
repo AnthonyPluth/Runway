@@ -65,19 +65,23 @@ class ServerTests(ServerCase):
         self.assertEqual(cm.exception.code, 403)
 
     def test_settings_and_overview(self):
-        self.assertEqual(self.req("POST", "/api/settings", {"openrouter_api_key": "sk-or-x", "llm_model": "openai/gpt-4o-mini"})[0], 200)
+        self.assertEqual(self.req("POST", "/api/settings", {"ollama_url": "ollama.example:11434", "ollama_model": " qwen2.5 "})[0], 200)
         _, st = self.req("GET", "/api/state")
-        self.assertTrue(st["has_api_key"])
-        self.assertEqual(st["llm_model"], "openai/gpt-4o-mini")
+        self.assertEqual((st["ai_configured"], st["ollama_url"], st["ollama_model"]), (True, "http://ollama.example:11434", "qwen2.5"))
+        self.req("POST", "/api/settings", {"ollama_model": ""})
+        _, st = self.req("GET", "/api/state")
+        self.assertEqual((st["ollama_model"], st["ollama_model_default"]), (categorize.OLLAMA_MODEL, categorize.OLLAMA_MODEL))
+        # The AI service Runway no longer uses: what it took is saved under none of its names, and not told back.
+        gone = {"openrouter_api_key": "sk-or-x", "ai_provider": "openrouter", "llm_model": "some/model", "card_ai_model": "some/model",
+                "churn_ai_web": True}
+        self.assertEqual(self.req("POST", "/api/settings", gone)[0], 200)
+        _, st = self.req("GET", "/api/state")
+        self.assertFalse({"has_api_key", "llm_model", "card_ai_model", "llm_model_default", "card_ai_model_default", *gone} & set(st))
         self.assertNotIn("sk-or-x", json.dumps(st))
-        self.assertEqual(st["card_ai_model"], "anthropic/claude-haiku-4.5")
-        self.assertEqual(self.req("POST", "/api/settings", {"card_ai_model": " google/gemini-2.5-flash "})[0], 200)
-        _, st = self.req("GET", "/api/state")
-        self.assertEqual((st["llm_model"], st["card_ai_model"]), ("openai/gpt-4o-mini", "google/gemini-2.5-flash"))
-        self.req("POST", "/api/settings", {"llm_model": "", "card_ai_model": ""})
-        _, st = self.req("GET", "/api/state")
-        self.assertEqual((st["llm_model"], st["card_ai_model"]), ("openrouter/free", "anthropic/claude-haiku-4.5"))
-        self.assertEqual((st["llm_model_default"], st["card_ai_model_default"]), (categorize.DEFAULT_MODEL, categorize.DEFAULT_CARD_MODEL))
+        self.assertEqual(st["ollama_url"], "http://ollama.example:11434")
+        with db.session() as c:
+            self.assertEqual({k: db.get_setting(c, k) for k in gone}, dict.fromkeys(gone))
+        self.req("POST", "/api/settings", {"ollama_url": ""})
         code, fc = self.req("GET", "/api/overview?days=30")
         self.assertEqual(code, 200)
         self.assertEqual(len(fc["dates"]), 31)

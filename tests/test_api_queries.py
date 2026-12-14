@@ -134,14 +134,9 @@ def old_api_state(conn):
         "brands": brands.account_brands(conn),
         "connection_logos": brands.connection_logos(conn),
         "simplefin": bool(db.get_setting(conn, sk.SIMPLEFIN_ACCESS_URL)),
-        "has_api_key": bool(db.get_setting(conn, sk.OPENROUTER_API_KEY)),
-        "ai_provider": "ollama" if categorize.using_ollama(conn) else "openrouter",
         "ollama_url": db.get_setting(conn, sk.OLLAMA_URL),
         "ollama_model": categorize.ollama_model(conn),
         "ai_configured": bool(categorize.ai_access(conn)),
-        "llm_model": categorize.llm_model(conn),
-        "card_ai_model": categorize.card_ai_model(conn),
-        "llm_model_default": categorize.DEFAULT_MODEL, "card_ai_model_default": categorize.DEFAULT_CARD_MODEL,
         "ollama_model_default": categorize.OLLAMA_MODEL,
         "last_sync_ok": state.with_offset(db.get_setting(conn, sk.LAST_SYNC_OK)),
         "last_log": {**dict(last_log), "at": state.with_offset(last_log["at"], utc=True)} if last_log else None,
@@ -158,7 +153,6 @@ def old_api_state(conn):
         "syncing": False,
         "primary_account": db.get_setting(conn, sk.PRIMARY_ACCOUNT),
         "auto_ai_on_sync": (db.get_setting(conn, sk.AUTO_AI_ON_SYNC, "1") or "1") == "1",
-        "churn_ai_web": (db.get_setting(conn, sk.CHURN_AI_WEB, "1") or "1") == "1",
         "realie_configured": realie.configured(conn),
         "finnhub_configured": bool(db.get_setting(conn, sk.FINNHUB_API_KEY)),
         "logodev_configured": merchants.configured(conn),
@@ -254,14 +248,15 @@ class ListPageTests(DbCase):
         self.same(recurring.missed(self.c, TODAY), old_missed(self.c, TODAY))
 
     def test_state_answers_as_before(self):
-        for k, v in ((sk.SIMPLEFIN_ACCESS_URL, "https://u:p@bridge.example/simplefin"), (sk.OPENROUTER_API_KEY, "sk-or-x"),
+        for k, v in ((sk.SIMPLEFIN_ACCESS_URL, "https://u:p@bridge.example/simplefin"), (sk.FINNHUB_API_KEY, "fh-x"),
                      (sk.HORIZON_DAYS, "120"), (sk.AUTO_AI_ON_SYNC, "0"), (sk.LAST_SYNC_WARNINGS, '["Bank: hello"]'), (sk.LAST_SIMPLEFIN_WARNINGS, '["Bank: hello"]'),
-                     (sk.PRIMARY_ACCOUNT, "demo-checking"), (sk.LLM_MODEL, "some/model"), (sk.LAST_BACKUP, "2026-09-01T10:00:00")):
+                     (sk.PRIMARY_ACCOUNT, "demo-checking"), (sk.OLLAMA_URL, "http://localhost:11434"), (sk.OLLAMA_MODEL, "some-model"),
+                     (sk.LAST_BACKUP, "2026-09-01T10:00:00")):
             db.set_setting(self.c, k, v)
         now = state.api_state(self.c, {}, {})
         self.same(now, old_api_state(self.c))
-        self.assertEqual((now["simplefin"], now["has_api_key"], now["horizon_days"], now["auto_ai_on_sync"],
-                          now["llm_model"], now["finnhub_configured"]), (True, True, 120, False, "some/model", False))
+        self.assertEqual((now["simplefin"], now["ai_configured"], now["horizon_days"], now["auto_ai_on_sync"],
+                          now["ollama_model"], now["finnhub_configured"]), (True, True, 120, False, "some-model", True))
         self.assertEqual(now["setup"]["primary"], True)
         self.same(state.api_state(self.c, {}, {}), old_api_state(self.c))
 
@@ -284,21 +279,21 @@ class SettingsTests(DbCase):
 
     def test_get_settings_is_get_setting_for_each(self):
         db.set_setting(self.c, sk.HORIZON_DAYS, "45")
-        db.set_setting(self.c, sk.OPENROUTER_API_KEY, "sk-or-secret")
+        db.set_setting(self.c, sk.FINNHUB_API_KEY, "fh-secret")
         db.set_setting(self.c, sk.LAST_LLM_ERROR, "")
-        keys = [sk.HORIZON_DAYS, sk.OPENROUTER_API_KEY, sk.LAST_LLM_ERROR, sk.PRIMARY_ACCOUNT]
+        keys = [sk.HORIZON_DAYS, sk.FINNHUB_API_KEY, sk.LAST_LLM_ERROR, sk.PRIMARY_ACCOUNT]
         self.assertEqual(db.get_settings(self.c, keys), {k: db.get_setting(self.c, k) for k in keys})
-        self.assertEqual(db.get_settings(self.c, keys)[sk.OPENROUTER_API_KEY], "sk-or-secret")
+        self.assertEqual(db.get_settings(self.c, keys)[sk.FINNHUB_API_KEY], "fh-secret")
         self.assertEqual(db.get_settings(self.c, []), {})
 
     def test_a_secret_counts_as_set_only_if_it_can_be_read(self):
         with mock.patch.dict(os.environ, {"RUNWAY_SECRET_KEY": "another-machines-key-abcdefghijklmnopqrstuvwxyz"}):
-            db.set_setting(self.c, sk.OPENROUTER_API_KEY, "sk-or-elsewhere")
+            db.set_setting(self.c, sk.REALIE_API_KEY, "realie-elsewhere")
             db.set_setting(self.c, sk.FINNHUB_API_KEY, "finnhub-elsewhere")
         db.set_setting(self.c, sk.SIMPLEFIN_ACCESS_URL, "https://u:p@bridge.example/simplefin")
         db.set_setting(self.c, sk.LOGODEV_TOKEN, "pk_readable_here")
         self.c.commit()
         with mock.patch("builtins.print"):
             got = routes.dispatch(routes.match("GET", "/api/state"), {}, {})
-        self.assertEqual((got["has_api_key"], got["finnhub_configured"], got["simplefin"], got["logodev_configured"],
-                          got["realie_configured"], got["connected"]), (False, False, True, True, False, True))
+        self.assertEqual((got["finnhub_configured"], got["simplefin"], got["logodev_configured"],
+                          got["realie_configured"], got["connected"]), (False, True, True, False, True))

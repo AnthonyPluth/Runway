@@ -96,9 +96,8 @@ class MonitoringTests(unittest.TestCase):
             self.assertEqual(trace_name(path), name, path)
 
     def test_only_web_addresses_are_opened_for_the_ai(self):
-        with mock.patch.object(categorize, "OPENROUTER_URL", "file:///etc/passwd"), \
-                mock.patch("runway.tls.urlopen") as urlopen, self.assertRaisesRegex(RuntimeError, "http"):
-            categorize.call_llm("k", "m", "p")
+        with mock.patch("runway.tls.urlopen") as urlopen, self.assertRaisesRegex(RuntimeError, "http"):
+            categorize.chat("file:///etc/passwd", "m", "p")
         urlopen.assert_not_called()
 
 

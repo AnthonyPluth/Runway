@@ -41,13 +41,10 @@ def plaid_stmt_note(item_id: str) -> str:
     return f"plaid_stmt_note:{item_id}"
 
 
-# AI categorizing (OpenRouter, or your own Ollama server)
-OPENROUTER_API_KEY = "openrouter_api_key"
-AI_PROVIDER = "ai_provider"   # "openrouter" (unset) or "ollama": who the AI requests go to (categorize.ai_access)
-OLLAMA_URL = "ollama_url"   # the Ollama server's address, used while AI_PROVIDER is "ollama"
+# AI, on your own Ollama server only (categorize.ai_access). (The outside AI service's key, the provider choice and its
+# models, and Churning's web search switch were removed by migration 0056.)
+OLLAMA_URL = "ollama_url"   # the Ollama server's address: the AI is set up while it's saved
 OLLAMA_MODEL = "ollama_model"   # its model (categorizing and card lookups); unset means categorize.OLLAMA_MODEL
-LLM_MODEL = "llm_model"
-CARD_AI_MODEL = "card_ai_model"   # Churning's card lookups; unset means categorize.DEFAULT_CARD_MODEL
 LAST_LLM_ERROR = "last_llm_error"
 AUTO_AI_ON_SYNC = "auto_ai_on_sync"   # "1"/"0"; on unless switched off
 
@@ -88,7 +85,6 @@ RECURRING_SUGGESTIONS_DISMISSED = "recurring_suggestions_dismissed"   # JSON: ke
 
 # Churning
 CHURN_FOUND_DISMISSED = "churn_found_dismissed"   # JSON: ids of credit card accounts marked "not a churning card" (found on your accounts)
-CHURN_AI_WEB = "churn_ai_web"   # "1"/"0": "Fill in the rest with AI" searches the web (runway/domain/churn_found.py); on unless switched off
 
 # Notifications
 NOTIFY_PREFS = "notify_prefs"             # JSON: without sign-in, and where a person who hasn't chosen yet starts from
@@ -179,6 +175,6 @@ def retail_summary(retailer: str) -> str:
 
 # Rows that hold secrets, or what was read from a service you signed in to: stored encrypted (runway/storage/secretbox.py),
 # and encrypted in backups too (runway/storage/backup.py).
-SECRETS = frozenset({SIMPLEFIN_ACCESS_URL, PLAID_SECRET, OPENROUTER_API_KEY, REALIE_API_KEY, FINNHUB_API_KEY, LOGODEV_TOKEN, LOGODEV_SECRET,
+SECRETS = frozenset({SIMPLEFIN_ACCESS_URL, PLAID_SECRET, REALIE_API_KEY, FINNHUB_API_KEY, LOGODEV_TOKEN, LOGODEV_SECRET,
                      VAPID_PRIVATE_KEY, CARTA_CLIENT_SECRET, CARTA_ACCESS_TOKEN, CARTA_REFRESH_TOKEN, PLAID_PENDING_LINK,
                      CARTA_WEB_CAPTURE, GOOGLE_CLIENT_SECRET})

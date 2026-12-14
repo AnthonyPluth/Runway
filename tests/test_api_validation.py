@@ -9,7 +9,7 @@ from runway.domain import demo
 from runway.server import mcp_access
 from runway import validate
 from runway.storage import settings_keys as sk
-from runway.storage.models import Account, Budget, Category, Override, Recurring, Rule, Transaction
+from runway.storage.models import Account, Budget, Category, Override, Recurring, Rule, Setting, Transaction
 from runway.server.api import (accounts, budget, categories, mcp, merchants, recurring, reports, state, transactions)
 from runway.server.common import ApiError, clamped_int, query_int, row_id
 from tests.shared import TODAY, DbCase, freeze_today
@@ -63,28 +63,31 @@ class FlagTests(DbCase):
         self.assertEqual(tuple(row), (0, 0))
 
     def test_ollama_address(self):
-        with self.assertRaises(ApiError):
-            state.api_settings(self.c, {}, {"ai_provider": "gemini"})
-        state.api_settings(self.c, {}, {"ai_provider": "ollama", "ollama_model": " qwen2.5 ", "ollama_url": " localhost:11434/ "})
+        self.assertFalse(state.api_state(self.c, {}, None)["ai_configured"])
+        state.api_settings(self.c, {}, {"ollama_model": " qwen2.5 ", "ollama_url": " localhost:11434/ "})
         self.assertEqual(db.get_setting(self.c, sk.OLLAMA_MODEL), "qwen2.5")
         self.assertEqual(db.get_setting(self.c, sk.OLLAMA_URL), "http://localhost:11434")
         st = state.api_state(self.c, {}, None)
-        self.assertEqual((st["ollama_url"], st["ai_configured"], st["has_api_key"]), ("http://localhost:11434", True, False))
-        self.assertEqual((st["ai_provider"], st["ollama_model"], st["ollama_model_default"]), ("ollama", "qwen2.5", "llama3.1"))
+        self.assertEqual((st["ollama_url"], st["ai_configured"]), ("http://localhost:11434", True))
+        self.assertEqual((st["ollama_model"], st["ollama_model_default"]), ("qwen2.5", "llama3.1"))
         with self.assertRaises(ApiError):
             state.api_settings(self.c, {}, {"ollama_url": "http://"})
         with self.assertRaises(ApiError):
             state.api_settings(self.c, {}, {"ollama_url": "http://[bad"})
         self.assertEqual(db.get_setting(self.c, sk.OLLAMA_URL), "http://localhost:11434")   # the bad one saved nothing
         state.api_settings(self.c, {}, {"ollama_url": ""})
-        self.assertFalse(state.api_state(self.c, {}, None)["ai_configured"])   # Ollama chosen, no address
-        state.api_settings(self.c, {}, {"ai_provider": "openrouter"})
-        self.assertIsNone(db.get_setting(self.c, sk.AI_PROVIDER))
+        self.assertFalse(state.api_state(self.c, {}, None)["ai_configured"])   # no address: no AI
+
+    def test_the_old_ai_providers_fields_save_nothing(self):
+        gone = ("openrouter_api_key", "ai_provider", "llm_model", "card_ai_model", "churn_ai_web")
+        self.assertEqual(state.api_settings(self.c, {}, {"openrouter_api_key": "sk-or-x", "ai_provider": "gemini", "llm_model": "m",
+                                                         "card_ai_model": "m", "churn_ai_web": "no"}), {"ok": True})
+        self.assertEqual(self.c.execute(select(Setting.key).where(Setting.key.in_(gone))).fetchall(), [])
+        self.assertFalse(set(gone) & set(state.api_state(self.c, {}, None)))
 
     def test_settings_switches(self):
-        state.api_settings(self.c, {}, {"auto_ai_on_sync": "false", "churn_ai_web": "no", "setup_dismissed": "0"})
+        state.api_settings(self.c, {}, {"auto_ai_on_sync": "false", "setup_dismissed": "0"})
         self.assertEqual(db.get_setting(self.c, sk.AUTO_AI_ON_SYNC), "0")
-        self.assertEqual(db.get_setting(self.c, sk.CHURN_AI_WEB), "0")
         self.assertIsNone(db.get_setting(self.c, sk.SETUP_DISMISSED))
         state.api_settings(self.c, {}, {"auto_ai_on_sync": True, "setup_dismissed": "true"})
         self.assertEqual(db.get_setting(self.c, sk.AUTO_AI_ON_SYNC), "1")

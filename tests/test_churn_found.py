@@ -133,21 +133,16 @@ class SuggestTests(DbCase):
         super().setUp()
         names = {c["name"] for c in churning.spending_categories(self.c)}
         assert {"Travel", "Restaurants"} <= names, names
-        db.set_setting(self.c, sk.OPENROUTER_API_KEY, "sk-or-test")
+        db.set_setting(self.c, sk.OLLAMA_URL, "http://localhost:11434")
         self.prompts = []
-        self.webs = []
 
-    def caller(self, reply, cited=(), no_tools=False):
-        """A stand-in for categorize.chat: the reply (or an exception to raise), the pages it cites. no_tools: the
-        model can't call tools, so the web search tool is refused."""
-        def call(api_key, model, prompt, web=None):
+    def caller(self, reply):
+        """A stand-in for categorize.chat: the reply (or an exception to raise)."""
+        def call(server, model, prompt):
             self.prompts.append(prompt)
-            self.webs.append(web)
-            if no_tools and web == "tool":
-                raise categorize.ToolsUnsupported("OpenRouter HTTP 404: No endpoints found that support tool use")
             if isinstance(reply, Exception):
                 raise reply
-            return reply, list(cited)
+            return reply
         return call
 
     REPLY = json.dumps({
@@ -167,7 +162,8 @@ class SuggestTests(DbCase):
                                         {"category": "Travel", "multiplier": 8.0, "portal_only": 1}])
         self.assertEqual(out["benefits"], [{"name": "Travel credit", "kind": "credit", "amount": 300.0, "period": "annual", "basis": None, "guests": None},
                                            {"name": "Lounge", "kind": "other", "amount": None, "period": "annual", "basis": None, "guests": None}])
-        self.assertEqual((out["bonus"], out["sources"], out["web"]), (None, [], True))
+        self.assertEqual(sorted(out), ["annual_fee", "base_rate", "benefits", "bonus", "currency", "family", "portal_name", "rates"])
+        self.assertIsNone(out["bonus"])
 
     def test_drops_unknown_currencies_and_clamps_numbers(self):
         reply = json.dumps({"currency": "bitcoin", "base_rate": 9999, "annual_fee": -5, "family": 12,
@@ -187,21 +183,21 @@ class SuggestTests(DbCase):
         (prompt,) = self.prompts
         self.assertIn("Bank: Chase", prompt)
         self.assertIn('"Sapphire Reserve"', prompt)
-        for private in ("acct-secret-1", "Alex", "4321", "8814", "sk-or-test"):
+        for private in ("acct-secret-1", "Alex", "4321", "8814"):
             self.assertNotIn(private, prompt)
 
     def test_failures(self):
         with self.assertRaisesRegex(RuntimeError, "failed.*boom"):
             churn_found.suggest(self.c, "chase", "X", self.caller(TimeoutError("boom")))
-        with self.assertRaisesRegex(RuntimeError, "expected format"):
+        with self.assertRaisesRegex(RuntimeError, "expected format. Small models often do this; try a larger one in Settings."):
             churn_found.suggest(self.c, "chase", "X", self.caller("I don't know"))
         with self.assertRaises(churning.ChurnError):
             churn_found.suggest(self.c, "nope", "X", self.caller("{}"))
         with self.assertRaises(churning.ChurnError):
             churn_found.suggest(self.c, "chase", "  ", self.caller("{}"))
         self.assertEqual(len(self.prompts), 2)
-        db.set_setting(self.c, sk.OPENROUTER_API_KEY, None)
-        with self.assertRaisesRegex(churning.ChurnError, "OpenRouter API key"):
+        db.set_setting(self.c, sk.OLLAMA_URL, None)
+        with self.assertRaisesRegex(churning.ChurnError, "^Add an Ollama address in Settings first.$"):
             churn_found.suggest(self.c, "chase", "X", self.caller("{}"))
         self.assertEqual(len(self.prompts), 2)
 
@@ -217,62 +213,43 @@ class SuggestTests(DbCase):
             api.api_churn_suggest(self.c, {}, {"issuer": "chase"})
         self.assertEqual(cm.exception.status, 400)
 
-    def test_searches_the_web_unless_switched_off(self):
+    def test_answers_from_the_models_memory_without_a_web_search(self):
+        db.set_setting(self.c, "churn_ai_web", "1")   # left behind by an older version: read by nothing
         churn_found.suggest(self.c, "chase", "Sapphire Reserve", self.caller("{}"))
-        self.assertEqual(self.webs, ["tool"])
-        self.assertIn("Search the web", self.prompts[-1])
-        self.assertIn('"sources"', self.prompts[-1])
-        out = churn_found.suggest(self.c, "chase", "Sapphire Reserve", self.caller("{}", no_tools=True))
-        self.assertEqual(self.webs[1:], ["tool", "plugin"])
-        self.assertTrue(out["web"])
-        api_state.api_settings(self.c, {}, {"churn_ai_web": False})
-        self.assertFalse(api_state.api_state(self.c, {}, None)["churn_ai_web"])
-        out = churn_found.suggest(self.c, "chase", "Sapphire Reserve", self.caller("{}"))
-        self.assertEqual(self.webs[-1], None)
-        self.assertNotIn("Search the web", self.prompts[-1])
-        self.assertNotIn('"sources"', self.prompts[-1])
-        self.assertFalse(out["web"])
+        (prompt,) = self.prompts
+        self.assertIn("Answer from what you know. Card offers change often: leave out anything you can't be sure is still current.", prompt)
+        self.assertNotIn("Search the web", prompt)
+        self.assertNotIn('"sources"', prompt)
 
     def test_the_prompt_asks_for_the_bonus_fee_and_benefits(self):
         churn_found.suggest(self.c, "chase", "Sapphire Reserve", self.caller("{}"))
         (prompt,) = self.prompts
         for asked in ('"bonus"', '"spend"', '"months"', '"annual_fee"', '"portal_name"', '"basis"', '"guests"',
-                      "bank's own page", "never guess", "Travel", "Restaurants"):
+                      "never guess", "Travel", "Restaurants"):
             self.assertIn(asked, prompt)
 
-    def test_reads_the_json_out_of_prose_with_its_bonus_and_sources(self):
-        reply = ("I searched Chase's site [1]. Here is what I found:\n\n```json\n" + json.dumps({
+    def test_reads_the_json_out_of_prose_with_its_bonus(self):
+        reply = ("Here is what I know:\n\n```json\n" + json.dumps({
             "currency": "ur", "annual_fee": 795,
             "bonus": {"amount": 100000, "spend": 5000, "months": 3},
             "benefits": [{"name": "Priority Pass", "kind": "access", "period": "annual", "basis": "anniversary", "guests": 2},
                          {"name": "Dining credit", "kind": "credit", "amount": 150, "period": "semiannual", "basis": "calendar", "guests": 4}],
-            "sources": ["https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve", "javascript:alert(1)",
-                        "ftp://chase.com/x", "https://user:pw@evil.example/", "/relative", 42, "https://bad host.com/"],
-        }) + "\n```\n\nNote that offers change. [1] https://creditcards.chase.com")
-        cited = ["https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve", "https://www.example-news.com/csr", "data:text/html,x"]
-        out = churn_found.suggest(self.c, "chase", "Sapphire Reserve", self.caller(reply, cited))
+            "sources": ["https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve"],
+        }) + "\n```\n\nNote that offers change.")
+        out = churn_found.suggest(self.c, "chase", "Sapphire Reserve", self.caller(reply))
         self.assertEqual((out["currency"], out["annual_fee"]), ("ur", 795.0))
         self.assertEqual(out["bonus"], {"amount": 100000.0, "spend": 5000.0, "months": 3})
         self.assertEqual(out["benefits"], [
             {"name": "Priority Pass", "kind": "access", "amount": None, "period": "annual", "basis": "anniversary", "guests": 2},
             {"name": "Dining credit", "kind": "credit", "amount": 150.0, "period": "semiannual", "basis": "calendar", "guests": None}])
-        self.assertEqual(out["sources"], ["https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve", "https://www.example-news.com/csr"])
+        self.assertNotIn("sources", out)   # a model's links aren't passed on: nothing searched for them
 
     def test_a_bonus_without_an_amount_is_dropped_and_numbers_clamped(self):
-        reply = json.dumps({"bonus": {"spend": 4000}, "sources": "https://x.com"})
-        out = churn_found.suggest(self.c, "chase", "X", self.caller(reply))
-        self.assertEqual((out["bonus"], out["sources"]), (None, []))
+        out = churn_found.suggest(self.c, "chase", "X", self.caller(json.dumps({"bonus": {"spend": 4000}})))
+        self.assertIsNone(out["bonus"])
         reply = json.dumps({"bonus": {"amount": 1e12, "spend": -3, "months": 99}})
         out = churn_found.suggest(self.c, "chase", "X", self.caller(reply))
         self.assertEqual(out["bonus"], {"amount": churn_found.MAX_BONUS, "spend": 0.0, "months": 24})
-
-    def test_a_failed_web_search_says_so(self):
-        with self.assertRaisesRegex(RuntimeError, "web search failed.*turn off web search"):
-            churn_found.suggest(self.c, "chase", "X", self.caller(RuntimeError("OpenRouter HTTP 400: plugin unavailable")))
-        api_state.api_settings(self.c, {}, {"churn_ai_web": False})
-        with self.assertRaises(RuntimeError) as cm:
-            churn_found.suggest(self.c, "chase", "X", self.caller(RuntimeError("down")))
-        self.assertNotIn("web search", str(cm.exception))
 
 
 def _response(body: dict):
@@ -282,39 +259,31 @@ def _response(body: dict):
 
 
 class ChatRequestTests(DbCase):
-    """What actually goes to OpenRouter (the HTTP call mocked): the web search tool or plugin for card suggestions only,
-    and nothing private."""
+    """What actually goes to your Ollama server for a card suggestion (the HTTP call mocked): a plain chat request, with
+    nothing private and no web search."""
 
-    REPLY = {"choices": [{"message": {"content": 'Found it. {"annual_fee": 95, "sources": ["https://www.chase.com/card"]}',
-                                      "annotations": [{"type": "url_citation", "url_citation": {"url": "https://www.chase.com/card", "title": "Chase"}},
-                                                      {"type": "url_citation", "url_citation": {"url": "https://news.example.com/a"}},
-                                                      {"type": "other"}]}}]}
+    REPLY = {"choices": [{"message": {"content": 'Found it. {"annual_fee": 95}'}}]}
 
     def setUp(self):
         super().setUp()
-        db.set_setting(self.c, sk.OPENROUTER_API_KEY, "sk-or-test")
+        db.set_setting(self.c, sk.OLLAMA_URL, "http://localhost:11434")
 
     def sent(self, urlopen) -> dict:
         (req,), _ = urlopen.call_args
         return json.loads(req.data.decode())
 
-    def test_card_suggestions_carry_the_web_search_tool_and_nothing_private(self):
+    def test_card_suggestions_send_nothing_private(self):
         self.c.execute(insert(Account).values(id="acct-secret-1", name="Chase Sapphire Reserve (8814)", kind="credit",
                                               owner="Alex", org="Chase Bank Alex", balance=-4321.99))
         with mock.patch("runway.tls.urlopen", return_value=_response(self.REPLY)) as urlopen:
             out = churn_found.suggest(self.c, "chase", "Sapphire Reserve (8814)")
         body = self.sent(urlopen)
-        self.assertEqual(body["tools"], [{"type": "openrouter:web_search", "parameters": {
-            "max_results": categorize.WEB_RESULTS, "max_total_results": categorize.WEB_TOTAL_RESULTS}}])
-        self.assertNotIn("plugins", body)
         self.assertEqual(out["annual_fee"], 95.0)
-        self.assertEqual(out["sources"], ["https://www.chase.com/card", "https://news.example.com/a"])
-        for private in ("acct-secret-1", "Alex", "4321", "8814", "sk-or-test"):
+        for private in ("acct-secret-1", "Alex", "4321", "8814"):
             self.assertNotIn(private, json.dumps(body))
 
     def test_ollama_gets_a_plain_chat_request_to_your_server_and_no_web_search(self):
-        db.set_setting(self.c, sk.OPENROUTER_API_KEY, None)
-        api_state.api_settings(self.c, {}, {"ai_provider": "ollama", "ollama_url": "gpu-box:11434/"})
+        api_state.api_settings(self.c, {}, {"ollama_url": "gpu-box:11434/"})
         self.assertEqual(db.get_setting(self.c, sk.OLLAMA_URL), "http://gpu-box:11434")
         with mock.patch("runway.tls.urlopen", return_value=_response(self.REPLY)) as urlopen:
             out = churn_found.suggest(self.c, "chase", "Sapphire Reserve")
@@ -325,62 +294,31 @@ class ChatRequestTests(DbCase):
         self.assertEqual(body["model"], categorize.OLLAMA_MODEL)
         for absent in ("tools", "plugins", "provider"):
             self.assertNotIn(absent, body)
-        self.assertFalse(out["web"])   # it can't search, whatever Settings says
+        self.assertNotIn("web", out)
 
     def test_an_unreachable_ollama_server_says_so(self):
-        api_state.api_settings(self.c, {}, {"ai_provider": "ollama", "ollama_url": "http://localhost:11434"})
+        api_state.api_settings(self.c, {}, {"ollama_url": "http://localhost:11434"})
         with mock.patch("runway.tls.urlopen", side_effect=urllib.error.URLError("Connection refused")):
             with self.assertRaises(RuntimeError) as cm:
                 churn_found.suggest(self.c, "chase", "Sapphire Reserve")
         self.assertIn("Ollama isn't reachable at http://localhost", str(cm.exception))   # (the error text is scrubbed: no port)
         self.assertIn("Connection refused", str(cm.exception))
 
-    def test_a_model_without_tools_gets_the_web_plugin(self):
-        refused = urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO(b'{"error":{"message":"No endpoints found that support tool use"}}'))
-        with mock.patch("runway.tls.urlopen", side_effect=[refused, _response(self.REPLY)]) as urlopen:
-            out = churn_found.suggest(self.c, "chase", "Sapphire Reserve")
-        body = self.sent(urlopen)
-        self.assertEqual(body["plugins"], [{"id": "web", "max_results": categorize.WEB_RESULTS}])
-        self.assertNotIn("tools", body)
-        self.assertEqual(out["annual_fee"], 95.0)
-
-    def test_card_lookups_use_their_own_model(self):
+    def test_card_lookups_use_the_ollama_model_set_in_settings(self):
         models = []
 
-        def call(api_key, model, prompt, web=None):
+        def call(server, model, prompt):
             models.append(model)
-            return "{}", []
-        db.set_setting(self.c, sk.LLM_MODEL, "openai/gpt-4o-mini")
+            return "{}"
         churn_found.suggest(self.c, "chase", "Sapphire Reserve", call)
-        db.set_setting(self.c, sk.CARD_AI_MODEL, "google/gemini-2.5-flash")
+        db.set_setting(self.c, sk.OLLAMA_MODEL, "qwen2.5")
         churn_found.suggest(self.c, "chase", "Sapphire Reserve", call)
-        self.assertEqual(models, ["anthropic/claude-haiku-4.5", "google/gemini-2.5-flash"])
-        self.assertEqual(categorize.DEFAULT_CARD_MODEL, "anthropic/claude-haiku-4.5")
+        self.assertEqual(models, [categorize.OLLAMA_MODEL, "qwen2.5"])
 
-    def test_switched_off_and_categorizing_send_no_web_search(self):
-        db.set_setting(self.c, sk.CHURN_AI_WEB, "0")
-        with mock.patch("runway.tls.urlopen", return_value=_response(self.REPLY)) as urlopen:
-            churn_found.suggest(self.c, "chase", "Sapphire Reserve")
-            self.assertFalse({"tools", "plugins"} & set(self.sent(urlopen)))
-            self.assertIn("Found it", categorize.call_llm("k", "m", "p"))
-            self.assertFalse({"tools", "plugins"} & set(self.sent(urlopen)))
-
-    def test_categorizing_asks_for_providers_that_keep_nothing_and_says_when_there_are_none(self):
-        with mock.patch("runway.tls.urlopen", return_value=_response(self.REPLY)) as urlopen:
-            categorize.call_llm("k", "openrouter/free", "p")
-            self.assertEqual(self.sent(urlopen)["provider"], {"data_collection": "deny"})
-            churn_found.suggest(self.c, "chase", "Sapphire Reserve")
-            self.assertNotIn("provider", self.sent(urlopen))
-        none = urllib.error.HTTPError("u", 404, "Not Found", {},
-                                      io.BytesIO(b'{"error":{"message":"No endpoints found matching your data policy"}}'))
-        with mock.patch("runway.tls.urlopen", side_effect=none), \
-                self.assertRaisesRegex(RuntimeError, "without keeping them.*Settings → Accounts"):
-            categorize.call_llm("k", "openrouter/free", "p")
-
-    def test_other_errors_are_not_mistaken_for_a_model_without_tools(self):
-        down = urllib.error.HTTPError("u", 502, "Bad Gateway", {}, io.BytesIO(b"upstream tool error"))
+    def test_a_server_error_is_reported_and_not_retried(self):
+        down = urllib.error.HTTPError("u", 502, "Bad Gateway", {}, io.BytesIO(b"upstream error"))
         with mock.patch("runway.tls.urlopen", side_effect=down) as urlopen, \
-                self.assertRaisesRegex(RuntimeError, "web search failed.*502"):
+                self.assertRaisesRegex(RuntimeError, "The AI request failed after .*Ollama HTTP 502"):
             churn_found.suggest(self.c, "chase", "Sapphire Reserve")
         self.assertEqual(urlopen.call_count, 1)
 

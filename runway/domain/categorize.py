@@ -1,8 +1,7 @@
-"""Categorization: payee cleanup, built-in heuristics, user rules, optional AI (via OpenRouter or Ollama), and a review queue."""
+"""Categorization: payee cleanup, built-in heuristics, user rules, optional AI (on your own Ollama server), and a review queue."""
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 import urllib.error
@@ -20,13 +19,8 @@ from ..storage.models import Account, AiLog, Category, Rule, Transaction
 from ..money import CENT
 
 REVIEW_THRESHOLD = 0.85
-DEFAULT_MODEL = "openrouter/free"  # OpenRouter's free-models router; any OpenRouter model id works
-DEFAULT_CARD_MODEL = "anthropic/claude-haiku-4.5"  # card lookups use OpenRouter's web-search tool, which it calls reliably; cheap
-PAID_HINT_MODEL = "anthropic/claude-haiku-4.5"   # what to suggest when a free model's reply is unusable
-OLLAMA_MODEL = "llama3.1"   # what an empty model field means with Ollama (the model has to be pulled on the server)
-OPENROUTER_TIMEOUT = 120    # seconds to wait on OpenRouter's reply
+OLLAMA_MODEL = "llama3.1"   # what an empty model field means (the model has to be pulled on the server)
 OLLAMA_TIMEOUT = 3600       # seconds to wait on your own server: a big local model on modest hardware can take many minutes
-OPENROUTER_URL = os.environ.get("RUNWAY_OPENROUTER_URL", "https://openrouter.ai/api/v1/chat/completions")
 
 # Processor prefixes that hide the real merchant name.
 _PREFIX = re.compile(
@@ -185,25 +179,12 @@ def rule_key(tx: dict) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------------
-# AI categorization (OpenRouter or Ollama)
-
-class OllamaServer(str):
-    """An Ollama server's address, passed to `chat` where OpenRouter's API key goes (callers hand `ai_access`'s answer on
-    as it is, so there is one path for both)."""
-
-
-def using_ollama(conn) -> bool:
-    """Whether Settings has the AI go to your Ollama server instead of OpenRouter."""
-    return db.get_setting(conn, sk.AI_PROVIDER) == "ollama"
-
+# AI categorization, on your own Ollama server
 
 def ai_access(conn) -> str | None:
-    """What asks the model: your Ollama server's address when that's the provider chosen in Settings, else the
-    OpenRouter key; None when the chosen one isn't set up, and no AI request is made."""
-    if using_ollama(conn):
-        url = db.get_setting(conn, sk.OLLAMA_URL)
-        return OllamaServer(url) if url else None
-    return db.get_setting(conn, sk.OPENROUTER_API_KEY) or None
+    """The address of your Ollama server, the only place an AI request goes (`chat`): None while Settings has none, and
+    then no AI request is made."""
+    return db.get_setting(conn, sk.OLLAMA_URL) or None
 
 
 def ollama_chat_url(base: str) -> str:
@@ -312,70 +293,10 @@ def parse_ai_reply(text: str, categories: list[str], allow_new: bool = False) ->
     return out
 
 
-# Web search through OpenRouter (Churning's card suggestions only: categorizing never searches). "tool" is OpenRouter's
-# web search server tool: the model searches as it needs to, which takes a model that can call tools. "plugin" is the
-# older web plugin, which searches once before the model answers and works with any model (OpenRouter has deprecated
-# it in favour of the tool; kept for models without tools). Both are billed per result found, on top of the model's
-# tokens (about $4 per 1,000 results with OpenRouter's own search engine): at most WEB_RESULTS a search and
-# WEB_TOTAL_RESULTS a request.
-WEB_RESULTS = 5
-WEB_TOTAL_RESULTS = 10
-
-
-class ToolsUnsupported(RuntimeError):
-    """OpenRouter has no endpoint for this model that can call tools, so no web search server tool."""
-
-
-def _web_request(web: str | None) -> dict:
-    if web == "tool":
-        return {"tools": [{"type": "openrouter:web_search",
-                           "parameters": {"max_results": WEB_RESULTS, "max_total_results": WEB_TOTAL_RESULTS}}]}
-    if web == "plugin":
-        return {"plugins": [{"id": "web", "max_results": WEB_RESULTS}]}
-    return {}
-
-
-def _no_tools(code: int, said: str) -> bool:
-    """OpenRouter's answer when a request has tools and none of the model's providers can call them ("No endpoints
-    found that support tool use")."""
-    return code in (400, 404) and "tool" in said.lower()
-
-
-def _citations(message: dict) -> list[str]:
-    """The addresses a reply cites: OpenRouter's url_citation annotations on its message."""
-    out: list[str] = []
-    for a in message.get("annotations") or []:
-        cite = a.get("url_citation") if isinstance(a, dict) and a.get("type") == "url_citation" else None
-        url = cite.get("url") if isinstance(cite, dict) else None
-        if isinstance(url, str) and url not in out:
-            out.append(url)
-    return out
-
-
-NO_PRIVATE_PROVIDER = ("No provider of this model takes requests without keeping them, so nothing was sent: choose "
-                       "another model in Settings → Accounts → AI categorization")
-
-
-def call_llm(api_key: str, model: str, prompt: str) -> str:
-    """Ask a model through OpenRouter's chat completions API (no web search) about your transactions or orders: only
-    providers that don't keep or train on what they're sent (`private`)."""
-    return chat(api_key, model, prompt, private=True)[0]
-
-
-def chat(api_key: str, model: str, prompt: str, web: str | None = None, private: bool = False) -> tuple[str, list[str]]:
-    """Ask a model through OpenRouter's chat completions API, or an Ollama server's when `api_key` is an OllamaServer
-    (`ai_access`): its reply, and the web pages it cites. `web` is None (no search), "tool" or "plugin" (see WEB_RESULTS;
-    Ollama has no web search). Raises ToolsUnsupported when "tool" can't be used with the model.
-    `private` asks OpenRouter for providers that don't collect what they're sent (provider.data_collection "deny"):
-    for anything about your money. A model with none of them says so (NO_PRIVATE_PROVIDER). Ollama is your own server."""
-    ollama = isinstance(api_key, OllamaServer)
-    name = "Ollama" if ollama else "OpenRouter"
-    if ollama:
-        if web:
-            raise RuntimeError("Ollama can't search the web")
-        url = ollama_chat_url(api_key)
-    else:
-        url = OPENROUTER_URL
+def chat(server: str, model: str, prompt: str) -> str:
+    """Ask a model on an Ollama server (its address, as `ai_access` gives it) through its chat completions API: its
+    reply. The request goes to that server and nowhere else."""
+    url = ollama_chat_url(server)
     if not url.lower().startswith(("https://", "http://")):   # urllib would open file: and other schemes
         raise RuntimeError("The AI address must be an http(s) address.")
     body = json.dumps({
@@ -383,53 +304,31 @@ def chat(api_key: str, model: str, prompt: str, web: str | None = None, private:
         "max_tokens": 4096,
         "temperature": 0,
         "messages": [{"role": "user", "content": prompt}],
-        **_web_request(web),
-        **({"provider": {"data_collection": "deny"}} if private and not ollama else {}),
         # A model that thinks first (Qwen3 and the like) can spend all of max_tokens on it and answer nothing.
-        **({"reasoning_effort": "none"} if ollama else {}),
+        "reasoning_effort": "none",
     }).encode()
-    req = urllib.request.Request(
-        url,
-        data=body,
-        method="POST",
-        headers={"Content-Type": "application/json"} if ollama else {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "http://localhost:8765",
-            "X-Title": "Runway",
-        },
-    )
+    req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json"})
     try:
-        with tls.urlopen(req, timeout=OLLAMA_TIMEOUT if ollama else OPENROUTER_TIMEOUT, allow_http=True) as resp:
+        with tls.urlopen(req, timeout=OLLAMA_TIMEOUT, allow_http=True) as resp:
             data = json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:300]
-        if private and not ollama and "data policy" in detail.lower():
-            raise RuntimeError(f"{NO_PRIVATE_PROVIDER} (OpenRouter HTTP {e.code})") from e
-        raise (ToolsUnsupported if web == "tool" and _no_tools(e.code, detail) else RuntimeError)(
-            f"{name} HTTP {e.code}: {detail}") from e
-    except urllib.error.URLError as e:
-        if ollama:   # nothing answered: say which address, so a wrong host or port is easy to spot
-            raise RuntimeError(f"Ollama isn't reachable at {api_key}: {e.reason}") from e
-        raise
+        raise RuntimeError(f"Ollama HTTP {e.code}: {detail}") from e
+    except urllib.error.URLError as e:   # nothing answered: say which address, so a wrong host or port is easy to spot
+        raise RuntimeError(f"Ollama isn't reachable at {server}: {e.reason}") from e
     if data.get("error"):
-        err = data["error"]
-        if private and not ollama and "data policy" in str(err).lower():
-            raise RuntimeError(NO_PRIVATE_PROVIDER)
-        code = err.get("code") if isinstance(err, dict) else None
-        raise (ToolsUnsupported if web == "tool" and isinstance(code, int) and _no_tools(code, str(err)) else RuntimeError)(
-            f"{name}: {err}")
+        raise RuntimeError(f"Ollama: {data['error']}")
     message = (data.get("choices") or [{}])[0].get("message") or {}
     content = message.get("content") or ""
-    if isinstance(content, list):  # some providers return content parts
+    if isinstance(content, list):  # some servers return content parts
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-    return content, _citations(message)
+    return content
 
 
 # ---------------------------------------------------------------------------------------------------------
 # Pipeline
 
-def categorize(conn, tx_ids: list[str] | None = None, use_ai: bool = True, caller=call_llm) -> dict:
+def categorize(conn, tx_ids: list[str] | None = None, use_ai: bool = True, caller=chat) -> dict:
     """Categorize the given transactions (or every uncategorized one). Returns counts by outcome."""
     todo = _to_categorize(conn, tx_ids)
     counts = {"auto": 0, "rule": 0, "history": 0, "ai": 0, "review": 0}
@@ -444,9 +343,9 @@ def categorize(conn, tx_ids: list[str] | None = None, use_ai: bool = True, calle
         else:
             leftover.append(tx)
 
-    api_key = ai_access(conn)
+    server = ai_access(conn)
     auto_ai = (db.get_setting(conn, sk.AUTO_AI_ON_SYNC, "1") or "1") == "1"
-    if leftover and use_ai and auto_ai and api_key:
+    if leftover and use_ai and auto_ai and server:
         _categorize_with_ai(conn, leftover, caller, counts)
     else:
         for t in leftover:
@@ -578,35 +477,19 @@ def log_call(conn, purpose, model, merchants, answered, new_cats, ok, seconds, m
 
 
 def ollama_model(conn) -> str:
-    """The model asked on your Ollama server (for categorizing and for card lookups): the one set in Settings, else the
-    default. The OpenRouter model ids saved in Settings are never sent to it."""
+    """The model asked on your Ollama server (for categorizing transactions and order items, and for card lookups): the
+    one set in Settings, else the default."""
     return db.get_setting(conn, sk.OLLAMA_MODEL) or OLLAMA_MODEL
 
 
-def llm_model(conn) -> str:
-    """The model for categorizing (transactions and order items): the one set in Settings, else the free router
-    (on Ollama, its one model)."""
-    if using_ollama(conn):
-        return ollama_model(conn)
-    return db.get_setting(conn, sk.LLM_MODEL, DEFAULT_MODEL) or DEFAULT_MODEL
-
-
-def card_ai_model(conn) -> str:
-    """The model for Churning's card lookups: the one set in Settings, else a small paid model that searches the web reliably
-    (on Ollama, its one model)."""
-    if using_ollama(conn):
-        return ollama_model(conn)
-    return db.get_setting(conn, sk.CARD_AI_MODEL, DEFAULT_CARD_MODEL) or DEFAULT_CARD_MODEL
-
-
-def ask_model(conn, groups: list[list[dict]], caller=call_llm, allow_new: bool = False, purpose: str = "sync") -> list[tuple]:
+def ask_model(conn, groups: list[list[dict]], caller=chat, allow_new: bool = False, purpose: str = "sync") -> list[tuple]:
     """Ask the model for one category per group. Doesn't write anything except the last error message.
     Call with no write transaction open: requests can take a while."""
-    api_key = ai_access(conn)
+    server = ai_access(conn)
     empty = (None, 0.0, None) if allow_new else (None, 0.0)
-    if not api_key or not groups:
+    if not server or not groups:
         return [empty] * len(groups)
-    model = llm_model(conn)
+    model = ollama_model(conn)
     categories = _category_names(conn)
     # The latest choice for each merchant (newest first), as examples for the model.
     examples, seen = [], set()
@@ -628,12 +511,11 @@ def ask_model(conn, groups: list[list[dict]], caller=call_llm, allow_new: bool =
         ]
         began, reply = time.time(), None
         try:
-            reply = caller(api_key, model, build_prompt(categories, examples, payload, subcategory_hints(conn), allow_new))
+            reply = caller(server, model, build_prompt(categories, examples, payload, subcategory_hints(conn), allow_new))
             if extract_json_array(reply) is None:
                 snippet = " ".join((reply or "(empty reply)").split())[:160]
                 raise ValueError(f"the model ({model}) didn't answer in the expected format. It said: \"{snippet}\". "
-                                 + ("Small models often do this; try a larger one in Settings." if isinstance(api_key, OllamaServer)
-                                    else f"Free or small models often do this; try {PAID_HINT_MODEL} in Settings."))
+                                 "Small models often do this; try a larger one in Settings.")
             results = parse_ai_reply(reply, categories, allow_new)
             db.set_setting(conn, sk.LAST_LLM_ERROR, None)
             answered = sum(1 for r in results.values() if r[0] or (len(r) > 2 and r[2]))
@@ -641,7 +523,7 @@ def ask_model(conn, groups: list[list[dict]], caller=call_llm, allow_new: bool =
             log_call(conn, purpose, model, len(batch), answered, new_cats, True, time.time() - began,
                      f"Suggested a category for {answered} of {len(batch)} merchants" + (f", including {new_cats} new categor{'y' if new_cats == 1 else 'ies'}" if new_cats else ""),
                      reply)
-        except Exception as e:  # network or API error (its text quotes the provider's answer: kept scrubbed)
+        except Exception as e:  # network or API error (its text quotes the server's answer: kept scrubbed)
             said = monitoring.public_text(str(e))
             db.set_setting(conn, sk.LAST_LLM_ERROR, said[:300])
             log_call(conn, purpose, model, len(batch), 0, 0, False, time.time() - began, said[:500], reply)
@@ -652,7 +534,7 @@ def ask_model(conn, groups: list[list[dict]], caller=call_llm, allow_new: bool =
     return out
 
 
-def suggest_for_review(conn, caller=call_llm, limit_groups: int = 120, skip: list[str] | None = None) -> list[dict]:
+def suggest_for_review(conn, caller=chat, limit_groups: int = 120, skip: list[str] | None = None) -> list[dict]:
     """Suggestions for what the To review tab lists (needs_review), one per merchant. Nothing is applied. `skip`: merchants (as the
     suggestions name them) you skipped before, left out so the model isn't asked about them again."""
     t = Transaction

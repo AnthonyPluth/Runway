@@ -59,12 +59,12 @@ class SecretsTests(unittest.TestCase):
         return self.c.execute(select(Setting.value).where(Setting.key == key)).fetchone()[0]
 
     def test_secret_settings_are_encrypted(self):
-        db.set_setting(self.c, "openrouter_api_key", "sk-or-123")
-        db.set_setting(self.c, "llm_model", "some/model")                  # not a secret: stored as is
-        self.assertTrue(self.raw("openrouter_api_key").startswith("enc:v1:"))
-        self.assertNotIn("sk-or-123", self.raw("openrouter_api_key"))
-        self.assertEqual(db.get_setting(self.c, "openrouter_api_key"), "sk-or-123")
-        self.assertEqual(self.raw("llm_model"), "some/model")
+        db.set_setting(self.c, "finnhub_api_key", "fh-123")
+        db.set_setting(self.c, "ollama_model", "some-model")                # not a secret: stored as is
+        self.assertTrue(self.raw("finnhub_api_key").startswith("enc:v1:"))
+        self.assertNotIn("fh-123", self.raw("finnhub_api_key"))
+        self.assertEqual(db.get_setting(self.c, "finnhub_api_key"), "fh-123")
+        self.assertEqual(self.raw("ollama_model"), "some-model")
 
     def test_plaintext_from_older_versions_is_encrypted_at_start(self):
         self.c.execute(insert(Setting).values(key="plaid_secret", value="plain-secret"))
@@ -108,16 +108,16 @@ class SecretsTests(unittest.TestCase):
                 self.assertIsNone(db.get_setting(c3, "realie_api_key"))
 
     def test_key_rotation_and_a_wrong_key(self):
-        db.set_setting(self.c, "openrouter_api_key", "sk-1")
+        db.set_setting(self.c, "finnhub_api_key", "sk-1")
         old = os.environ["RUNWAY_SECRET_KEY"]
         new = "a-brand-new-key-abcdefghijklmnopqrstuvwxyz"
         with mock.patch.dict(os.environ, {"RUNWAY_SECRET_KEY": new, "RUNWAY_SECRET_KEY_OLD": old}):
-            self.assertEqual(db.get_setting(self.c, "openrouter_api_key"), "sk-1")   # read with the old key
+            self.assertEqual(db.get_setting(self.c, "finnhub_api_key"), "sk-1")      # read with the old key
             secretbox.encrypt_stored(self.c)                                          # and moved to the new one
         with mock.patch.dict(os.environ, {"RUNWAY_SECRET_KEY": new}):
-            self.assertEqual(db.get_setting(self.c, "openrouter_api_key"), "sk-1")
+            self.assertEqual(db.get_setting(self.c, "finnhub_api_key"), "sk-1")
         # the original key alone can't read it any more: treated as not entered, never a crash
-        self.assertIsNone(db.get_setting(self.c, "openrouter_api_key"))
+        self.assertIsNone(db.get_setting(self.c, "finnhub_api_key"))
 
     def test_short_keys_are_refused(self):
         with mock.patch.dict(os.environ, {"RUNWAY_SECRET_KEY": "short"}):

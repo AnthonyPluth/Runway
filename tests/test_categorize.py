@@ -10,10 +10,11 @@ from runway.domain import categories, categorize, payees
 from runway.storage import db
 from runway import server
 from runway.providers import simplefin
+from runway.server import sync
 from runway.storage import settings_keys as sk
 from runway.storage.models import (Budget, Category, Merchant, MerchantLogo, Recurring, RetailItem, RetailItemMemory,
-                                   RetailOrder, Rule, Transaction)
-from tests.shared import TODAY, LedgerCase, freeze_today, ts
+                                   RetailOrder, Rule, Setting, Transaction)
+from tests.shared import TODAY, DbCase, LedgerCase, freeze_today, ts
 
 
 class PayeeTests(unittest.TestCase):
@@ -216,29 +217,32 @@ class BrandNameApiTests(LedgerCase):
         self.assertEqual(categorize.kept_bank_names(self.conn), {"Amazon"})
 
 
-class ChatTimeoutTests(unittest.TestCase):
-    def _body(self, key):
+class ChatTests(unittest.TestCase):
+    """categorize.chat, the one way an AI request leaves Runway: to the Ollama server whose address it's given."""
+
+    def _ask(self, server="http://localhost:11434"):
         reply = mock.MagicMock()
         reply.__enter__.return_value.read.return_value = json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
         with mock.patch.object(categorize.tls, "urlopen", return_value=reply) as opened:
-            categorize.chat(key, "m", "hi")
-        return json.loads(opened.call_args.args[0].data)
+            self.assertEqual(categorize.chat(server, "m", "hi"), "ok")
+        return opened.call_args
 
-    def test_ollama_is_asked_not_to_think_and_openrouter_is_not(self):
-        self.assertEqual(self._body(categorize.OllamaServer("http://localhost:11434"))["reasoning_effort"], "none")
-        self.assertNotIn("reasoning_effort", self._body("k"))
+    def test_ollama_is_asked_not_to_think(self):
+        self.assertEqual(json.loads(self._ask().args[0].data)["reasoning_effort"], "none")
 
-    def _timeout(self, key):
-        reply = mock.MagicMock()
-        reply.__enter__.return_value.read.return_value = json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
-        with mock.patch.object(categorize.tls, "urlopen", return_value=reply) as opened:
-            categorize.chat(key, "m", "hi")
-        return opened.call_args.kwargs["timeout"]
+    def test_ollama_is_waited_on_for_as_long_as_a_local_model_takes(self):
+        self.assertEqual(self._ask().kwargs["timeout"], categorize.OLLAMA_TIMEOUT)
 
-    def test_ollama_waits_far_longer_than_openrouter(self):
-        self.assertEqual(self._timeout(categorize.OllamaServer("http://localhost:11434")), categorize.OLLAMA_TIMEOUT)
-        self.assertEqual(self._timeout("k"), categorize.OPENROUTER_TIMEOUT)
-        self.assertGreater(categorize.OLLAMA_TIMEOUT, categorize.OPENROUTER_TIMEOUT)
+    def test_the_request_goes_to_the_server_given_with_only_the_question(self):
+        req = self._ask("ollama.example:11434/").args[0]
+        self.assertEqual(req.full_url, "http://ollama.example:11434/v1/chat/completions")
+        self.assertEqual(dict(req.header_items()), {"Content-type": "application/json"})   # no key, nothing about Runway
+        self.assertEqual(set(json.loads(req.data)), {"model", "max_tokens", "temperature", "messages", "reasoning_effort"})
+
+    def test_a_server_that_isnt_there_is_named(self):
+        with mock.patch.object(categorize.tls, "urlopen", side_effect=categorize.urllib.error.URLError("refused")), \
+                self.assertRaisesRegex(RuntimeError, "Ollama isn't reachable at ollama.example:11434: refused"):
+            categorize.chat("ollama.example:11434", "m", "hi")
 
 
 class CategorizeTests(LedgerCase):
@@ -254,7 +258,7 @@ class CategorizeTests(LedgerCase):
         self.tx("cc", "2026-09-03", -12.0, "TST*XIAN FAMOUS FOODS")
         self.tx("cc", "2026-09-04", -40.0, "MYSTERY MERCHANT 123")
         self.conn.execute(insert(Rule).values(match="xian famous", category="Restaurants"))
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
         seen = {}
 
         def fake(key, model, prompt):
@@ -264,8 +268,7 @@ class CategorizeTests(LedgerCase):
         counts = categorize.categorize(self.conn, None, caller=fake)
         self.assertEqual(counts, {"auto": 3, "rule": 1, "history": 0, "ai": 0, "review": 1})
         self.assertIn("MYSTERY MERCHANT", seen["prompt"])
-        self.assertEqual(seen["model"], "openrouter/free")
-        self.assertEqual(categorize.DEFAULT_MODEL, "openrouter/free")
+        self.assertEqual(seen["model"], categorize.OLLAMA_MODEL)
         row = self.conn.execute(select(Transaction).where(Transaction.description.like("MYSTERY%"))).fetchone()
         self.assertEqual((row["category"], row["needs_review"], row["category_source"]), ("Shopping", 1, "ai"))
         cats = dict(self.conn.execute(select(Transaction.description, Transaction.category)).fetchall())
@@ -274,40 +277,20 @@ class CategorizeTests(LedgerCase):
 
     def test_a_model_you_set_is_used_for_categorizing(self):
         self.tx("cc", "2026-09-04", -40.0, "MYSTERY MERCHANT 123")
-        db.set_setting(self.conn, "openrouter_api_key", "k")
-        db.set_setting(self.conn, "llm_model", "openai/gpt-4o-mini")
-        db.set_setting(self.conn, "card_ai_model", "some/card-model")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
+        db.set_setting(self.conn, sk.OLLAMA_MODEL, "qwen2.5")
         seen = []
         categorize.categorize(self.conn, None, caller=lambda k, m, p: seen.append(m) or "[]")
-        self.assertEqual(seen, ["openai/gpt-4o-mini"])
+        self.assertEqual(seen, ["qwen2.5"])
 
-    def test_ollama_is_asked_instead_of_openrouter_and_needs_no_key(self):
+    def test_ollama_is_asked_while_its_address_is_saved_and_nothing_is_asked_without_it(self):
         self.tx("cc", "2026-09-04", -40.0, "MYSTERY MERCHANT 123")
-        db.set_setting(self.conn, sk.OPENROUTER_API_KEY, "k")
-        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
         seen = []
-        categorize.categorize(self.conn, None, caller=lambda k, m, p: seen.append((k, m)) or "[]")
-        self.assertEqual(seen, [("k", categorize.DEFAULT_MODEL)])   # an address alone changes nothing: the provider is chosen
-        db.set_setting(self.conn, sk.AI_PROVIDER, "ollama")
-        seen.clear()
+        counts = categorize.categorize(self.conn, None, caller=lambda k, m, p: seen.append((k, m)) or "[]")
+        self.assertEqual((seen, counts["review"], categorize.ai_access(self.conn)), ([], 1, None))
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
         categorize.categorize(self.conn, None, caller=lambda k, m, p: seen.append((k, m)) or "[]")
         self.assertEqual(seen, [("http://localhost:11434", categorize.OLLAMA_MODEL)])
-        self.assertIsInstance(seen[0][0], categorize.OllamaServer)
-        db.set_setting(self.conn, sk.OPENROUTER_API_KEY, None)   # no OpenRouter key: Ollama still answers
-        self.assertTrue(categorize.ai_access(self.conn))
-        db.set_setting(self.conn, sk.OLLAMA_URL, None)   # Ollama chosen but no address: nothing is asked, not OpenRouter
-        db.set_setting(self.conn, sk.OPENROUTER_API_KEY, "k")
-        self.assertIsNone(categorize.ai_access(self.conn))
-
-    def test_openrouter_model_ids_are_not_sent_to_ollama(self):
-        db.set_setting(self.conn, sk.LLM_MODEL, "openai/gpt-4o-mini")
-        db.set_setting(self.conn, sk.CARD_AI_MODEL, "some/card-model")
-        db.set_setting(self.conn, sk.AI_PROVIDER, "ollama")
-        self.assertEqual((categorize.llm_model(self.conn), categorize.card_ai_model(self.conn)), (categorize.OLLAMA_MODEL,) * 2)
-        db.set_setting(self.conn, sk.OLLAMA_MODEL, "qwen2.5")
-        self.assertEqual((categorize.llm_model(self.conn), categorize.card_ai_model(self.conn)), ("qwen2.5", "qwen2.5"))
-        db.set_setting(self.conn, sk.AI_PROVIDER, None)   # back to OpenRouter: its models were kept
-        self.assertEqual((categorize.llm_model(self.conn), categorize.card_ai_model(self.conn)), ("openai/gpt-4o-mini", "some/card-model"))
 
     def test_ollamas_address_may_be_given_in_any_of_its_forms(self):
         for given in ("localhost:11434", "http://localhost:11434/", "http://localhost:11434/v1", "http://localhost:11434/v1/chat/completions"):
@@ -317,7 +300,7 @@ class CategorizeTests(LedgerCase):
         for d in range(5):
             self.tx("cc", f"2026-09-0{d + 1}", -3.0, "MTA*NYCT PAYGO")
         self.tx("cc", "2026-09-06", 5.0, "MTA*NYCT PAYGO")
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
         asked = []
 
         def fake(key, model, prompt):
@@ -336,7 +319,7 @@ class CategorizeTests(LedgerCase):
     def test_edits_during_slow_ai_call_are_not_blocked_or_overwritten(self):
         self.tx("cc", "2026-09-04", -40.0, "MYSTERY")
         self.conn.commit()
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
         other = db.connect(self.path)
         if not db.using_postgres():
             other.sa.exec_driver_sql("PRAGMA busy_timeout=1000")
@@ -361,7 +344,7 @@ class CategorizeTests(LedgerCase):
             self.tx("cc", f"2026-09-0{d + 1}", -9.0, "SQ *BLUE BOTTLE")
         self.tx("cc", "2026-09-05", -30.0, "Z & H GRILL CORP")
         self.conn.execute(update(Transaction).values(needs_review=1))
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
 
         def fake(key, model, prompt):
             items = json.loads(prompt.split("Transactions (JSON):\n")[1].split("\n\nReply")[0])
@@ -402,7 +385,7 @@ class CategorizeTests(LedgerCase):
         self.tx("cc", "2026-09-05", -30.0, "Z & H GRILL CORP")
         self.conn.execute(update(Transaction).values(category=None, needs_review=0))
         self.conn.execute(update(Transaction).where(Transaction.id == "cc|1").values(needs_review=1))
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
         asked = []
 
         def fake(key, model, prompt):
@@ -416,7 +399,7 @@ class CategorizeTests(LedgerCase):
 
     def test_sync_can_skip_ai(self):
         self.tx("cc", "2026-09-04", -40.0, "MYSTERY")
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
         db.set_setting(self.conn, "auto_ai_on_sync", "0")
         called = []
         counts = categorize.categorize(self.conn, None, caller=lambda *a: called.append(1) or "[]")
@@ -424,14 +407,14 @@ class CategorizeTests(LedgerCase):
 
     def test_ai_failure_goes_to_review(self):
         self.tx("cc", "2026-09-04", -40.0, "MYSTERY")
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, sk.OLLAMA_URL, "http://localhost:11434")
 
         def boom(*a):
-            raise RuntimeError("OpenRouter HTTP 401: bad key")
+            raise RuntimeError("Ollama HTTP 404: model not found")
 
         counts = categorize.categorize(self.conn, None, caller=boom)
         self.assertEqual(counts["review"], 1)
-        self.assertIn("401", db.get_setting(self.conn, "last_llm_error"))
+        self.assertIn("404", db.get_setting(self.conn, "last_llm_error"))
 
     def test_bad_category_rejected(self):
         parsed = categorize.parse_ai_reply('[{"i":0,"category":"Snacks","confidence":0.99},{"i":1,"category":"Groceries","confidence":"0.9"}]',
@@ -457,6 +440,59 @@ class CategorizeTests(LedgerCase):
         self.assertEqual((got["cc|2"], got["cc|3"]), ("Coffee & Snacks", "Restaurants"))
         with self.assertRaises(ValueError):
             categorize.set_category(self.conn, "cc|0", "Nope")
+
+
+class UpgradeToOllamaOnlyTests(DbCase):
+    """An instance brought up to the AI on your own Ollama server alone (migration 0056), then synced."""
+
+    def upgraded(self, settings: dict[str, str]) -> None:
+        from alembic import command
+        self.c.close()
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0055")
+            c.execute(insert(Setting), [{"key": k, "value": v} for k, v in settings.items()])
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.c = db.connect(self.path)
+        self.addCleanup(self.c.close)
+
+    def sync(self, urlopen) -> dict:
+        """A bank sync that brings in one transaction from a merchant never seen before, with `urlopen` standing in for
+        every request the AI would make."""
+        db.set_setting(self.c, sk.SIMPLEFIN_ACCESS_URL, "https://u:p@bridge.example/simplefin")
+        self.c.commit()
+
+        def bank(conn, _url):
+            return {"new": simplefin.store_payload(conn, {"errors": [], "accounts": [{
+                "org": {"name": "Sample Bank"}, "id": "cc", "name": "Card", "currency": "USD", "balance": "-40",
+                "balance-date": ts(TODAY), "transactions": [
+                    {"id": "n1", "posted": ts(TODAY), "amount": "-40.00", "description": "MYSTERY MERCHANT 123"}]}]}, TODAY),
+                "errors": []}
+
+        with mock.patch.object(sync.simplefin, "sync", side_effect=bank), mock.patch.object(sync.merchants, "fetch_logos"), \
+                mock.patch.object(sync.realie, "refresh_due"), mock.patch.object(categorize.tls, "urlopen", urlopen):
+            return sync.run_sync()
+
+    def waiting(self) -> list[tuple]:
+        return [tuple(r) for r in self.c.execute(select(Transaction.payee, Transaction.category, Transaction.needs_review))]
+
+    def test_an_openrouter_key_and_no_ollama_address_leaves_the_ai_off_and_new_merchants_wait_in_review(self):
+        self.upgraded({"openrouter_api_key": "enc:v1:not-a-real-key", "llm_model": "some/model"})
+        urlopen = mock.Mock(side_effect=AssertionError("no AI request is made"))
+        self.assertEqual(self.sync(urlopen)["categorized"]["review"], 1)
+        urlopen.assert_not_called()
+        self.assertEqual(self.waiting(), [("Mystery Merchant", None, 1)])
+
+    def test_an_ollama_address_saved_while_openrouter_was_chosen_is_asked_afterwards(self):
+        self.upgraded({"ollama_url": "http://ollama.example:11434", "openrouter_api_key": "enc:v1:not-a-real-key"})
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = json.dumps({"choices": [{"message": {
+            "content": '[{"i": 0, "category": "Shopping", "confidence": 0.95}]'}}]}).encode()
+        urlopen = mock.Mock(return_value=reply)
+        self.assertEqual(self.sync(urlopen)["categorized"]["ai"], 1)
+        self.assertEqual([call.args[0].full_url for call in urlopen.call_args_list], ["http://ollama.example:11434/v1/chat/completions"])
+        self.assertEqual(json.loads(urlopen.call_args.args[0].data)["model"], categorize.OLLAMA_MODEL)
+        self.assertEqual(self.waiting(), [("Mystery Merchant", "Shopping", 0)])
 
 
 class CategoryTests(LedgerCase):

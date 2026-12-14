@@ -89,7 +89,7 @@ def categorize_items(conn, use_ai: bool = True, caller=None) -> dict:
     """Give a category to every item that doesn't have one: what you picked for the same item before, then the AI
     model (if set up), then the store's department. Items nothing decides are left for the transaction's own
     category."""
-    caller = caller or categorize.call_llm
+    caller = caller or categorize.chat
     counts = {"memory": 0, "ai": 0, "department": 0, "left": 0}
     memory = {r["key"]: r["category"] for r in conn.execute(select(RetailItemMemory.key, RetailItemMemory.category))}
     have = {r["name"] for r in conn.execute(select(Category.name))}
@@ -108,9 +108,9 @@ def categorize_items(conn, use_ai: bool = True, caller=None) -> dict:
         else:
             left.append(it)
 
-    api_key = categorize.ai_access(conn)
-    if left and use_ai and api_key and (db.get_setting(conn, sk.RETAIL_AI, "1") or "1") == "1":
-        counts["ai"] += _items_with_ai(conn, left, caller, api_key, spend)
+    server = categorize.ai_access(conn)
+    if left and use_ai and server and (db.get_setting(conn, sk.RETAIL_AI, "1") or "1") == "1":
+        counts["ai"] += _items_with_ai(conn, left, caller, server, spend)
     for it in left:
         if it.get("done"):
             continue
@@ -124,11 +124,11 @@ def categorize_items(conn, use_ai: bool = True, caller=None) -> dict:
     return counts
 
 
-def _items_with_ai(conn, left: list[dict], caller, api_key: str, spend: set[str]) -> int:
+def _items_with_ai(conn, left: list[dict], caller, server: str, spend: set[str]) -> int:
     """Ask the model about items, AI_BATCH at a time, and save its answers. Items it answered are marked done.
     Stops at the first failed request (recorded in the AI log); what's left falls back to departments. Returns how
     many items it categorized."""
-    model = categorize.llm_model(conn)
+    model = categorize.ollama_model(conn)
     cats = sorted(spend)
     subs = [h for h in categorize.subcategory_hints(conn) if h.split(" > ")[-1] in spend]
     examples = [{"title": r["title"][:80], "category": r["category"]} for r in conn.execute(
@@ -143,7 +143,7 @@ def _items_with_ai(conn, left: list[dict], caller, api_key: str, spend: set[str]
                     **({"department": it["department"]} if it["department"] else {})} for i, it in enumerate(batch)]
         began, reply = time.time(), None
         try:
-            reply = caller(api_key, model, item_prompt(names, cats, subs, examples, payload))
+            reply = caller(server, model, item_prompt(names, cats, subs, examples, payload))
             answers = categorize.parse_ai_reply(reply, cats)
             answered = sum(1 for a in answers.values() if a[0])
             categorize.log_call(conn, "orders", model, len(batch), answered, 0, True, time.time() - began,
@@ -167,10 +167,10 @@ def _items_with_ai(conn, left: list[dict], caller, api_key: str, spend: set[str]
 def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
     """The AI's category for each item of an order that has none yet, proposing a new category where nothing fits.
     Nothing is saved: you apply each one (see set_item_category and api_retail_item)."""
-    caller = caller or categorize.call_llm
-    api_key = categorize.ai_access(conn)
-    if not api_key:
-        raise RetailError("Add an OpenRouter key or an Ollama address in Settings → Accounts first")
+    caller = caller or categorize.chat
+    server = categorize.ai_access(conn)
+    if not server:
+        raise RetailError("Add an Ollama address in Settings → Accounts first")
     i, o = RetailItem, RetailOrder
     items = db.rows(conn.execute(
         select(i.id, i.title, i.amount, i.department, o.retailer).join(o, o.id == i.order_id)
@@ -184,13 +184,13 @@ def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
         select(RetailItem.title, RetailItem.category).where(RetailItem.category_source == "manual")
         .order_by(RetailItem.id.desc()).limit(40))]
     names = " and ".join(sorted({NAMES.get(it["retailer"], it["retailer"]) for it in items}))
-    model = categorize.llm_model(conn)
+    model = categorize.ollama_model(conn)
     payload = [{"i": n, "item": ai_title(it["retailer"], it["title"])[:200], "price": round(it["amount"] or 0, 2),
                 **({"department": it["department"]} if it["department"] else {})} for n, it in enumerate(items[:AI_BATCH])]
     conn.commit()   # don't hold the database while the model thinks
     began, reply = time.time(), None
     try:
-        reply = caller(api_key, model, item_prompt(names, cats, subs, examples, payload, allow_new=True))
+        reply = caller(server, model, item_prompt(names, cats, subs, examples, payload, allow_new=True))
         answers = categorize.parse_ai_reply(reply, cats, allow_new=True)
     except Exception as e:   # network or API error (its text quotes the provider's answer: kept scrubbed)
         said = monitoring.public_text(str(e))
