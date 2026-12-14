@@ -45,17 +45,30 @@
   // Put away by its message, so one worded differently later (a new problem) shows again. The oldest go first, so the
   // server's limit never turns it down; one that didn't save stays up, and says why.
   const remember = (list: string[]) => api("/api/settings", { method: "POST", body: { overview_warnings_dismissed: list } });
-  async function dismiss(key: string) {
-    const all = [...dismissed.filter((m) => m !== key), key];
-    const next = all.slice(-DISMISSED_MAX);
-    const evicted = all.slice(0, all.length - next.length);   // Undo puts these back too
-    if (!(await act(async () => { await remember(next); dismissed = next; }))) return;
-    undoable("Alert dismissed", () => restore(key, evicted));
+  // Each save replaces the whole list, so they run one at a time, each from the list the one before saved.
+  let queue: Promise<unknown> = Promise.resolve();
+  function serial<T>(job: () => Promise<T>): Promise<T> {
+    const run = queue.then(job, job);
+    queue = run.catch(() => {});   // a failure is the caller's to show; the next job runs regardless
+    return run;
   }
-  async function restore(key: string, evicted: string[] = []) {
-    const next = [...evicted, ...dismissed.filter((m) => m !== key)];
-    await remember(next);   // a failure throws, so Undo's toast (or act) says what went wrong
-    dismissed = next;
+  async function dismiss(key: string) {
+    let evicted: string[] = [];   // Undo puts these back too
+    const saved = await act(() => serial(async () => {
+      const all = [...dismissed.filter((m) => m !== key), key];
+      const next = all.slice(-DISMISSED_MAX);
+      await remember(next);
+      evicted = all.slice(0, all.length - next.length);
+      dismissed = next;
+    }));
+    if (saved) undoable("Alert dismissed", () => restore(key, evicted));
+  }
+  function restore(key: string, evicted: string[] = []) {
+    return serial(async () => {
+      const next = [...evicted, ...dismissed.filter((m) => m !== key)];
+      await remember(next);   // a failure throws, so Undo's toast (or act) says what went wrong
+      dismissed = next;
+    });
   }
 
   const ring = "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";

@@ -144,6 +144,27 @@ describe("Needs attention (#overview/attention)", () => {
     expect(saved.at(-1)).toEqual({ overview_warnings_dismissed: old });
   });
 
+  it("keeps both when a second row is put away before the first has saved", async () => {
+    reply = () => fc(warnings());
+    open();
+    const first = await screen.findByRole("button", { name: "Dismiss Rewards Visa" });
+    const second = screen.getByRole("button", { name: "Dismiss Travel Amex" });
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const post = vi.mocked(api).getMockImplementation()!;
+    let first_post = true;
+    vi.mocked(api).mockImplementation(async (path, opts) => {
+      if (opts?.method && first_post) { first_post = false; await held; }
+      return post(path, opts);
+    });
+    await userEvent.click(first);
+    await userEvent.click(second);
+    release();
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[0]).toEqual({ overview_warnings_dismissed: [VISA] });
+    expect(saved[1]).toEqual({ overview_warnings_dismissed: [VISA, AMEX] });
+  });
+
   it("leaves a row up when putting it away couldn't be saved, and says why", async () => {
     reply = () => fc(warnings());
     vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
