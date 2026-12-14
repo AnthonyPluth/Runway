@@ -483,8 +483,15 @@ class UpgradeToOllamaOnlyTests(DbCase):
         urlopen.assert_not_called()
         self.assertEqual(self.waiting(), [("Mystery Merchant", None, 1)])
 
-    def test_an_ollama_address_saved_while_openrouter_was_chosen_is_asked_afterwards(self):
+    def test_an_ollama_address_saved_while_openrouter_was_chosen_is_never_asked(self):
         self.upgraded({"ollama_url": "http://ollama.example:11434", "openrouter_api_key": "enc:v1:not-a-real-key"})
+        urlopen = mock.Mock(side_effect=AssertionError("no AI request is made"))
+        self.assertEqual(self.sync(urlopen)["categorized"]["review"], 1)
+        urlopen.assert_not_called()
+        self.assertEqual(self.waiting(), [("Mystery Merchant", None, 1)])
+
+    def test_an_ollama_address_with_ollama_chosen_is_asked_afterwards(self):
+        self.upgraded({"ollama_url": "http://ollama.example:11434", "ai_provider": "ollama"})
         reply = mock.MagicMock()
         reply.__enter__.return_value.read.return_value = json.dumps({"choices": [{"message": {
             "content": '[{"i": 0, "category": "Shopping", "confidence": 0.95}]'}}]}).encode()
