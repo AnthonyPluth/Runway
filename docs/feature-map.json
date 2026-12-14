@@ -758,7 +758,8 @@
         "frontend/src/lib/components/transactions/AiLogTable.svelte"
       ],
       "tests": [
-        "tests/test_api_handlers.py"
+        "tests/test_api_handlers.py",
+        "tests/test_receipts.py"
       ],
       "docs": [
         "using/transactions"
