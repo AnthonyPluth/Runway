@@ -79,7 +79,7 @@ class DemoTests(DbCase):
         [m] = gmail.listing(self.c)
         self.assertEqual((m["address"], m["status"], m["last_error"]), ("receipts@example.com", "connected", None))
         self.assertTrue(gmail.configured(self.c))
-        self.assertTrue(db.get_setting(self.c, sk.GOOGLE_CLIENT_ID).endswith("-demo.apps.googleusercontent.com"))
+        self.assertEqual(db.get_setting(self.c, sk.GOOGLE_CLIENT_ID), "000000000000-demo.apps.googleusercontent.com")
         token = self.c.execute(select(Mailbox.token)).scalar()
         self.assertTrue(token.startswith(secretbox.PREFIX))
         self.assertEqual(secretbox.decrypt(token), "demo-not-a-token")
