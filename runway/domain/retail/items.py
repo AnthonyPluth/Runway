@@ -147,6 +147,16 @@ def _log(conn, receipt: bool, model: str, asked: int, answered: int, new_cats: i
                         time.time() - began, message, reply)
 
 
+def _examples(conn, receipt: bool) -> list[dict]:
+    """The items you categorized yourself, newest first, to show the model. A store's request never quotes an emailed
+    receipt's items: its log is kept whole, and the reply or an error could echo them (see _log)."""
+    i, o = RetailItem, RetailOrder
+    q = select(i.title, i.category).where(i.category_source == "manual")
+    if not receipt:
+        q = q.join(o, o.id == i.order_id).where(o.retailer != RECEIPT)
+    return [{"title": r["title"][:80], "category": r["category"]} for r in conn.execute(q.order_by(i.id.desc()).limit(40))]
+
+
 def _items_with_ai(conn, left: list[dict], caller, server: str, spend: set[str], receipt: bool = False) -> int:
     """Ask the model about items, AI_BATCH at a time, and save its answers. Items it answered are marked done.
     Stops at the first failed request (recorded in the AI log); what's left falls back to departments. Returns how
@@ -154,9 +164,7 @@ def _items_with_ai(conn, left: list[dict], caller, server: str, spend: set[str],
     model = categorize.ollama_model(conn)
     cats = sorted(spend)
     subs = [h for h in categorize.subcategory_hints(conn) if h.split(" > ")[-1] in spend]
-    examples = [{"title": r["title"][:80], "category": r["category"]} for r in conn.execute(
-        select(RetailItem.title, RetailItem.category).where(RetailItem.category_source == "manual")
-        .order_by(RetailItem.id.desc()).limit(40))]
+    examples = _examples(conn, receipt)
     names = " and ".join(sorted({_shop_name(it["retailer"]) for it in left}))
     conn.commit()   # don't hold the database while the model thinks
     done = 0
@@ -203,11 +211,9 @@ def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
     spend = {r["name"] for r in conn.execute(select(Category.name).where(Category.is_transfer == 0, Category.is_income == 0))}
     cats = sorted(spend)
     subs = [h for h in categorize.subcategory_hints(conn) if h.split(" > ")[-1] in spend]
-    examples = [{"title": r["title"][:80], "category": r["category"]} for r in conn.execute(
-        select(RetailItem.title, RetailItem.category).where(RetailItem.category_source == "manual")
-        .order_by(RetailItem.id.desc()).limit(40))]
-    names = " and ".join(sorted({_shop_name(it["retailer"]) for it in items}))
     receipt = any(it["retailer"] == RECEIPT for it in items)
+    examples = _examples(conn, receipt)
+    names = " and ".join(sorted({_shop_name(it["retailer"]) for it in items}))
     model = categorize.ollama_model(conn)
     payload = [{"i": n, "item": ai_title(it["retailer"], it["title"])[:200], "price": round(it["amount"] or 0, 2),
                 **({"department": it["department"]} if it["department"] else {})} for n, it in enumerate(items[:AI_BATCH])]

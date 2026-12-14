@@ -516,6 +516,47 @@ class ItemRequests(Base):
         self.assertTrue(log[0][2].startswith("noted: "))
         self.assertEqual(log[1][1:], (retail.items.RECEIPT_ITEMS_DONE, "", 1))
 
+    def test_a_receipt_categorized_by_hand_is_no_example_for_a_store_order(self):
+        self.purchase()
+        self.look(FakeMail({"m1": receipt_email(ITEMS)}), FakeModel())
+        self.assertGreater(retail.set_transaction_category(self.c, ["t1"], "Shopping"), 0)
+        self.assertEqual(self.c.execute(select(func.count()).select_from(RetailItem)
+                                        .where(RetailItem.category_source == "manual")).scalar(), 2)
+        self.c.execute(delete(AiLog))
+        oid = store.save_order(self.c, "amazon", "A-1", placed=POSTED, total=12.0)
+        store.save_items(self.c, oid, [{"title": "Silk Sash", "quantity": 1, "amount": 12.0},
+                                       {"title": "Linen Scarf", "quantity": 1, "amount": 9.0}])
+        self.c.commit()
+        prompts = []
+
+        def echoes(server, model, prompt):
+            prompts.append(prompt)
+            return prompt + retail_support.AI(server, model, prompt)
+
+        def fails(_server, _model, prompt):
+            prompts.append(prompt)
+            raise RuntimeError("Ollama HTTP 500: " + prompt)
+        logged = self.quietly(lambda: retail.suggest_for_order(self.c, oid, caller=echoes))
+        with self.assertRaises(retail.RetailError):
+            logged += self.quietly(lambda: retail.suggest_for_order(self.c, oid, caller=fails))
+        logged += self.quietly(lambda: retail.categorize_items(self.c, caller=fails))
+        logged += self.quietly(lambda: retail.categorize_items(self.c, caller=echoes))
+        self.assertEqual(len(prompts), 4)
+        self.assertTrue(all("Silk Sash" in p for p in prompts))   # the store's own items are asked about
+        for p in prompts:
+            self.assertNotIn("Merino", p)
+            self.assertNotIn("Trail Mix", p)
+        self.assertEqual([r[0] for r in self.receipts_log()], ["orders"] * 4)
+        self.assert_nothing_said(logged)
+
+        retail.set_item_category(self.c, self.c.execute(select(RetailItem.id).where(RetailItem.title == "Silk Sash")).scalar(),
+                                 "Shopping", remember=False)
+        self.c.execute(update(RetailItem).where(RetailItem.order_id == "receipt:m1").values(category=None, category_source=None))
+        self.c.commit()
+        mailed = []
+        retail.suggest_for_order(self.c, "receipt:m1", caller=lambda s, m, p: mailed.append(p) or retail_support.AI(s, m, p))
+        self.assertIn("Silk Sash -> Shopping", mailed[0])   # a receipt's request may learn from any order
+
 
 class EmailText(Base):
     def test_a_plain_text_email_without_links(self):
