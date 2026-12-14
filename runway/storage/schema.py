@@ -581,6 +581,8 @@ mailboxes = Table(
     Column('status', Text, nullable=False, doc="connected | reconnect (Google no longer honours it, or Runway's key can't unlock it) | error"),
     Column('last_error', Text, doc='why it last failed, in a fixed sentence: never what Google sent'),
     Column('created', Float),
+    Column('owner_sub', Text, doc="who connected it (their sign-in sub), or null without sign-in: it ends when they can no longer sign in"),
+    Column('owner_email', Text, doc='their email when they connected it, for the allow-list check (oidc.access_lapsed)'),
     info={'doc': 'Gmail mailboxes connected read-only (gmail.readonly), for finding receipts'},
 )
 

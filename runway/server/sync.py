@@ -12,7 +12,7 @@ from sqlalchemy import insert, or_, select
 from ..domain import categorize, merchants, networth, notify, portfolio, recurring, retail
 from ..storage import db
 from .. import monitoring
-from ..providers import plaid, plaidbank, prices, realie, sfinvest, simplefin
+from ..providers import gmail, plaid, plaidbank, prices, realie, sfinvest, simplefin
 from ..storage import settings_keys as sk
 from ..providers.banks import bank_configured, plaid_banks
 from ..storage.models import Holding, InvAccount, InvTransaction, ManualPosition, PlaidItem, Security, SyncLog
@@ -201,6 +201,20 @@ def _sync_everything(bank: bool, invest: bool) -> None:
             run_investment_sync()
 
 
+def check_mailboxes(now: datetime | None = None) -> None:
+    """Once a day, from DAILY_SYNC_HOUR: ask Google about each Gmail mailbox's grant (gmail.check_all), so one it no
+    longer honours says Reconnect in Settings. Never lets a mailbox problem stop the syncs."""
+    try:
+        with db.session() as conn:
+            if not daily_due(db.get_setting(conn, sk.GMAIL_LAST_CHECK), now):
+                return
+            db.set_setting(conn, sk.GMAIL_LAST_CHECK, (now or datetime.now()).isoformat(timespec="seconds"))
+            conn.commit()
+            gmail.check_all(conn)
+    except Exception:
+        monitoring.report()
+
+
 def notify_now() -> None:
     """Send any new alerts to subscribed devices. Never lets a notification problem break a sync."""
     try:
@@ -253,4 +267,5 @@ def background_sync() -> None:
             _sync_everything(bank, daily_due(last_inv) or plaid_inv)
         except Exception:
             monitoring.report()
+        check_mailboxes()
         time.sleep(15 * 60)

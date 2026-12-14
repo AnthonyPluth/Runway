@@ -131,6 +131,7 @@ CARTA_WEB_LAST_ERROR = "carta_web_last_error"
 # Gmail, read-only (runway/providers/gmail.py): the OAuth client made in Google's console, for Email receipts
 GOOGLE_CLIENT_ID = "google_client_id"
 GOOGLE_CLIENT_SECRET = "google_client_secret"
+GMAIL_LAST_CHECK = "gmail_last_check"   # when the daily check last asked Google about each mailbox (gmail.check_all)
 
 # Realie (home values)
 REALIE_API_KEY = "realie_api_key"

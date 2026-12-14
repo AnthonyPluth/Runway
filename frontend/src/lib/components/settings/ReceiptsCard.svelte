@@ -28,8 +28,9 @@
   // Email receipts: Gmail mailboxes connected read-only (gmail.readonly), so Runway can find the receipt a shop emailed
   // for an online purchase. It needs a Google OAuth client of your own (its id and secret, and this redirect URI
   // registered on it). Only your own Ollama server reads the receipts, so with another AI provider it's off: then only
-  // that is said, and a mailbox still connected can be disconnected but not used. A mailbox Google stopped honouring
-  // shows Reconnect, and the row needs attention.
+  // that is said, and a mailbox still connected can be disconnected but not used. It's On only once Ollama is set up
+  // too (its address saved, as AI categorization says). A mailbox Google stopped honouring shows Reconnect, and the
+  // row needs attention.
   let list = $state<MailboxList | null>(null);
   let clientId = $state("");
   let secret = $state("");
@@ -38,6 +39,7 @@
   const redirectId = $props.id();
   const returned = OUTCOMES[new URLSearchParams(location.search).get("gmail") ?? ""];
   const ollama = $derived(app.state?.ai_provider === "ollama");
+  const ready = $derived(ollama && !!app.state?.ai_configured);
   const boxes = $derived(list?.mailboxes ?? []);
   const trouble = $derived(ollama && boxes.some((m) => m.status !== "connected"));
   const redirect = $derived(list?.redirect_uri || `${location.origin}/api/mailboxes/callback`);
@@ -73,8 +75,8 @@
   }); };
 </script>
 
-<ServiceRow name="Email receipts" purpose="Gmail, read-only · finds the receipt for an online purchase" on={ollama && boxes.length > 0}
-  status={!ollama && boxes.length ? "Off" : undefined} warn={trouble} open={!!returned}>
+<ServiceRow name="Email receipts" purpose="Gmail, read-only · finds the receipt for an online purchase" on={ready && boxes.length > 0}
+  status={!ready && boxes.length ? "Off" : undefined} warn={trouble} open={!!returned}>
   {#if !ollama}
     <p class={helpCls}>Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.</p>
   {:else if list}

@@ -7,6 +7,10 @@ is revoked at Google at once and nothing is kept. Runway keeps each mailbox's re
 trades it for an access token when it reads. Disconnecting revokes the grant at Google, then forgets the mailbox, even
 when Google can't be reached (it can still be removed at myaccount.google.com/permissions).
 
+A mailbox lasts only as long as the person who connected it may sign in (oidc.access_lapsed, as with their sessions):
+once they can't, it is ended the same way and never read again (end_lapsed, and every access_token). The whole
+household still sees and can disconnect every mailbox. One connected without sign-in has nobody's name on it.
+
 Requests go only to Google's sign-in (HOSTS.auth, where the browser is sent), token, revoke and Gmail API addresses,
 and never follow a redirect elsewhere. Nothing Google sends back is kept or said: the errors here are fixed sentences.
 """
@@ -28,7 +32,7 @@ from typing import Any
 
 from sqlalchemy import delete, select, update
 
-from .. import tls
+from .. import monitoring, oidc, tls
 from ..storage import db, secretbox
 from ..storage import settings_keys as sk
 from ..storage.models import Mailbox, MailboxPending
@@ -39,6 +43,7 @@ MAX_PENDING = 1000
 TIMEOUT = 15
 
 CONNECTED, RECONNECT, FAILING = "connected", "reconnect", "error"
+CANT_UNLOCK = "Runway can’t unlock the saved connection with its current key."
 
 
 @dataclass(frozen=True)
@@ -77,6 +82,10 @@ class Reconnect(GmailError):
     pass
 
 
+class Lapsed(GmailError):
+    pass
+
+
 class RateLimited(GmailError):
     pass
 
@@ -94,6 +103,14 @@ def credentials(conn) -> tuple[str, str] | None:
 
 def configured(conn) -> bool:
     return credentials(conn) is not None
+
+
+def client(conn) -> dict[str, Any]:
+    """The OAuth client as Settings shows it: its id, whether a secret is saved (never the secret) and whether both are.
+    A secret this key can't unlock (a backup restored under another RUNWAY_SECRET_KEY) counts as not saved."""
+    s = db.get_settings(conn, (sk.GOOGLE_CLIENT_ID, sk.GOOGLE_CLIENT_SECRET))
+    client_id, has_secret = s[sk.GOOGLE_CLIENT_ID], bool(s[sk.GOOGLE_CLIENT_SECRET])
+    return {"configured": bool((client_id or "").strip()) and has_secret, "client_id": client_id, "has_secret": has_secret}
 
 
 def _credentials(conn) -> tuple[str, str]:
@@ -164,9 +181,11 @@ def start(conn, started_by: str, redirect_uri: str, now: float | None = None) ->
     return HOSTS.auth + "?" + urllib.parse.urlencode(params)
 
 
-def finish(conn, started_by: str, params: dict[str, str], now: float | None = None) -> str:
+def finish(conn, started_by: str, params: dict[str, str], now: float | None = None, owner_sub: str | None = None,
+           owner_email: str | None = None) -> str:
     """Back from Google: the connection in progress is used up (whatever happens next), the code traded for tokens,
-    and the mailbox kept with its refresh token, encrypted. Returns its address. Raises Refused for a state that
+    and the mailbox kept with its refresh token, encrypted, as the signed-in person's (owner_sub and owner_email; None
+    without sign-in) for as long as they may sign in. Returns its address. Raises Refused for a state that
     isn't one in progress (made up, used already, too old, or someone else's), Declined when Google says no,
     WrongScope (after revoking it) for a grant that isn't exactly gmail.readonly, and GmailError otherwise."""
     now = time.time() if now is None else now
@@ -211,15 +230,17 @@ def finish(conn, started_by: str, params: dict[str, str], now: float | None = No
     if not address:
         _revoke_quietly(refresh)
         raise GmailError("Google connected, but Runway couldn’t read which mailbox it is.")
-    keep(conn, address, refresh, now)
+    keep(conn, address, refresh, now, owner_sub, owner_email)
     return address
 
 
-def keep(conn, address: str, refresh_token: str, now: float) -> None:
-    """Keep a mailbox connected with its refresh token, encrypted: connecting the same address again replaces it."""
+def keep(conn, address: str, refresh_token: str, now: float, owner_sub: str | None = None,
+         owner_email: str | None = None) -> None:
+    """Keep a mailbox connected with its refresh token, encrypted, as whoever connected it: connecting the same address
+    again replaces the token, and makes it the new connector's."""
     db.upsert(conn, Mailbox, {"address": address, "token": secretbox.encrypt(refresh_token), "status": CONNECTED,
-                              "last_error": None, "created": now},
-              key=["address"], update=["token", "status", "last_error"])
+                              "last_error": None, "created": now, "owner_sub": owner_sub, "owner_email": owner_email},
+              key=["address"], update=["token", "status", "last_error", "owner_sub", "owner_email"])
 
 
 def _revoke_quietly(token: str) -> None:
@@ -227,13 +248,37 @@ def _revoke_quietly(token: str) -> None:
         _post(HOSTS.revoke, {"token": token})
 
 
+def _unlocks(token: str | None) -> bool:
+    try:
+        secretbox.decrypt(token)
+    except secretbox.SecretError:
+        return False
+    return True
+
+
 def listing(conn) -> list[dict[str, Any]]:
-    """The connected mailboxes: never their tokens."""
-    return db.rows(conn.execute(select(Mailbox.id, Mailbox.address, Mailbox.status, Mailbox.last_error).order_by(Mailbox.id)))
+    """The connected mailboxes: never their tokens. One whose token Runway's key can't unlock (a backup restored under
+    another RUNWAY_SECRET_KEY) says reconnect: that much is known here, without asking Google."""
+    out = []
+    for m in db.rows(conn.execute(select(Mailbox.id, Mailbox.address, Mailbox.status, Mailbox.last_error, Mailbox.token)
+                                  .order_by(Mailbox.id))):
+        if not _unlocks(m.pop("token")):
+            m.update(status=RECONNECT, last_error=CANT_UNLOCK)
+        out.append(m)
+    return out
 
 
 def _find(conn, mailbox_id: int) -> Any:
-    return conn.execute(select(Mailbox.id, Mailbox.token).where(Mailbox.id == mailbox_id)).fetchone()
+    return conn.execute(select(Mailbox.id, Mailbox.token, Mailbox.owner_sub, Mailbox.owner_email)
+                        .where(Mailbox.id == mailbox_id)).fetchone()
+
+
+def lapsed(conn, mailbox: Any, now: float | None = None) -> str | None:
+    """Why a mailbox must end because of who connected it, or None: oidc.access_lapsed for its owner_sub and
+    owner_email. One connected without sign-in has no owner and never ends this way."""
+    if not mailbox["owner_sub"]:
+        return None
+    return oidc.access_lapsed(conn, mailbox["owner_sub"], mailbox["owner_email"], now)
 
 
 def _mark(conn, mailbox_id: int, status: str, error: str | None) -> None:
@@ -241,16 +286,40 @@ def _mark(conn, mailbox_id: int, status: str, error: str | None) -> None:
     conn.commit()
 
 
-def access_token(conn, mailbox_id: int) -> str:
-    """A fresh access token for reading the mailbox, from its refresh token. A grant Google no longer honours (or a
-    token Runway's key can't unlock) marks it to reconnect (Reconnect); Google failing otherwise marks it failing."""
+def access_token(conn, mailbox_id: int, now: float | None = None) -> str:
+    """A fresh access token for reading the mailbox, from its refresh token. One whose connector can no longer sign in
+    is ended instead (Lapsed). A grant Google no longer honours (or a token Runway's key can't unlock) marks it to
+    reconnect (Reconnect); Google failing otherwise marks it failing."""
+    return _refresh(conn, mailbox_id, now, note_failures=True)
+
+
+def check(conn, mailbox_id: int, now: float | None = None) -> None:
+    """Ask Google whether it still honours the mailbox's grant (a refresh, as access_token does): one it no longer
+    honours, or one Runway's key can't unlock, is marked to reconnect; one it honours is marked connected. Google
+    unreachable, refusing for another reason or asking Runway to slow down changes nothing. One whose connector can no
+    longer sign in is ended."""
+    with contextlib.suppress(GmailError):
+        _refresh(conn, mailbox_id, now, note_failures=False)
+
+
+def check_all(conn, now: float | None = None) -> None:
+    """check() every mailbox: the daily check (server/sync.py), so the Settings row says which needs reconnecting."""
+    for mailbox_id in list(conn.execute(select(Mailbox.id).order_by(Mailbox.id)).scalars()):
+        check(conn, mailbox_id, now)
+
+
+def _refresh(conn, mailbox_id: int, now: float | None, note_failures: bool) -> str:
+    """access_token, and check with note_failures False: then Google failing leaves the mailbox's status as it was."""
     row = _find(conn, mailbox_id)
     if not row:
         raise GmailError("That mailbox isn’t connected.")
+    if lapsed(conn, row, now):
+        end(conn, mailbox_id)
+        raise Lapsed("The person who connected this mailbox can no longer sign in, so it was disconnected.")
     try:
         refresh = secretbox.decrypt(row["token"])
     except secretbox.SecretError as e:
-        _mark(conn, mailbox_id, RECONNECT, "Runway can’t unlock the saved connection with its current key.")
+        _mark(conn, mailbox_id, RECONNECT, CANT_UNLOCK)
         raise Reconnect("This connection can’t be unlocked any more.") from e
     client_id, client_secret = _credentials(conn)
     try:
@@ -260,14 +329,17 @@ def access_token(conn, mailbox_id: int) -> str:
         if _refused_grant(e):
             _mark(conn, mailbox_id, RECONNECT, "Google no longer lets Runway read this mailbox.")
             raise Reconnect("Google no longer lets Runway read this mailbox.") from e
-        _mark(conn, mailbox_id, FAILING, "Google refused to refresh the connection just now.")
+        if note_failures:
+            _mark(conn, mailbox_id, FAILING, "Google refused to refresh the connection just now.")
         raise GmailError("Google refused to refresh the connection just now.") from e
     except (urllib.error.URLError, OSError, ValueError) as e:
-        _mark(conn, mailbox_id, FAILING, "Couldn’t reach Google just now.")
+        if note_failures:
+            _mark(conn, mailbox_id, FAILING, "Couldn’t reach Google just now.")
         raise GmailError("Couldn’t reach Google just now.") from e
     token = tokens.get("access_token") if isinstance(tokens, dict) else None
     if not isinstance(token, str) or not token:
-        _mark(conn, mailbox_id, FAILING, "Google didn’t return access.")
+        if note_failures:
+            _mark(conn, mailbox_id, FAILING, "Google didn’t return access.")
         raise GmailError("Google didn’t return access.")
     _mark(conn, mailbox_id, CONNECTED, None)
     return token
@@ -286,19 +358,42 @@ def _revoke(token: str | None) -> bool:
     return True
 
 
-def disconnect(conn, mailbox_id: int) -> bool:
-    """Revoke the mailbox's grant at Google, then forget it, even when Google couldn't be told (or its token can't be
-    unlocked). Returns whether Google was told; KeyError for a mailbox that isn't connected."""
+def end(conn, mailbox_id: int) -> bool:
+    """Forget the mailbox, then revoke its grant at Google: forgotten first, so it's gone even when Google can't be
+    told (or its token can't be unlocked). Returns whether Google was told."""
     row = _find(conn, mailbox_id)
     if not row:
-        raise KeyError(mailbox_id)
+        return False
     try:
         token = secretbox.decrypt(row["token"])
     except secretbox.SecretError:
         token = None
-    revoked = _revoke(token)
     conn.execute(delete(Mailbox).where(Mailbox.id == mailbox_id))
-    return revoked
+    conn.commit()
+    return _revoke(token)
+
+
+def end_lapsed(conn, now: float | None = None) -> int:
+    """End every mailbox whose connector can no longer sign in (lapsed), as Disconnect does. Returns how many. Without
+    sign-in, nothing ends."""
+    if not oidc.enabled():
+        return 0
+    now = time.time() if now is None else now
+    ended = 0
+    for m in db.rows(conn.execute(select(Mailbox.id, Mailbox.owner_sub, Mailbox.owner_email))):
+        if lapsed(conn, m, now):
+            end(conn, m["id"])
+            ended += 1
+    if ended:
+        monitoring.log(f"Disconnected {ended} Gmail mailbox(es) whose connector can no longer sign in.")
+    return ended
+
+
+def disconnect(conn, mailbox_id: int) -> bool:
+    """Disconnect a mailbox (end). Returns whether Google was told; KeyError for a mailbox that isn't connected."""
+    if not _find(conn, mailbox_id):
+        raise KeyError(mailbox_id)
+    return end(conn, mailbox_id)
 
 
 # ------------------------------------------------------------------------------------------------ reading

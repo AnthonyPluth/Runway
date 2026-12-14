@@ -11,6 +11,7 @@ import threading
 import time
 import unittest
 import urllib.parse
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
@@ -18,8 +19,9 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from runway import oidc
+from runway.server import sync
 from runway.providers import gmail
-from runway.storage import db, secretbox
+from runway.storage import backup, db, secretbox
 from runway.storage import settings_keys as sk
 from runway.storage.models import AuthSession, Mailbox, MailboxPending, Setting
 from tests.shared import DbCase, ServerCase, fetch
@@ -44,6 +46,13 @@ class FakeGoogle(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def moved(self):
+        """A redirect to another host (Google.redirect_to): never followed."""
+        self.send_response(302)
+        self.send_header("Location", self.server.redirect_to + self.path)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def reply(self, obj, code=200):
         body = json.dumps(obj).encode()
         self.send_response(code)
@@ -56,6 +65,8 @@ class FakeGoogle(BaseHTTPRequestHandler):
         g = self.server
         form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
         g.calls.append((self.path, form))
+        if g.redirect_to and self.path == "/token":
+            return self.moved()
         if self.path == "/revoke":
             if g.revoke_status != 200:
                 return self.reply({"error": "backend_error"}, g.revoke_status)
@@ -69,6 +80,8 @@ class FakeGoogle(BaseHTTPRequestHandler):
         if form.get("grant_type") == "refresh_token":
             if g.refresh_fails == "unavailable":
                 return self.reply({"error": "backend_error"}, 503)
+            if g.refresh_fails == "slow_down":
+                return self.reply({"error": "rate_limit_exceeded"}, 429)
             if g.refresh_fails == "revoked" or form.get("refresh_token") not in g.live:
                 return self.reply({"error": "invalid_grant", "error_description": "Token has been expired or revoked."}, 400)
             return self.reply({"access_token": g.new_access(form["refresh_token"]), "expires_in": 3599, "scope": SCOPE,
@@ -91,6 +104,8 @@ class FakeGoogle(BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
         g.reads.append((url.path, q))
+        if g.redirect_to:
+            return self.moved()
         if token not in g.owners:
             return self.reply({"error": "unauthorized"}, 401)
         if g.api_status != 200:
@@ -118,7 +133,7 @@ class Google(HTTPServer):
     def reset(self):
         self.grants, self.live, self.revoked, self.calls, self.owners, self.emails = {}, set(), [], [], {}, {}
         self.reads, self.pages, self.messages = [], [[]], {}
-        self.refresh_fails, self.revoke_status, self.api_status = None, 200, 200
+        self.refresh_fails, self.revoke_status, self.api_status, self.redirect_to = None, 200, 200, None
 
     def new_access(self, refresh):
         self._n += 1
@@ -131,6 +146,23 @@ class Google(HTTPServer):
         base = f"http://127.0.0.1:{self.server_port}"
         return gmail.Hosts(auth=base + "/auth", token=base + "/token", revoke=base + "/revoke",
                            api=base + "/gmail/v1/users/me", allow_http=True)
+
+
+class Elsewhere(BaseHTTPRequestHandler):
+    """Another host, which a redirect from Google's would send a request to: it records what reaches it."""
+
+    def log_message(self, *a):
+        pass
+
+    def answer(self):
+        self.server.got.append((self.command, self.path, dict(self.headers)))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    do_GET = do_POST = answer
 
 
 def start_google(case) -> Google:
@@ -502,6 +534,162 @@ class UseTests(GoogleCase):
         self.assertEqual(self.google.revoked, [])
 
 
+class LapsedTests(GoogleCase):
+    """A mailbox lasts as long as the person who connected it may sign in, as their sessions do (oidc.access_lapsed)."""
+    def setUp(self):
+        super().setUp()
+        self.connect("ana", "ana@gmail.example", "refresh-ana")
+        self.connect("ben", "ben@gmail.example", "refresh-ben")
+        self.ids = {r["address"]: r["id"] for r in self.stored()}
+
+    def test_it_is_kept_as_the_connectors(self):
+        self.assertEqual([(r["address"], r["owner_sub"], r["owner_email"]) for r in self.stored()],
+                         [("ana@gmail.example", "sub-ana", "ana@example.com"),
+                          ("ben@gmail.example", "sub-ben", "ben@example.com")])
+
+    def test_taken_off_the_allow_list_their_mailbox_ends(self):
+        with mock.patch.dict(os.environ, {"OIDC_ALLOWED_EMAILS": "ben@example.com"}):
+            self.assertEqual([m["address"] for m in self.mailboxes("ben")], ["ben@gmail.example"])
+        self.assertEqual([r["address"] for r in self.stored()], ["ben@gmail.example"])
+        self.assertEqual(self.google.revoked, ["refresh-ana"])
+
+    def test_let_in_by_group_their_mailbox_ends_once_they_havent_signed_in_for_the_session_days(self):
+        with db.session() as conn:
+            oidc.remember_user(conn, "sub-ana", "ana@example.com", "Ana", when=time.time() - 15 * 86400)
+            oidc.remember_user(conn, "sub-ben", "ben@example.com", "Ben", when=time.time() - 13 * 86400)
+        with mock.patch.dict(os.environ, {"OIDC_ALLOWED_GROUPS": "household", "RUNWAY_SESSION_DAYS": "14"}):
+            self.assertEqual([m["address"] for m in self.mailboxes("ben")], ["ben@gmail.example"])
+        self.assertEqual(self.google.revoked, ["refresh-ana"])
+
+    def test_a_lapsed_mailbox_gets_no_access_token_and_ends(self):
+        asked = len(self.token_calls())
+        with mock.patch.dict(os.environ, {"OIDC_ALLOWED_EMAILS": "ben@example.com"}), db.session() as conn:
+            with self.assertRaises(gmail.Lapsed):
+                gmail.access_token(conn, self.ids["ana@gmail.example"])
+            self.assertEqual(self.google.owners[gmail.access_token(conn, self.ids["ben@gmail.example"])], "ben@gmail.example")
+        refreshed = [form["refresh_token"] for form in self.token_calls()[asked:]]
+        self.assertEqual(refreshed, ["refresh-ben"])
+        self.assertEqual([r["address"] for r in self.stored()], ["ben@gmail.example"])
+        self.assertEqual(self.google.revoked, ["refresh-ana"])
+
+    def test_connecting_a_mailbox_again_makes_it_the_new_connectors(self):
+        self.connect("ben", "ana@gmail.example", "refresh-ana-by-ben")
+        with mock.patch.dict(os.environ, {"OIDC_ALLOWED_EMAILS": "ben@example.com"}):
+            self.assertEqual([m["address"] for m in self.mailboxes("ben")], ["ana@gmail.example", "ben@gmail.example"])
+        self.assertEqual(self.google.revoked, [])
+
+    def test_while_they_may_sign_in_nothing_ends(self):
+        self.assertEqual(len(self.mailboxes("ben")), 2)
+        with db.session() as conn:
+            self.assertEqual(gmail.end_lapsed(conn), 0)
+        self.assertEqual((len(self.stored()), self.google.revoked), (2, []))
+
+
+class ReconnectTests(GoogleCase):
+    """Settings says which mailbox needs connecting again: one Runway's key can't unlock as soon as it's listed, and one
+    Google stopped honouring once the daily check has asked. Listing never asks Google."""
+    OTHER_KEY = "another-machine-key-abcdefghijklmnopqrstuv"
+
+    def setUp(self):
+        super().setUp()
+        self.connect("ana", "ana@gmail.example", "refresh-ana")
+        with db.session() as conn:
+            db.set_setting(conn, sk.GMAIL_LAST_CHECK, None)
+
+    def daily_check(self, now=None):
+        sync.check_mailboxes(now)
+
+    def test_a_backup_restored_under_another_key_says_reconnect(self):
+        with db.session() as conn:
+            raw = backup.dump(conn)
+        with mock.patch.dict(os.environ, {"RUNWAY_SECRET_KEY": self.OTHER_KEY}):
+            with db.session() as conn:
+                backup.restore(conn, backup.load(raw))
+            asked = len(self.google.calls)
+            status, body = self.call("ana", "GET", "/api/mailboxes")
+        self.assertEqual(status, 200)
+        [m] = body["mailboxes"]
+        self.assertEqual((m["address"], m["status"], m["last_error"]),
+                         ("ana@gmail.example", "reconnect", "Runway can’t unlock the saved connection with its current key."))
+        self.assertEqual((body["has_secret"], body["configured"]), (False, False))   # its client secret is unreadable too
+        self.assertEqual(self.google.calls[asked:], [])
+        self.assertEqual(self.mailboxes()[0]["status"], "connected")   # under the key it was saved with, it reads again
+
+    def test_a_grant_revoked_at_google_says_reconnect_after_the_daily_check(self):
+        self.google.live.discard("refresh-ana")
+        asked = len(self.google.calls)
+        self.assertEqual(self.mailboxes()[0]["status"], "connected")   # listing doesn't ask Google
+        self.assertEqual(self.google.calls[asked:], [])
+        self.daily_check()
+        [m] = self.mailboxes()
+        self.assertEqual((m["status"], m["last_error"]), ("reconnect", "Google no longer lets Runway read this mailbox."))
+        self.connect("ana", "ana@gmail.example", "refresh-ana-again")
+        self.assertEqual(self.mailboxes()[0]["status"], "connected")
+
+    def test_the_daily_check_asks_google_once_a_day(self):
+        self.daily_check(datetime(2026, 12, 14, 9, 0))
+        self.daily_check(datetime(2026, 12, 14, 18, 0))
+        self.daily_check(datetime(2026, 12, 15, 6, 0))   # before the next DAILY_SYNC_HOUR
+        refreshed = [f for f in self.token_calls() if f.get("grant_type") == "refresh_token"]
+        self.assertEqual(len(refreshed), 1)
+        self.daily_check(datetime(2026, 12, 15, sync.DAILY_SYNC_HOUR, 1))
+        self.assertEqual(len([f for f in self.token_calls() if f.get("grant_type") == "refresh_token"]), 2)
+
+    def test_google_failing_or_asking_to_slow_down_changes_nothing(self):
+        dead = gmail.Hosts(auth="x", token="http://127.0.0.1:9/token", revoke="http://127.0.0.1:9/revoke",
+                           api="http://127.0.0.1:9", allow_http=True)
+        for why in ("unavailable", "slow_down", "unreachable"):
+            with self.subTest(why=why):
+                with db.session() as conn:
+                    db.set_setting(conn, sk.GMAIL_LAST_CHECK, None)
+                self.google.refresh_fails = None if why == "unreachable" else why
+                with mock.patch.object(gmail, "HOSTS", dead) if why == "unreachable" else contextlib.nullcontext():
+                    self.daily_check()
+                [m] = self.mailboxes()
+                self.assertEqual((m["status"], m["last_error"]), ("connected", None))
+
+    def test_a_mailbox_a_check_found_failing_is_connected_again_by_the_next(self):
+        with db.session() as conn:
+            conn.execute(update(Mailbox).values(status="error", last_error="Couldn’t reach Google just now."))
+        self.daily_check()
+        self.assertEqual(self.mailboxes()[0]["status"], "connected")
+
+
+class RedirectTests(GoogleCase):
+    """Google answers where it's asked: a redirect would carry the client secret, a refresh token or an access token to
+    wherever it points, so none is followed."""
+    def setUp(self):
+        super().setUp()
+        self.elsewhere = HTTPServer(("127.0.0.1", 0), Elsewhere)
+        self.elsewhere.got = []
+        threading.Thread(target=self.elsewhere.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        self.addCleanup(self.elsewhere.server_close)
+        self.addCleanup(self.elsewhere.shutdown)
+        self.connect("ana", "ana@gmail.example", "refresh-ana")
+        [self.row] = self.stored()
+        with db.session() as conn:
+            self.access = gmail.access_token(conn, self.row["id"])
+        self.google.redirect_to = f"http://127.0.0.1:{self.elsewhere.server_port}"
+
+    def test_connecting_doesnt_follow_one_from_the_token_address(self):
+        self.assertEqual(self.connect("ben", "ben@gmail.example", "refresh-ben"), "/?gmail=failed" + BACK)
+        self.assertEqual([r["address"] for r in self.stored()], ["ana@gmail.example"])
+        self.assertEqual(self.elsewhere.got, [])
+
+    def test_refreshing_doesnt_follow_one_from_the_token_address(self):
+        with db.session() as conn, self.assertRaises(gmail.GmailError) as raised:
+            gmail.access_token(conn, self.row["id"])
+        self.assertNotIsInstance(raised.exception, gmail.Reconnect)
+        self.assertEqual(self.elsewhere.got, [])
+
+    def test_reading_doesnt_follow_one_from_the_gmail_api(self):
+        for read in (lambda: gmail.search(self.access, "from:shop.example"), lambda: gmail.fetch(self.access, "m1")):
+            with self.assertRaises(gmail.GmailError):
+                read()
+        self.assertEqual(self.elsewhere.got, [])
+        self.assertGreater(len(self.google.reads), 0)
+
+
 class ReadingTests(GoogleCase):
     def setUp(self):
         super().setUp()
@@ -620,7 +808,25 @@ class LocalTests(ServerCase):
         self.assertEqual((status, headers["Location"]), (302, "/?gmail=connected" + BACK))
         [m] = self.req("GET", "/api/mailboxes")[1]["mailboxes"]
         self.assertEqual(m["address"], "home@gmail.example")
+        with db.session() as conn:
+            self.assertEqual(conn.execute(select(Mailbox.owner_sub, Mailbox.owner_email)).fetchone(), (None, None))
         self.assertEqual(self.req("DELETE", f"/api/mailboxes/{m['id']}")[1], {"ok": True, "revoked": True})
+
+    def test_without_sign_in_nothing_ends(self):
+        self.google.reset()
+        with db.session() as conn:
+            conn.execute(Mailbox.__table__.delete())
+            for address, owner in (("home@gmail.example", None), ("was-signed-in@gmail.example", "sub-gone")):
+                self.google.emails[f"refresh-{address}"] = address
+                self.google.live.add(f"refresh-{address}")
+                gmail.keep(conn, address, f"refresh-{address}", 1.0, owner, owner and "gone@example.com")
+        self.assertEqual([m["address"] for m in self.req("GET", "/api/mailboxes")[1]["mailboxes"]],
+                         ["home@gmail.example", "was-signed-in@gmail.example"])
+        with db.session() as conn:
+            self.assertEqual(gmail.end_lapsed(conn), 0)
+            for m in gmail.listing(conn):
+                self.assertEqual(self.google.owners[gmail.access_token(conn, m["id"])], m["address"])
+        self.assertEqual(self.google.revoked, [])
 
 
 class ProviderTests(DbCase):
@@ -671,6 +877,19 @@ class ProviderTests(DbCase):
         self.assertEqual(secretbox.decrypt(token), "refresh-in-the-clear")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(secretbox.encrypt_stored(self.c), 0)
+
+    def test_with_sign_in_one_connected_without_it_has_no_owner_and_never_ends(self):
+        gmail.keep(self.c, "home@gmail.example", "refresh-home", 1.0)
+        gmail.keep(self.c, "gone@gmail.example", "refresh-gone", 1.0, "sub-gone", "gone@example.com")
+        with mock.patch.dict(os.environ, {"OIDC_ISSUER": "https://idp.example.com", "OIDC_CLIENT_ID": "runway",
+                                          "OIDC_ALLOWED_EMAILS": "someone@example.com"}), \
+                mock.patch.object(gmail, "_revoke", return_value=True) as revoke, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gmail.end_lapsed(self.c, now=2.0), 1)
+        self.assertIn("Disconnected 1 Gmail mailbox(es) whose connector can no longer sign in.", out.getvalue())
+        self.assertNotIn("gone@", out.getvalue())
+        self.assertEqual([m["address"] for m in gmail.listing(self.c)], ["home@gmail.example"])
+        revoke.assert_called_once_with("refresh-gone")
 
     def test_an_address_is_connected_once(self):
         self.c.execute(insert(Mailbox).values(address="a@gmail.example", token="t", status="connected", created=1.0))

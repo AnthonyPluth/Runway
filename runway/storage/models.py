@@ -553,6 +553,8 @@ class Mailbox(Base):
     status: Mapped[str]
     last_error: Mapped[str | None]
     created: Mapped[float | None]
+    owner_sub: Mapped[str | None]
+    owner_email: Mapped[str | None]
 
 
 class MailboxPending(Base):

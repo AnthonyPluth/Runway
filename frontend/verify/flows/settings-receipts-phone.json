@@ -49,6 +49,30 @@
       "wait_for": "details:has([data-service]:text-is('AI categorization')):not([open]) > summary:has-text('Ollama · sorts new transactions into categories')"
     },
     {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('AI categorization')) > summary",
+        "text": "Not set"
+      }
+    },
+    {
+      "click": "details:has([data-service]:text-is('AI categorization')) > summary"
+    },
+    {
+      "fill": {
+        "selector": "details:has([data-service]:text-is('AI categorization')) input[placeholder='http://localhost:11434']",
+        "text": "http://ollama.example:11434"
+      }
+    },
+    {
+      "press": {
+        "selector": "details:has([data-service]:text-is('AI categorization')) input[placeholder='http://localhost:11434']",
+        "key": "Enter"
+      }
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('AI categorization')) > summary [data-status=on]"
+    },
+    {
       "wait_for": "details:has([data-service]:text-is('Email receipts')) button:text-is('Connect Gmail')"
     },
     {

@@ -723,7 +723,7 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(drift(self.path), [])
         with db.engine(self.path).begin() as c:
             self.assertEqual([col["name"] for col in sa.inspect(c).get_columns("mailboxes")],
-                             ["id", "address", "token", "status", "last_error", "created"])
+                             ["id", "address", "token", "status", "last_error", "created", "owner_sub", "owner_email"])
             self.assertEqual([col["name"] for col in sa.inspect(c).get_columns("mailbox_pending")],
                              ["state", "started_by", "verifier", "created", "redirect_uri"])
             c.exec_driver_sql("INSERT INTO mailboxes(address, token, status, created) VALUES "

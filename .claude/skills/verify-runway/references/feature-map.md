@@ -375,7 +375,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Starts at:** `#setup`; goes to: `#setup/accounts`.
 - **Widths:** phone.
 - **Touches:** `Email receipts`, `AI categorization`, `Disconnect`, `Disconnect?`.
-- **Expects to see:** `Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.`, `On`, `receipts@example.com`, `Not set`.
+- **Expects to see:** `Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.`, `Not set`, `On`, `receipts@example.com`.
 - **Drive it:** `tools/control flow settings-receipts-phone`; or `make verify PAGES="settings-receipts-phone"`.
 
 #### `settings-receipts`
@@ -383,7 +383,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Starts at:** `#setup`; goes to: `#setup/accounts`.
 - **Widths:** desktop.
 - **Touches:** `Email receipts`, `AI categorization`, `Disconnect`, `Disconnect?`.
-- **Expects to see:** `Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.`, `On`, `receipts@example.com`, `Not set`.
+- **Expects to see:** `Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.`, `Not set`, `On`, `receipts@example.com`.
 - **Drive it:** `tools/control flow settings-receipts`; or `make verify PAGES="settings-receipts"`.
 
 #### `setup-account-delete`

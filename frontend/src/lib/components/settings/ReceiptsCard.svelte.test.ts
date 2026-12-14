@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", async (orig) => ({ ...(await orig()), api: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }) }));
-vi.mock("$lib/app.svelte", () => ({ app: { state: { ai_provider: "ollama" }, version: 0 }, refreshState: vi.fn() }));
+vi.mock("$lib/app.svelte", () => ({ app: { state: { ai_provider: "ollama", ai_configured: true }, version: 0 }, refreshState: vi.fn() }));
 
 import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
@@ -26,7 +26,7 @@ function serve(list: MailboxList, other: (path: string, init?: { method?: string
 beforeEach(() => {
   vi.mocked(api).mockReset();
   for (const f of [toast.success, toast.error, toast.warning]) vi.mocked(f).mockReset();
-  app.state = { ai_provider: "ollama" } as never;
+  app.state = { ai_provider: "ollama", ai_configured: true } as never;
   history.replaceState(null, "", "/#setup/accounts");
 });
 afterEach(() => history.replaceState(null, "", "/"));
@@ -130,6 +130,16 @@ describe("Email receipts", () => {
     render(ReceiptsCard);
     expect(await screen.findByRole("button", { name: /Disconnect/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+    expect(document.querySelector("[data-status]")).toHaveTextContent("Off");
+    expect(document.querySelector("[data-status]")).toHaveAttribute("data-status", "off");
+  });
+
+  it("is On only once Ollama is set up: chosen but without its address, a connected mailbox is Off", async () => {
+    app.state = { ai_provider: "ollama", ai_configured: false } as never;
+    serve(set({ mailboxes: [box()] }));
+    render(ReceiptsCard);
+    expect(await screen.findByRole("button", { name: "Connect Gmail" })).toBeInTheDocument();
+    expect(document.querySelector("[data-mailbox]")).toHaveTextContent("sample@example.com");
     expect(document.querySelector("[data-status]")).toHaveTextContent("Off");
     expect(document.querySelector("[data-status]")).toHaveAttribute("data-status", "off");
   });
