@@ -237,6 +237,20 @@ class HandlerTests(DbCase):
         state.api_settings(self.c, {}, {"primary_account": ""})
         self.assertIsNone(db.get_setting(self.c, "primary_account"))
 
+    def test_settings_forecast_cushion(self):
+        self.assertEqual(state.api_state(self.c, {}, {})["forecast_cushion"], 500)   # unset: $500
+        state.api_settings(self.c, {}, {"forecast_cushion": 750})
+        self.assertEqual(db.get_setting(self.c, sk.FORECAST_CUSHION), "750")
+        self.assertEqual(state.api_state(self.c, {}, {})["forecast_cushion"], 750)
+        state.api_settings(self.c, {}, {"forecast_cushion": ""})   # cleared: back to $500
+        self.assertIsNone(db.get_setting(self.c, sk.FORECAST_CUSHION))
+        self.assertEqual(state.api_state(self.c, {}, {})["forecast_cushion"], 500)
+        with self.assertRaisesRegex(ApiError, r"^Enter a cushion of \$0 or more$"):
+            state.api_settings(self.c, {}, {"forecast_cushion": -1, "primary_account": "demo-savings", "horizon_days": 30,
+                                            "llm_model": "some/model", "setup_dismissed": "1"})
+        for k in (sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.HORIZON_DAYS, sk.LLM_MODEL, sk.SETUP_DISMISSED):
+            self.assertIsNone(db.get_setting(self.c, k), k)   # checked before anything in the body is saved
+
     def test_settings_put_away_alerts(self):
         fc = state.api_overview(self.c, q(days=30), {})
         self.assertEqual(fc["dismissed_warnings"], [])

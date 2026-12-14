@@ -8,6 +8,7 @@ vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn
 
 import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
+import { toast } from "svelte-sonner";
 import ForecastSettings from "./ForecastSettings.svelte";
 import { forecastSheet, openForecastSettings, setupReview } from "./forecastSheet.svelte";
 
@@ -19,6 +20,7 @@ const accounts = [
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
+  vi.mocked(toast.error).mockClear();
   vi.mocked(api).mockImplementation(async (path: string) => (path === "/api/accounts" ? accounts : path === "/api/state" ? { connected: true, primary_account: "sav", horizon_days: 60 } : {}));
   app.state = { connected: true, primary_account: "chk", horizon_days: 90 };
 });
@@ -70,6 +72,68 @@ describe("ForecastSettings", () => {
     await waitFor(() => expect(onhorizon).toHaveBeenCalledWith(60));
     expect(app.version).toBe(version);
     expect(screen.getByRole("dialog", { name: "Forecast settings" })).toBeInTheDocument();
+  });
+
+  it("shows the cushion, $500 unless changed, and says what it does", async () => {
+    await open();
+    const cushion = screen.getByLabelText("Cushion (dollars)");
+    expect(cushion).toHaveValue(500);
+    expect(cushion).toHaveAccessibleDescription("The forecast reads Tight when its lowest point is under this.");
+  });
+
+  it("shows the cushion you set", async () => {
+    app.state = { ...app.state!, forecast_cushion: 750 };
+    await open();
+    expect(screen.getByLabelText("Cushion (dollars)")).toHaveValue(750);
+  });
+
+  it("saves the cushion, then reloads Overview's figures without closing", async () => {
+    const onchange = vi.fn();
+    const user = userEvent.setup();
+    render(ForecastSettings, { label: "Everyday Checking", onchange });
+    await user.click(screen.getByRole("button", { name: /^Forecast settings/ }));
+    const cushion = await screen.findByLabelText("Cushion (dollars)");
+    await user.clear(cushion);
+    await user.type(cushion, "800");
+    await user.tab();
+    await waitFor(() => expect(onchange).toHaveBeenCalled());
+    expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { forecast_cushion: 800 } });
+    const posted = vi.mocked(api).mock.invocationCallOrder[vi.mocked(api).mock.calls.findIndex(([p]) => p === "/api/settings")];
+    expect(posted).toBeLessThan(onchange.mock.invocationCallOrder[0]);
+    expect(screen.getByRole("dialog", { name: "Forecast settings" })).toBeInTheDocument();
+  });
+
+  it("says why a cushion wasn't saved, keeps what was typed and leaves the Overview as it was", async () => {
+    vi.mocked(api).mockImplementation(async (path, opts) => {
+      if (path === "/api/settings" && (opts?.body as { forecast_cushion?: unknown })?.forecast_cushion === -5) throw new Error("Enter a cushion of $0 or more");
+      return path === "/api/accounts" ? accounts : {};
+    });
+    const onchange = vi.fn();
+    const user = userEvent.setup();
+    render(ForecastSettings, { label: "Everyday Checking", onchange });
+    await user.click(screen.getByRole("button", { name: /^Forecast settings/ }));
+    const cushion = await screen.findByLabelText("Cushion (dollars)");
+    await user.clear(cushion);
+    await user.type(cushion, "-5");
+    await user.tab();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Enter a cushion of $0 or more"));
+    expect(cushion).toHaveAttribute("aria-invalid", "true");
+    expect(cushion).toHaveValue(-5);
+    expect(screen.getByText(/Not saved/)).toBeInTheDocument();
+    expect(onchange).not.toHaveBeenCalled();
+    expect(app.state?.forecast_cushion).toBeUndefined();
+  });
+
+  it("puts an emptied cushion back to $500", async () => {
+    const user = userEvent.setup();
+    app.state = { ...app.state!, forecast_cushion: 500 };
+    render(ForecastSettings, { label: "Everyday Checking" });
+    await user.click(screen.getByRole("button", { name: /^Forecast settings/ }));
+    const cushion = await screen.findByLabelText("Cushion (dollars)");
+    await user.clear(cushion);
+    await user.tab();
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { forecast_cushion: "" } }));
+    await waitFor(() => expect(cushion).toHaveValue(500));
   });
 
   it("opens from elsewhere on Overview, with its accounts", async () => {

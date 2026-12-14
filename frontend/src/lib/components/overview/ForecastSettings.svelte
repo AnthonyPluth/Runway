@@ -10,17 +10,19 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { toast } from "svelte-sonner";
   import { forecastSheet, setupReview } from "./forecastSheet.svelte";
+  import { DEFAULT_CUSHION } from "./status";
   import { Button } from "$lib/components/ui/button";
   import { tick } from "svelte";
   import { act, errMsg } from "$lib/act";
 
-  // Overview's forecast settings: the account the forecast shows and how far it looks. The account's name above the balance is the trigger, so switching account is one click away; anything
+  // Overview's forecast settings: the account the forecast shows, how far it looks and the cushion under which it reads Tight. The account's name above the balance is the trigger, so switching account is one click away; anything
   // else can open it too (see forecastSheet.svelte.ts). Saved like Settings used to (POST /api/settings), then
   // Overview loads its figures again in place (`onchange`), so the sheet stays open.
   let { label, onhorizon, onchange }: {
     label: string; onhorizon?: (days: number) => void; onchange?: () => void;
   } = $props();
 
+  const uid = $props.id();
   let cash = $state<Account[]>([]);
   const st = $derived(app.state!);
   // With a single checking account and no choice made yet, that's the one the forecast shows.
@@ -51,6 +53,14 @@
     // Overview loads the new length in place, so the sheet stays open and the page isn't drawn afresh.
     await refreshState(); onhorizon?.(days);
   }
+  async function setCushion(f: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) {
+    const cushion = f.value === "" ? "" : Number(f.value);   // left empty, it goes back to $500, which the field then shows
+    await api("/api/settings", { method: "POST", body: { forecast_cushion: cushion } });
+    // The headline reads its status again in place, so the sheet stays open.
+    await refreshState();
+    if (f.value === "") f.value = String(app.state?.forecast_cushion ?? DEFAULT_CUSHION);
+    onchange?.();
+  }
 </script>
 
 <Sheet.Root bind:open={forecastSheet.open}>
@@ -64,14 +74,21 @@
     </Sheet.Header>
     <div class="flex flex-col gap-4 px-4 pb-4">
       <label class={fieldCls}>Primary account
-        <select class={selectCls} value={st.primary_account || onlyChecking} onchange={setPrimary}>
+        <select class={`${selectCls} phone:h-11`} value={st.primary_account || onlyChecking} onchange={setPrimary}>
           {#if cash.length > 1 || !st.primary_account}<option value="">Choose…</option>{/if}
           {#each cash as a (a.id)}<option value={a.id}>{accountName(a)}</option>{/each}
         </select>
       </label>
       <label class={fieldCls}>Default forecast length (days)
-        <input class={inputCls} type="number" min="14" max="365" value={st.horizon_days} use:autosave={setHorizon} />
+        <input class={`${inputCls} phone:h-11`} type="number" min="14" max="365" value={st.horizon_days} use:autosave={setHorizon} />
       </label>
+      <div class="flex flex-col gap-1.5">
+        <label class={fieldCls}>Cushion (dollars)
+          <input class={`${inputCls} phone:h-11`} type="number" min="0" step="1" value={st.forecast_cushion ?? DEFAULT_CUSHION}
+            aria-describedby={`${uid}-cushion`} use:autosave={setCushion} />
+        </label>
+        <p id={`${uid}-cushion`} class="text-[13px] text-muted-foreground">The forecast reads Tight when its lowest point is under this.</p>
+      </div>
       <!-- Brings back the final step of getting started, "Review your forecast". -->
       <Button variant="outline" onclick={reviewSetup}>Review your setup</Button>
     </div>
