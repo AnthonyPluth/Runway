@@ -162,7 +162,7 @@
     <div class={heading}>
       <h2 class="text-[15px] font-semibold">Coming up</h2>
       {#if coming.length > 6}
-        <a href="#transactions?view=scheduled" class={cn("-mr-1 flex min-h-11 min-w-11 items-center gap-0.5 rounded-md pl-1 text-[13px] font-medium text-primary", ring)}>
+        <a href={`#transactions?view=scheduled&days=${shownDays}`} class={cn("-mr-1 flex min-h-11 min-w-11 items-center gap-0.5 rounded-md pl-1 text-[13px] font-medium text-primary", ring)}>
           Full schedule<span class="sr-only">, all {coming.length}</span><ChevronRight class="size-3.5" aria-hidden="true" />
         </a>
       {/if}

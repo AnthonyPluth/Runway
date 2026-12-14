@@ -52,6 +52,6 @@ describe("PhoneOverview", () => {
   it("offers a full schedule only past six items, linking to the Scheduled view", () => {
     const many = Array.from({ length: 7 }, (_, i) => ({ date: "2026-06-17", name: `B${i}`, amount: -1, kind: "recurring", key: `k${i}`, balance_after: 1 }));
     show(fc(5000, { events: many }));
-    expect(screen.getByRole("link", { name: /Full schedule/ })).toHaveAttribute("href", "#transactions?view=scheduled");
+    expect(screen.getByRole("link", { name: /Full schedule/ })).toHaveAttribute("href", "#transactions?view=scheduled&days=90");
   });
 });

@@ -53,7 +53,10 @@
   const review = page === "review";
   // The Overview's "Full schedule" opens #transactions?view=scheduled: the view is read once, as the page opens, before
   // TxListing rewrites the address to just the filters (so it doesn't stay there, and choosing a tab doesn't change it).
-  const opened = new URLSearchParams(route.query).get("view");
+  // "days" is the forecast length the Overview was showing, so the schedule lists what that forecast did; it's read the same way, and ignored unless it's a whole number of days.
+  const openedParams = new URLSearchParams(route.query);
+  const opened = openedParams.get("view");
+  const openedDays = /^\d{1,4}$/.test(openedParams.get("days") ?? "") ? Number(openedParams.get("days")) : 0;
   const txs = new TxListing(review);
   const rv = new ReviewMode(txs, { accept: (t) => accept(t), save: (t, category) => save(t, category) });
 
@@ -90,7 +93,7 @@
   });
   function loadUpcoming() {
     if (review) return;
-    api<Overview>(`/api/overview?days=${app.state?.horizon_days || 90}`).then((fc) => { upcoming = comingUp(fc, { charges: true }) as UpcomingEvent[]; upcomingError = false; hostToday = fc.today || hostToday; },
+    api<Overview>(`/api/overview?days=${openedDays > 0 ? openedDays : app.state?.horizon_days || 90}`).then((fc) => { upcoming = comingUp(fc, { charges: true }) as UpcomingEvent[]; upcomingError = false; hostToday = fc.today || hostToday; },
       () => { upcoming = []; upcomingError = true; });   // not the old ones: they'd look current
   }
   loadUpcoming();
