@@ -276,3 +276,32 @@ describe("ForecastChart, compact", () => {
     expect(container.querySelector("[data-end]")).toBeNull();
   });
 });
+
+describe("ForecastChart's phone variant", () => {
+  const long = () => {
+    const dates = Array.from({ length: 100 }, (_, i) => new Date(Date.UTC(2026, 9, 16 + i)).toISOString().slice(0, 10));
+    const total = dates.map((_, i) => (i < 20 ? 12000 : i < 60 ? 800 : 15000));
+    return fc({ dates, total, low: { date: dates[20], balance: 800 }, events: [{ ...statement, date: dates[20] }] });
+  };
+
+  it("draws no event ticks and no end label, at most two gridline labels and a marker on the lowest point", () => {
+    const { container } = render(ForecastChart, { props: { fc: long(), variant: "phone" } });
+    expect(container.querySelector("[data-end]")).toBeNull();
+    expect(container.querySelectorAll("line[y2]").length).toBeLessThanOrEqual(4);
+    const labels = [...container.querySelectorAll("text")].map((t) => t.textContent).filter((t) => /^\$\d/.test(t ?? ""));
+    expect(labels.length).toBeLessThanOrEqual(2);
+    expect(labels).not.toContain("$0");
+    expect(container.querySelectorAll("circle[data-low]")).toHaveLength(1);
+    expect(container.querySelector("circle[data-low]")).toHaveAttribute("r", "4.5");
+  });
+
+  it("keeps the slider: arrow keys step the readout and L goes to the lowest day", async () => {
+    const { container } = render(ForecastChart, { props: { fc: long(), variant: "phone" } });
+    const slider = screen.getByRole("slider");
+    await fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(slider).toHaveAttribute("aria-valuenow", "1");
+    await fireEvent.keyDown(slider, { key: "l" });
+    expect(slider).toHaveAttribute("aria-valuenow", "20");
+    expect(container.querySelector("[data-testid=forecast-readout]")).not.toBeNull();
+  });
+});

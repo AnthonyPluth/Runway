@@ -1,6 +1,7 @@
 {
   "name": "overview-dismiss",
   "page": "overview",
+  "viewports": ["desktop"],
   "steps": [
     { "wait_for": "[aria-label^='Dismiss ']" },
     { "press": { "selector": "[aria-label^='Dismiss ']", "key": "Shift" } },

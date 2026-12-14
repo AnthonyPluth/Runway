@@ -75,7 +75,7 @@ describe("Sidebar", () => {
     app.state = state({ version: "1.4.0" });
     render(Sidebar);
     expect(screen.getByText("1.4.0")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/^Up to date · /);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Synced /);
     expect(within(screen.getByRole("status")).queryByRole("link")).toBeNull();
   });
 

@@ -1,0 +1,14 @@
+{
+  "name": "overview-heads-up-phone",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "viewports": ["phone"],
+  "steps": [
+    { "wait_for": "text=Coming up" },
+    { "click": "[data-day]:has(a[href^='#recurring']:has-text('Mortgage')) >> button[title^='Change this amount']" },
+    { "fill": { "selector": "input[aria-label='Amount']", "text": "20000" } },
+    { "press": { "selector": "input[aria-label='Amount']", "key": "Enter" } },
+    { "wait_for": "span:text-is('Heads up')" },
+    { "screenshot": "heads-up" }
+  ]
+}

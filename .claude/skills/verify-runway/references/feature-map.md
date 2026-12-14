@@ -23,8 +23,8 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#overview`.
 - **Widths:** phone, desktop.
-- **Touches:** `/^balance /`.
-- **Expects to see:** `due `.
+- **Touches:** `/balance\s\$/`.
+- **Expects to see:** `balance`.
 - **Drive it:** `tools/control flow card-amount-due`; or `make verify PAGES="card-amount-due"`.
 
 #### `more-sheet-focus`
@@ -40,12 +40,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#overview`.
 - **Widths:** phone, desktop.
+- **Touches:** `What the forecast counts`.
 - **Drive it:** `tools/control flow overview-chart-keyboard`; or `make verify PAGES="overview-chart-keyboard"`.
 
 #### `overview-dismiss`
 
 - **Starts at:** `#overview`.
-- **Widths:** phone, desktop.
+- **Widths:** desktop.
 - **Touches:** `Dismiss `, `Show dismissed`, `Show again `.
 - **Drive it:** `tools/control flow overview-dismiss`; or `make verify PAGES="overview-dismiss"`.
 
@@ -63,6 +64,19 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Expects to see:** `Cushion`.
 - **Drive it:** `tools/control flow overview-forecast-settings`; or `make verify PAGES="overview-forecast-settings"`.
+
+#### `overview-heads-up-phone`
+
+- **Starts at:** `#overview`.
+- **Widths:** phone.
+- **Touches:** `Mortgage`, `Amount`.
+- **Drive it:** `tools/control flow overview-heads-up-phone`; or `make verify PAGES="overview-heads-up-phone"`.
+
+#### `overview-tight-phone`
+
+- **Starts at:** `#overview`.
+- **Widths:** phone.
+- **Drive it:** `tools/control flow overview-tight-phone`; or `make verify PAGES="overview-tight-phone"`.
 
 #### `settings-stores`
 

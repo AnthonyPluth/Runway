@@ -11,6 +11,17 @@ Overview is the forecast: your chosen account's balance, day by day, for the nex
 
 ![Runway's Overview page on a desktop: the checking balance, the 90-day forecast chart, what's coming up, tiles for this month's spending, net worth and investments, budgets and credit cards](../../../../../screenshots/overview-desktop.png)
 
+## On a phone
+
+On a phone the Overview is laid out for a small screen; the desktop and the tablet's rail are unchanged for now.
+
+- **The header** is one line: the page's name, the sync text ("Synced 9:02 AM", amber or red with a link when a bank needs you) and, when anything needs attention, a count that opens [Needs attention](#needs-attention). The count is the same one the page shows; the alerts themselves, **Dismiss** and the setup checklist are on that page, not here.
+- **The hero** has the forecast account's name (tap it for the forecast settings) and a **Forecast range** picker (1, 2, 3 or 6 months) on one line, then the balance and a status in words: **On track** (stays above an amount for the range), **Tight** (gets down to an amount under your cushion, $500 unless you change it in the forecast settings, today, tomorrow or on a day) or **Heads up** (dips below zero). The info button at its end opens **What the forecast counts**. The chart under it is a step line with a ring on the lowest point, at most two gridlines and a label for each month; drag across it (or use the arrow keys, Home, End and **L**) for a day's readout.
+- **Rows that change the forecast** come next, one for each thing that leaves something out of it (a card with no paying account, say), each opening where it's put right. With none, there is no list.
+- **Coming up** lists the next six items, each with its date, name, amount and, where it applies, "late", "rest", "edited" or "skipped"; the lowest point is marked on the payment that takes the balance there. Tap an amount to change it for that date, with Undo. **Full schedule** opens the Scheduled view on Transactions.
+- **Credit cards** lists each card with when its statement is due, what the forecast pays, its minimum and its balance, and the amount due, which you can tap to correct.
+- **The closing list** is three rows: what you've spent this month (Budget), investments with today's change, if you have an investment account, and net worth.
+
 ## The forecast
 
 - **The chart** draws the forecast account's projected balance, with the end balance written out. Hover over it (drag sideways on a phone) for a day's balance and what happens that day. From the keyboard, Tab to the chart, then the arrow keys step a day, Home and End go to the first and last day, **L** goes to the lowest day, and Escape puts the readout away. **Lowest point** beside the headline names that day.

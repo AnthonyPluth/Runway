@@ -65,3 +65,26 @@ describe("SummaryTiles", () => {
     expect(screen.queryByText("this month")).not.toBeInTheDocument();
   });
 });
+
+describe("SummaryTiles, phone variant", () => {
+  it("is a list of rows to Budget, Investments and Net worth with whole-dollar totals", async () => {
+    const pace = { month: `${month}`, spent: 2965.4, last_same_point: 0, prev_month: "2026-01" };
+    const summary = { empty: false, total: 18903.2, day_change: 110.85, day_change_pct: 0.006, positions: [], movers: [], trend: [], market: "closed" };
+    vi.mocked(api).mockImplementation(((path: string) =>
+      path === "/api/networth" ? Promise.resolve(networth()) : path === "/api/month_pace" ? Promise.resolve(pace) : path.startsWith("/api/budget") ? Promise.resolve({ categories: [] })
+      : path === "/api/investments/summary" ? Promise.resolve(summary) : new Promise(() => {})) as never);
+    render(SummaryTiles, { spend: monthSpend(), variant: "phone" });
+    expect(await screen.findByRole("link", { name: /^Spent in / })).toHaveAttribute("href", "#budget");
+    expect(screen.getByRole("link", { name: /^Spent in / })).toHaveTextContent("$2,965");
+    expect(await screen.findByRole("link", { name: /^Investments/ })).toHaveTextContent("+$110.85 today");
+    expect(screen.getByRole("link", { name: /^Net worth/ })).toHaveAttribute("href", "#networth");
+    expect(screen.getByRole("link", { name: /^Net worth/ })).toHaveTextContent("$91,250");
+  });
+
+  it("says a row couldn't load and tries again from its button", async () => {
+    vi.mocked(api).mockImplementation(((path: string) => path === "/api/networth" ? Promise.reject(new Error("x")) : new Promise(() => {})) as never);
+    render(SummaryTiles, { spend: monthSpend(), variant: "phone" });
+    await userEvent.click(await screen.findByRole("button", { name: "Couldn’t load · Try again" }));
+    expect(vi.mocked(api).mock.calls.filter((c) => c[0] === "/api/networth")).toHaveLength(2);
+  });
+});

@@ -1,0 +1,15 @@
+{
+  "name": "overview-tight-phone",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "viewports": ["phone"],
+  "steps": [
+    { "click": "role=button[name^='Forecast settings']" },
+    { "wait_for": "role=dialog[name='Forecast settings']" },
+    { "fill": { "selector": "role=spinbutton[name='Cushion (dollars)']", "text": "5000" } },
+    { "press": { "selector": "role=spinbutton[name='Cushion (dollars)']", "key": "Tab" } },
+    { "press": { "selector": "role=dialog[name='Forecast settings']", "key": "Escape" } },
+    { "wait_for": "span:text-is('Tight')" },
+    { "screenshot": "tight" }
+  ]
+}

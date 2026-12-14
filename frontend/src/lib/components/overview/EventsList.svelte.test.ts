@@ -486,3 +486,25 @@ describe("EventsList", () => {
     });
   });
 });
+
+describe("EventsList, phone variant", () => {
+  it("says late and Lowest point, and the account when several are in the forecast", () => {
+    const low = ev({ name: "Mortgage", amount: -2140, key: "m" });
+    show([ev({ name: "Electric", key: "e", late_from: "Mar 10", account: "Checking" }), low], { variant: "phone", lowEvent: low, lowTone: "tight", accounts: true });
+    expect(screen.getByText("late")).toHaveClass("text-warning");
+    expect(screen.getByText("Lowest point")).toBeInTheDocument();
+    expect(screen.getByText("Lowest point").previousElementSibling?.getAttribute("style")).toContain("--warning");
+    expect(screen.getByText("Electric")).toBeInTheDocument();
+  });
+
+  it("lists the first limit with no show-all, and still edits an amount with Undo", async () => {
+    show(Array.from({ length: 8 }, (_, i) => ev({ name: `Bill ${i}`, key: `k${i}`, date: `2026-03-${10 + i}` })), { variant: "phone", limit: 6 });
+    expect(screen.queryByText("Bill 6")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show all/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: /1,500\.00/ })[0]);
+    const input = screen.getByLabelText("Amount");
+    await userEvent.clear(input); await userEvent.type(input, "1400{Enter}");
+    expect(api).toHaveBeenCalledWith("/api/overrides", { method: "POST", body: { key: "k0", amount: -1400 } });
+    expect(toast).toHaveBeenCalled();
+  });
+});

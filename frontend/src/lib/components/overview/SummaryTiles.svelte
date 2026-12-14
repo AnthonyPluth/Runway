@@ -2,7 +2,8 @@
   import { api } from "$lib/api";
   import { gainCls, signed } from "$lib/components/investments/numbers";
   import type { NetWorth } from "$lib/components/networth/types";
-  import { fmt0, fmtDate, thisMonth } from "$lib/format";
+  import { fmt0, fmtDate, parseDate, thisMonth } from "$lib/format";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { cn } from "$lib/utils";
   import InvestmentsCard from "./InvestmentsCard.svelte";
   import type { MonthSpend } from "./monthSpend.svelte";
@@ -11,8 +12,12 @@
   // The tiles under the balance card, each a link to its page: this month's spending, net worth with its change this
   // month, and (with an investment account) investments. Each loads on its own and says so if it can't. Two across on a
   // phone, with investments under them; side by side from `lg` up, however many there are.
-  let { spend }: { spend: MonthSpend } = $props();
+  // `variant="phone"` is the closing list under Credit cards: one surface of three rows with no heading, "Spent in June"
+  // (whole dollars, to Budget), "Investments" (with an investment account) and "Net worth", each a link with a chevron and
+  // each loading, and failing, on its own.
+  let { spend, variant = "" }: { spend: MonthSpend; variant?: "" | "phone" } = $props();
   const month = thisMonth();
+  const longMonth = (m: string) => parseDate(`${m}-01`).toLocaleDateString("en-US", { month: "long" });
   const loadWorth = () => api<NetWorth>("/api/networth");
   let worth = $state(loadWorth());
 
@@ -26,6 +31,48 @@
   const gapDays = (d: string) => Math.round((Date.parse(`${month}-01T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 864e5);
 </script>
 
+{#snippet rowLink(href: string, label: string, amount: string)}
+  <li>
+    <a {href} class="flex min-h-12 items-center gap-3 px-3 hover:bg-white/4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
+      <span class="min-w-0 flex-1 text-[15px]">{label}</span>
+      <span class="shrink-0 text-[15px] font-medium tabular-nums">{amount}</span>
+      <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </a>
+  </li>
+{/snippet}
+{#snippet rowWait(label: string)}
+  <li class="flex min-h-12 items-center gap-3 px-3" aria-busy="true">
+    <span class="min-w-0 flex-1 text-[15px]">{label}</span>
+    <span class="h-4 w-16 shrink-0 animate-pulse rounded bg-muted motion-reduce:animate-none"></span>
+    <span class="size-4 shrink-0"></span>
+  </li>
+{/snippet}
+{#snippet rowFailed(label: string, what: string, retry: () => void)}
+  <li class="flex min-h-12 items-center gap-3 px-3" data-failed={what}>
+    <span class="min-w-0 flex-1 text-[15px]">{label}</span>
+    <button type="button" class="h-11 min-w-11 shrink-0 rounded-md px-1 text-[13px] font-medium text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" onclick={retry}>Couldn’t load · Try again</button>
+  </li>
+{/snippet}
+
+{#if variant === "phone"}
+<ul data-testid="summary-tiles" class="overflow-hidden rounded-2xl bg-card [&>li+li]:border-t [&>li+li]:border-border">
+  {#await spend.value}
+    {@render rowWait(`Spent in ${longMonth(month)}`)}
+  {:then [pace]}
+    {@render rowLink("#budget", `Spent in ${longMonth(pace.month)}`, fmt0(pace.spent))}
+  {:catch}
+    {@render rowFailed(`Spent in ${longMonth(month)}`, "spending", spend.retry)}
+  {/await}
+  <InvestmentsCard variant="phone" />
+  {#await worth}
+    {@render rowWait("Net worth")}
+  {:then nw}
+    {@render rowLink("#networth", "Net worth", fmt0(nw.net))}
+  {:catch}
+    {@render rowFailed("Net worth", "networth", () => (worth = loadWorth()))}
+  {/await}
+</ul>
+{:else}
 <div data-testid="summary-tiles" class="grid grid-cols-2 gap-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
   <SpendTile {spend} />
   {#await worth}
@@ -48,3 +95,4 @@
   {/await}
   <InvestmentsCard class="col-span-2 lg:col-span-1" />
 </div>
+{/if}

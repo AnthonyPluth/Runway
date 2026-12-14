@@ -77,7 +77,7 @@ export function syncStatus(s: AppState | null, now: Date = new Date()): SyncStat
     if (stale) return { text: stale, tone: "warn", title, detail, href: FIX };
     if (warnings.length)
       return { text: `Synced · ${warnings.length} ${warnings.length === 1 ? "bank needs" : "banks need"} attention`, tone: "warn", title, detail, href: FIX };
-    return { text: "Up to date · " + (daysBetween(t, now) === 0 ? time(t) : day(t)), tone: "", title: when, detail: "", href: "" };
+    return { text: "Synced " + (daysBetween(t, now) === 0 ? time(t) : day(t)), tone: "", title: when, detail: "", href: "" };
   }
   return s.connected ? { text: "Not synced yet", tone: "busy", ...none } : { text: "Bank not connected", tone: "bad", ...none, href: FIX };
 }
