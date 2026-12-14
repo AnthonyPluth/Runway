@@ -134,7 +134,7 @@ describe("forecast length", () => {
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(asked["/api/overview?days=90"]).toHaveLength(3);
     last("/api/overview?days=90").ok(horizonFc(90, 5));
-    expect(await screen.findByText(/stays above \$5 for 90\sdays/)).toBeInTheDocument();
+    expect(await screen.findByText(/gets down to \$5 today/)).toBeInTheDocument();   // under the $500 cushion: Tight
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

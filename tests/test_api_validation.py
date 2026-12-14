@@ -214,6 +214,21 @@ class WholeNumberTests(DbCase):
         self.assertEqual(db.get_setting(self.c, sk.HORIZON_DAYS), "365")
         self.assertEqual(clamped_int(7, "days", 90, 14, 365), 14)
 
+    def test_the_forecast_cushion_setting(self):
+        for bad, msg in (("abc", "Enter an amount"), ([], "Enter an amount"), ({}, "Enter an amount"), (True, "Enter an amount"),
+                         ("nan", "Enter an amount"), (1e9, "The amount is too large"),
+                         ("-0.4", r"Enter a cushion of \$0 or more"), (-1, r"Enter a cushion of \$0 or more")):
+            with self.subTest(v=bad), self.assertRaisesRegex(ApiError, f"^{msg}$"):
+                state.api_settings(self.c, {}, {"forecast_cushion": bad, "auto_ai_on_sync": "1"})
+        self.assertIsNone(db.get_setting(self.c, sk.AUTO_AI_ON_SYNC))   # checked before anything is saved
+        self.assertIsNone(db.get_setting(self.c, sk.FORECAST_CUSHION))
+        for sent, kept in ((0, "0"), ("249.49", "249"), (250.5, "251"), ("999999999", "999999999")):
+            with self.subTest(v=sent):
+                state.api_settings(self.c, {}, {"forecast_cushion": sent})
+                self.assertEqual(db.get_setting(self.c, sk.FORECAST_CUSHION), kept)   # whole dollars, as a string
+        state.api_settings(self.c, {}, {"forecast_cushion": None})
+        self.assertIsNone(db.get_setting(self.c, sk.FORECAST_CUSHION))
+
     def test_the_alerts_put_away_setting(self):
         for bad in ("one", 1, True, {}, None, ["ok", 5], ["x"] * 51, ["y" * 401]):
             with self.subTest(v=bad), self.assertRaisesRegex(ApiError, '^Send "overview_warnings_dismissed" as a list of messages$'):

@@ -49,6 +49,8 @@ export interface AppState {
   recurring_missed?: number;
   plaid_undecided?: number;
   horizon_days?: number;
+  /** The forecast's cushion, in whole dollars ($500 unless changed): it reads Tight when its lowest point is under it. */
+  forecast_cushion?: number;
   syncing?: boolean;
   primary_account?: string | null;
   auto_ai_on_sync?: boolean;
