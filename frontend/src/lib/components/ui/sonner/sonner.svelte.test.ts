@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); toast.dismiss(); viewport.phone = false; document.d
 
 describe("toasterProps", () => {
   it("sits above the tab bar on a phone, by the bar's height and a small gap", () => {
-    const p = toasterProps(true, "dark");
+    const p = toasterProps(true);
     const bottom = `calc(var(--tabbar-h) + ${BAR_GAP})`;
     expect(toastBottom(true)).toBe(bottom);
     // Both of sonner's offsets, so the 600px to 767px phones (the bar is showing there too) agree.
@@ -22,7 +22,7 @@ describe("toasterProps", () => {
   });
 
   it("sits at the bottom of the page when there is no tab bar, not lifted by the bar", () => {
-    const p = toasterProps(false, "dark");
+    const p = toasterProps(false);
     const bottom = `calc(env(safe-area-inset-bottom) + ${EDGE_GAP})`;
     expect(p.offset).toEqual({ bottom });
     expect(p.mobileOffset).toEqual({ bottom });
@@ -30,14 +30,14 @@ describe("toasterProps", () => {
   });
 
   it("has an always-visible close button, swiping and a duration that leaves time to reach an action", () => {
-    const p = toasterProps(true, "light");
-    expect(p).toMatchObject({ closeButton: true, closeButtonAriaLabel: "Dismiss", position: "bottom-center", theme: "light", duration: TOAST_MS });
+    const p = toasterProps(true);
+    expect(p).toMatchObject({ closeButton: true, closeButtonAriaLabel: "Dismiss", position: "bottom-center", theme: "dark", duration: TOAST_MS });
     expect(TOAST_MS).toBeGreaterThanOrEqual(5000);
     expect(p.swipeDirections).toEqual(expect.arrayContaining(["left", "right"]));
   });
 
   it("draws from the theme's tokens and the app's buttons, with no colour of its own", () => {
-    expect(toasterProps(true, "dark").toastOptions).toMatchObject({ unstyled: true });
+    expect(toasterProps(true).toastOptions).toMatchObject({ unstyled: true });
     expect(TOAST_CLASSES.toast).toMatch(/\bbg-popover\b/);
     expect(TOAST_CLASSES.toast).toMatch(/\btext-popover-foreground\b/);
     expect(TOAST_CLASSES.toast).toMatch(/\bborder\b/);
@@ -116,14 +116,12 @@ describe("Toaster", () => {
     expect(list.style.getPropertyValue("--mobile-offset-bottom")).not.toContain("--tabbar-h");
   });
 
-  it("follows the page's theme, not a fixed one", async () => {
+  it("is always dark, whatever class the page's root has", async () => {
     document.documentElement.className = "";
     render(Toaster);
     toast("Five");
     await shown("Five");
     const list = document.querySelector<HTMLElement>("[data-sonner-toaster]")!;
-    expect(list).toHaveAttribute("data-sonner-theme", "light");
-    document.documentElement.classList.add("dark");
-    await waitFor(() => expect(list).toHaveAttribute("data-sonner-theme", "dark"));
+    expect(list).toHaveAttribute("data-sonner-theme", "dark");
   });
 });

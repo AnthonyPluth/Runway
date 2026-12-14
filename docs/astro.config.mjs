@@ -15,6 +15,11 @@ export default defineConfig({
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/AnthonyPluth/Runway' }],
       editLink: { baseUrl: 'https://github.com/AnthonyPluth/Runway/edit/main/docs/' },
+      // Dark only, like the app: no theme switch, and the theme is always dark whatever the browser saved or prefers.
+      components: {
+        ThemeProvider: './src/components/ThemeProvider.astro',
+        ThemeSelect: './src/components/ThemeSelect.astro',
+      },
       customCss: ['./src/styles/custom.css'],
       lastUpdated: true,
       // A broken link between pages fails the build (and so the pull request).
