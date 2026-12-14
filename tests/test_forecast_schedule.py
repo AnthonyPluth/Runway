@@ -331,6 +331,19 @@ class ForecastTests(LedgerCase):
                                                 "why": "It has no paying account"}])
         self.assertEqual(fc["warnings"], ["cc: choose which account pays it in Settings."])
 
+    def test_cards_without_a_paying_account_are_listed_apart_from_cards_without_a_statement(self):
+        self.acct("cc2", "credit", -50.0)
+        self.acct("cc3", "credit", -70.0)
+        self.stmt("cc3", 70.0, "2026-09-12", "2026-10-07")
+        self.conn.execute(update(Account).where(Account.id == "cc").values(pay_from=None))
+        fc = forecast.build(self.conn, TODAY, 30)
+        self.assertEqual(fc["cards_without_payer"], [{"id": "cc", "name": "cc"}, {"id": "cc3", "name": "cc3"}])
+        self.assertEqual([c["id"] for c in fc["unlinked_cards"]], ["cc2"])
+        self.conn.execute(delete(CardStatement).where(CardStatement.plaid_account_id == "p-cc"))
+        fc = forecast.build(self.conn, TODAY, 30)
+        self.assertEqual(fc["cards_without_payer"], [{"id": "cc3", "name": "cc3"}])
+        self.assertEqual([c["id"] for c in fc["unlinked_cards"]], ["cc", "cc2"])
+
     def test_paid_statement_no_event(self):
         self.tx("cc", "2026-09-22", 600.0, "PAYMENT", "Credit Card Payment")
         self.conn.execute(update(Account).where(Account.id == "cc").values(balance=-300))

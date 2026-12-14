@@ -212,6 +212,8 @@ export interface Overview {
   charges?: ForecastEvent[];
   cards: CardSummary[];
   unlinked_cards?: CardSummary[];
+  /** The cards with a statement and no paying account: left out of the forecast until one is chosen. */
+  cards_without_payer?: { id: string; name: string }[];
   warnings: string[];
   /** The same warnings, each with the page where it's put right. */
   /** `setting`: changing a setting on that page puts it right (false: an overdue payment, a statement still to come). */

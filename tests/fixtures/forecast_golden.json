@@ -252,6 +252,7 @@
     "statement_stale": true
    }
   ],
+  "cards_without_payer": [],
   "charges": [
    {
     "account": "cc",
@@ -1013,6 +1014,7 @@
     "statement_stale": true
    }
   ],
+  "cards_without_payer": [],
   "charges": [
    {
     "account": "cc",
@@ -2312,6 +2314,7 @@
     "statement_stale": true
    }
   ],
+  "cards_without_payer": [],
   "charges": [
    {
     "account": "cc3",
@@ -3509,6 +3512,7 @@
     "statement_stale": true
    }
   ],
+  "cards_without_payer": [],
   "charges": [
    {
     "account": "cc",
@@ -4614,6 +4618,7 @@
     "statement_stale": true
    }
   ],
+  "cards_without_payer": [],
   "charges": [
    {
     "account": "cc",
@@ -6928,6 +6933,7 @@
     "statement_stale": true
    }
   ],
+  "cards_without_payer": [],
   "charges": [
    {
     "account": "cc",

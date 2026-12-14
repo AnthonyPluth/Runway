@@ -741,6 +741,7 @@ def project(conn, today: date | None = None, horizon_days: int = 90) -> tuple[di
         "fees": fees,
         "cards": paid["card_status"],
         "unlinked_cards": paid["unlinked"],
+        "cards_without_payer": paid["without_payer"],
         "warnings": [w["text"] for w in warnings],
         "warning_links": warnings,
         "budget": {"used": used, "skipped": skipped, "monthly": round(sum(u["amount"] for u in used), 2)} if plan else None,
@@ -1036,9 +1037,10 @@ def card_payments(conn, cards: list[dict], banks: dict[str, dict | None], on_car
 
     Returns {"card_status": each card's cycle, "events": the payments, "warnings", "old_keys": {payment key: the key it
     had before keys followed the closing date}, "no_statement": {card id: its annual fees} for the cards without one,
-    "unlinked": those cards, for the Overview, "stale_cards": the ones whose statement you entered a while ago}."""
+    "unlinked": those cards, for the Overview, "without_payer": the cards with a statement and no paying account, also
+    for the Overview, "stale_cards": the ones whose statement you entered a while ago}."""
     out: dict = {"card_status": [], "events": [], "warnings": [], "old_keys": {}, "no_statement": {}, "unlinked": [],
-                 "stale_cards": set()}
+                 "without_payer": [], "stale_cards": set()}
     warnings, old_keys = out["warnings"], out["old_keys"]
     for card in cards:
         label = db.account_label(card)
@@ -1070,6 +1072,7 @@ def card_payments(conn, cards: list[dict], banks: dict[str, dict | None], on_car
             warnings.append(warning(f"{label}: choose which account pays it in Settings.", "#setup/accounts",
                                     subject=label, short="No paying account · choose one", forecast=True,
                                     headline=f"{label} isn’t in the forecast", why="It has no paying account"))
+            out["without_payer"].append({"id": card["id"], "name": label})
             continue
         if payer not in cash:
             continue
