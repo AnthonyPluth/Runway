@@ -9,11 +9,13 @@
   import { fmt, fmtDate } from "$lib/format";
   import { undoable } from "$lib/undo";
   import { toast } from "svelte-sonner";
-  import { STORES, STORE_SITES, type RetailOrder } from "./retail";
+  import { isReceipt, orderHeading, orderLinkText, unlinkText, type RetailOrder } from "./retail";
   import { act, errMsg } from "$lib/act";
+  import { cn } from "$lib/utils";
 
-  // An Amazon or Target order: its items, each with a category you can change (remembered for the next time you
-  // buy it), and the card charges it was paid with. `onchange` runs after anything here changes a transaction.
+  // An Amazon, Target or Costco order, or an emailed receipt (named by its transaction's payee, with a link to the
+  // email): its items, each with a category you can change (remembered for the next time you buy it), and the card
+  // charges it was paid with. `onchange` runs after anything here changes a transaction.
   // Call loadCategories() before showing it.
   // `family`: from a list filtered by a category, that category and its subcategories. Only their items show (all of them
   // a click away), with an estimate of their share of the tax and shipping, as the transaction's part counts it.
@@ -79,6 +81,9 @@
       changed();
     });
   }
+  const receipt = $derived(!!order && isReceipt(order));
+  // On a phone an emailed receipt's controls are 44 px tall (a store order's are as they were).
+  const tall = $derived(receipt ? "phone:min-h-11" : "");
   const charge = (id: string, what: string) => `/api/retail/charges/${encodeURIComponent(id)}/${what}`;
   function pick(id: string) { picking[id] = api<Candidate[]>(charge(id, "candidates"), { keep: true }).catch(() => []); }
 </script>
@@ -93,14 +98,28 @@
     {#if failed}<p class="text-xs text-muted-foreground" role="alert">Couldn’t refresh this order · <Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={load}>Retry</Button></p>{/if}
     {@const totals = [o.subtotal != null ? `items ${fmt(o.subtotal)}` : "", o.shipping ? `shipping ${fmt(o.shipping)}` : "",
       o.tax != null ? `tax ${fmt(o.tax)}` : ""].filter(Boolean).join(" · ")}
-    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <b>{STORES[o.retailer] || o.retailer} {o.channel === "store" ? "purchase" : "order"} {o.order_number}</b>
-      <span class="text-xs text-muted-foreground tabular-nums">
-        {o.placed ? fmtDate(o.placed, { month: "short", day: "numeric", year: "numeric" }) : ""}{o.total != null ? ` · ${fmt(o.total)}` : ""}{totals ? ` (${totals})` : ""}{o.payment ? ` · ${o.payment}` : ""}
-      </span>
-      <a class="ml-auto text-xs font-medium underline underline-offset-4" href={o.url} target="_blank" rel="noopener">
-        Open on {STORE_SITES[o.retailer] || STORES[o.retailer] || o.retailer}</a>
-    </div>
+    {@const when = `${o.placed ? fmtDate(o.placed, { month: "short", day: "numeric", year: "numeric" }) : ""}${o.total != null ? ` · ${fmt(o.total)}` : ""}${totals ? ` (${totals})` : ""}${o.payment ? ` · ${o.payment}` : ""}`}
+    {#if receipt}
+      <!-- An emailed receipt: its payee, then where it came from on the line under it. Its controls are 44 px tall on a
+           phone. -->
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div class="flex min-w-0 flex-col">
+          <b class="truncate">{orderHeading(o)}</b>
+          <span class="text-xs text-muted-foreground tabular-nums">From your email receipt{when ? ` · ${when.replace(/^ · /, "")}` : ""}</span>
+        </div>
+        {#if o.url}
+          <a class="ml-auto inline-flex items-center text-xs font-medium underline underline-offset-4 phone:min-h-11" href={o.url} target="_blank" rel="noopener noreferrer">
+            {orderLinkText(o)}</a>
+        {/if}
+      </div>
+    {:else}
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <b>{orderHeading(o)}</b>
+        <span class="text-xs text-muted-foreground tabular-nums">{when}</span>
+        <a class="ml-auto text-xs font-medium underline underline-offset-4" href={o.url} target="_blank" rel="noopener">
+          {orderLinkText(o)}</a>
+      </div>
+    {/if}
 
     {#if o.items.length}
       {#if o.items.some((x) => !x.category)}
@@ -119,7 +138,7 @@
             <span class="truncate font-medium text-foreground" title={i.title}>{#if i.quantity > 1}<span class="mr-0.5 font-normal text-muted-foreground tabular-nums">{i.quantity}×</span> {/if}{i.title}</span>
             <span class="text-right font-medium tabular-nums">{fmt(i.amount)}</span>
             <div class="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <CategorySelect value={i.category ?? ""} label={`Category for ${i.title}`} class={chipButton("receipt")}
+              <CategorySelect value={i.category ?? ""} label={`Category for ${i.title}`} class={chipButton("receipt", receipt && "phone:min-h-11 items-center")}
                 onchange={(v) => v && undoablePost(`/api/retail/items/${i.id}`, `/api/retail/items/${i.id}/restore`, { category: v },
                   (r) => `${i.title} → ${v}${(r.orders ?? 0) > 1 ? ` · ${r.orders} orders` : ""}`)}>
                 <CategoryChip category={i.category} size="receipt" />
@@ -157,11 +176,11 @@
               {#if c.applied}<Badge variant="secondary">{c.applied === "split" ? "split by items" : "categorized by items"}</Badge>{/if}</span>
             <span class="ml-auto flex gap-4">
               {#if c.amount < 0 && !c.applied && o.items.length}
-                <Button variant="link" size="sm" class="h-auto p-0" title="Replace the category you set with the order's items"
+                <Button variant="link" size="sm" class={cn("h-auto p-0", tall)} title="Replace the category you set with the order's items"
                   onclick={() => undoablePost(charge(c.id, "apply"), charge(c.id, "restore"), undefined, () => "Split by items")}>Split by items</Button>
               {/if}
-              <Button variant="link" size="sm" class="h-auto p-0" title="This charge isn't that transaction"
-                onclick={() => undoablePost(charge(c.id, "unlink"), charge(c.id, "restore"), undefined, () => "Unmatched, and the transaction is back as it was")}>Not this transaction</Button>
+              <Button variant="link" size="sm" class={cn("h-auto p-0", tall)} title={receipt ? "This receipt isn't that transaction's" : "This charge isn't that transaction"}
+                onclick={() => undoablePost(charge(c.id, "unlink"), charge(c.id, "restore"), undefined, () => "Unmatched, and the transaction is back as it was")}>{unlinkText(o)}</Button>
             </span>
           {:else}
             <span class="text-muted-foreground">not matched to a transaction</span>

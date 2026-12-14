@@ -583,6 +583,16 @@ class TransactionsListTests(Base):
         self.assertEqual(by["back"]["order_id"], oid)          # a refund shows the order it came from, too
         self.assertIsNone(by["other"])
 
+    def test_an_emailed_receipt_shows_on_its_transaction_with_its_item_count(self):
+        from runway import server
+        oid = store.save_order(self.c, "receipt", "msg-1", channel="email", details=1)
+        store.save_items(self.c, oid, [{"title": "Trail socks", "amount": 8.0}, {"title": "Water bottle", "amount": 4.5}])
+        self.tx("buy", "2024-09-09", -12.5, "FERNHILL OUTFITTERS")
+        store.save_charge(self.c, "receipt|msg-1", oid, "2024-09-09", -12.5, None)
+        self.c.execute(update(RetailCharge).where(RetailCharge.id == "receipt|msg-1").values(tx_id="buy", match_source="receipt"))
+        by = {t["id"]: t["retail"] for t in server.api_transactions(self.c, {}, None)["items"]}
+        self.assertEqual((by["buy"]["order_id"], by["buy"]["retailer"], by["buy"]["items"]), (oid, "receipt", 2))
+
 
 class AppViewsTests(Base):
     """What the Orders page and Settings read: an order's details, the charges a transaction might be, the summary."""
@@ -621,6 +631,25 @@ class AppViewsTests(Base):
         self.assertEqual(t["charges"][0]["account_name"], None)   # not matched: nothing joined
         with self.assertRaises(retail.RetailError):
             retail.order_detail(self.c, "amazon:nope")
+
+    def test_an_emailed_receipts_detail_names_the_payee_and_links_the_message(self):
+        from runway.storage.models import Mailbox, ReceiptLookup
+        self.c.execute(insert(Mailbox).values(id=7, address="sam+shop@example.com", token="x", status="connected"))
+        oid = store.save_order(self.c, "receipt", "18c0ffee", channel="email", total=12.5, details=1)
+        store.save_items(self.c, oid, [{"title": "Trail socks", "amount": 12.5}])
+        self.tx("r1", "2024-09-21", -12.5, "FERNHILL OUTFITTERS")
+        store.save_charge(self.c, "receipt|18c0ffee", oid, "2024-09-21", -12.5, None)
+        self.c.execute(update(RetailCharge).where(RetailCharge.id == "receipt|18c0ffee").values(tx_id="r1", match_source="receipt"))
+        self.c.execute(insert(ReceiptLookup).values(tx_id="r1", tries=0, outcome="found", mailbox_id=7, message_id="18c0ffee"))
+        o = retail.order_detail(self.c, oid)
+        self.assertEqual((o["retailer"], o["payee"], o["url"]),
+                         ("receipt", "FERNHILL OUTFITTERS", "https://mail.google.com/mail/?authuser=sam%2Bshop%40example.com#all/18c0ffee"))
+        self.assertEqual([i["title"] for i in o["items"]], ["Trail socks"])
+        self.assertNotIn("payee", retail.order_detail(self.c, self.oid))   # a store's: as before
+        retail.unlink(self.c, "receipt|18c0ffee")   # Not this receipt: still named by the transaction it was found for
+        self.assertEqual(retail.order_detail(self.c, oid)["payee"], "FERNHILL OUTFITTERS")
+        self.c.execute(delete(Mailbox).where(Mailbox.id == 7))   # its mailbox disconnected: no link
+        self.assertIsNone(retail.order_detail(self.c, oid)["url"])
 
     def test_candidates(self):
         got = retail.candidates(self.c, f"amazon|{ORDER}|x")

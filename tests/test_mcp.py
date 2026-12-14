@@ -213,6 +213,8 @@ class PagesTests(RunwayServer):
                              [(-20, "Shopping"), (-10, "Groceries")])     # amounts and categories, as any split's
             self.assertNotIn("Trail", json.dumps(got[by_receipt]))
             self.assertEqual([p["note"] for p in got[by_shop]["splits"]], ["Trail socks", "Trail mix"])   # a store's: as before
+            self.assertIsNone(got[by_receipt]["retail"])   # its order's id is the email's: left off, a store's kept
+            self.assertEqual(got[by_shop]["retail"]["order_id"], shop)
             changed = mcp_http.local_fetch("transactions/bulk", {}, {"ids": [by_receipt, by_shop], "category": "Groceries",
                                                                      "reviewed": True}, ANY)
             self.assertNotEqual(state(), before)
