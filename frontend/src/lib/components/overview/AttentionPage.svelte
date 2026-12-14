@@ -49,7 +49,7 @@
   let queue: Promise<unknown> = Promise.resolve();
   function serial<T>(job: () => Promise<T>): Promise<T> {
     const run = queue.then(job, job);
-    queue = run.catch(() => {});   // a failure is the caller's to show; the next job runs regardless
+    queue = run.catch(() => { /* a failure is the caller's to show; the next job runs regardless */ });
     return run;
   }
   async function dismiss(key: string) {
