@@ -47,6 +47,8 @@ Needs attention also has a page of its own (`#overview/attention`), with how man
 - **Cards:** the forecast's warnings about cards, the card's name over the problem ("No paying account · choose one", "No statement · enter one").
 - **Recurring:** big payments the forecast leaves out, and each recurring item whose payment didn't show up ("5 days late · expected Jun 12", or "2 missed since May 5" for more than one), which opens the item on Recurring. Linking the payment or skipping it is done there.
 
+![The Needs attention page on a phone: a card with no paying account, recurring payments that didn't show up, and the setup row](../../../../../screenshots/flow-attention-phone-list-phone.png)
+
 The first seven rows show, with **Show N more** for the rest. **×** on a row puts it away, with Undo, as Dismiss does on the Overview: it stays away while it reads the same, and a recurring item comes back when it misses another payment. **Show N dismissed** lists the rows put away, dimmed, each with **Show again**, and **Hide dismissed** puts them out of sight again. With nothing left, the page says "Nothing needs attention."
 
 While the setup checklist is up, getting started is a row of its own at the end: **Finish setting up** with how many of the four steps are done, or **Setup is done** once they all are. Tapping it opens the checklist on the page, straight to its review when every step is done; **Finish setup** there goes back to the Overview, and **×** puts the checklist away as its own **Dismiss** does.
