@@ -234,7 +234,7 @@ class CategorizePinnedTests(Base):
     def test_ai_log_keeps_the_last_200(self):
         for i in range(205):
             self.c.execute(insert(AiLog).values(purpose="x", model="m", merchants=i))
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         t = self.tx(-5, "SOMEWHERE")
         group = [[dict(self.one(select(Transaction, literal("checking").label("kind")).where(Transaction.id == t)))]]
         out = categorize.ask_model(self.c, group, lambda *a: '[{"i": 0, "category": "Travel", "confidence": 0.8}]')
@@ -245,7 +245,7 @@ class CategorizePinnedTests(Base):
         self.assertEqual(tuple(last), ("sync", 1, 1, 0, 1, "Suggested a category for 1 of 1 merchants"))
 
     def test_ai_answers_and_what_waits_in_review(self):
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         t1 = self.tx(-5, "SHOP ONE")
         t2 = self.tx(-5, "MOVE MONEY")
         t3 = self.tx(-5, "MYSTERY")

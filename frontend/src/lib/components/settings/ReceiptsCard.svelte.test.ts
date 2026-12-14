@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", async (orig) => ({ ...(await orig()), api: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }) }));
-vi.mock("$lib/app.svelte", () => ({ app: { state: { ai_provider: "ollama", ai_configured: true }, version: 0 }, refreshState: vi.fn() }));
+vi.mock("$lib/app.svelte", () => ({ app: { state: { ai_configured: true }, version: 0 }, refreshState: vi.fn() }));
 
 import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
@@ -26,7 +26,7 @@ function serve(list: MailboxList, other: (path: string, init?: { method?: string
 beforeEach(() => {
   vi.mocked(api).mockReset();
   for (const f of [toast.success, toast.error, toast.warning]) vi.mocked(f).mockReset();
-  app.state = { ai_provider: "ollama", ai_configured: true } as never;
+  app.state = { ai_configured: true } as never;
   history.replaceState(null, "", "/#setup/accounts");
 });
 afterEach(() => history.replaceState(null, "", "/"));
@@ -41,13 +41,13 @@ describe("Email receipts", () => {
     expect(document.querySelector("[data-status]")).toHaveTextContent("Not set");
   });
 
-  it("while the AI provider isn't Ollama, says only how to turn it on", async () => {
-    app.state = { ai_provider: "openrouter" } as never;
+  it("while Ollama isn't set up, says only how to turn it on", async () => {
+    app.state = { ai_configured: false } as never;
     serve(set({}));
     render(ReceiptsCard);
     await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/mailboxes"));
     const body = details().querySelector("div")!;
-    expect(body.textContent!.trim()).toBe("Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on.");
+    expect(body.textContent!.trim()).toBe("Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.");
     expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
     expect(screen.queryByLabelText("Client id")).toBeNull();
   });
@@ -124,24 +124,34 @@ describe("Email receipts", () => {
     expect(details().open).toBe(true);
   });
 
-  it("a mailbox connected before the provider changed can still be disconnected, and isn't a problem", async () => {
-    app.state = { ai_provider: "openrouter" } as never;
+  it("while Ollama isn't set up, a mailbox that needs reconnecting can still be disconnected, and isn't a problem", async () => {
+    app.state = { ai_configured: false } as never;
     serve(set({ mailboxes: [box({ status: "reconnect", last_error: "Google no longer lets Runway read this mailbox." })] }));
     render(ReceiptsCard);
     expect(await screen.findByRole("button", { name: /Disconnect/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+    expect(screen.queryByText("Google no longer lets Runway read this mailbox.")).toBeNull();
     expect(document.querySelector("[data-status]")).toHaveTextContent("Off");
     expect(document.querySelector("[data-status]")).toHaveAttribute("data-status", "off");
   });
 
-  it("is On only once Ollama is set up: chosen but without its address, a connected mailbox is Off", async () => {
-    app.state = { ai_provider: "ollama", ai_configured: false } as never;
+  it("is On only with a mailbox connected and Ollama set up: without its address, the mailbox stays listed with Disconnect, Off", async () => {
+    app.state = { ai_configured: false } as never;
     serve(set({ mailboxes: [box()] }));
     render(ReceiptsCard);
-    expect(await screen.findByRole("button", { name: "Connect Gmail" })).toBeInTheDocument();
-    expect(document.querySelector("[data-mailbox]")).toHaveTextContent("sample@example.com");
+    const row = await vi.waitFor(() => { const r = document.querySelector("[data-mailbox]"); expect(r).not.toBeNull(); return r as HTMLElement; });
+    expect(row).toHaveTextContent("sample@example.com");
+    expect(within(row).getByRole("button", { name: /Disconnect/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
     expect(document.querySelector("[data-status]")).toHaveTextContent("Off");
     expect(document.querySelector("[data-status]")).toHaveAttribute("data-status", "off");
+  });
+
+  it("with Ollama set up but no mailbox, isn't On", async () => {
+    serve(set({}));
+    render(ReceiptsCard);
+    expect(await screen.findByRole("button", { name: "Connect Gmail" })).toBeInTheDocument();
+    expect(document.querySelector("[data-status]")).toHaveTextContent("Not set");
   });
 
   for (const [code, said, ok] of [

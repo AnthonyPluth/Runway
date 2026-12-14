@@ -11,13 +11,12 @@ sidebar:
 |---|---|---|
 | [SimpleFIN Bridge](https://beta-bridge.simplefin.org) | Balances, transactions and investment positions from your bank and brokerages | SimpleFIN or Plaid |
 | [Plaid](https://plaid.com) | Card statements and due dates (Liabilities), balances and transactions for accounts you set to Plaid (Transactions), investment holdings and trades (Investments) | SimpleFIN or Plaid; card statements can be entered by hand instead |
-| [OpenRouter](https://openrouter.ai) | AI category suggestions (any model; defaults to OpenRouter’s free router) and card lookups (defaults to Claude Haiku) | Optional |
-| [Ollama](https://ollama.com) (your own server) | The same AI requests, in place of OpenRouter, when it is chosen as the provider in Settings (no web search for card lookups) | Optional |
+| [Ollama](https://ollama.com) (your own server) | The only AI: category suggestions and card lookups (from the model’s memory, with no web search), sent only to the server whose address is saved in Settings | Optional |
 | Yahoo Finance chart data | Daily and live prices, splits and fund names | Automatic |
 | [Finnhub](https://finnhub.io) | Real-time stock and ETF trades for the live prices (WebSocket; the free plan covers 50 tickers, for personal use) | Optional |
 | [Realie](https://www.realie.ai) | Automated home value estimates | Optional |
 | [Logo.dev](https://logo.dev) | Merchant and bank logos Plaid doesn't have | Optional |
-| [Gmail](https://mail.google.com) (Google), read-only | Email receipts: Gmail mailboxes connected with your own Google OAuth client, so the receipt a shop emailed for an online purchase can be found (only with Ollama as the AI provider) | Optional |
+| [Gmail](https://mail.google.com) (Google), read-only | Email receipts: Gmail mailboxes connected with your own Google OAuth client, so the receipt a shop emailed for an online purchase can be found (only with Ollama set up) | Optional |
 
 SimpleFIN, Plaid and the optional services are all configured under [Settings → Accounts](/Runway/using/settings/#bank-connections).
 

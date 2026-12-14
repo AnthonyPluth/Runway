@@ -6,12 +6,11 @@ page pre-fills the add-card form with. Nothing is saved until you save the form.
 no list of card products, benefits or bank-to-card mappings, only the issuers Churning already knows (ISSUERS) and
 rules for cleaning a name up. A draft you don't want can be dismissed (and brought back).
 
-`suggest` asks an AI model (the OpenRouter key from Settings, through categorize.chat) about a card from its bank and
-name alone: family, currency, earning rates, annual fee, sign-up bonus, benefits. Card offers change often, so unless
-it's switched off in Settings the request searches the web (OpenRouter's web search, billed per result) and the reply
-lists the pages it came from, for you to check. It sends nothing else (no account, owner, balance or transaction), and
-every part of its reply is checked against what Runway has: a currency or category that doesn't exist is dropped,
-numbers are clamped, and a source has to be a web address.
+`suggest` asks the AI model on your Ollama server (its address from Settings, through categorize.chat) about a card
+from its bank and name alone: family, currency, earning rates, annual fee, sign-up bonus, benefits. It answers from
+what the model knows, without a web search, so it may be out of date. It sends nothing else (no account, owner,
+balance or transaction), and every part of its reply is checked against what Runway has: a currency or category that
+doesn't exist is dropped, and numbers are clamped.
 """
 from __future__ import annotations
 
@@ -20,7 +19,6 @@ import re
 import time
 from datetime import date
 from typing import Any
-from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 
@@ -196,27 +194,19 @@ MAX_CREDIT = 5000.0           # dollars a period
 MAX_BENEFITS = 15
 MAX_BONUS = 1_000_000.0       # points (or dollars, for cash back)
 MAX_BONUS_SPEND = 100_000.0
-MAX_SOURCES = 8
 
 
-def build_prompt(issuer: str, product: str, currencies: dict[str, str], categories: list[str], web: bool = True,
+def build_prompt(issuer: str, product: str, currencies: dict[str, str], categories: list[str],
                  today: date | None = None) -> str:
     """What the model is asked: the bank's name and the card's name, and what Runway can take back (its currencies,
     categories and kinds of benefit). Nothing about you or your accounts."""
     bank = churning.ISSUERS[issuer]["name"] if issuer in churning.ISSUERS and issuer != "other" else "(unknown bank)"
-    find = ([
-        "Search the web for this card's current terms. Prefer the bank's own page for the card; use other sites (such as "
-        "news or review sites) only for what the bank's page doesn't say. Ignore what is about a different card (another "
-        "version, the business or personal sibling) and offers that have ended.",
-    ] if web else [
-        "Answer from what you know. Card offers change often: leave out anything you can't be sure is still current.",
-    ])
     return "\n".join([
         f"Today is {(today or date.today()).isoformat()}. Find the current public terms of this US credit card.",
         f"Bank: {bank}",
         f"Card: {json.dumps(product, ensure_ascii=False)}",
         "",
-        *find,
+        "Answer from what you know. Card offers change often: leave out anything you can't be sure is still current.",
         "",
         "Reply with only one JSON object, with these keys. Leave a key out when your sources don't say it: never guess, and "
         "never fill something in from a similar card.",
@@ -238,7 +228,6 @@ def build_prompt(issuer: str, product: str, currencies: dict[str, str], categori
         '"guests": <for lounge access: guests who get in free>}]',
         "  Credits (travel, dining, airline fee, Global Entry...), lounge access (each network its own benefit), elite "
         "status, free night certificates, anniversary points. Not insurance or purchase protections.",
-        *(['- "sources": [the addresses (URLs) of the pages you took this from]'] if web else []),
     ])
 
 
@@ -276,28 +265,6 @@ def _short(v: Any, limit: int) -> str | None:
     return s or None
 
 
-def _sources(*lists: Any) -> list[str]:
-    """Web addresses to show as where a suggestion came from: http(s) only, with a host and no user name or password in
-    them, each once, at most MAX_SOURCES."""
-    out: list[str] = []
-    for v in lists:
-        for u in _list(v):
-            if not isinstance(u, str) or len(u.strip()) > 500:
-                continue
-            u = u.strip()
-            try:
-                parts = urlsplit(u)
-            except ValueError:
-                continue
-            if parts.scheme.lower() not in ("http", "https") or not parts.hostname or "@" in parts.netloc or any(c.isspace() for c in u):
-                continue
-            if u not in out:
-                out.append(u)
-            if len(out) >= MAX_SOURCES:
-                return out
-    return out
-
-
 def _bonus(v: Any) -> dict | None:
     """The sign-up bonus: {amount, spend, months}, or None without an amount."""
     if not isinstance(v, dict):
@@ -308,10 +275,9 @@ def _bonus(v: Any) -> dict | None:
     return bonus if bonus["amount"] else None
 
 
-def validate_suggestion(reply: dict, currencies: dict[str, str], categories: list[str], cited: list[str] | None = None) -> dict:
+def validate_suggestion(reply: dict, currencies: dict[str, str], categories: list[str]) -> dict:
     """What the model said, kept only where it fits Runway: a currency Runway has (by key or name), categories it has
-    (case aside), a benefit's kind, period and basis from its lists; numbers clamped; sources that are web addresses
-    (the model's own list, then the pages OpenRouter says it cited). The rest is dropped."""
+    (case aside), a benefit's kind, period and basis from its lists; numbers clamped. The rest is dropped."""
     out: dict[str, Any] = {"family": _short(reply.get("family"), 60)}
     cur = str(reply.get("currency") or "").strip().lower()
     by_name = {n.lower(): k for k, n in currencies.items()}
@@ -351,53 +317,32 @@ def validate_suggestion(reply: dict, currencies: dict[str, str], categories: lis
         if len(benefits) >= MAX_BENEFITS:
             break
     out["benefits"] = benefits
-    out["sources"] = _sources(reply.get("sources"), cited or [])
     return out
 
 
-def web_search_on(conn) -> bool:
-    """Whether "Fill in the rest with AI" searches the web (Settings; on unless switched off)."""
-    return (db.get_setting(conn, sk.CHURN_AI_WEB, "1") or "1") == "1"
-
-
-def _ask(ask, api_key: str, model: str, prompt: str, web: bool) -> tuple[str, list[str]]:
-    """The model's reply and the pages it cites. With web search: OpenRouter's web search tool, or its web plugin for a
-    model that can't call tools."""
-    if not web:
-        return ask(api_key, model, prompt)
-    try:
-        return ask(api_key, model, prompt, web="tool")
-    except categorize.ToolsUnsupported:
-        return ask(api_key, model, prompt, web="plugin")
-
-
 def suggest(conn, issuer: str, product: str, caller=None) -> dict:
-    """Ask the model about this card, searching the web first unless that's switched off in Settings. Sends the bank's
-    name and the card's name only. Raises churning.ChurnError for a bad request or no key, RuntimeError if the request
-    fails or the reply is unusable."""
+    """Ask the model on your Ollama server about this card, from what it knows. Sends the bank's name and the card's name
+    only. Raises churning.ChurnError for a bad request or no Ollama address, RuntimeError if the request fails or the
+    reply is unusable."""
     if issuer not in churning.ISSUERS:
         raise churning.ChurnError("Pick the bank")
     product = _MARKS.sub("", _strip_masks(" ".join(str(product or "").split())))[:80].strip()
     if not product:
         raise churning.ChurnError("Enter the card's name first")
-    api_key = categorize.ai_access(conn)
-    if not api_key:
-        raise churning.ChurnError("Add an OpenRouter API key or an Ollama address in Settings first.")
-    model = categorize.card_ai_model(conn)
-    web = web_search_on(conn) and not isinstance(api_key, categorize.OllamaServer)   # Ollama has no web search
+    server = categorize.ai_access(conn)
+    if not server:
+        raise churning.ChurnError("Add an Ollama address in Settings first.")
+    model = categorize.ollama_model(conn)
     currencies = {k: v["name"] for k, v in churning.values(conn).items()}
     categories = [c["name"] for c in churning.spending_categories(conn)]
-    prompt = build_prompt(issuer, product, currencies, categories, web)
+    prompt = build_prompt(issuer, product, currencies, categories)
     began = time.time()
     try:
-        reply, cited = _ask(caller or categorize.chat, api_key, model, prompt, web)
-    except Exception as e:   # network, timeout or API error (its text quotes OpenRouter's answer: kept scrubbed)
+        reply = (caller or categorize.chat)(server, model, prompt)
+    except Exception as e:   # network, timeout or server error (its text quotes the server's answer: kept scrubbed)
         said = monitoring.public_text(str(e)) or type(e).__name__
-        if web:
-            raise RuntimeError(f"The AI’s web search failed after {time.time() - began:.0f}s ({model}): {said}"[:240]
-                               + ". To ask without searching, turn off web search for card suggestions in Settings → Accounts → AI categorization.") from e
         raise RuntimeError(f"The AI request failed after {time.time() - began:.0f}s: {said}"[:300]) from e
     parsed = _object(reply)
     if parsed is None:
-        raise RuntimeError(f"The model ({model}) didn't answer in the expected format. Try {categorize.DEFAULT_CARD_MODEL} in Settings.")
-    return {**validate_suggestion(parsed, currencies, categories, cited), "web": web}
+        raise RuntimeError(f"The model ({model}) didn't answer in the expected format. Small models often do this; try a larger one in Settings.")
+    return validate_suggestion(parsed, currencies, categories)

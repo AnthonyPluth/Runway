@@ -46,7 +46,9 @@ Settings → Rules. A rule has conditions (the merchant contains, is or starts w
 
 ## AI categorization
 
-Optional, through [OpenRouter](https://openrouter.ai) (a key under Settings → Accounts) or your own [Ollama](https://ollama.com) server (choose the provider and enter its address; from Docker, an address the container can reach, such as `http://host.docker.internal:11434`). For each new merchant the model is sent the payee, the bank's description, one recent amount, the date and the account type, plus your category names and examples of how you've categorized; never account names or numbers. With OpenRouter only providers that don't keep or train on what they're sent are used.
+Optional, on your own [Ollama](https://ollama.com) server, the only AI Runway uses: enter its address under Settings → Accounts → AI categorization (from Docker, an address the container can reach, such as `http://host.docker.internal:11434`), and the requests go only to that server. For each new merchant the model is sent the payee, the bank's description, one recent amount, the date and the account type, plus your category names and examples of how you've categorized; never account names or numbers.
+
+Earlier versions could also send these requests to an outside AI service. Upgrading deletes its key and model settings, so an instance that used it has AI off until you enter an Ollama address: new merchants wait on To review, as they do with no AI set up.
 
 Suggestions show as High, Medium or Low. Confident ones can be applied during sync; the rest wait on To review, where **Suggest categories** lists the biggest merchants with **Apply all High**, and a merchant you **Skip** isn't asked about again. Every AI call is logged under Settings → Accounts. Every button that asks the AI has a sparkles icon.
 

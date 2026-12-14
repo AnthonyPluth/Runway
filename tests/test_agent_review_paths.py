@@ -165,7 +165,7 @@ def _writes_secret(call: ast.Call, bindings) -> bool:
 
 
 def secret_returning_functions(source: str, known: frozenset[str] = frozenset()) -> set[str]:
-    """Functions that hand back a secret setting they read (`return db.get_setting(conn, sk.OPENROUTER_API_KEY) or None`,
+    """Functions that hand back a secret setting they read (`return db.get_setting(conn, sk.FINNHUB_API_KEY) or None`,
     or `key = db.get_setting(...)` and later `return key`): whoever calls one gets the plaintext too. Not followed: a
     secret that is put in a tuple, dict or object before it is returned, passed on through another function, or handed
     to a caller as an argument (PLAINTEXT_RECEIVERS names those by hand). `known` are wrappers already found: a function
@@ -248,9 +248,9 @@ class SecondReviewPaths(unittest.TestCase):
     def test_every_module_that_reads_a_secret_setting_is_listed(self):
         modules = dict(_runway_modules())
         wrappers = secret_wrappers(modules.values())
-        self.assertIn("ai_access", wrappers)   # the tracing still finds a known wrapper
+        self.assertIn("_token", wrappers)   # the tracing still finds a known wrapper (carta.py's)
         readers = sorted(path for path, src in modules.items() if reads_secret_setting(src, wrappers))
-        for known in ("runway/providers/carta.py", "runway/domain/categorize.py", "runway/server/api/state.py",
+        for known in ("runway/providers/carta.py", "runway/domain/merchants.py", "runway/server/api/state.py",
                       "runway/server/sync.py"):
             self.assertIn(known, readers)   # the tracing still finds known readers
         self.assertEqual([path for path in readers if path not in risky_paths()], [])
@@ -314,14 +314,14 @@ class UsesSecretbox(unittest.TestCase):
 class ReadsSecretSetting(unittest.TestCase):
     def test_finds_every_form_of_secret_read(self):
         for source in [
-            "from ..storage import db, settings_keys as sk\nx = db.get_setting(conn, sk.OPENROUTER_API_KEY)\n",
+            "from ..storage import db, settings_keys as sk\nx = db.get_setting(conn, sk.GOOGLE_CLIENT_SECRET)\n",
             "from ..storage import settings_keys as sk\nbool(db.get_setting(conn, sk.CARTA_CLIENT_SECRET) or '')\n",
             "import runway.storage.settings_keys as keys\ndb.get_setting(conn, keys.PLAID_SECRET, 'x')\n",
             "import runway.storage.settings_keys\ndb.get_setting(conn, runway.storage.settings_keys.PLAID_SECRET)\n",
             "from ..storage.settings_keys import FINNHUB_API_KEY\ndb.get_setting(conn, FINNHUB_API_KEY)\n",
             "from ..storage.settings_keys import LOGODEV_TOKEN as TOKEN\ndb.get_setting(conn, key=TOKEN)\n",
             "from ..storage import settings_keys as sk\ndb.get_settings(conn, [sk.PRIMARY_ACCOUNT, sk.REALIE_API_KEY])\n",
-            "from ..storage import settings_keys as sk\nKEYS = (sk.SIMPLEFIN_ACCESS_URL,)\nALL = (sk.LLM_MODEL, *KEYS)\n"
+            "from ..storage import settings_keys as sk\nKEYS = (sk.SIMPLEFIN_ACCESS_URL,)\nALL = (sk.OLLAMA_MODEL, *KEYS)\n"
             "db.get_settings(conn, ALL)\n",   # through module-level tuples, as api_state does
             "from ..storage import settings_keys as sk\ndb.set_setting(conn, sk.REALIE_API_KEY, key)\n",   # a key from the request
             "from ..storage import settings_keys as sk\ndb.set_setting(conn, sk.LOGODEV_SECRET, body['s'].strip())\n",
@@ -337,18 +337,18 @@ class ReadsSecretSetting(unittest.TestCase):
 
     def test_ignores_settings_that_are_not_secrets(self):
         for source in [
-            "from ..storage import settings_keys as sk\ndb.get_setting(conn, sk.LLM_MODEL)\n",
+            "from ..storage import settings_keys as sk\ndb.get_setting(conn, sk.OLLAMA_MODEL)\n",
             "from ..storage import settings_keys as sk\ndb.get_settings(conn, (sk.HORIZON_DAYS, sk.CARTA_CLIENT_ID))\n",
             "from ..storage import settings_keys as sk\ndb.get_setting(conn, sk.retail_last(name))\n",
             "from ..storage import settings_keys as sk\ndb.get_setting(conn, key)\n",   # a key it can't trace
             "from ..storage import settings_keys as sk\nx = sk.PLAID_SECRET\n",   # named, never read
             "from ..storage import settings_keys as sk\ndb.set_setting(conn, sk.PLAID_SECRET, None)\n",   # clearing one
-            "from ..storage import settings_keys as sk\ndb.set_setting(conn, sk.OPENROUTER_API_KEY, 'sk-demo')\n",   # a seed
-            "from ..storage import settings_keys as sk\ndb.set_setting(conn, sk.LLM_MODEL, model)\n",   # not a secret
+            "from ..storage import settings_keys as sk\ndb.set_setting(conn, sk.FINNHUB_API_KEY, 'demo-key')\n",   # a seed
+            "from ..storage import settings_keys as sk\ndb.set_setting(conn, sk.OLLAMA_MODEL, model)\n",   # not a secret
             "from ..storage import settings_keys as sk\ndb.set_setting(conn, key=sk.PLAID_SECRET, value=None)\n",
-            "from ..storage import settings_keys as sk\ndb.set_setting(conn, key=sk.LLM_MODEL, value=model)\n",
+            "from ..storage import settings_keys as sk\ndb.set_setting(conn, key=sk.OLLAMA_MODEL, value=model)\n",
             "from ..storage import settings_keys as sk\ndb.get_settings(conn, sk.PER_ACCOUNT)\n",   # not the secrets
-            "from ..storage import settings_keys as sk\ndb.get_settings(conn, keys=(sk.LLM_MODEL,))\n",
+            "from ..storage import settings_keys as sk\ndb.get_settings(conn, keys=(sk.OLLAMA_MODEL,))\n",
             "db.other_setting(conn, 'plaid_secret')\n",
             "# db.get_setting(conn, sk.PLAID_SECRET) in a comment\n",
         ]:
@@ -357,19 +357,19 @@ class ReadsSecretSetting(unittest.TestCase):
 
     def test_a_function_that_returns_a_secret_makes_its_callers_readers(self):
         wrapper = ("from ..storage import settings_keys as sk\n"
-                   "def ai_access(conn):\n    return db.get_setting(conn, sk.OPENROUTER_API_KEY) or None\n"
-                   "def mode(conn):\n    return db.get_setting(conn, sk.AI_PROVIDER)\n"
-                   "def configured(conn):\n    return bool(db.get_setting(conn, sk.OPENROUTER_API_KEY))\n")
+                   "def api_key(conn):\n    return db.get_setting(conn, sk.FINNHUB_API_KEY) or None\n"
+                   "def server(conn):\n    return db.get_setting(conn, sk.OLLAMA_URL)\n"
+                   "def configured(conn):\n    return bool(db.get_setting(conn, sk.FINNHUB_API_KEY))\n")
         names = secret_returning_functions(wrapper)
-        self.assertEqual(names, {"ai_access"})
+        self.assertEqual(names, {"api_key"})
         held = ("from ..storage import settings_keys as sk\ndef key(conn):\n    k = db.get_setting(conn, sk.REALIE_API_KEY)\n"
-                "    return k\ndef model(conn):\n    m = db.get_setting(conn, sk.LLM_MODEL)\n    return m\n"
+                "    return k\ndef model(conn):\n    m = db.get_setting(conn, sk.OLLAMA_MODEL)\n    return m\n"
                 "def has(conn):\n    k = db.get_setting(conn, sk.REALIE_API_KEY)\n    return bool(k)\n")
         self.assertEqual(secret_returning_functions(held), {"key"})   # through a local variable
-        self.assertTrue(reads_secret_setting("key = categorize.ai_access(conn)\n", frozenset(names)))
-        self.assertTrue(reads_secret_setting("key = ai_access(conn)\n", frozenset(names)))
-        self.assertFalse(reads_secret_setting("key = categorize.using_ollama(conn)\n", frozenset(names)))
-        self.assertFalse(reads_secret_setting("key = categorize.ai_access(conn)\n"))
+        self.assertTrue(reads_secret_setting("key = prices.api_key(conn)\n", frozenset(names)))
+        self.assertTrue(reads_secret_setting("key = api_key(conn)\n", frozenset(names)))
+        self.assertFalse(reads_secret_setting("key = prices.server(conn)\n", frozenset(names)))
+        self.assertFalse(reads_secret_setting("key = prices.api_key(conn)\n"))
 
     def test_wrappers_are_found_through_other_wrappers(self):
         direct = "from ..storage import settings_keys as sk\ndef key(conn):\n    return db.get_setting(conn, sk.REALIE_API_KEY)\n"
@@ -394,8 +394,8 @@ class ListedPathsAreChecked(unittest.TestCase):
         modules = dict(_runway_modules())
         wrappers = secret_wrappers(modules.values())
         readers = {path for path, src in modules.items() if reads_secret_setting(src, wrappers)}
-        for path in ("runway/providers/carta.py", "runway/domain/categorize.py", "runway/server/api/state.py",
-                     "runway/providers/realie.py", "runway/domain/churn_found.py"):
+        for path in ("runway/providers/carta.py", "runway/domain/merchants.py", "runway/server/api/state.py",
+                     "runway/providers/realie.py", "runway/server/sync.py"):
             with self.subTest(path=path):
                 trimmed = [p for p in risky_paths() if p != path]
                 self.assertEqual(sorted(p for p in readers if p not in trimmed), [path])

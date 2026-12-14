@@ -171,7 +171,7 @@ class SplitTests(Base):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-11", -60.88, "AMAZON MKTPL*ZX81J2", "Shopping", "rule")
         self.tx("t2", "2024-09-11", -60.88, "SHELL OIL")           # same amount, not Amazon
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         out = retail.finish(self.c, "amazon", caller=AI)
         self.assertEqual((out["matched"], out["split"]), (1, 1))
         parts = splits.get(self.c, "t1")
@@ -184,7 +184,7 @@ class SplitTests(Base):
     def test_one_category_just_categorizes(self):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "Amazon.com*RT4", None)
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=fake_ai({"": "Groceries"}))
         t = self.row("t1")
         self.assertEqual((t["category"], t["category_source"], t["is_split"]), ("Groceries", "retail", 0))
@@ -203,7 +203,7 @@ class SplitTests(Base):
     def test_your_own_choices_are_left_alone(self):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US", "Gifts & Donations", "manual")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
         self.assertEqual((self.row("t1")["category"], self.row("t1")["is_split"]), ("Gifts & Donations", 0))
         charge = self.c.execute(select(RetailCharge.id, RetailCharge.tx_id)).fetchone()
@@ -213,7 +213,7 @@ class SplitTests(Base):
     def test_a_split_you_edited_is_left_alone(self):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US", "Shopping", "rule")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
         splits.set_splits(self.c, "t1", [{"amount": -30.88, "category": "Groceries"}, {"amount": -30, "category": "Shopping"}])
         item = self.c.execute(select(RetailItem.id).where(RetailItem.title.like("The Crucible%"))).fetchone()["id"]
@@ -224,7 +224,7 @@ class SplitTests(Base):
         self.assertEqual(retail.apply(self.c, "nope"), "unmatched")
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US")                  # no category yet
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
         charge = self.c.execute(select(RetailCharge.id)).fetchone()["id"]
         t = self.row("t1")
@@ -247,7 +247,7 @@ class SplitTests(Base):
         oid = store.save_order(self.c, "amazon", "113-0000000-0000000", details=1)
         store.save_items(self.c, oid, [{"title": "Coffee", "amount": 30.0, "department": "Grocery & Gourmet Food"},
                                          {"title": "Mystery", "amount": 5.0}])
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
 
         def broken(*_a):
             raise RuntimeError("model is down")
@@ -255,18 +255,18 @@ class SplitTests(Base):
         log = self.c.execute(select(AiLog.purpose, AiLog.ok, AiLog.message)).fetchone()
         self.assertEqual(tuple(log), ("orders", 0, "model is down"))
 
-    LEAKY = ("OpenRouter HTTP 401: bad key for https://user:hunter2@api.example.com/v1/chat?key=sk-or-v1-abc123 "
+    LEAKY = ("Ollama HTTP 401: bad key for https://user:hunter2@ollama.example/v1/chat?key=sk-v1-abc123 "
              "while categorizing order 987654321 (card 4111111111111111)")
 
     def assert_scrubbed(self, text):
-        for private in ("hunter2", "sk-or-v1-abc123", "987654321", "4111111111111111"):
+        for private in ("hunter2", "sk-v1-abc123", "987654321", "4111111111111111"):
             self.assertNotIn(private, text)
-        self.assertIn("OpenRouter HTTP 401", text)
+        self.assertIn("Ollama HTTP 401", text)
 
     def test_a_failed_item_request_is_logged_scrubbed_like_the_transaction_categorizer(self):
         oid = store.save_order(self.c, "amazon", "113-0000000-0000000", details=1)
         store.save_items(self.c, oid, [{"title": "Coffee", "amount": 30.0, "department": "Grocery & Gourmet Food"}])
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
 
         def broken(*_a):
             raise RuntimeError(self.LEAKY)
@@ -281,7 +281,7 @@ class SplitTests(Base):
         self.assertEqual(self.c.execute(select(AiLog.message)).fetchone()["message"], logged)
 
     def test_a_failed_transaction_request_raises_scrubbed_text_but_keeps_the_status(self):
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         group = [{"posted": "2024-09-10", "amount": -5.0, "kind": "checking", "payee": "Cafe", "description": "Cafe"}]
 
         def broken(*_a):
@@ -295,7 +295,7 @@ class SplitTests(Base):
     def test_a_failed_order_suggestion_is_scrubbed_in_the_log_and_the_error(self):
         oid = store.save_order(self.c, "amazon", "113-0000000-0000000", details=1)
         store.save_items(self.c, oid, [{"title": "Coffee", "amount": 30.0}])
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
 
         def broken(*_a):
             raise RuntimeError(self.LEAKY)
@@ -312,7 +312,7 @@ class SplitTests(Base):
     def test_item_category_is_remembered_and_resplits(self):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US", "Shopping", "rule")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
         item = self.c.execute(select(RetailItem.id, RetailItem.title)
                               .where(RetailItem.title.like("The Crucible%"))).fetchone()
@@ -329,7 +329,7 @@ class SplitTests(Base):
     def test_unlink_restores_and_isnt_matched_again(self):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US", "Shopping", "rule")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
         charge = self.c.execute(select(RetailCharge.id)).fetchone()["id"]
         retail.unlink(self.c, charge)
@@ -342,7 +342,7 @@ class SplitTests(Base):
     def _split_order(self):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US", "Shopping", "rule")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
         return self.c.execute(select(RetailCharge.id)).fetchone()["id"]
 
@@ -398,7 +398,7 @@ class SplitTests(Base):
     def test_pending_transaction_that_posts_is_matched_again(self):
         self.amazon_order_with_charge()
         self.tx("pend", "2024-09-09", -60.88, "AMZN Mktp US", "Shopping", "rule")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
         # The bank replaces the pending transaction with a posted one (its parts carry over, as a sync does).
         self.tx("posted", "2024-09-11", -60.88, "AMZN Mktp US", "Shopping", "rule")
@@ -440,7 +440,7 @@ class TransactionCategoryTests(Base):
         super().setUp()
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US", "Shopping", "rule")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)   # split three ways, items by the AI
 
     def items(self):
@@ -578,7 +578,7 @@ class AppViewsTests(Base):
         store.save_charge(self.c, "ref", self.oid, "2024-09-24", 4.0, None)
         retail.target_history(self.c, {"orders": [{"order_number": "5555", "placed_date": "2024-09-05",
                                                    "summary": {"grand_total": 12.49}}]}, "STORE")
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         retail.finish(self.c, "amazon", caller=AI)
 
     def test_order_detail(self):

@@ -34,11 +34,11 @@ class DemoTests(DbCase):
         def waiting():
             return self.c.execute(select(func.count()).select_from(Transaction).where(Transaction.needs_review == 1)).scalar()
         demo.seed(self.c, today=date(2026, 9, 28))
-        self.assertIsNone(db.get_setting(self.c, "openrouter_api_key"))
+        self.assertIsNone(db.get_setting(self.c, "ollama_url"))
         self.assertEqual(waiting(), 0)
         self.assertEqual(self.c.execute(select(func.count()).select_from(RetailItem)).scalar(), 0)
         demo.seed_ai_buttons(self.c, today=date(2026, 9, 28))
-        self.assertEqual(db.get_setting(self.c, "openrouter_api_key"), "sk-or-demo-not-a-real-key")
+        self.assertEqual(db.get_setting(self.c, "ollama_url"), "http://ollama.example:11434")
         self.assertEqual(waiting(), 3)
         self.assertEqual(self.c.execute(select(func.count()).select_from(RetailItem).where(RetailItem.category.is_(None))).scalar(), 2)
         amazon = retail.status(self.c)["stores"]["amazon"]

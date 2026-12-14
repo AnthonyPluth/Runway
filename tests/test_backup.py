@@ -19,7 +19,7 @@ from runway.domain import networth, notify
 from runway import server
 from runway.storage import settings_keys as sk
 from runway.storage.models import (Account, AuthSession, Budget, Category, DeletedCharge, Mailbox, MailboxPending, MonthBudget,
-                                   NotifyLog, OAuthClient, OAuthGrant, OAuthToken, PlaidItem, Rule, Transaction)
+                                   NotifyLog, OAuthClient, OAuthGrant, OAuthToken, PlaidItem, Rule, Setting, Transaction)
 from tests.shared import add_database, fetch, own_database, serve
 
 db_session = db.session
@@ -40,7 +40,7 @@ class BackupTests(unittest.TestCase):
                                          "description": f"SHOP {i}", "payee": "Shop", "category": "Shopping"} for i in range(20)])
         c.execute(insert(Rule).values(match="shop", category="Shopping"))
         networth.save_asset(c, {"name": "House", "kind": "home", "value": 400000}, today=date(2026, 9, 1))
-        db.set_setting(c, "openrouter_api_key", "sk-secret")
+        db.set_setting(c, "finnhub_api_key", "sk-secret")
         c.execute(insert(AuthSession).values(token_hash="h", sub="s", created=0, expires=9e9))
         c.execute(insert(OAuthClient).values(id="rwc_x", name="App", redirect_uris="[]", auth_method="none", created=0))
         c.execute(insert(OAuthGrant).values(client_id="rwc_x", scope="read", resource="https://r/mcp", created=0))
@@ -64,7 +64,7 @@ class BackupTests(unittest.TestCase):
         self.assertEqual([r[0] for r in dst.execute(select(Account.id))], ["chk"])
         self.assertEqual(dst.execute(select(func.sum(Transaction.amount))).fetchone()[0],
                          src.execute(select(func.sum(Transaction.amount))).fetchone()[0])
-        self.assertEqual(db.get_setting(dst, "openrouter_api_key"), "sk-secret")
+        self.assertEqual(db.get_setting(dst, "finnhub_api_key"), "sk-secret")
         # auto-numbered ids carry on after the restored ones
         dst.execute(insert(Rule).values(match="grocer", category="Groceries"))
         ids = [r[0] for r in dst.execute(select(Rule.id).order_by(Rule.id))]
@@ -84,7 +84,7 @@ class BackupTests(unittest.TestCase):
         c.execute(update(Category).where(Category.name == "Groceries").values(pay_with="a-card:1", icon="🛒", color="#aabbcc"))
         c.execute(insert(Budget).values(category="Groceries", amount=0.005, rollover_from="2026-01"))
         c.execute(insert(Rule).values(match="o'brien", category="Income", account_id="z-chk", split='[{"category": "Income", "percent": 100}]'))
-        db.set_setting(c, "openrouter_api_key", "sk-secret ’ 🐶")
+        db.set_setting(c, "finnhub_api_key", "sk-secret ’ 🐶")
         db.set_setting(c, sk.card_apr("a-card:1"), "24.99")
 
     def rows_of(self, c):
@@ -286,6 +286,34 @@ class BackupTests(unittest.TestCase):
             self.assertNotIn("app_locks", sa_inspect(c).get_table_names())
         src.close(); dst.close()
 
+    def test_a_backup_from_when_openrouter_was_an_ai_provider_restores_without_its_settings(self):
+        # Made at 0055 on another machine (its key encrypted under that machine's secret key), with OpenRouter's key, the
+        # provider and model settings and Churning's web search switch: restored after 0056 none of them comes back, the
+        # key isn't named as one to enter again, and Ollama's address and model stay as they were.
+        from alembic import command
+        with db.engine(self.a).begin() as c:
+            command.downgrade(db.alembic_config(c), "0055")
+        src = self.fill(self.a)
+        with mock.patch.dict(os.environ, {"RUNWAY_SECRET_KEY": "another-machine-key-abcdefghijklmnopqrstuv"}):
+            elsewhere = {"openrouter_api_key": secretbox.encrypt("sk-or-made-up"), sk.FINNHUB_API_KEY: secretbox.encrypt("fh-made-up")}
+        src.execute(update(Setting).where(Setting.key == sk.FINNHUB_API_KEY).values(value=elsewhere[sk.FINNHUB_API_KEY]))
+        src.execute(insert(Setting), [{"key": "openrouter_api_key", "value": elsewhere["openrouter_api_key"]},
+                                      {"key": "ai_provider", "value": "ollama"}, {"key": "llm_model", "value": "some/model"},
+                                      {"key": "card_ai_model", "value": "some/card-model"}, {"key": "churn_ai_web", "value": "0"},
+                                      {"key": sk.OLLAMA_URL, "value": "http://localhost:11434"}, {"key": sk.OLLAMA_MODEL, "value": "qwen2.5"}])
+        src.commit()
+        data = backup.load(backup.dump(src))
+        self.assertEqual(data["revision"], "0055")
+        with mock.patch.object(db, "session", lambda p=None: db_session(p or self.b)):
+            done = backup.restore_all(data, directory=self.dir)
+            self.assertEqual((done["counts"]["transactions"], done["unreadable_secrets"]), (20, [sk.FINNHUB_API_KEY]))
+            with db.session() as dst:
+                gone = ("openrouter_api_key", "ai_provider", "llm_model", "card_ai_model", "churn_ai_web")
+                self.assertEqual(dst.execute(select(Setting.key).where(Setting.key.in_(gone))).fetchall(), [])
+                self.assertEqual(db.get_settings(dst, [sk.OLLAMA_URL, sk.OLLAMA_MODEL]),
+                                 {sk.OLLAMA_URL: "http://localhost:11434", sk.OLLAMA_MODEL: "qwen2.5"})
+        src.close()
+
     def test_a_backup_from_before_backups_recorded_their_revision(self):
         # Restored as it is (the migrations it may predate don't run), then the ones since run, with a warning.
         src = self.fill(self.a)
@@ -302,7 +330,7 @@ class BackupTests(unittest.TestCase):
         dst.commit()
         self.assertEqual(counts["transactions"], 20)              # the one whose account isn't there is left out
         self.assertEqual(dst.execute(select(Account.name)).scalar(), "Checking")
-        self.assertEqual(db.get_setting(dst, "openrouter_api_key"), "sk-secret")
+        self.assertEqual(db.get_setting(dst, "finnhub_api_key"), "sk-secret")
         src.close(); dst.close()
 
     def test_an_unversioned_backups_plaid_connections_get_their_sides_once(self):
@@ -627,7 +655,7 @@ class RestoreCommandTests(unittest.TestCase):
             # Secrets this key can't read (made under another): named as Settings has them, Plaid's as a count, never
             # a connection's id.
             data["revision"] = backup.head()
-            data["tables"]["settings"]["rows"] += [[sk.OPENROUTER_API_KEY, "enc:v1:not-this-key"],
+            data["tables"]["settings"]["rows"] += [[sk.FINNHUB_API_KEY, "enc:v1:not-this-key"],
                                                    [sk.CARTA_ACCESS_TOKEN, "enc:v1:x"], [sk.CARTA_REFRESH_TOKEN, "enc:v1:y"]]
             items = data["tables"]["plaid_items"]
             for item_id in ("item-sekrit-1", "item-sekrit-2"):
@@ -637,10 +665,10 @@ class RestoreCommandTests(unittest.TestCase):
                 f.write(gzip.compress(json.dumps(data, default=str).encode()))
             r = self.run_py(dst, "restore", locked, "--yes")
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("These can't be read with this Runway's secret key: OpenRouter API key, Carta sign-in, "
+            self.assertIn("These can't be read with this Runway's secret key: Finnhub API key, Carta sign-in, "
                           "2 Plaid connections.", r.stdout)
             self.assertNotIn("sekrit", r.stdout + r.stderr)
-            self.assertNotIn(sk.OPENROUTER_API_KEY, r.stdout)
+            self.assertNotIn(sk.FINNHUB_API_KEY, r.stdout)
 
             data["revision"] = "0999"
             with open(old, "wb") as f:

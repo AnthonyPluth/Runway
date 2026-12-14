@@ -230,7 +230,7 @@ class CostcoTests(Base):
             {"itemNumber": "3", "itemDescription01": "BURATTA #00123 SL24 T9H8", "unit": 1, "amount": 7.40},
             {"itemNumber": "4", "itemDescription01": "CREST PRO 5PK/5.9OZ P324 CU38", "unit": 1, "amount": 11.85}]}
         retail.costco_history(self.c, {"data": {"receiptsWithCounts": {"receipts": [receipt]}}})
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         asked = []
 
         def model(key, name, prompt):
@@ -250,9 +250,9 @@ class CostcoTests(Base):
         from runway import server
         retail.costco_history(self.c, {"data": {"receiptsWithCounts": {"receipts": [self.RECEIPT]}}})
         oid = self.c.execute(select(RetailOrder.id)).fetchone()[0]
-        with self.assertRaisesRegex(retail.RetailError, "OpenRouter key"):
+        with self.assertRaisesRegex(retail.RetailError, "^Add an Ollama address in Settings → Accounts first$"):
             retail.suggest_for_order(self.c, oid)
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         asked = []
 
         def model(key, name, prompt):

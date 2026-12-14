@@ -671,7 +671,7 @@ def api_tx_accept(conn, _q, _b, tx_id):
 
 def api_ai_suggest(conn, _q, body):
     if not categorize.ai_access(conn):
-        raise ApiError("Add an OpenRouter API key or an Ollama address in Settings first.")
+        raise ApiError("Add an Ollama address in Settings first.")
     skip = body.get("skip") if isinstance(body, dict) else None
     try:
         return categorize.suggest_for_review(conn, skip=[str(m) for m in skip[:1000]] if isinstance(skip, list) else None)

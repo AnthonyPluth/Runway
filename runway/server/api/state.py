@@ -39,22 +39,15 @@ def api_state(conn, _q, _b):
     s = db.get_settings(conn, STATE_SETTINGS)
     present = {k for k in SECRETS_SET if s[k]}
     connected = bank_configured(conn)
-    ollama = s[sk.AI_PROVIDER] == "ollama"
     return {
         "connected": connected,
         "brands": brands.account_brands(conn),   # each account's institution logo (or letter)
         "connection_logos": brands.connection_logos(conn),   # each bank connection's, by its institution's name
         "simplefin": sk.SIMPLEFIN_ACCESS_URL in present,
-        "has_api_key": sk.OPENROUTER_API_KEY in present,
-        "ai_provider": "ollama" if ollama else "openrouter",   # who the AI requests go to (categorize.using_ollama)
         "ollama_url": s[sk.OLLAMA_URL],
         "ollama_model": s[sk.OLLAMA_MODEL] or categorize.OLLAMA_MODEL,   # (categorize.ollama_model)
-        "ai_configured": bool(s[sk.OLLAMA_URL]) if ollama else sk.OPENROUTER_API_KEY in present,   # (categorize.ai_access)
-        # OpenRouter's models: kept while Ollama is the provider, but not asked of it
-        "llm_model": s[sk.LLM_MODEL] or categorize.DEFAULT_MODEL,             # (categorize.llm_model)
-        "card_ai_model": s[sk.CARD_AI_MODEL] or categorize.DEFAULT_CARD_MODEL,   # (categorize.card_ai_model)
+        "ai_configured": bool(s[sk.OLLAMA_URL]),   # (categorize.ai_access)
         # what an empty model field means, for Settings to show as its placeholder
-        "llm_model_default": categorize.DEFAULT_MODEL, "card_ai_model_default": categorize.DEFAULT_CARD_MODEL,
         "ollama_model_default": categorize.OLLAMA_MODEL,
         "last_sync_ok": with_offset(s[sk.LAST_SYNC_OK]),
         "last_log": {**dict(last_log), "at": with_offset(last_log["at"], utc=True)} if last_log else None,
@@ -71,7 +64,6 @@ def api_state(conn, _q, _b):
         "syncing": _sync_lock.locked() or _inv_lock.locked(),
         "primary_account": s[sk.PRIMARY_ACCOUNT],
         "auto_ai_on_sync": (s[sk.AUTO_AI_ON_SYNC] or "1") == "1",
-        "churn_ai_web": (s[sk.CHURN_AI_WEB] or "1") == "1",   # card suggestions search the web
         "realie_configured": sk.REALIE_API_KEY in present,        # (realie.configured)
         "finnhub_configured": sk.FINNHUB_API_KEY in present,
         "logodev_configured": sk.LOGODEV_TOKEN in present,        # (merchants.configured)
@@ -156,10 +148,10 @@ def api_override_delete(conn, _q, body):
 
 
 # The keys api_state only says are set (when they can be read): the bank connection and the services' API keys.
-SECRETS_SET = (sk.SIMPLEFIN_ACCESS_URL, sk.OPENROUTER_API_KEY, sk.REALIE_API_KEY, sk.FINNHUB_API_KEY, sk.LOGODEV_TOKEN)
+SECRETS_SET = (sk.SIMPLEFIN_ACCESS_URL, sk.REALIE_API_KEY, sk.FINNHUB_API_KEY, sk.LOGODEV_TOKEN)
 # The settings api_state reads, in one go.
-STATE_SETTINGS = (sk.AI_PROVIDER, sk.OLLAMA_URL, sk.OLLAMA_MODEL, sk.LLM_MODEL, sk.CARD_AI_MODEL, sk.LAST_SYNC_OK, sk.LAST_SYNC_WARNINGS, sk.LAST_SIMPLEFIN_WARNINGS, sk.LAST_LLM_ERROR, sk.LAST_BACKUP,
-                  sk.HORIZON_DAYS, sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.AUTO_AI_ON_SYNC, sk.CHURN_AI_WEB, sk.SETUP_DISMISSED, *SECRETS_SET)
+STATE_SETTINGS = (sk.OLLAMA_URL, sk.OLLAMA_MODEL, sk.LAST_SYNC_OK, sk.LAST_SYNC_WARNINGS, sk.LAST_SIMPLEFIN_WARNINGS, sk.LAST_LLM_ERROR, sk.LAST_BACKUP,
+                  sk.HORIZON_DAYS, sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.AUTO_AI_ON_SYNC, sk.SETUP_DISMISSED, *SECRETS_SET)
 
 
 def setup_steps(conn, settings: dict | None = None, connected: bool | None = None) -> dict:
@@ -203,15 +195,6 @@ def api_settings(conn, _q, body):
     dismissed = None
     if "overview_warnings_dismissed" in body:
         dismissed = _dismissed_warnings(body.get("overview_warnings_dismissed"))
-    if "openrouter_api_key" in body:
-        key = text(body.get("openrouter_api_key"), "openrouter_api_key").strip()
-        db.set_setting(conn, sk.OPENROUTER_API_KEY, key or None)
-        db.set_setting(conn, sk.LAST_LLM_ERROR, None)
-    if "ai_provider" in body:
-        if body["ai_provider"] not in ("openrouter", "ollama"):
-            raise ApiError('Send "ai_provider" as "openrouter" or "ollama"')
-        db.set_setting(conn, sk.AI_PROVIDER, "ollama" if body["ai_provider"] == "ollama" else None)
-        db.set_setting(conn, sk.LAST_LLM_ERROR, None)
     if "ollama_model" in body:
         db.set_setting(conn, sk.OLLAMA_MODEL, text(body.get("ollama_model"), "ollama_model").strip() or None)
         db.set_setting(conn, sk.LAST_LLM_ERROR, None)
@@ -227,12 +210,6 @@ def api_settings(conn, _q, body):
             raise ApiError("Enter the Ollama server's address, like http://localhost:11434")
         db.set_setting(conn, sk.OLLAMA_URL, url.rstrip("/") or None)
         db.set_setting(conn, sk.LAST_LLM_ERROR, None)
-    if "llm_model" in body:
-        db.set_setting(conn, sk.LLM_MODEL, text(body.get("llm_model"), "llm_model").strip() or None)
-        db.set_setting(conn, sk.LAST_LLM_ERROR, None)
-    if "card_ai_model" in body:
-        db.set_setting(conn, sk.CARD_AI_MODEL, text(body.get("card_ai_model"), "card_ai_model").strip() or None)
-        db.set_setting(conn, sk.LAST_LLM_ERROR, None)
     if "primary_account" in body:
         acct = text(body.get("primary_account"), "primary_account") or None
         if acct and not conn.execute(
@@ -241,8 +218,6 @@ def api_settings(conn, _q, body):
         db.set_setting(conn, sk.PRIMARY_ACCOUNT, acct)
     if "auto_ai_on_sync" in body:
         db.set_setting(conn, sk.AUTO_AI_ON_SYNC, str(validate.flag(body.get("auto_ai_on_sync"))))
-    if "churn_ai_web" in body:
-        db.set_setting(conn, sk.CHURN_AI_WEB, str(validate.flag(body.get("churn_ai_web"))))
     if days is not None:
         db.set_setting(conn, sk.HORIZON_DAYS, str(days))
     if "forecast_cushion" in body:

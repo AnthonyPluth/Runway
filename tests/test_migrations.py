@@ -717,7 +717,7 @@ class MigrationTests(unittest.TestCase):
             command.downgrade(db.alembic_config(c), "0054")
         with db.engine(self.path).begin() as c:
             self.assertFalse({"mailboxes", "mailbox_pending"} & tables(c))
-            c.exec_driver_sql("INSERT INTO settings(key, value) VALUES ('ai_provider', 'ollama')")
+            c.exec_driver_sql("INSERT INTO settings(key, value) VALUES ('ollama_url', 'http://localhost:11434'), ('ai_provider', 'ollama')")
         with db.engine(self.path).begin() as c:
             command.upgrade(db.alembic_config(c), "head")
         self.assertEqual(drift(self.path), [])
@@ -732,13 +732,47 @@ class MigrationTests(unittest.TestCase):
                              [(1, "a@example.com"), (2, "b@example.com")])
             c.exec_driver_sql("INSERT INTO mailbox_pending(state, started_by, verifier, created, redirect_uri) "
                               "VALUES ('s1', 'local', 'v1', 1, 'http://localhost:8765/api/mailboxes/callback')")
-            self.assertEqual(c.exec_driver_sql("SELECT value FROM settings WHERE key = 'ai_provider'").scalar(), "ollama")
+            self.assertEqual(c.exec_driver_sql("SELECT value FROM settings WHERE key = 'ollama_url'").scalar(), "http://localhost:11434")
         with self.assertRaises(sa.exc.IntegrityError), db.engine(self.path).begin() as c:   # one row per address
             c.exec_driver_sql("INSERT INTO mailboxes(address, token, status, created) VALUES ('a@example.com', 'z', 'connected', 3)")
         with db.engine(self.path).begin() as c:   # and back down: both go, the rest stays
             command.downgrade(db.alembic_config(c), "0054")
             self.assertFalse({"mailboxes", "mailbox_pending"} & tables(c))
-            self.assertEqual(c.exec_driver_sql("SELECT value FROM settings WHERE key = 'ai_provider'").scalar(), "ollama")
+            self.assertEqual(c.exec_driver_sql("SELECT value FROM settings WHERE key = 'ollama_url'").scalar(), "http://localhost:11434")
+
+    def test_0056_removes_openrouters_settings_and_keeps_ollamas(self):
+        from alembic import command
+        db.init(self.path)
+        kept = [("auto_ai_on_sync", "0"), ("last_llm_error", "Ollama HTTP 404: model not found"),
+                ("ollama_model", "qwen2.5"), ("ollama_url", "http://localhost:11434"), ("retail_ai", "1")]
+        gone = [("ai_provider", "ollama"), ("card_ai_model", "some/card-model"), ("churn_ai_web", "0"),
+                ("llm_model", "some/model"), ("openrouter_api_key", "enc:v1:not-a-real-key")]
+        rows = "SELECT key, value FROM settings ORDER BY key"
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0055")
+            c.exec_driver_sql("DELETE FROM settings")
+            c.execute(insert(Setting), [{"key": k, "value": v} for k, v in kept + gone])
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:
+            self.assertEqual(c.exec_driver_sql(rows).fetchall(), kept)   # Ollama's address and model as they were
+        with db.engine(self.path).begin() as c:   # and back down: only the provider comes back, for the address
+            command.downgrade(db.alembic_config(c), "0055")
+            self.assertEqual(c.exec_driver_sql(rows).fetchall(), sorted([*kept, ("ai_provider", "ollama")]))
+
+    def test_0056_deletes_an_ollama_address_saved_while_openrouter_was_chosen(self):
+        from alembic import command
+        db.init(self.path)
+        for provider in ([], [("ai_provider", "openrouter")]):   # unset, or anything but "ollama"
+            with db.engine(self.path).begin() as c:
+                command.downgrade(db.alembic_config(c), "0055")
+                c.exec_driver_sql("DELETE FROM settings")
+                c.execute(insert(Setting), [{"key": k, "value": v} for k, v in [*provider, ("ollama_model", "qwen2.5"), ("ollama_url", "http://old-host:11434"), ("retail_ai", "1")]])
+            with db.engine(self.path).begin() as c:
+                command.upgrade(db.alembic_config(c), "head")
+            with db.engine(self.path).begin() as c:
+                self.assertEqual(c.exec_driver_sql("SELECT key, value FROM settings ORDER BY key").fetchall(), [("retail_ai", "1")])
 
     def test_0053_removes_the_browser_extensions_key_and_sign_in_notifications_and_keeps_the_rest(self):
         from alembic import command
