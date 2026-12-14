@@ -249,6 +249,43 @@ class PlaidBankTests(DbCase):
         row = self.c.execute(select(Transaction).where(Transaction.id == "sf-chk|pl:b1")).fetchone()
         self.assertEqual((row["recurring_id"], row["recurring_linked_by"], row["notes"], row["category"]), (0, "you", "one-off", None))
 
+    def test_where_a_purchase_was_made_is_kept_as_plaid_says(self):
+        """Plaid's payment_channel: "in store" and "online" are kept (in_store, online); "other", or none at all, is
+        NULL. A sync that changes it changes it."""
+        self.link()
+        plaidbank.set_provider(self.c, "sf-chk", "plaid", TODAY)
+        MockBank.pages = [{"added": [{**tx("s1", "p-chk", "2026-09-23", 30.0, "CORNER GROCER"), "payment_channel": "in store"},
+                                     {**tx("s2", "p-chk", "2026-09-23", 18.0, "WEB SHOP"), "payment_channel": "online"},
+                                     {**tx("s3", "p-chk", "2026-09-23", 250.0, "TRANSFER"), "payment_channel": "other"},
+                                     tx("s4", "p-chk", "2026-09-23", 7.0, "KIOSK")]}]
+        plaidbank.sync_item(self.c, "item-b", TODAY)
+        channels = lambda: dict(self.c.execute(select(Transaction.id, Transaction.channel)
+                                               .where(Transaction.id.like("%pl:s%"))).fetchall())
+        self.assertEqual(channels(), {"sf-chk|pl:s1": "in_store", "sf-chk|pl:s2": "online", "sf-chk|pl:s3": None,
+                                      "sf-chk|pl:s4": None})
+        MockBank.pages = [{"modified": [{**tx("s1", "p-chk", "2026-09-23", 30.0, "CORNER GROCER"), "payment_channel": "other"},
+                                        {**tx("s3", "p-chk", "2026-09-23", 250.0, "TRANSFER"), "payment_channel": "online"}]}]
+        plaidbank.sync_item(self.c, "item-b", TODAY)
+        self.assertEqual(channels(), {"sf-chk|pl:s1": None, "sf-chk|pl:s2": "online", "sf-chk|pl:s3": "online",
+                                      "sf-chk|pl:s4": None})
+
+    def test_a_posted_charge_says_where_it_was_made_as_its_posted_version_does(self):
+        """Not as its pending version did, even where the posted one doesn't say, whether or not you'd categorized the
+        pending one."""
+        self.link()
+        plaidbank.set_provider(self.c, "sf-chk", "plaid", TODAY)
+        MockBank.pages = [{"added": [{**tx("a1", "p-chk", "2026-09-23", 42.0, "LUNCH", pending=True), "payment_channel": "online"},
+                                     {**tx("a2", "p-chk", "2026-09-23", 16.0, "BOOKS", pending=True), "payment_channel": "in store"}]}]
+        plaidbank.sync_item(self.c, "item-b", TODAY)
+        self.c.execute(update(Transaction).where(Transaction.id == "sf-chk|pl:a1").values(category="Restaurants", category_source="manual"))
+        MockBank.pages = [{"added": [{**tx("b1", "p-chk", "2026-09-24", 42.0, "LUNCH", pending_id="a1"), "payment_channel": "in store"},
+                                     {**tx("b2", "p-chk", "2026-09-24", 16.0, "BOOKS", pending_id="a2"), "payment_channel": "other"}],
+                           "removed": [{"transaction_id": "a1"}, {"transaction_id": "a2"}]}]
+        plaidbank.sync_item(self.c, "item-b", TODAY)
+        got = {r["id"]: (r["channel"], r["category"]) for r in self.c.execute(
+            select(Transaction.id, Transaction.channel, Transaction.category).where(Transaction.id.like("%pl:%")))}
+        self.assertEqual(got, {"sf-chk|pl:b1": ("in_store", "Restaurants"), "sf-chk|pl:b2": (None, None)})
+
     def test_balances_are_dated_the_day_the_sync_is_for(self):
         self.link()
         plaidbank.set_provider(self.c, "sf-chk", "plaid", date(2026, 9, 1))

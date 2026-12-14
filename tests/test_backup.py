@@ -127,7 +127,7 @@ class BackupTests(unittest.TestCase):
     def test_an_older_backup_round_trips_through_the_migrations(self):
         from alembic import command
         with db.engine(self.a).begin() as c:
-            command.downgrade(db.alembic_config(c), "0039")   # the schema before foreign keys: same columns
+            command.downgrade(db.alembic_config(c), "0039")   # the schema before foreign keys
         src = db.connect(self.a)
         self.awkward(src)
         src.commit()
@@ -136,9 +136,16 @@ class BackupTests(unittest.TestCase):
         dst = db.connect(self.b)
         backup.restore(dst, data)
         dst.commit()
-        then, now = self.rows_of(src), self.rows_of(dst)
-        self.assertEqual({t: rows for t, rows in now.items() if t in then}, then)
-        self.assertEqual({t: rows for t, rows in now.items() if t not in then},
+        then, now = backup.export(src)["tables"], backup.export(dst)["tables"]
+        def rows(p, cols):   # a table's rows, in these of its columns
+            at = [p["columns"].index(c) for c in cols]
+            return sorted((tuple(r[i] for i in at) for r in p["rows"]), key=repr)
+        self.assertEqual({t: rows(now[t], p["columns"]) for t, p in then.items()},
+                         {t: rows(p, p["columns"]) for t, p in then.items()})
+        added = {(t, c) for t, p in now.items() if t in then for c in p["columns"] if c not in then[t]["columns"]}
+        self.assertEqual(added, {("recurring", "category"), ("transactions", "channel")})
+        self.assertEqual({v for t, c in added for (v,) in rows(now[t], [c])}, {None})   # columns added since: empty
+        self.assertEqual({t: rows(p, p["columns"]) for t, p in now.items() if t not in then},
                          {"budget_months": [], "deleted_charges": [], "mailboxes": []})   # tables added since: empty
         if db.using_postgres():   # the database it was brought up to date in is gone, never committed
             self.assertEqual(dst.sa.exec_driver_sql("SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'runway_restore_%%'").scalar(), 0)

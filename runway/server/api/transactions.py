@@ -167,8 +167,10 @@ def _net(conn, where: list, family: list[str], kind: str) -> float:
 
 # At most this many transactions asked for by id (?id=…&id=…): the rows a change touched, loaded again on their own.
 MAX_IDS = 100
+# Columns Runway keeps for its own use, sent in no reply: where a purchase was made (channel).
+_UNSENT = ("channel",)
 # Columns no one reads from a row of the list (the web app, the iPhone app, the assistants): left out of it.
-_UNREAD = ("created_at", "merchant_id")
+_UNREAD = ("created_at", "merchant_id", *_UNSENT)
 
 
 def api_transactions(conn, q, _b) -> TxList:
@@ -426,7 +428,7 @@ def _tx(conn, tx_id: str) -> dict:
     row = conn.execute(select(Transaction).where(Transaction.id == tx_id)).fetchone()
     if not row:
         raise ApiError("Transaction not found", 404)
-    return dict(row)
+    return {k: v for k, v in dict(row).items() if k not in _UNSENT}
 
 
 def edit_was(conn, tx_id: str) -> dict:

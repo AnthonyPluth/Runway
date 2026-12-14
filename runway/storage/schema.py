@@ -81,6 +81,7 @@ transactions = Table(
     Column('notes', Text, doc='your note on it'),
     Column('bank_posted', Text, doc="the bank's date when you changed posted (NULL = not changed); a sync updates this, not posted"),
     Column('bank_amount', Float, doc="the bank's amount when you changed amount (NULL = not changed); a sync updates this, not amount"),
+    Column('channel', Text, doc="where a purchase was made, as Plaid says: in_store | online (NULL = the bank didn't say)"),
 )
 
 merchants = Table(
