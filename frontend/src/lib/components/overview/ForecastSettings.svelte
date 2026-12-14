@@ -74,17 +74,17 @@
     </Sheet.Header>
     <div class="flex flex-col gap-4 px-4 pb-4">
       <label class={fieldCls}>Primary account
-        <select class={`${selectCls} phone:h-11`} value={st.primary_account || onlyChecking} onchange={setPrimary}>
+        <select class={selectCls} value={st.primary_account || onlyChecking} onchange={setPrimary}>
           {#if cash.length > 1 || !st.primary_account}<option value="">Choose…</option>{/if}
           {#each cash as a (a.id)}<option value={a.id}>{accountName(a)}</option>{/each}
         </select>
       </label>
       <label class={fieldCls}>Default forecast length (days)
-        <input class={`${inputCls} phone:h-11`} type="number" min="14" max="365" value={st.horizon_days} use:autosave={setHorizon} />
+        <input class={inputCls} type="number" min="14" max="365" value={st.horizon_days} use:autosave={setHorizon} />
       </label>
       <div class="flex flex-col gap-1.5">
         <label class={fieldCls}>Cushion (dollars)
-          <input class={`${inputCls} phone:h-11`} type="number" min="0" step="1" value={st.forecast_cushion ?? DEFAULT_CUSHION}
+          <input class={inputCls} type="number" min="0" step="1" value={st.forecast_cushion ?? DEFAULT_CUSHION}
             aria-describedby={`${uid}-cushion`} use:autosave={setCushion} />
         </label>
         <p id={`${uid}-cushion`} class="text-[13px] text-muted-foreground">The forecast reads Tight when its lowest point is under this.</p>
