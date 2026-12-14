@@ -50,6 +50,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Expects to see:** `Balance on Sep`, `Mortgage`.
 - **Drive it:** `tools/control flow overview-forecast-counts`; or `make verify PAGES="overview-forecast-counts"`.
 
+#### `overview-forecast-settings`
+
+- **Starts at:** `#overview`.
+- **Widths:** phone, desktop.
+- **Expects to see:** `Cushion`.
+- **Drive it:** `tools/control flow overview-forecast-settings`; or `make verify PAGES="overview-forecast-settings"`.
+
 #### `settings-stores`
 
 - **Starts at:** `#overview`; goes to: `#setup/connections`.

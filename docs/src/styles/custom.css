@@ -4,11 +4,6 @@
   --sl-color-accent: #0a84ff;
   --sl-color-accent-high: #b3d7ff;
 }
-:root[data-theme='light'] {
-  --sl-color-accent-low: #d6e9ff;
-  --sl-color-accent: #0069d9;
-  --sl-color-accent-high: #003a78;
-}
 
 /* The home page's phone screenshots, side by side. */
 .phones {

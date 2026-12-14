@@ -150,6 +150,7 @@ def old_api_state(conn):
         "recurring_missed": len({m["recurring_id"] for m in old_missed(conn, date.today())}),
         "plaid_undecided": plaid.undecided_count(conn),
         "horizon_days": int(db.get_setting(conn, sk.HORIZON_DAYS, "90") or 90),
+        "forecast_cushion": int(db.get_setting(conn, sk.FORECAST_CUSHION) or 500),
         "syncing": False,
         "primary_account": db.get_setting(conn, sk.PRIMARY_ACCOUNT),
         "auto_ai_on_sync": (db.get_setting(conn, sk.AUTO_AI_ON_SYNC, "1") or "1") == "1",
@@ -249,7 +250,7 @@ class ListPageTests(DbCase):
 
     def test_state_answers_as_before(self):
         for k, v in ((sk.SIMPLEFIN_ACCESS_URL, "https://u:p@bridge.example/simplefin"), (sk.FINNHUB_API_KEY, "fh-x"),
-                     (sk.HORIZON_DAYS, "120"), (sk.AUTO_AI_ON_SYNC, "0"), (sk.LAST_SYNC_WARNINGS, '["Bank: hello"]'), (sk.LAST_SIMPLEFIN_WARNINGS, '["Bank: hello"]'),
+                     (sk.HORIZON_DAYS, "120"), (sk.FORECAST_CUSHION, "750"), (sk.AUTO_AI_ON_SYNC, "0"), (sk.LAST_SYNC_WARNINGS, '["Bank: hello"]'), (sk.LAST_SIMPLEFIN_WARNINGS, '["Bank: hello"]'),
                      (sk.PRIMARY_ACCOUNT, "demo-checking"), (sk.OLLAMA_URL, "http://localhost:11434"), (sk.OLLAMA_MODEL, "some-model"),
                      (sk.LAST_BACKUP, "2026-09-01T10:00:00")):
             db.set_setting(self.c, k, v)
