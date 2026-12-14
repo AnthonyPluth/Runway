@@ -47,7 +47,7 @@ MAX_TRIES = 3                  # searches that find nothing before a transaction
 SEARCH_BEFORE, SEARCH_AFTER = 14, 2   # messages dated this many days before the transaction posted, to this many after
 MAX_READ = 3                   # the newest messages a search finds that are read
 TEXT_LIMIT = 12_000            # characters of an email's text the model is given
-PURPOSE = "receipts"           # the AI log's purpose for a receipt read
+PURPOSE = store.RECEIPT_PURPOSE   # the AI log's purpose for a receipt read (and its items' categorizing)
 FOUND, MISSED, NOT_THIS = "found", "missed", "not_this"   # receipt_lookups.outcome: finished, never searched again
 
 # What a bank's text says about a purchase made in a shop: a card reader's ("SQ *", "TST*", "POS", "CHIP",

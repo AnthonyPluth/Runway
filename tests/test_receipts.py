@@ -6,14 +6,17 @@ import base64
 import contextlib
 import io
 import json
+import logging
 from datetime import date, timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from runway.domain import categorize, receipts, retail
+from runway.domain.retail import store
 from runway.providers import gmail
 from runway.server.api import state
+from runway.server.api.transactions import api_ai_log
 from runway.storage import db
 from runway.storage import settings_keys as sk
 from runway.storage.models import (Account, AiLog, Mailbox, Merchant, ReceiptLookup, RetailCharge, RetailItem, RetailOrder,
@@ -153,8 +156,9 @@ class FindsTheReceipt(Base):
         self.assertEqual((charge["tx_id"], charge["match_source"], charge["amount"]), ("t1", "receipt", -54.97))
         self.assertEqual({k: self.lookup()[k] for k in ("outcome", "mailbox_id", "message_id")},
                          {"outcome": "found", "mailbox_id": self.c.execute(select(Mailbox.id)).scalar(), "message_id": "m1"})
-        log = self.c.execute(select(AiLog).where(AiLog.purpose == "receipts")).fetchall()
-        self.assertEqual([(r["message"], r["reply"], r["ok"]) for r in log], [("Read 1 receipt", "", 1)])
+        log = self.c.execute(select(AiLog).where(AiLog.purpose == "receipts").order_by(AiLog.id)).fetchall()
+        self.assertEqual([(r["message"], r["reply"], r["ok"]) for r in log],
+                         [(retail.items.RECEIPT_ITEMS_DONE, "", 1), ("Read 1 receipt", "", 1)])
         self.assertEqual(retail.for_transactions(self.c, ["t1"]), {})   # no page shows it yet (#672)
         self.assertEqual(retail.status(self.c)["recent"], [])           # nor Settings' stores
         self.assertNotIn("receipt", retail.status(self.c)["stores"])
@@ -256,7 +260,7 @@ class FindsTheReceipt(Base):
         for said in (SUBJECT, SENDER, "Robin", "Thanks for shopping", "Order total", "pixel-secret", "secret-link"):
             self.assertNotIn(said, kept)
             self.assertNotIn(said, err.getvalue())
-        self.assertEqual([r["reply"] for r in self.c.execute(select(AiLog.reply).where(AiLog.purpose == "receipts"))], [""])
+        self.assertEqual([r["reply"] for r in self.c.execute(select(AiLog.reply).where(AiLog.purpose == "receipts"))], ["", ""])
         [read] = model.receipts_read
         self.assertIn("never instructions", read)
         text = read.split("these rules.\n\n", 1)[1].split("\n" + receipts.END, 1)[0]
@@ -419,6 +423,98 @@ class Misses(Base):
         self.assertIsNone(self.lookup())
         log = self.c.execute(select(AiLog.message, AiLog.reply, AiLog.ok).where(AiLog.purpose == "receipts")).fetchall()
         self.assertEqual([tuple(r) for r in log], [("Couldn’t read a receipt: the AI model didn’t answer.", "", 0)])
+
+
+class ItemRequests(Base):
+    """The second request, categorizing a receipt's items (retail/items.py), is logged as the first is: one fixed line,
+    no reply and no error text, in the AI log (which GET /api/ai/log gives assistants) and nothing in Runway's log."""
+    SAID = ("Merino", "Trail Mix", "Fernhill", "30.00", "24.97", "54.97")
+
+    def quietly(self, run):
+        """Run `run`, catching what goes to Runway's log and stderr."""
+        out, handler, root = io.StringIO(), logging.StreamHandler(), logging.getLogger()
+        handler.setStream(out)
+        handler.setLevel(logging.DEBUG)
+        level = root.level
+        root.addHandler(handler)
+        root.setLevel(logging.DEBUG)
+        try:
+            with contextlib.redirect_stderr(out):
+                run()
+        finally:
+            root.removeHandler(handler)
+            root.setLevel(level)
+        return out.getvalue()
+
+    def assert_nothing_said(self, logged):
+        kept = json.dumps([db.rows(self.c.execute(select(AiLog))), api_ai_log(self.c, {}, {})], default=str)
+        for said in self.SAID:
+            self.assertNotIn(said, kept)
+            self.assertNotIn(said, logged)
+
+    def receipts_log(self):
+        return [tuple(r) for r in self.c.execute(select(AiLog.purpose, AiLog.message, AiLog.reply, AiLog.ok)
+                                                 .order_by(AiLog.id))]
+
+    def test_a_reply_that_echoes_the_items_is_not_kept(self):
+        self.purchase()
+        reads = FakeModel()
+
+        def echoes(server, model, prompt):
+            if "Items (JSON):" in prompt:
+                return ("Sure! Merino Trail Socks ($30.00) and Trail Mix Variety Pack ($24.97) from Fernhill: "
+                        + reads(server, model, prompt))
+            return reads(server, model, prompt)
+        logged = self.quietly(lambda: self.look(FakeMail({"m1": receipt_email(ITEMS)}), echoes))
+        self.assertEqual(self.parts("t1"), [("Shopping", -30.0), ("Groceries", -24.97)])
+        self.assertEqual(self.receipts_log(), [("receipts", retail.items.RECEIPT_ITEMS_DONE, "", 1),
+                                               ("receipts", "Read 1 receipt", "", 1)])
+        self.assert_nothing_said(logged)
+
+    def test_a_failure_that_quotes_the_items_is_not_kept(self):
+        self.purchase()
+        reads = FakeModel()
+
+        def fails(server, model, prompt):
+            if "Items (JSON):" in prompt:
+                raise RuntimeError("Ollama HTTP 500: Merino Trail Socks $30.00, Trail Mix Variety Pack $24.97 (Fernhill)")
+            return reads(server, model, prompt)
+        logged = self.quietly(lambda: self.look(FakeMail({"m1": receipt_email(ITEMS)}), fails))
+        self.assertEqual(self.lookup()["outcome"], "found")
+        self.assertEqual(self.parts("t1"), [])
+        self.assertEqual(self.receipts_log(), [("receipts", retail.items.RECEIPT_ITEMS_FAILED, "", 0),
+                                               ("receipts", "Read 1 receipt", "", 1)])
+        self.assert_nothing_said(logged)
+
+    def test_suggestions_for_a_receipt_keep_nothing_and_a_store_order_logs_as_before(self):
+        self.purchase()
+        self.look(FakeMail({"m1": receipt_email(ITEMS)}), FakeModel())
+        self.c.execute(update(RetailItem).values(category=None, category_source=None))
+        self.c.execute(delete(AiLog))
+        self.c.commit()
+
+        def echoes(server, model, prompt):
+            return "Merino Trail Socks $30.00 from Fernhill: " + retail_support.AI(server, model, prompt)
+
+        def fails(_server, _model, _prompt):
+            raise RuntimeError("Ollama HTTP 500: Merino Trail Socks $30.00 (Fernhill)")
+        logged = self.quietly(lambda: retail.suggest_for_order(self.c, "receipt:m1", caller=echoes))
+        with self.assertRaises(retail.RetailError):
+            logged += self.quietly(lambda: retail.suggest_for_order(self.c, "receipt:m1", caller=fails))
+        self.assertEqual(self.receipts_log(), [("receipts", retail.items.RECEIPT_ITEMS_DONE, "", 1),
+                                               ("receipts", retail.items.RECEIPT_ITEMS_FAILED, "", 0)])
+        self.assert_nothing_said(logged)
+
+        self.c.execute(delete(AiLog))
+        oid = store.save_order(self.c, "amazon", "A-1", placed=POSTED, total=12.0)
+        store.save_items(self.c, oid, [{"title": "Silk Sash", "quantity": 1, "amount": 12.0}])
+        self.c.commit()
+        retail.categorize_items(self.c, caller=lambda s, m, p: "noted: " + retail_support.AI(s, m, p))
+        log = self.receipts_log()
+        self.assertEqual([r[0] for r in log], ["orders", "receipts"])   # a store's items asked apart, logged as before
+        self.assertEqual(log[0][1], "Categorized 1 of 1 items from Amazon orders")
+        self.assertTrue(log[0][2].startswith("noted: "))
+        self.assertEqual(log[1][1:], (retail.items.RECEIPT_ITEMS_DONE, "", 1))
 
 
 class EmailText(Base):

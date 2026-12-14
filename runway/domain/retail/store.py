@@ -15,6 +15,9 @@ NAMES = {"amazon": "Amazon", "target": "Target", "costco": "Costco"}
 # An emailed receipt for an online purchase (domain/receipts.py): kept as an order with this retailer, but not a store
 # (no import, no row in Settings, never matched to a transaction by `match`: it comes already paired with its one).
 RECEIPT = "receipt"
+# The AI log's purpose for every model request about one: one fixed line each, no reply and no error text, since the
+# log is open to assistants and a receipt's items, merchant and amounts come from an email.
+RECEIPT_PURPOSE = "receipts"
 FIRST_IMPORT_DAYS = 180      # how far back the first import reads
 OVERLAP_DAYS = 30            # later imports start this long before the last one (orders ship, charges post)
 MAX_ATTEMPTS = 3             # stop asking for an order's details page after this many that couldn't be read

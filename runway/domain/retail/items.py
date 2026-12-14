@@ -14,9 +14,11 @@ from ... import monitoring
 from ...storage import settings_keys as sk
 from ...storage.models import Category, RetailCharge, RetailItem, RetailItemMemory, RetailOrder
 from .split import apply
-from .store import NAMES, RECEIPT, RetailError, item_key
+from .store import NAMES, RECEIPT, RECEIPT_PURPOSE, RetailError, item_key
 
 AI_BATCH = 50
+RECEIPT_ITEMS_DONE = "Categorized a receipt’s items"
+RECEIPT_ITEMS_FAILED = "Couldn’t categorize a receipt’s items: the AI model didn’t answer."
 
 # What a Costco receipt adds to an item's name that says nothing about what it is: its price-code and the warehouse's
 # shelf and sale codes ("P=120", "P432", "#00123", "SL60", "DOM120", "T6H7P504", "CU38").
@@ -116,7 +118,12 @@ def categorize_items(conn, use_ai: bool = True, caller=None, orders: list[str] |
 
     server = categorize.ai_access(conn)
     if left and use_ai and server and (db.get_setting(conn, sk.RETAIL_AI, "1") or "1") == "1":
-        counts["ai"] += _items_with_ai(conn, left, caller, server, spend)
+        shops = [it for it in left if it["retailer"] != RECEIPT]
+        mailed = [it for it in left if it["retailer"] == RECEIPT]   # asked apart: their requests are logged as receipts'
+        if shops:
+            counts["ai"] += _items_with_ai(conn, shops, caller, server, spend)
+        if mailed:
+            counts["ai"] += _items_with_ai(conn, mailed, caller, server, spend, receipt=True)
     for it in left:
         if it.get("done"):
             continue
@@ -130,10 +137,20 @@ def categorize_items(conn, use_ai: bool = True, caller=None, orders: list[str] |
     return counts
 
 
-def _items_with_ai(conn, left: list[dict], caller, server: str, spend: set[str]) -> int:
+def _log(conn, receipt: bool, model: str, asked: int, answered: int, new_cats: int, ok: bool, began: float,
+         message: str, reply: str | None) -> None:
+    """Note one request about items in the AI log. An emailed receipt's is one fixed line under RECEIPT_PURPOSE, with
+    no reply and no error text: assistants can read the log, and either could quote the email's items."""
+    if receipt:
+        message, reply = RECEIPT_ITEMS_DONE if ok else RECEIPT_ITEMS_FAILED, None
+    categorize.log_call(conn, RECEIPT_PURPOSE if receipt else "orders", model, asked, answered, new_cats, ok,
+                        time.time() - began, message, reply)
+
+
+def _items_with_ai(conn, left: list[dict], caller, server: str, spend: set[str], receipt: bool = False) -> int:
     """Ask the model about items, AI_BATCH at a time, and save its answers. Items it answered are marked done.
     Stops at the first failed request (recorded in the AI log); what's left falls back to departments. Returns how
-    many items it categorized."""
+    many items it categorized. `receipt`: the items are emailed receipts', logged as _log says."""
     model = categorize.ollama_model(conn)
     cats = sorted(spend)
     subs = [h for h in categorize.subcategory_hints(conn) if h.split(" > ")[-1] in spend]
@@ -152,11 +169,11 @@ def _items_with_ai(conn, left: list[dict], caller, server: str, spend: set[str])
             reply = caller(server, model, item_prompt(names, cats, subs, examples, payload))
             answers = categorize.parse_ai_reply(reply, cats)
             answered = sum(1 for a in answers.values() if a[0])
-            categorize.log_call(conn, "orders", model, len(batch), answered, 0, True, time.time() - began,
-                            f"Categorized {answered} of {len(batch)} items from {names} orders", reply)
+            _log(conn, receipt, model, len(batch), answered, 0, True, began,
+                 f"Categorized {answered} of {len(batch)} items from {names} orders", reply)
         except Exception as e:   # recorded in the AI log; these fall back to departments
             said = monitoring.public_text(str(e))   # its text quotes the provider's answer: kept scrubbed, as categorize does
-            categorize.log_call(conn, "orders", model, len(batch), 0, 0, False, time.time() - began, said[:500], reply)
+            _log(conn, receipt, model, len(batch), 0, 0, False, began, said[:500], reply)
             conn.commit()
             break
         for i, it in enumerate(batch):
@@ -190,6 +207,7 @@ def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
         select(RetailItem.title, RetailItem.category).where(RetailItem.category_source == "manual")
         .order_by(RetailItem.id.desc()).limit(40))]
     names = " and ".join(sorted({_shop_name(it["retailer"]) for it in items}))
+    receipt = any(it["retailer"] == RECEIPT for it in items)
     model = categorize.ollama_model(conn)
     payload = [{"i": n, "item": ai_title(it["retailer"], it["title"])[:200], "price": round(it["amount"] or 0, 2),
                 **({"department": it["department"]} if it["department"] else {})} for n, it in enumerate(items[:AI_BATCH])]
@@ -200,14 +218,14 @@ def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
         answers = categorize.parse_ai_reply(reply, cats, allow_new=True)
     except Exception as e:   # network or API error (its text quotes the provider's answer: kept scrubbed)
         said = monitoring.public_text(str(e))
-        categorize.log_call(conn, "orders", model, len(payload), 0, 0, False, time.time() - began, said[:500], reply)
+        _log(conn, receipt, model, len(payload), 0, 0, False, began, said[:500], reply)
         conn.commit()
         raise RetailError(f"The AI request failed: {said[:300]}") from e
     out = [{"item_id": it["id"], "category": ans[0], "new_category": ans[2], "confidence": round(ans[1], 2)}
            for n, it in enumerate(items[:AI_BATCH]) if (ans := answers.get(n)) and (ans[0] or ans[2])]
     new_cats = len({a["new_category"]["name"].lower() for a in out if a["new_category"]})
-    categorize.log_call(conn, "orders", model, len(payload), len(out), new_cats, True, time.time() - began,
-                    f"Suggested a category for {len(out)} of {len(payload)} items from {names} orders", reply)
+    _log(conn, receipt, model, len(payload), len(out), new_cats, True, began,
+         f"Suggested a category for {len(out)} of {len(payload)} items from {names} orders", reply)
     return out
 
 
