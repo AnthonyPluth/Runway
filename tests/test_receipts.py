@@ -7,20 +7,24 @@ import contextlib
 import io
 import json
 import logging
-from datetime import date, timedelta
+import os
+import time
+from datetime import UTC, date, datetime, timedelta
 from email.message import EmailMessage
+from unittest import mock
 
 from sqlalchemy import delete, func, insert, select, update
 
 from runway.domain import categorize, receipts, retail
 from runway.domain.retail import store
 from runway.providers import gmail
+from runway.server import sync
 from runway.server.api import state
 from runway.server.api.transactions import api_ai_log
 from runway.storage import db
 from runway.storage import settings_keys as sk
 from runway.storage.models import (Account, AiLog, Mailbox, Merchant, ReceiptLookup, RetailCharge, RetailItem, RetailOrder,
-                                   Transaction, TxSplit)
+                                   SyncLog, Transaction, TxSplit)
 from tests import retail_support
 from tests.shared import add_tx
 
@@ -230,10 +234,15 @@ class FindsTheReceipt(Base):
         self.c.execute(insert(Merchant).values(id="m-pine", name="Pine & Pebble", website="https://www.PinePebble.example/shop"))
         self.purchase("t2", -54.97, "PINE PEBBLE LLC", merchant_id="m-pine")
         mail = FakeMail({})
-        self.look(mail)
+        with mock.patch.dict(os.environ, {"TZ": "America/New_York"}):
+            time.tzset()
+            self.addCleanup(time.tzset)
+            self.look(mail)
+        # Midnights in Runway's zone, in seconds: a date alone Gmail would read as Pacific time.
+        since, until = (int(datetime(2026, 9, d, 4, tzinfo=UTC).timestamp()) for d in (6, 23))
         self.assertEqual(sorted(mail.searches), sorted([
-            '"1,254.97" fernhill outfitters after:2026/09/06 before:2026/09/23',
-            '"54.97" from:pinepebble.example after:2026/09/06 before:2026/09/23']))
+            f'"1,254.97" fernhill outfitters after:{since} before:{until}',
+            f'"54.97" from:pinepebble.example after:{since} before:{until}']))
 
     def test_at_most_the_three_newest_messages_are_read_and_the_first_that_passes_wins(self):
         self.purchase()
@@ -354,6 +363,16 @@ class Skips(Base):
         self.assertEqual(self.look(mail, model), {"looked": 0, "found": 0})
         self.assertEqual((mail.requests, model.prompts), ([], []))
         self.assertIsNone(self.lookup())
+
+    def test_categorize_items_with_ai_off_means_no_gmail_and_no_model_request(self):
+        db.set_setting(self.c, sk.RETAIL_AI, "0")
+        self.purchase()
+        mail, model = FakeMail({"m1": receipt_email(ITEMS)}), FakeModel()
+        self.assertEqual(self.look(mail, model), {"looked": 0, "found": 0})
+        self.assertEqual((mail.requests, model.prompts), ([], []))
+        self.assertIsNone(self.lookup())
+        db.set_setting(self.c, sk.RETAIL_AI, "1")   # the control: switched back on, it's looked up
+        self.assertEqual(self.look(mail, model), {"looked": 1, "found": 1})
 
     def test_no_mailbox_means_no_request(self):
         self.c.execute(Mailbox.__table__.delete())
@@ -556,6 +575,49 @@ class ItemRequests(Base):
         mailed = []
         retail.suggest_for_order(self.c, "receipt:m1", caller=lambda s, m, p: mailed.append(p) or retail_support.AI(s, m, p))
         self.assertIn("Silk Sash -> Shopping", mailed[0])   # a receipt's request may learn from any order
+
+
+class InTheSync(ItemRequests):
+    """The bank sync looks for receipts after the rest (server/sync.py), and a lookup failing doesn't fail the sync:
+    what Runway's log keeps of the error is its type, never its text, which may quote an email."""
+
+    def sync(self, run):
+        db.set_setting(self.c, sk.SIMPLEFIN_ACCESS_URL, "https://u:p@bridge.example/simplefin")
+        self.c.commit()
+        with mock.patch.object(sync.receipts, "run", side_effect=run) as called, \
+                mock.patch.object(sync.simplefin, "sync", return_value={"new": [], "errors": []}), \
+                mock.patch.object(sync.merchants, "fetch_logos"), mock.patch.object(sync.realie, "refresh_due"), \
+                mock.patch.object(sync, "refresh_prices"):
+            out: dict = {}
+            logged = self.quietly(lambda: out.update(sync.run_sync()))
+        called.assert_called_once()
+        return out, logged
+
+    def last_sync(self):
+        return tuple(self.c.execute(select(SyncLog.ok, SyncLog.message).order_by(SyncLog.id.desc()).limit(1)).fetchone())
+
+    def test_the_sync_looks_for_receipts_with_the_mailbox_and_ollama_server_set_up(self):
+        self.purchase()
+        self.c.commit()
+        mail, model = FakeMail({"m1": receipt_email(ITEMS)}), FakeModel()
+        real = receipts.run
+        out, _ = self.sync(lambda conn: real(conn, today=TODAY, caller=model, mail=mail.mail()))
+        self.assertEqual(out["new"], 0)
+        self.assertEqual(self.lookup()["outcome"], "found")
+        self.assertEqual(self.parts("t1"), [("Shopping", -30.0), ("Groceries", -24.97)])
+        self.assertEqual(self.last_sync(), (1, "0 new transactions"))
+
+    def test_a_lookup_that_fails_quoting_an_email_leaves_the_sync_a_success_and_logs_only_its_type(self):
+        quoted = "Merino Trail Socks $30.00, Trail Mix Variety Pack $24.97 (Fernhill)"
+
+        def fails(_conn):
+            raise RuntimeError(quoted)   # a traceback shows this line: the text is only in what the error says
+        out, logged = self.sync(fails)
+        self.assertEqual(out, {"new": 0, "categorized": mock.ANY, "bank_messages": []})
+        self.assertEqual(self.last_sync(), (1, "0 new transactions"))
+        self.assertTrue(db.get_setting(self.c, sk.LAST_SYNC_OK))
+        self.assertIn("RuntimeError", logged)
+        self.assert_nothing_said(logged)
 
 
 class EmailText(Base):

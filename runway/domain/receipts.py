@@ -28,7 +28,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time as clock, timedelta
 from html.parser import HTMLParser
 from typing import Any
 
@@ -37,6 +37,7 @@ from sqlalchemy import func, or_, select, update
 from ..money import same_amount
 from ..providers import gmail
 from ..storage import db
+from ..storage import settings_keys as sk
 from ..storage.models import (Account, Category, Mailbox, Merchant, ReceiptLookup, RetailCharge, RetailItem, RetailOrder,
                               Transaction)
 from . import categorize, merchants, retail
@@ -117,7 +118,12 @@ def query(tx: dict) -> str | None:
         return None
     posted = date.fromisoformat(tx["posted"])
     since, until = posted - timedelta(days=SEARCH_BEFORE), posted + timedelta(days=SEARCH_AFTER + 1)   # before: is exclusive
-    return f'"{abs(tx["amount"]):,.2f}" {merchant} after:{since:%Y/%m/%d} before:{until:%Y/%m/%d}'
+    return f'"{abs(tx["amount"]):,.2f}" {merchant} after:{_midnight(since)} before:{_midnight(until)}'
+
+
+def _midnight(day: date) -> int:
+    """A day's start in Runway's own zone (TZ), as Gmail takes it: in seconds. A date alone Gmail reads as Pacific time."""
+    return int(datetime.combine(day, clock()).timestamp())
 
 
 # ------------------------------------------------------------------------------------------------ an email's text
@@ -276,12 +282,13 @@ def check(reply: str | None, text: str, amount: float) -> dict | None:
 
 def run(conn, today: date | None = None, caller=categorize.chat, mail: Mail = GMAIL) -> dict:
     """Look for the emailed receipt of each transaction due (after a bank sync). Nothing happens unless a mailbox is
-    connected and an Ollama server is set up. Returns how many were looked up and how many found."""
+    connected, an Ollama server is set up and Categorize items with AI is on (a receipt's items would stay uncategorized
+    without it, and its transaction as it was). Returns how many were looked up and how many found."""
     today = today or date.today()
     out = {"looked": 0, "found": 0}
     mailboxes = list(conn.execute(select(Mailbox.id).order_by(Mailbox.id)).scalars())
     server = categorize.ai_access(conn)
-    if not mailboxes or not server:
+    if not mailboxes or not server or (db.get_setting(conn, sk.RETAIL_AI, "1") or "1") != "1":
         return out
     _categorize_waiting(conn, caller)
     tokens: dict[int, str | None] = {}
