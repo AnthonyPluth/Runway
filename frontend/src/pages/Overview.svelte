@@ -4,15 +4,16 @@
   // warning worded differently (or one you ask to see again) comes back. Saved with the other settings.
   let dismissed = $state<string[]>([]);
   let showDismissed = $state(false);
-  const DISMISSED_MAX = 50;   // the most the server keeps
 </script>
 
 <script lang="ts">
   import { act } from "$lib/act";
   import { api } from "$lib/api";
   import { overviewFor, takeEarlyOverview } from "$lib/prefetch";
-  import { app, overviewMemory } from "$lib/app.svelte";
+  import { app, overviewMemory, route } from "$lib/app.svelte";
   import MissedAlert from "$lib/components/MissedAlert.svelte";
+  import AttentionPage from "$lib/components/overview/AttentionPage.svelte";
+  import { DISMISSED_MAX } from "$lib/components/overview/attention";
   import CardsTable from "$lib/components/overview/CardsTable.svelte";
   import EventsList from "$lib/components/overview/EventsList.svelte";
   import BalanceCard from "$lib/components/overview/BalanceCard.svelte";
@@ -31,14 +32,19 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Group from "$lib/components/ui/group/Group.svelte";
+  import { untrack } from "svelte";
 
-  let { sub: _sub = "" }: { sub?: string } = $props();
+  let { sub = "" }: { sub?: string } = $props();
+  // #overview/attention is Needs attention, a page of its own that loads what it needs (AttentionPage): nothing else
+  // here is loaded or drawn there. Each route draws the page afresh, so this holds for its life.
+  const attentionPage = untrack(() => sub) === "attention";
   const connected = $derived(app.state?.connected);
   const setup = $derived(app.state?.setup);
   // Until you finish or dismiss it; with all four steps done it ends in the review of the forecast, which the forecast
   // settings can bring back.
   const setupLeft = $derived((!!setup && !setup.dismissed) || setupReview.open);
-  $effect(() => () => { setupReview.open = false; });   // a reopened review doesn't outlive leaving Overview
+  // A reopened review doesn't outlive leaving Overview, but goes along to Needs attention, where setup is on a phone.
+  $effect(() => () => { if (route.page !== "overview" || route.sub !== "attention") setupReview.open = false; });
   const toForecast = () => document.getElementById("forecast")?.scrollIntoView({ block: "start" });
   const initial = overviewMemory.horizon ?? app.state?.horizon_days ?? 90;
 
@@ -55,7 +61,7 @@
   let picked = false;   // …and whether it was chosen (not just a refresh), so only a chosen length that arrives is remembered
   const span = (d: number) => (d === 180 ? "6 months" : `${d} days`);
   // The app's first draw may use the forecast main.ts asked for while the state was loading (lib/prefetch.ts).
-  let early = takeEarlyOverview();
+  let early = attentionPage ? null : takeEarlyOverview();
   function load(d: number) {
     const n = ++seq;
     intent = d;
@@ -76,7 +82,7 @@
         intent = shown.days; picked = false; requested = null;
       });
   }
-  load(initial);
+  if (!attentionPage) load(initial);
   function setDays(v: string) { failed = null; picked = true; load(Number(v)); }
   const refresh = () => load(intent);
 
@@ -95,7 +101,7 @@
 
   // Needs attention shows its first item and "+N more", which opens the rest (all of them while put-away ones are shown).
   let moreOpen = $state(false);
-  const spend = monthSpend();   // the month's spending, for its tile and the Budgets list
+  const spend = attentionPage ? null : monthSpend();   // the month's spending, for its tile and the Budgets list
 
 </script>
 
@@ -121,7 +127,9 @@
     </div>
 {/snippet}
 
-{#if !connected}
+{#if attentionPage}
+  <AttentionPage />
+{:else if !connected}
   <SetupChecklist welcome />
 {:else}
   {#if error && !shown}
@@ -203,7 +211,7 @@
       {/if}
       <BalanceCard {fc} {days} shownDays={shown.days} {setDays} onchange={refresh} />
     </div>
-    <div class="mb-6"><SummaryTiles {spend} /></div>
+    <div class="mb-6"><SummaryTiles spend={spend!} /></div>
 
     <div class="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
       <Group title="Coming up" inset="1rem">
@@ -217,7 +225,7 @@
         <EventsList events={coming} limit={6} compact bind:all={comingAll} onchanged={refresh} />
       </Group>
       <div class="flex min-w-0 flex-col gap-6">
-        <Budgets {spend} />
+        <Budgets spend={spend!} />
         <Group title="Credit cards"><CardsTable cards={fc.cards} onchanged={refresh} /></Group>
       </div>
     </div>

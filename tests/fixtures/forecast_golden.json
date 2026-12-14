@@ -539,28 +539,56 @@
   ],
   "warning_links": [
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc4",
     "setting": true,
-    "text": "Enter cc4’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc4",
+    "text": "Enter cc4’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s $480.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet."
+    "short": "$480.00 was due Jul 26 · no payment yet",
+    "subject": "cc4",
+    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet.",
+    "why": "It was due Jul 26 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc3 isn’t in the forecast",
     "href": "#setup/accounts?account=cc3",
     "setting": true,
-    "text": "Enter cc3’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc3",
+    "text": "Enter cc3’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc5 isn’t in the forecast",
     "href": "#setup/accounts?account=cc5",
     "setting": true,
-    "text": "Enter cc5’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc5",
+    "text": "Enter cc5’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": false,
+    "group": "recurring",
     "href": "#recurring",
     "setting": true,
+    "short": "Not in the forecast · add as recurring",
+    "subject": "1 payment over $1,000",
     "text": "1 payment over $1,000 in the last 90 days isn’t in the forecast (Furniture Barn); add it as a recurring item."
    }
   ],
@@ -1814,28 +1842,56 @@
   ],
   "warning_links": [
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc4",
     "setting": true,
-    "text": "Enter cc4’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc4",
+    "text": "Enter cc4’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s $480.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet."
+    "short": "$480.00 was due Jul 26 · no payment yet",
+    "subject": "cc4",
+    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet.",
+    "why": "It was due Jul 26 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc3 isn’t in the forecast",
     "href": "#setup/accounts?account=cc3",
     "setting": true,
-    "text": "Enter cc3’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc3",
+    "text": "Enter cc3’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc5 isn’t in the forecast",
     "href": "#setup/accounts?account=cc5",
     "setting": true,
-    "text": "Enter cc5’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc5",
+    "text": "Enter cc5’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": false,
+    "group": "recurring",
     "href": "#recurring",
     "setting": true,
+    "short": "Not in the forecast · add as recurring",
+    "subject": "1 payment over $1,000",
     "text": "1 payment over $1,000 in the last 90 days isn’t in the forecast (Furniture Barn); add it as a recurring item."
    }
   ],
@@ -3026,43 +3082,89 @@
   ],
   "warning_links": [
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc’s $800.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet."
+    "short": "$800.00 was due Oct 5 · no payment yet",
+    "subject": "cc",
+    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet.",
+    "why": "It was due Oct 5 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc2",
     "setting": true,
-    "text": "Enter cc2’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc2",
+    "text": "Enter cc2’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s $50.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet."
+    "short": "$50.00 was due Sep 28 · no payment yet",
+    "subject": "cc2",
+    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet.",
+    "why": "It was due Sep 28 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc4",
     "setting": true,
-    "text": "Enter cc4’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc4",
+    "text": "Enter cc4’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s $480.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet."
+    "short": "$480.00 was due Jul 26 · no payment yet",
+    "subject": "cc4",
+    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet.",
+    "why": "It was due Jul 26 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc3 isn’t in the forecast",
     "href": "#setup/accounts?account=cc3",
     "setting": true,
-    "text": "Enter cc3’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc3",
+    "text": "Enter cc3’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc5 isn’t in the forecast",
     "href": "#setup/accounts?account=cc5",
     "setting": true,
-    "text": "Enter cc5’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc5",
+    "text": "Enter cc5’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": false,
+    "group": "recurring",
     "href": "#recurring",
     "setting": true,
+    "short": "Not in the forecast · add as recurring",
+    "subject": "1 payment over $1,000",
     "text": "1 payment over $1,000 in the last 90 days isn’t in the forecast (Furniture Barn); add it as a recurring item."
    }
   ],
@@ -3929,43 +4031,89 @@
   ],
   "warning_links": [
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc’s $800.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet."
+    "short": "$800.00 was due Oct 5 · no payment yet",
+    "subject": "cc",
+    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet.",
+    "why": "It was due Oct 5 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc2",
     "setting": true,
-    "text": "Enter cc2’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc2",
+    "text": "Enter cc2’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s $50.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet."
+    "short": "$50.00 was due Sep 28 · no payment yet",
+    "subject": "cc2",
+    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet.",
+    "why": "It was due Sep 28 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc4",
     "setting": true,
-    "text": "Enter cc4’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc4",
+    "text": "Enter cc4’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s $480.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet."
+    "short": "$480.00 was due Jul 26 · no payment yet",
+    "subject": "cc4",
+    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet.",
+    "why": "It was due Jul 26 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc3 isn’t in the forecast",
     "href": "#setup/accounts?account=cc3",
     "setting": true,
-    "text": "Enter cc3’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc3",
+    "text": "Enter cc3’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc5 isn’t in the forecast",
     "href": "#setup/accounts?account=cc5",
     "setting": true,
-    "text": "Enter cc5’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc5",
+    "text": "Enter cc5’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": false,
+    "group": "recurring",
     "href": "#recurring",
     "setting": true,
+    "short": "Not in the forecast · add as recurring",
+    "subject": "1 payment over $1,000",
     "text": "1 payment over $1,000 in the last 90 days isn’t in the forecast (Furniture Barn); add it as a recurring item."
    }
   ],
@@ -5435,44 +5583,92 @@
   ],
   "warning_links": [
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc’s $800.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet."
+    "short": "$800.00 was due Oct 5 · no payment yet",
+    "subject": "cc",
+    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet.",
+    "why": "It was due Oct 5 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc’s next payment isn’t in the forecast",
     "href": "#setup/connections",
     "setting": false,
-    "text": "cc: the bank hasn't sent the statement after Sep 10 yet, so its payment isn't in the forecast."
+    "short": "No statement since Sep 10",
+    "subject": "cc",
+    "text": "cc: the bank hasn't sent the statement after Sep 10 yet, so its payment isn't in the forecast.",
+    "why": "The bank hasn’t sent its statement"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc2",
     "setting": true,
-    "text": "Enter cc2’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc2",
+    "text": "Enter cc2’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s $50.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet."
+    "short": "$50.00 was due Sep 28 · no payment yet",
+    "subject": "cc2",
+    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet.",
+    "why": "It was due Sep 28 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc4",
     "setting": true,
-    "text": "Enter cc4’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc4",
+    "text": "Enter cc4’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s $480.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet."
+    "short": "$480.00 was due Jul 26 · no payment yet",
+    "subject": "cc4",
+    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet.",
+    "why": "It was due Jul 26 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc3 isn’t in the forecast",
     "href": "#setup/accounts?account=cc3",
     "setting": true,
-    "text": "Enter cc3’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc3",
+    "text": "Enter cc3’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc5 isn’t in the forecast",
     "href": "#setup/accounts?account=cc5",
     "setting": true,
-    "text": "Enter cc5’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc5",
+    "text": "Enter cc5’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    }
   ],
   "warnings": [
@@ -10025,44 +10221,92 @@
   ],
   "warning_links": [
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc’s $800.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet."
+    "short": "$800.00 was due Oct 5 · no payment yet",
+    "subject": "cc",
+    "text": "cc: $800.00 was due Oct 5 and no payment has shown up yet.",
+    "why": "It was due Oct 5 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc’s next payment isn’t in the forecast",
     "href": "#setup/connections",
     "setting": false,
-    "text": "cc: the bank hasn't sent the statement after Sep 10 yet, so its payment isn't in the forecast."
+    "short": "No statement since Sep 10",
+    "subject": "cc",
+    "text": "cc: the bank hasn't sent the statement after Sep 10 yet, so its payment isn't in the forecast.",
+    "why": "The bank hasn’t sent its statement"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc2",
     "setting": true,
-    "text": "Enter cc2’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc2",
+    "text": "Enter cc2’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc2’s $50.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet."
+    "short": "$50.00 was due Sep 28 · no payment yet",
+    "subject": "cc2",
+    "text": "cc2: $50.00 was due Sep 28 and no payment has shown up yet.",
+    "why": "It was due Sep 28 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s later payments aren’t in the forecast",
     "href": "#setup/accounts?account=cc4",
     "setting": true,
-    "text": "Enter cc4’s latest statement so its payment stays in the forecast."
+    "short": "Statement out of date · enter the latest",
+    "subject": "cc4",
+    "text": "Enter cc4’s latest statement so its payment stays in the forecast.",
+    "why": "Its statement is out of date"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc4’s $480.00 payment isn’t in the forecast",
     "href": "#setup/accounts",
     "setting": false,
-    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet."
+    "short": "$480.00 was due Jul 26 · no payment yet",
+    "subject": "cc4",
+    "text": "cc4: $480.00 was due Jul 26 and no payment has shown up yet.",
+    "why": "It was due Jul 26 and hasn’t shown up"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc3 isn’t in the forecast",
     "href": "#setup/accounts?account=cc3",
     "setting": true,
-    "text": "Enter cc3’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc3",
+    "text": "Enter cc3’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    },
    {
+    "forecast": true,
+    "group": "cards",
+    "headline": "cc5 isn’t in the forecast",
     "href": "#setup/accounts?account=cc5",
     "setting": true,
-    "text": "Enter cc5’s latest statement so its payment is in the forecast."
+    "short": "No statement · enter one",
+    "subject": "cc5",
+    "text": "Enter cc5’s latest statement so its payment is in the forecast.",
+    "why": "It has no statement yet"
    }
   ],
   "warnings": [

@@ -224,7 +224,12 @@ export interface Overview {
   warnings: string[];
   /** The same warnings, each with the page where it's put right. */
   /** `setting`: changing a setting on that page puts it right (false: an overdue payment, a statement still to come). */
-  warning_links: { text: string; href: string; setting?: boolean }[];
+  /** As a row of Needs attention: its `group`, what it's about (`subject`, a card's name) and the problem in a few words
+   *  (`short`). `forecast`: it leaves something out of the forecast, which `headline` and `why` say in two lines. */
+  warning_links: {
+    text: string; href: string; setting?: boolean; group?: "cards" | "recurring"; subject?: string; short?: string;
+    forecast?: boolean; headline?: string; why?: string;
+  }[];
   /** The alerts put away on Overview, by their message: hidden while the message reads the same. */
   dismissed_warnings?: string[];
   missed?: Missed[];

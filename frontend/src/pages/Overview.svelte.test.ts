@@ -7,9 +7,9 @@ vi.mock("$lib/api", async (orig) => ({ ...(await orig()), api: vi.fn(), newPage:
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 import { api } from "$lib/api";
-import { app } from "$lib/app.svelte";
+import { app, route } from "$lib/app.svelte";
 import { viewport } from "$lib/phone.svelte";
-import { forecastSheet } from "$lib/components/overview/forecastSheet.svelte";
+import { forecastSheet, setupReview } from "$lib/components/overview/forecastSheet.svelte";
 import type { Overview as OverviewData } from "$lib/types";
 import { toast } from "svelte-sonner";
 import Overview from "./Overview.svelte";
@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.mocked(toast.error).mockClear();
   app.state = { connected: true, primary_account: "chk", horizon_days: 90, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: false } };
 });
-afterEach(() => { cleanup(); forecastSheet.open = false; document.body.style.pointerEvents = ""; });
+afterEach(() => { cleanup(); forecastSheet.open = false; setupReview.open = false; route.page = "overview"; route.sub = ""; document.body.style.pointerEvents = ""; });
 
 describe("Overview", () => {
   it("doesn't explain what the forecast counts", async () => {
@@ -434,5 +434,16 @@ describe("Overview on a phone", () => {
     render(Overview);
     expect(screen.getByText("Welcome to Runway")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#setup/connections");
+  });
+
+  it("keeps a reopened setup review when it's left for Needs attention, and drops it for any other page", async () => {
+    serve(() => fc());
+    for (const [page, sub, kept] of [["overview", "attention", true], ["budget", "", false], ["overview", "", false]] as const) {
+      setupReview.open = true;
+      const { unmount } = render(Overview);
+      route.page = page; route.sub = sub;
+      unmount();
+      expect(setupReview.open, `${page}/${sub}`).toBe(kept);
+    }
   });
 });

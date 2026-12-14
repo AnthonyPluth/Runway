@@ -11,6 +11,7 @@ import { app } from "$lib/app.svelte";
 import { toast } from "svelte-sonner";
 import ForecastSettings from "./ForecastSettings.svelte";
 import { forecastSheet, openForecastSettings, setupReview } from "./forecastSheet.svelte";
+import { viewport } from "$lib/phone.svelte";
 
 const accounts = [
   { id: "chk", name: "Everyday Checking", kind: "checking" },
@@ -44,10 +45,27 @@ describe("ForecastSettings", () => {
   });
 
   it("brings back the setup review and closes itself", async () => {
+    history.replaceState(null, "", "#overview");
     const user = await open();
     await user.click(screen.getByRole("button", { name: "Review your setup" }));
     expect(setupReview.open).toBe(true);
     expect(forecastSheet.open).toBe(false);
+    expect(location.hash).toBe("#overview");
+  });
+
+  it("on a phone, brings back the setup review on Needs attention", async () => {
+    history.replaceState(null, "", "#overview");
+    viewport.phone = true;
+    try {
+      const user = await open();
+      await user.click(screen.getByRole("button", { name: "Review your setup" }));
+      expect(setupReview.open).toBe(true);
+      expect(forecastSheet.open).toBe(false);
+      expect(location.hash).toBe("#overview/attention");
+    } finally {
+      viewport.phone = false;
+      history.replaceState(null, "", "#overview");
+    }
   });
 
   it("saves the primary account", async () => {

@@ -1,13 +1,15 @@
 """The forecast's assumptions: what it takes to be coming, and how card payments are placed."""
 from datetime import date, timedelta
+from unittest import mock
 
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import OperationalError
 
 from runway.storage import db
 from runway.domain import forecast, recurring
+from runway.providers import plaidapi
 from runway.storage import settings_keys as sk
-from runway.storage.models import Account, Budget, Category, Override, Recurring, Transaction
+from runway.storage.models import Account, Budget, CardStatement, Category, Override, PlaidAccount, Recurring, Transaction
 from tests import forecast_support as fs
 from tests.shared import TODAY, LedgerCase, add_tx
 
@@ -128,18 +130,38 @@ class ForecastAssumptionTests(LedgerCase):
         fc = forecast.build(self.conn, TODAY, 30)
         text = "3 payments over $1,000 in the last 90 days aren’t in the forecast (State University, Landlord Llc); " \
                "add them as recurring items."
-        self.assertIn({"text": text, "href": "#recurring", "setting": True}, fc["warning_links"])
+        self.assertIn({"text": text, "href": "#recurring", "setting": True, "group": "recurring",
+                       "subject": "3 payments over $1,000", "short": "Not in the forecast · add as recurring", "forecast": False},
+                      fc["warning_links"])
         self.conn.execute(insert(Recurring).values(name="Rent", account_id="chk", amount=-2000, frequency="monthly",
                                                    anchor_date="2026-08-01", match="landlord"))
         fc = forecast.build(self.conn, TODAY, 30)
         self.assertIn("1 payment over $1,000 in the last 90 days isn’t in the forecast (State University); "
                       "add it as a recurring item.", fc["warnings"])
+        self.assertIn("1 payment over $1,000", [w["subject"] for w in fc["warning_links"]])
         self.conn.execute(update(Transaction).where(Transaction.description == "STATE UNIVERSITY").values(recurring_id=0))
         self.assertFalse(any("over $1,000" in w for w in forecast.build(self.conn, TODAY, 30)["warnings"]))
         for i, name in enumerate(["ALPHA", "BRAVO", "CHARLIE", "DELTA"]):
             self.tx("chk", f"2026-09-0{i + 2}", -1100.0 - 100 * i, name, "Shopping")
         self.assertIn("4 payments over $1,000 in the last 90 days aren’t in the forecast (Delta, Charlie, Bravo…); "
                       "add them as recurring items.", forecast.build(self.conn, TODAY, 30)["warnings"])
+
+    def test_a_card_with_no_statement_says_its_left_out_of_the_forecast(self):
+        self.conn.execute(delete(CardStatement))
+        fields = ("group", "subject", "short", "forecast", "headline", "why")
+        out = {"group": "cards", "subject": "cc", "forecast": True, "headline": "cc isn’t in the forecast",
+               "why": "It has no statement yet"}
+        fc = forecast.build(self.conn, TODAY, 30)
+        self.assertEqual([{k: w[k] for k in fields} for w in fc["warning_links"]],
+                         [{**out, "short": "No statement from Plaid yet · enter one"}])
+        self.conn.execute(update(Account).where(Account.id == "cc").values(plaid_account_id=None))
+        self.conn.execute(insert(PlaidAccount).values(plaid_account_id="pcc", item_id="it", name="Visa", type="credit"))
+        with mock.patch.object(plaidapi, "configured", return_value=True):
+            fc = forecast.build(self.conn, TODAY, 30)
+        self.assertEqual([{k: w[k] for k in fields} for w in fc["warning_links"][:1]], [{**out, "short": "No statement · enter one"}])
+        self.assertEqual({k: fc["warning_links"][1].get(k) for k in fields},
+                         {"group": "cards", "subject": "Plaid", "short": "1 card to match", "forecast": False,
+                          "headline": None, "why": None})
 
     def test_large_one_offs_of_the_same_amount_are_named_in_a_fixed_order_whatever_order_the_database_reads_them(self):
         """Of the same amount, earliest first, and on the same day by id. The later id is written first here, so reading

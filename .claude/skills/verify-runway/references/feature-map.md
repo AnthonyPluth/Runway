@@ -12,6 +12,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ### Flows on Overview
 
+#### `attention-phone`
+
+- **Starts at:** `#overview`; goes to: `#overview/attention`.
+- **Widths:** phone.
+- **Touches:** `Dismiss `, `Show 1 dismissed`.
+- **Drive it:** `tools/control flow attention-phone`; or `make verify PAGES="attention-phone"`.
+
 #### `card-amount-due`
 
 - **Starts at:** `#overview`.

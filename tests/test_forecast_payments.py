@@ -57,11 +57,40 @@ class PaymentModeTests(LedgerCase):
         self.assertGreater(s2, s1)
         self.assertTrue(all(e["estimated"] for e in fc["events"] if e["kind"] == "card" and e["date"] > "2026-10-05"))
         self.assertTrue(self.interest_warned(fc))
-        self.assertIn({"text": next(w for w in fc["warnings"] if "interest" in w), "href": "#setup/accounts", "setting": True}, fc["warning_links"])
+        self.assertIn({"text": next(w for w in fc["warnings"] if "interest" in w), "href": "#setup/accounts", "setting": True,
+                       "group": "cards", "subject": "cc", "short": "No APR · interest not counted", "forecast": False},
+                      fc["warning_links"])
         self.stmt("cc", 800.0, "2026-09-10", "2026-10-05", minimum=40.0)
         c = self.card(fc := forecast.build(self.conn, TODAY, 90))
         self.assertEqual((c["payment"], c["carried"]), (0.0, 600.0))
         self.assertNotIn("2026-10-05", self.payments(fc))
+
+    def test_a_payment_left_out_of_the_forecast_says_so_in_two_lines(self):
+        self.stmt("cc", 800.0, "2026-08-10", "2026-09-05")
+        fc = forecast.build(self.conn, date(2026, 9, 10), 30)
+        self.assertEqual(fc["warning_links"], [{
+            "text": "cc: $600.00 was due Sep 5 and no payment has shown up yet.", "href": "#setup/accounts", "setting": False,
+            "group": "cards", "subject": "cc", "short": "$600.00 was due Sep 5 · no payment yet", "forecast": True,
+            "headline": "cc’s $600.00 payment isn’t in the forecast", "why": "It was due Sep 5 and hasn’t shown up"}])
+        self.conn.execute(update(Account).where(Account.id == "cc").values(pay_from=None))
+        fc = forecast.build(self.conn, TODAY, 30)
+        self.assertEqual(fc["warning_links"], [{
+            "text": "cc: choose which account pays it in Settings.", "href": "#setup/accounts", "setting": True,
+            "group": "cards", "subject": "cc", "short": "No paying account · choose one", "forecast": True,
+            "headline": "cc isn’t in the forecast", "why": "It has no paying account"}])
+
+    def test_a_warning_that_leaves_nothing_out_has_no_headline(self):
+        self.pay("fixed")
+        self.stmt("cc", 800.0, "2026-09-10", "2026-10-05", minimum=None)
+        fc = forecast.build(self.conn, TODAY, 90)
+        rows = {w["short"]: w for w in fc["warning_links"]}
+        self.assertEqual(set(rows), {"No fixed payment amount · paying in full"})
+        self.pay("minimum")
+        rows = {w["short"]: w for w in forecast.build(self.conn, TODAY, 90)["warning_links"]}
+        self.assertEqual(set(rows), {"Minimum payment estimated", "No APR · interest not counted"})
+        for w in rows.values():
+            self.assertEqual((w["group"], w["subject"], w["forecast"]), ("cards", "cc", False))
+            self.assertFalse({"headline", "why"} & set(w))
 
     def test_interest_on_the_carried_balance(self):
         self.stmt("cc", 800.0, "2026-09-10", "2026-10-05", minimum=250.0)
