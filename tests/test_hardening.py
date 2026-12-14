@@ -283,12 +283,12 @@ class SecretKeyTests(unittest.TestCase):
         key = os.environ["RUNWAY_SECRET_KEY"]
         self.assertNotEqual(secretbox._from_passphrase(key), secretbox._from_passphrase_v1(key))
         legacy = secretbox.PREFIX + Fernet(secretbox._from_passphrase_v1(key)).encrypt(b"sk-old").decode()
-        self.c.execute(insert(Setting).values(key="openrouter_api_key", value=legacy))
-        self.assertEqual(db.get_setting(self.c, "openrouter_api_key"), "sk-old")   # saved by an earlier version
+        self.c.execute(insert(Setting).values(key="finnhub_api_key", value=legacy))
+        self.assertEqual(db.get_setting(self.c, "finnhub_api_key"), "sk-old")      # saved by an earlier version
         self.assertEqual(secretbox.encrypt_stored(self.c), 1)                    # moved to the stretched key
-        stored = self.c.execute(select(Setting.value).where(Setting.key == "openrouter_api_key")).fetchone()[0]
+        stored = self.c.execute(select(Setting.value).where(Setting.key == "finnhub_api_key")).fetchone()[0]
         Fernet(secretbox._from_passphrase(key)).decrypt(stored[len(secretbox.PREFIX):].encode())
-        self.assertEqual(db.get_setting(self.c, "openrouter_api_key"), "sk-old")
+        self.assertEqual(db.get_setting(self.c, "finnhub_api_key"), "sk-old")
 
 
 if __name__ == "__main__":

@@ -328,8 +328,6 @@ export interface CardSuggestion {
   bonus?: { amount: number; spend: number | null; months: number | null } | null;
   portal_name: string | null;
   benefits: SuggestedBenefit[];
-  sources?: string[];   // the web pages it came from (http(s) only), to check it against
-  web?: boolean;        // whether it searched the web (Settings → AI)
 }
 export interface SuggestedBenefit {
   name: string; kind: BenefitKind; amount: number | null; period: BenefitPeriod; basis?: BenefitBasis | null; guests?: number | null;

@@ -51,8 +51,8 @@ beforeEach(() => {
   vi.mocked(api).mockReset(); vi.mocked(reload).mockClear(); vi.mocked(connectPlaid).mockClear(); vi.mocked(toast.error).mockClear();
   vi.mocked(refreshState).mockReset();
   state.simplefin = false; state.last_log = null; state.sync_warnings = []; state.simplefin_warnings = []; state.connected = false; statuses = {};
-  for (const k of ["has_api_key", "ai_configured", "ai_provider", "ollama_url", "ollama_model", "ollama_model_default", "finnhub_configured", "realie_configured", "logodev_configured", "last_llm_error", "llm_model",
-    "llm_model_default", "card_ai_model", "card_ai_model_default"]) delete state[k];
+  for (const k of ["ai_configured", "ollama_url", "ollama_model", "ollama_model_default", "finnhub_configured", "realie_configured", "logodev_configured",
+    "last_llm_error"]) delete state[k];
 });
 
 describe("Settings → Accounts, connecting a bank", () => {
@@ -426,7 +426,7 @@ describe("Settings → Accounts, bank connections", () => {
 
 describe("Settings → Accounts, the optional services", () => {
   it("are collapsed, and say On or Not set for each", async () => {
-    state.connected = true; state.has_api_key = true; state.ai_configured = true; state.finnhub_configured = true;
+    state.connected = true; state.ai_configured = true; state.finnhub_configured = true;
     serve(status());
     await renderPage();
     for (const name of ["AI categorization", "Email receipts", "Home values", "Live stock prices", "Merchant and bank logos"]) {
@@ -457,8 +457,8 @@ describe("Settings → Accounts, the optional services", () => {
     state.connected = true;
     serve(status());
     await renderPage();
-    for (const [row, label, path] of [["AI categorization", "OpenRouter API key", "/api/settings"], ["Home values", "Realie API key", "/api/realie/settings"],
-      ["Live stock prices", "Finnhub API key", "/api/finnhub/settings"], ["Merchant and bank logos", "Publishable key", "/api/logodev/settings"]]) {
+    for (const [row, label, path] of [["Home values", "Realie API key", "/api/realie/settings"], ["Live stock prices", "Finnhub API key", "/api/finnhub/settings"],
+      ["Merchant and bank logos", "Publishable key", "/api/logodev/settings"]]) {
       const key = within(card(row)).getByLabelText(label);
       await userEvent.type(key, "k-123");
       await userEvent.tab();
@@ -468,7 +468,7 @@ describe("Settings → Accounts, the optional services", () => {
   });
 
   it("need attention when they hold an error, opening with it said plainly and the service's words under Details", async () => {
-    state.connected = true; state.has_api_key = true; state.ai_configured = true; state.finnhub_configured = true; state.logodev_configured = true;
+    state.connected = true; state.ai_configured = true; state.finnhub_configured = true; state.logodev_configured = true;
     state.last_llm_error = "401 Unauthorized from upstream";
     statuses = { "/api/finnhub/status": { configured: true, active: true, connected: false, symbols: 0, limit: 50, error: "socket closed 1006" },
       "/api/logodev/status": { plaid: 0, logodev: 2, unknown: 0, waiting: 0, last_error: "HTTP 403", last_error_name: null, searchable: false, fetching: false } };
@@ -499,49 +499,40 @@ describe("Settings → Accounts, the optional services", () => {
     expect(within(card("Store imports")).getByText("Carta changed its page").closest("details")).not.toHaveAttribute("open");
   });
 
-  it("say what the AI is sent, link to a key, and show the default models as placeholders", async () => {
-    state.connected = true; state.has_api_key = true; state.ai_configured = true;
-    Object.assign(state, { llm_model: "vendor/default-a", llm_model_default: "vendor/default-a", card_ai_model: "vendor/mine", card_ai_model_default: "vendor/default-b" });
+  it("ask only your Ollama server: no provider menu, key or web search, just its address and model", async () => {
+    state.connected = true;
+    Object.assign(state, { ollama_url: "", ollama_model: "llama3.1", ollama_model_default: "llama3.1" });
+    serve(status());
+    await renderPage();
+    expect(within(card("AI categorization").querySelector("summary")!).getByText("Ollama · sorts new transactions into categories")).toBeInTheDocument();
+    const ai = within(card("AI categorization"));
+    expect(ai.queryByLabelText("Provider")).toBeNull();
+    expect(ai.queryByRole("combobox")).toBeNull();
+    expect(ai.queryByLabelText(/API key/)).toBeNull();
+    expect(ai.queryByRole("button", { name: "Remove key" })).toBeNull();
+    expect(ai.queryByText(/Search the web/)).toBeNull();
+    expect(ai.getAllByRole("textbox").map((e) => e.closest("label")!.textContent!.trim())).toEqual(["Ollama address", "Model"]);
+    expect(ai.getByRole("checkbox", { name: /Categorize new merchants during each sync/ })).toBeInTheDocument();
+    await userEvent.type(ai.getByLabelText("Ollama address"), "http://localhost:11434");
+    await userEvent.tab();
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { ollama_url: "http://localhost:11434" } }));
+  });
+
+  it("say what the AI is sent, link to Ollama, and show the default model as its placeholder", async () => {
+    state.connected = true; state.ai_configured = true;
+    Object.assign(state, { ollama_url: "http://localhost:11434", ollama_model: "qwen2.5", ollama_model_default: "llama3.1" });
     serve(status());
     await renderPage();
     const ai = within(card("AI categorization"));
     expect(ai.getByText(/never account names or numbers/)).toBeInTheDocument();
-    expect(ai.getByRole("link", { name: "OpenRouter key" })).toHaveAttribute("href", "https://openrouter.ai/keys");
-    const model = ai.getByLabelText("Categorization model");
-    expect(model).toHaveValue("");
-    expect(model).toHaveAttribute("placeholder", "vendor/default-a");
-    const cardModel = ai.getByLabelText("Card lookup model");
-    expect(cardModel).toHaveValue("vendor/mine");
-    expect(cardModel).toHaveAttribute("placeholder", "vendor/default-b");
-    await userEvent.clear(cardModel);
+    expect(ai.getByRole("link", { name: "Ollama" })).toHaveAttribute("href", "https://ollama.com");
+    expect(ai.getByLabelText("Ollama address")).toHaveValue("http://localhost:11434");
+    const model = ai.getByLabelText("Model");
+    expect(model).toHaveValue("qwen2.5");
+    expect(model).toHaveAttribute("placeholder", "llama3.1");
+    await userEvent.clear(model);
     await userEvent.tab();
-    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { card_ai_model: null } }));
-  });
-
-  it("choose Ollama as the provider, which swaps the key and OpenRouter models for its address and model", async () => {
-    state.connected = true; state.has_api_key = true; state.ai_configured = true;
-    Object.assign(state, { llm_model: "vendor/mine", llm_model_default: "vendor/default-a", ollama_model: "llama3.1", ollama_model_default: "llama3.1" });
-    serve(status());
-    await renderPage();
-    const ai = within(card("AI categorization"));
-    expect(ai.queryByLabelText("Ollama address")).toBeNull();
-    await userEvent.selectOptions(ai.getByLabelText("Provider"), "ollama");
-    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { ai_provider: "ollama" } }));
-  });
-
-  it("with Ollama chosen, show its address and model and hide OpenRouter's", async () => {
-    state.connected = true;
-    Object.assign(state, { ai_provider: "ollama", ollama_url: "", ollama_model: "llama3.1", ollama_model_default: "llama3.1" });
-    serve(status());
-    await renderPage();
-    const ai = within(card("AI categorization"));
-    expect(ai.queryByLabelText("OpenRouter API key")).toBeNull();
-    expect(ai.queryByLabelText("Categorization model")).toBeNull();
-    expect(ai.queryByText(/Search the web when filling in a card/)).toBeNull();
-    expect(ai.getByLabelText("Model")).toHaveAttribute("placeholder", "llama3.1");
-    await userEvent.type(ai.getByLabelText("Ollama address"), "http://localhost:11434");
-    await userEvent.tab();
-    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { ollama_url: "http://localhost:11434" } }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { ollama_model: "" } }));
   });
 
   it("puts an AI switch back when saving it fails", async () => {
@@ -559,17 +550,5 @@ describe("Settings → Accounts, the optional services", () => {
     await userEvent.click(box);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn’t save"));
     expect(box).toBeChecked();
-  });
-
-  it("searches the web for card suggestions unless you switch it off", async () => {
-    serve(status());
-    await renderPage();
-    await screen.findByRole("button", { name: "Connect a bank or card" });
-    const ai = within(card("AI categorization"));
-    const web = ai.getByLabelText(/Search the web when filling in a card/);
-    expect(web).toBeChecked();
-    expect(ai.queryByText(/OpenRouter charges for the search/)).toBeNull();
-    await userEvent.click(web);
-    await waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith("/api/settings", { method: "POST", body: { churn_ai_web: false } }));
   });
 });

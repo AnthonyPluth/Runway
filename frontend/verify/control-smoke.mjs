@@ -13,7 +13,7 @@ const root = join(here, "../..");
 const dir = join(root, "artifacts", "control-smoke");
 // Credentials in the caller's environment, which the session must never pass on to its processes (checked below).
 const FAKE_SECRET = "control-smoke-not-a-real-key";
-const env = { ...process.env, RUNWAY_CONTROL_DIR: dir, OPENROUTER_API_KEY: FAKE_SECRET, GITHUB_TOKEN: FAKE_SECRET, SOME_SERVICE_TOKEN: FAKE_SECRET };
+const env = { ...process.env, RUNWAY_CONTROL_DIR: dir, ANTHROPIC_API_KEY: FAKE_SECRET, GITHUB_TOKEN: FAKE_SECRET, SOME_SERVICE_TOKEN: FAKE_SECRET };
 
 function control(...args) { return controlWith(env, ...args); }
 

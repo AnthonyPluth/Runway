@@ -318,7 +318,7 @@ class NewCategoryTests(Base):
     def test_ai_can_propose_and_create_a_category(self):
         from runway.domain import categorize
         from runway import server
-        db.set_setting(self.c, "openrouter_api_key", "k")
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         self.c.execute(insert(Transaction), [{"id": "t1", "account_id": "chk", "posted": "2026-09-10", "amount": -45,
                                               "description": "PETSMART #123", "payee": "Petsmart", "needs_review": 1},
                                              {"id": "t2", "account_id": "chk", "posted": "2026-09-11", "amount": -12,
@@ -370,9 +370,9 @@ class ReplyParsingTests(unittest.TestCase):
         path = own_database(self)
         c = db.connect(path)
         self.addCleanup(c.close)
-        db.set_setting(c, "openrouter_api_key", "k"); db.set_setting(c, "llm_model", "openrouter/free")
+        db.set_setting(c, "ollama_url", "http://localhost:11434"); db.set_setting(c, "ollama_model", "qwen2.5")
         group = [[{"posted": "2026-09-01", "amount": -5, "kind": "credit", "payee": "X", "description": "X"}]]
         with self.assertRaises(RuntimeError) as cm:
             categorize.ask_model(c, group, caller=lambda k, m, p: "Sure! I'd categorize these as groceries.")
-        self.assertIn("openrouter/free", str(cm.exception))
-        self.assertIn("openrouter/free", db.get_setting(c, "last_llm_error"))
+        self.assertIn("qwen2.5", str(cm.exception))
+        self.assertIn("qwen2.5", db.get_setting(c, "last_llm_error"))

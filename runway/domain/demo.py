@@ -152,10 +152,14 @@ def seed(conn, today: date | None = None) -> int:
     return len(txs)
 
 
+# The made-up Ollama server `seed_ai_buttons` sets up (.example: nobody's server).
+DEMO_OLLAMA = "http://ollama.example:11434"
+
+
 def seed_ai_buttons(conn, today: date | None = None) -> None:
     """Opt-in, on top of `seed` (`run.py demo --ai-buttons`, which `make verify` passes): what the AI buttons need to show in
     a screenshot, so a plain demo never looks AI-enabled. Something waiting in To review, an order whose items have no
-    category (its store last imported by Runway for iPhone) and an OpenRouter key. The key is
+    category (its store last imported by Runway for iPhone) and an Ollama address. The address is
     made up and nothing here sends anything: the flows only look at the buttons, never click them."""
     today = today or date.today()
     for i, (payee, amount) in enumerate([("Corner Market", -23.40), ("Lakeside Cafe", -8.75), ("Hardware Depot", -61.20)]):
@@ -172,7 +176,7 @@ def seed_ai_buttons(conn, today: date | None = None) -> None:
     # Imported that morning by Runway for iPhone, so the store list under Settings shows that wording.
     db.set_setting(conn, sk.retail_last("amazon"), f"{placed}T09:00:00")
     db.set_setting(conn, sk.retail_last_via("amazon"), "app")
-    db.set_setting(conn, sk.OPENROUTER_API_KEY, "sk-or-demo-not-a-real-key")
+    db.set_setting(conn, sk.OLLAMA_URL, DEMO_OLLAMA)
 
 
 def seed_receipt(conn, today: date | None = None) -> None:
@@ -206,8 +210,8 @@ DEMO_MAILBOX = "receipts@example.com"
 def seed_mailbox(conn, today: date | None = None) -> None:
     """Opt-in, on top of `seed` (`run.py demo --mailbox`, which `make verify` passes): Email receipts set up, with a
     made-up Google OAuth client and one Gmail mailbox connected, so Settings has a mailbox to show. The client and the
-    token are made up and nothing here reaches Google: with the demo's AI on OpenRouter the row is off, and Disconnect's
-    revoke goes to make verify's dead proxy."""
+    token are made up and nothing here reaches Google: the row is on only with the demo's Ollama address
+    (`seed_ai_buttons`), and Disconnect's revoke goes to make verify's dead proxy."""
     today = today or date.today()
     db.set_setting(conn, sk.GOOGLE_CLIENT_ID, "000000000000-demo.apps.googleusercontent.com")
     db.set_setting(conn, sk.GOOGLE_CLIENT_SECRET, "demo-not-a-secret")

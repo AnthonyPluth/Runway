@@ -381,17 +381,17 @@ class AnythingTests(RunwayServer):
         token = self.make_token("read", "write")
         with db.session() as conn:
             grant = conn.execute(select(OAuthGrant.id).where(OAuthGrant.client_id == self.clients[-1])).scalar()
-            key = db.get_setting(conn, "openrouter_api_key")
+            ollama = db.get_setting(conn, "ollama_url")
         blocked = [(m, p) for m, p, _fn in server.ROUTES if mcp_access.blocked(p)]
         self.assertGreater(len(blocked), 30)
         for m, p in blocked:
             path = p[len("/api/"):].replace("{id}", str(grant))
-            body = None if m == "GET" else {"allow": False, "openrouter_api_key": "sk-changed", "clear": True}
+            body = None if m == "GET" else {"allow": False, "ollama_url": "http://elsewhere.example", "clear": True}
             with self.subTest(route=f"{m} {p}"), self.assertRaisesRegex(mcp_server.ToolError, "^" + mcp_http.OUT_OF_REACH):
                 mcp_http.local_fetch(path, {}, body, ANY, m)
-        with db.session() as conn:                                               # nothing ran: the switch is on, the key kept
+        with db.session() as conn:                                               # nothing ran: the switch is on, the AI's address kept
             self.assertTrue(mcp_access.allow_all(conn))
-            self.assertEqual(db.get_setting(conn, "openrouter_api_key"), key)
+            self.assertEqual(db.get_setting(conn, "ollama_url"), ollama)
             self.assertIsNone(conn.execute(select(OAuthGrant.revoked).where(OAuthGrant.id == grant)).scalar())
         self.assertTrue(token)
 

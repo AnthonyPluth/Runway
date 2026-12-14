@@ -247,8 +247,8 @@ class HandlerTests(DbCase):
         self.assertEqual(state.api_state(self.c, {}, {})["forecast_cushion"], 500)
         with self.assertRaisesRegex(ApiError, r"^Enter a cushion of \$0 or more$"):
             state.api_settings(self.c, {}, {"forecast_cushion": -1, "primary_account": "demo-savings", "horizon_days": 30,
-                                            "llm_model": "some/model", "setup_dismissed": "1"})
-        for k in (sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.HORIZON_DAYS, sk.LLM_MODEL, sk.SETUP_DISMISSED):
+                                            "ollama_model": "some-model", "setup_dismissed": "1"})
+        for k in (sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.HORIZON_DAYS, sk.OLLAMA_MODEL, sk.SETUP_DISMISSED):
             self.assertIsNone(db.get_setting(self.c, k), k)   # checked before anything in the body is saved
 
     def test_settings_put_away_alerts(self):

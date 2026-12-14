@@ -10,7 +10,13 @@
       "goto": "#setup/accounts"
     },
     {
-      "wait_for": "details:has([data-service]:text-is('Email receipts')) > summary [data-status=off]:text-is('Off')"
+      "wait_for": "details:has([data-service]:text-is('Email receipts')) > summary [data-status=on]:text-is('On')"
+    },
+    {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('AI categorization')) > summary",
+        "text": "Ollama · sorts new transactions into categories"
+      }
     },
     {
       "scroll_to": "details:has([data-service]:text-is('Email receipts'))"
@@ -19,43 +25,62 @@
       "screenshot": "closed"
     },
     {
+      "click": "details:has([data-service]:text-is('AI categorization')) > summary"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('AI categorization'))[open] input[placeholder='http://localhost:11434']"
+    },
+    {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('AI categorization'))[open]",
+        "text": "The requests go only to that server"
+      }
+    },
+    {
+      "scroll_to": "details:has([data-service]:text-is('AI categorization')) input[placeholder='http://localhost:11434']"
+    },
+    {
+      "screenshot": "ai-open"
+    },
+    {
+      "fill": {
+        "selector": "details:has([data-service]:text-is('AI categorization')) input[placeholder='http://localhost:11434']",
+        "text": ""
+      }
+    },
+    {
+      "press": {
+        "selector": "details:has([data-service]:text-is('AI categorization')) input[placeholder='http://localhost:11434']",
+        "key": "Enter"
+      }
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('AI categorization')) > summary [data-status=off]:text-is('Not set')"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Email receipts')) > summary [data-status=off]:text-is('Off')"
+    },
+    {
       "click": "details:has([data-service]:text-is('Email receipts')) > summary"
     },
     {
       "expect_text": {
         "selector": "details:has([data-service]:text-is('Email receipts'))[open]",
-        "text": "Receipts are read only by your own Ollama server. Choose Ollama under AI categorization to turn this on."
+        "text": "Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on."
       }
     },
     {
       "wait_for": "details:has([data-service]:text-is('Email receipts')) [data-mailbox]:has-text('receipts@example.com')"
     },
     {
+      "wait_for": "body:not(:has([data-sonner-toast]))",
+      "timeout": 20000
+    },
+    {
       "scroll_to": "details:has([data-service]:text-is('Email receipts'))"
     },
     {
       "screenshot": "not-ollama"
-    },
-    {
-      "click": "details:has([data-service]:text-is('AI categorization')) > summary"
-    },
-    {
-      "press": {
-        "selector": "details:has([data-service]:text-is('AI categorization')) select",
-        "key": "ArrowDown"
-      }
-    },
-    {
-      "wait_for": "details:has([data-service]:text-is('AI categorization')):not([open]) > summary:has-text('Ollama · sorts new transactions into categories')"
-    },
-    {
-      "expect_text": {
-        "selector": "details:has([data-service]:text-is('AI categorization')) > summary",
-        "text": "Not set"
-      }
-    },
-    {
-      "click": "details:has([data-service]:text-is('AI categorization')) > summary"
     },
     {
       "fill": {
@@ -86,6 +111,10 @@
         "selector": "details:has([data-service]:text-is('Email receipts')) [data-mailbox]",
         "text": "receipts@example.com"
       }
+    },
+    {
+      "wait_for": "body:not(:has([data-sonner-toast]))",
+      "timeout": 20000
     },
     {
       "scroll_to": "details:has([data-service]:text-is('Email receipts'))"

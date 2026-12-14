@@ -113,7 +113,7 @@ class AiAnswerTests(Base):
                                                  "amount": 2500, "payee": "ACME PAYROLL", "description": "ACME PAYROLL"},
                                                 {"id": "lunch", "account_id": "chk", "posted": "2026-09-02",
                                                  "amount": -12, "payee": "TACO SPOT", "description": "TACO SPOT"}])
-        db.set_setting(self.conn, "openrouter_api_key", "k")
+        db.set_setting(self.conn, "ollama_url", "http://localhost:11434")
         answer = {"ZELLE ACME": "Transfer", "ACME PAYROLL": "Income", "TACO SPOT": "Restaurants"}
 
         def fake(key, model, prompt):

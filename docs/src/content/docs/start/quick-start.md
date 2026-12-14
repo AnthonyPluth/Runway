@@ -36,6 +36,6 @@ Open `http://localhost:8765`. Your data is in `data/runway.db`. To look around w
 2. **Give each credit card its statement**, so Runway knows what's due and when: through Plaid where the bank shares statements, or by entering the latest one on the card under **Settings → Accounts**. Set each card's paying account there too.
 3. **Choose your forecast account:** click the account name above the balance on **Overview**, or mark the account **Use for the forecast** under Settings → Accounts.
 4. **Add your paychecks and bills** on **Recurring**, or accept the ones Runway spots in your history.
-5. Optionally add an OpenRouter key (or an Ollama address), and Realie, Finnhub or Logo.dev keys, under **Settings → Accounts**.
+5. Optionally add your Ollama server's address for AI categorization, and Realie, Finnhub or Logo.dev keys, under **Settings → Accounts**.
 
 Next: what each page does, starting with the [Overview](/Runway/using/overview/); every environment variable is in [Configuration](/Runway/reference/configuration/).
