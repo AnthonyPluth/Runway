@@ -397,9 +397,9 @@ class HandlerTests(DbCase):
         t0 = items[0]
         for k in ("account_name", "recurring_name", "splits", "retail", "logo"):
             self.assertIn(k, t0)
-        columns = [c.name for c in db.schema.transactions.columns if c.name not in ("created_at", "merchant_id")]
+        columns = [c.name for c in db.schema.transactions.columns if c.name not in ("created_at", "merchant_id", "channel")]
         self.assertEqual(list(t0)[:len(columns)], columns)   # the table's columns, less those no one reads from the list
-        for k in ("created_at", "merchant_id", "account_kind"):
+        for k in ("created_at", "merchant_id", "channel", "account_kind"):
             self.assertNotIn(k, t0)
         self.c.execute(update(Account).where(Account.id == "demo-card").values(owner="Sam"))
         card = transactions.api_transactions(self.c, q(account="demo-card", limit=3, offset=1), {})

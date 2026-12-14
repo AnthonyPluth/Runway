@@ -104,6 +104,7 @@ class EditTests(Ledger):
         t = self.row("chk|2")
         self.assertEqual((t["payee"], t["notes"]), ("Green Grocer Co", "weekly shop"))
         self.assertEqual((r["tx"]["payee"], r["tx"]["notes"]), ("Green Grocer Co", "weekly shop"))
+        self.assertNotIn("channel", r["tx"])   # kept for Runway's own use: in no reply
         tx.api_tx_update(self.conn, {}, {"restore": r["was"]}, "chk|2")
         t = self.row("chk|2")
         self.assertEqual((t["payee"], t["notes"], t["category"]), ("Green Grocer", None, "Groceries"))

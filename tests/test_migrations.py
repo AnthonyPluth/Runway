@@ -747,6 +747,34 @@ class MigrationTests(unittest.TestCase):
             command.downgrade(db.alembic_config(c), "0051")
             self.assertEqual(c.execute(select(func.count()).select_from(Setting).where(Setting.key.like("retail_token_%"))).scalar(), 0)
 
+    def test_0054_adds_where_a_purchase_was_made_and_the_transactions_already_there_have_none(self):
+        from alembic import command
+        db.init(self.path)
+        cols = lambda c: {col["name"] for col in sa.inspect(c).get_columns("transactions")}
+        rows = "SELECT id, posted, amount, payee, category, notes FROM transactions ORDER BY id"
+        kept = [("chk|2", "2026-12-02", -9.0, "Web Shop", None, None),
+                ("chk|pl:t1", "2026-12-01", -24.5, "Corner Grocer", "Groceries", "weekly shop")]
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0053")
+        with db.engine(self.path).begin() as c:
+            self.assertNotIn("channel", cols(c))
+            c.exec_driver_sql("INSERT INTO accounts(id, name, kind) VALUES ('chk', 'Checking', 'checking')")
+            c.exec_driver_sql("INSERT INTO transactions(id, account_id, posted, amount, payee, category, notes) VALUES "
+                              "('chk|pl:t1', 'chk', '2026-12-01', -24.5, 'Corner Grocer', 'Groceries', 'weekly shop'), "
+                              "('chk|2', 'chk', '2026-12-02', -9.0, 'Web Shop', NULL, NULL)")
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:
+            self.assertEqual(c.exec_driver_sql(rows).fetchall(), kept)
+            self.assertEqual(c.exec_driver_sql("SELECT id, channel FROM transactions ORDER BY id").fetchall(),
+                             [("chk|2", None), ("chk|pl:t1", None)])   # not filled in: a sync sets it as it reads one
+            c.exec_driver_sql("UPDATE transactions SET channel = 'in_store' WHERE id = 'chk|pl:t1'")
+        with db.engine(self.path).begin() as c:   # and back down: the column goes, the transactions stay as they were
+            command.downgrade(db.alembic_config(c), "0053")
+            self.assertNotIn("channel", cols(c))
+            self.assertEqual(c.exec_driver_sql(rows).fetchall(), kept)
+
     def test_0047_plaid_refresh_switch_from_the_accounts_already_stored(self):
         from alembic import command
         db.init(self.path)

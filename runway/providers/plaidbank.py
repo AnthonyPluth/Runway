@@ -33,6 +33,8 @@ from .plaidapi import PlaidError, call   # not plaid.py, which builds on this mo
 HISTORY_DAYS = 730     # transaction history to ask for when linking (Plaid's maximum)
 KINDS = {"checking": "checking", "savings": "savings", "money market": "savings", "cd": "savings",
          "credit card": "credit", "paypal": "checking", "cash management": "checking"}
+# Where a purchase was made (transactions.channel), from Plaid's payment_channel; "other", or none, is NULL.
+CHANNELS = {"in store": "in_store", "online": "online"}
 
 
 def _now() -> str:
@@ -409,12 +411,13 @@ def sync_transactions(conn, item, today: date, changes: tuple | None = None) -> 
         # Plaid's merchant name is the merchant's own already; without one, a big merchant gets the brand's name.
         payee = bank_payee(t["merchant_name"]) if t.get("merchant_name") else clean_payee(t.get("name") or desc, keep_bank)
         pending = 1 if t.get("pending") else 0
+        channel = CHANNELS.get(str(t.get("payment_channel")))
         merchant = merchants.note(conn, t)
         known = conn.execute(select(Transaction.is_split, Transaction.bank_posted, Transaction.bank_amount)
                              .where(Transaction.id == key)).fetchone()
         if known:
             conn.execute(update(Transaction).where(Transaction.id == key).values(
-                description=desc, pending=pending, merchant_id=func.coalesce(merchant, Transaction.merchant_id),
+                description=desc, pending=pending, channel=channel, merchant_id=func.coalesce(merchant, Transaction.merchant_id),
                 **banktx.bank_values(known, posted, amount)))
             if known["is_split"] and known["bank_amount"] is None:
                 splits.follow_amount(conn, key, amount)
@@ -425,14 +428,15 @@ def sync_transactions(conn, item, today: date, changes: tuple | None = None) -> 
                 continue   # SimpleFIN has this part of the history
             if banktx.duplicate(conn, aid, posted, amount, True, claimed):
                 continue
-        # A posted transaction replaces its pending version (Plaid says which): it keeps what you did with that one.
+        # A posted transaction replaces its pending version (Plaid says which): it keeps what you did with that one, and
+        # the rest (where it was made too) is the posted one's.
         prior = None
         if t.get("pending_transaction_id"):
             old = f"{aid}|pl:{t['pending_transaction_id']}"
             prior = conn.execute(select(*banktx.PENDING).where(Transaction.id == old)).fetchone()
             conn.execute(delete(Transaction).where(Transaction.id == old))
         row = {"id": key, "account_id": aid, "posted": posted, "amount": amount, "description": desc, "payee": payee,
-               "pending": pending}
+               "pending": pending, "channel": channel}
         if banktx.store(conn, row, prior):
             new_ids.append(key)
         if merchant:
