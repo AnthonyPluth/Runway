@@ -134,6 +134,16 @@ describe("Needs attention (#overview/attention)", () => {
     expect(saved[0]).toEqual({ overview_warnings_dismissed: [...old.slice(1), VISA] });
   });
 
+  it("Undo at the limit puts back the oldest one the dismissal pushed out", async () => {
+    const old = Array.from({ length: 50 }, (_, i) => `An alert from before, number ${i}`);
+    reply = () => fc(warnings(old));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss Rewards Visa" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    await lastUndo();
+    expect(saved.at(-1)).toEqual({ overview_warnings_dismissed: old });
+  });
+
   it("leaves a row up when putting it away couldn't be saved, and says why", async () => {
     reply = () => fc(warnings());
     vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {

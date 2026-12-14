@@ -46,12 +46,14 @@
   // server's limit never turns it down; one that didn't save stays up, and says why.
   const remember = (list: string[]) => api("/api/settings", { method: "POST", body: { overview_warnings_dismissed: list } });
   async function dismiss(key: string) {
-    const next = [...dismissed.filter((m) => m !== key), key].slice(-DISMISSED_MAX);
+    const all = [...dismissed.filter((m) => m !== key), key];
+    const next = all.slice(-DISMISSED_MAX);
+    const evicted = all.slice(0, all.length - next.length);   // Undo puts these back too
     if (!(await act(async () => { await remember(next); dismissed = next; }))) return;
-    undoable("Alert dismissed", () => restore(key));
+    undoable("Alert dismissed", () => restore(key, evicted));
   }
-  async function restore(key: string) {
-    const next = dismissed.filter((m) => m !== key);
+  async function restore(key: string, evicted: string[] = []) {
+    const next = [...evicted, ...dismissed.filter((m) => m !== key)];
     await remember(next);   // a failure throws, so Undo's toast (or act) says what went wrong
     dismissed = next;
   }
