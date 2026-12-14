@@ -152,7 +152,7 @@
         {#if t.retail}
           <button type="button" aria-expanded={showOrder} aria-controls={`order-${t.id}`} aria-label={receiptLabel(t.retail, name)} onclick={toggleOrder}
             title={receiptTitle(t.retail, showOrder)}
-            class={cn("relative z-[1] -my-3 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors phone:-mx-2.5 phone:size-11",
+            class={cn("relative z-[2] -my-3 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors phone:-mx-2.5 phone:size-11",
               showOrder ? "bg-primary/18 text-primary" : "text-muted-foreground hover:text-foreground")}>
             <Receipt class="size-4 shrink-0" aria-hidden="true" /></button>
         {/if}
