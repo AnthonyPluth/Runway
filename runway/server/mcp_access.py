@@ -24,7 +24,7 @@ from ..storage import db
 from . import mcp_oauth
 from ..storage import settings_keys as sk
 from ..domain.retail.store import RECEIPT
-from ..storage.models import RetailCharge, RetailItem, RetailOrder, Transaction
+from ..storage.models import RetailItem, RetailOrder, Transaction
 
 # The GET /api/... pages an assistant may read (each also has to be a route in server/routes.py).
 READABLE = frozenset({
@@ -36,8 +36,8 @@ READABLE = frozenset({
 # Readable pages with an id in the path (an order, with its items and their categories).
 READABLE_PATTERNS = ("/api/retail/orders/{id}",)
 # An emailed receipt's order and its items (domain/receipts.py) stay out of an assistant's reach, whatever its scope:
-# what was bought comes from your email. Its transaction's categories and split are read like any other's, but not
-# the split's notes, which name the items (hide_receipt_notes).
+# what was bought comes from your email. Its transaction's categories and split are read like any other's: that split's
+# notes never name the items (retail/split.py's `apply`).
 RECEIPT_ORDER, RECEIPT_ITEM = "/api/retail/orders/{id}", "/api/retail/items/{id}"
 RECEIPT_REFUSED = "That order is an emailed receipt: assistants can't read or change its items. Open it in Runway itself."
 
@@ -180,37 +180,6 @@ def receipt(conn, pattern: str, args) -> bool:
     else:
         return False
     return conn.execute(select(RetailOrder.retailer).where(RetailOrder.id == order)).scalar() == RECEIPT
-
-
-def _split_rows(value, out: list[dict]) -> list[dict]:
-    """Every transaction in a reply that carries its split's parts (a dict with an "id" and a list of "splits")."""
-    if isinstance(value, dict):
-        if "id" in value and isinstance(value.get("splits"), list):
-            out.append(value)
-        for v in value.values():
-            _split_rows(v, out)
-    elif isinstance(value, list):
-        for v in value:
-            _split_rows(v, out)
-    return out
-
-
-def hide_receipt_notes(result):
-    """A reply without the notes of a split made from an emailed receipt's items (retail/split.py's `allocate` writes
-    the items' titles there, and those come from your email). Its parts' amounts and categories stay."""
-    rows = _split_rows(result, [])
-    ids = list({str(r["id"]) for r in rows if r["splits"]})
-    receipts: set[str] = set()
-    if ids:
-        with db.session() as conn:
-            for n in range(0, len(ids), 500):
-                receipts.update(conn.execute(
-                    select(RetailCharge.tx_id).join(RetailOrder, RetailOrder.id == RetailCharge.order_id)
-                    .where(RetailOrder.retailer == RECEIPT, RetailCharge.tx_id.in_(ids[n:n + 500]))).scalars())
-    for r in rows:
-        if str(r["id"]) in receipts:
-            r["splits"] = [{**p, "note": None} if isinstance(p, dict) and "note" in p else p for p in r["splits"]]
-    return result
 
 
 def switched_on(conn, scope: str) -> bool:

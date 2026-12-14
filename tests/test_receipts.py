@@ -137,6 +137,8 @@ class FindsTheReceipt(Base):
         self.assertEqual(self.look(mail, model), {"looked": 1, "found": 1})
         self.assertEqual(self.parts("t1"), [("Shopping", -30.0), ("Groceries", -24.97)])
         self.assertAlmostEqual(sum(a for _c, a in self.parts("t1")), -54.97)
+        self.assertEqual(list(self.c.execute(select(TxSplit.note).where(TxSplit.tx_id == "t1")).scalars()), [None, None])
+        self.assertNotIn("Trail", json.dumps(dict(self.c.execute(select(RetailCharge.applied)).fetchone())))   # nor here
         tx = self.row("t1")
         self.assertEqual(tx["is_split"], 1)
         self.assertFalse(tx["needs_review"])

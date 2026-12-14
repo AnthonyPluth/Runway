@@ -18,7 +18,7 @@ from runway.server import mcp_http
 from runway.storage.models import (Account, Category, ChurnBenefit, ChurnBenefitUse, ChurnCard, ChurnTask, ChurnWish,
                                    Mailbox, MailboxPending, OAuthGrant, RetailCharge, RetailItem, RetailItemMemory,
                                    RetailOrder, Rule, Transaction, TxSplit)
-from runway.domain import splits
+from runway.domain import retail
 from tests.shared import ServerCase, forget_oauth, tag
 
 VERIFIER = "v" * 50
@@ -175,7 +175,7 @@ class PagesTests(RunwayServer):
                 conn.execute(delete(RetailOrder).where(RetailOrder.id.in_([receipt, shop])))
                 conn.execute(delete(Account).where(Account.id == acct))
 
-    def test_an_emailed_receipts_split_is_read_without_its_items_titles(self):
+    def test_an_emailed_receipts_split_names_no_item_and_a_change_to_it_undoes_whole(self):
         acct, receipt, shop = "mcp-acct-n" + self.tag, "receipt:msg-n" + self.tag, "costco|n" + self.tag
         by_receipt, by_shop = "mcp-r" + self.tag, "mcp-s" + self.tag
         with db.session() as conn:
@@ -185,29 +185,48 @@ class PagesTests(RunwayServer):
                                                         payee="Quillmere Goods", category="Shopping"))
                 conn.execute(insert(RetailOrder).values(id=oid, retailer=retailer, order_number=oid[-8:], channel="email",
                                                         placed="2026-09-20", total=30, details=1))
+                for n, (title, amount, category) in enumerate((("Trail socks", 20, "Shopping"), ("Trail mix", 10, "Groceries"))):
+                    conn.execute(insert(RetailItem).values(order_id=oid, position=n, title=title, amount=amount, quantity=1,
+                                                           category=category, category_source="ai"))
                 conn.execute(insert(RetailCharge).values(id=oid + "|c", order_id=oid, date="2026-09-20", amount=-30,
                                                          tx_id=tx, match_source=retailer))
-                splits.set_splits(conn, tx, [{"amount": -20, "category": "Shopping", "note": "Trail socks"},
-                                             {"amount": -10, "category": "Groceries", "note": "Trail mix"}])
+                self.assertEqual(retail.apply(conn, oid + "|c"), "split")
             mcp_access.set_allow_all(conn, True)
+
+        def state():
+            with db.session() as conn:
+                return {tx: (tuple(conn.execute(select(Transaction.needs_review, Transaction.category, Transaction.is_split)
+                                          .where(Transaction.id == tx)).fetchone()),
+                             [tuple(r) for r in conn.execute(select(TxSplit.amount, TxSplit.category, TxSplit.note)
+                                                               .where(TxSplit.tx_id == tx).order_by(TxSplit.position))],
+                             conn.execute(select(RetailCharge.applied).where(RetailCharge.tx_id == tx)).scalar(),
+                             [tuple(r) for r in conn.execute(select(RetailItem.title, RetailItem.category, RetailItem.category_source)
+                                                               .where(RetailItem.order_id == oid).order_by(RetailItem.position))])
+                        for tx, oid in ((by_receipt, receipt), (by_shop, shop))}
         try:
+            before = state()
+            self.assertEqual(before[by_receipt][1], [(-20, "Shopping", None), (-10, "Groceries", None)])   # no titles kept
+            self.assertEqual(before[by_shop][1], [(-20, "Shopping", "Trail socks"), (-10, "Groceries", "Trail mix")])
             listed = mcp_http.local_fetch("transactions", {"search": "Quillmere"}, None, READ)
             got = {t["id"]: t for t in listed["items"]}
-            self.assertEqual([(p["amount"], p["category"], p["note"]) for p in got[by_receipt]["splits"]],
-                             [(-20, "Shopping", None), (-10, "Groceries", None)])     # amounts and categories, no titles
-            self.assertEqual([p["note"] for p in got[by_shop]["splits"]], ["Trail socks", "Trail mix"])   # a store's: as before
+            self.assertEqual([(p["amount"], p["category"]) for p in got[by_receipt]["splits"]],
+                             [(-20, "Shopping"), (-10, "Groceries")])     # amounts and categories, as any split's
             self.assertNotIn("Trail", json.dumps(got[by_receipt]))
-            changed = mcp_http.local_fetch("transactions/bulk", {}, {"ids": [by_receipt, by_shop], "reviewed": True}, ANY)
-            was = {r["id"]: r for r in changed["was"]}   # a change's Undo state: the same
-            self.assertEqual([p["note"] for p in was[by_receipt]["splits"]], [None, None])
-            self.assertEqual([p["note"] for p in was[by_shop]["splits"]], ["Trail socks", "Trail mix"])
-            with db.session() as conn:   # the notes themselves are kept, for Runway's own pages
-                self.assertEqual(sorted(conn.execute(select(TxSplit.note).where(TxSplit.tx_id == by_receipt)).scalars()),
-                                 ["Trail mix", "Trail socks"])
+            self.assertEqual([p["note"] for p in got[by_shop]["splits"]], ["Trail socks", "Trail mix"])   # a store's: as before
+            changed = mcp_http.local_fetch("transactions/bulk", {}, {"ids": [by_receipt, by_shop], "category": "Groceries",
+                                                                     "reviewed": True}, ANY)
+            self.assertNotEqual(state(), before)
+            was = {r["id"]: r for r in changed["was"]}   # a change's Undo state, its charges' `applied` included
+            self.assertEqual(json.loads(was[by_receipt]["charges"][0]["applied"])["parts"][0]["note"], "")
+            self.assertNotIn("Trail", json.dumps(was[by_receipt]))
+            self.assertIn("Trail socks", json.dumps(was[by_shop]))
+            mcp_http.local_fetch("transactions/bulk", {}, {"restore": changed["was"]}, ANY)   # Undo: everything as it was
+            self.assertEqual(state(), before)
         finally:
             with db.session() as conn:
                 conn.execute(delete(TxSplit).where(TxSplit.tx_id.in_([by_receipt, by_shop])))
                 conn.execute(delete(RetailCharge).where(RetailCharge.order_id.in_([receipt, shop])))
+                conn.execute(delete(RetailItem).where(RetailItem.order_id.in_([receipt, shop])))
                 conn.execute(delete(RetailOrder).where(RetailOrder.id.in_([receipt, shop])))
                 conn.execute(delete(Transaction).where(Transaction.id.in_([by_receipt, by_shop])))
                 conn.execute(delete(Account).where(Account.id == acct))
