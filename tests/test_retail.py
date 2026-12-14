@@ -309,6 +309,27 @@ class SplitTests(Base):
         self.assertEqual(logged["ok"], 0)
         self.assert_scrubbed(logged["message"])
 
+    def test_items_of_the_orders_named_are_the_only_ones_categorized(self):
+        mine = store.save_order(self.c, "receipt", "msg-1", details=1)
+        other = store.save_order(self.c, "amazon", "113-0000000-0000000", details=1)
+        store.save_items(self.c, mine, [{"title": "Ziploc bags", "amount": 5.0}])
+        store.save_items(self.c, other, [{"title": "Ziploc bags", "amount": 5.0}])
+        db.set_setting(self.c, "ollama_url", "http://localhost:11434")
+        self.assertEqual(retail.categorize_items(self.c, caller=AI, orders=[mine])["ai"], 1)
+        got = dict(self.c.execute(select(RetailItem.order_id, RetailItem.category)).fetchall())
+        self.assertEqual(got, {mine: "Groceries", other: None})
+        self.assertEqual(retail.categorize_items(self.c, caller=AI, orders=[])["ai"], 0)
+
+    def test_an_emailed_receipts_charge_has_only_same_amount_candidates_and_never_counts_as_unmatched(self):
+        freeze_today(self, date(2024, 10, 1))
+        oid = store.save_order(self.c, "receipt", "msg-1", details=1)
+        store.save_charge(self.c, "receipt|msg-1", oid, "2024-09-10", -12.5, None)
+        self.tx("t1", "2024-09-11", -12.5, "FERNHILL OUTFITTERS")
+        self.tx("t2", "2024-09-12", -40.0, "FERNHILL OUTFITTERS")
+        self.assertEqual([r["id"] for r in retail.candidates(self.c, "receipt|msg-1")], ["t1"])
+        self.assertEqual(retail.match(self.c), 0)
+        self.assertEqual(retail.unmatched_count(self.c), 0)
+
     def test_item_category_is_remembered_and_resplits(self):
         self.amazon_order_with_charge()
         self.tx("t1", "2024-09-10", -60.88, "AMZN Mktp US", "Shopping", "rule")

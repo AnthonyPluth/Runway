@@ -11,7 +11,7 @@ from ...storage import db
 from .. import splits
 from ...storage.models import Category, RetailCharge, RetailItem, RetailOrder, Transaction
 from ...money import allocate_cents
-from .store import orders_of
+from .store import RECEIPT, orders_of
 
 
 def _fallback_category(conn, tx) -> str | None:
@@ -119,10 +119,14 @@ def apply(conn, charge_id: str, force: bool = False) -> str:
         return "unmatched"
     if ch["amount"] > 0:
         return "same"   # refunds keep their category
-    order = conn.execute(select(RetailOrder.total).where(RetailOrder.id == ch["order_id"])).fetchone()
+    order = conn.execute(select(RetailOrder.total, RetailOrder.retailer).where(RetailOrder.id == ch["order_id"])).fetchone()
     i = RetailItem
     items = db.rows(conn.execute(select(i.title, i.amount, i.category).where(i.order_id == ch["order_id"])
                                  .order_by(i.position, i.id)))
+    if order and order["retailer"] == RECEIPT:
+        # An emailed receipt's items come from your email: its split's notes stay empty, so nothing the email said
+        # reaches a transaction (or whoever reads it, an assistant included). Only its order page names the items.
+        items = [{**it, "title": None} for it in items]
     if not items:
         return "no-items"
     if not any(i["category"] for i in items):

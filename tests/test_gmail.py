@@ -708,6 +708,12 @@ class ReadingTests(GoogleCase):
         self.assertEqual([q.get("pageToken") for q in listed], [None, "1", "2"])
         self.assertEqual({q["q"] for q in listed}, {"from:shop.example receipt"})
 
+    def test_the_newest_few_take_one_request(self):
+        self.google.pages = [["m1", "m2", "m3", "m4"], ["m5"]]
+        self.assertEqual(gmail.newest(self.access, '"54.97" fernhill', 3), ["m1", "m2", "m3"])
+        listed = [q for path, q in self.google.reads if path.endswith("/messages")]
+        self.assertEqual(listed, [{"q": '"54.97" fernhill', "maxResults": "3"}])
+
     def test_a_message_is_fetched_whole(self):
         self.google.messages["m/1"] = "UmVjZWlwdA"
         self.assertEqual(gmail.fetch(self.access, "m/1"), {"id": "m/1", "raw": "UmVjZWlwdA"})

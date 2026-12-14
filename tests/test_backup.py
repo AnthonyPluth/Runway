@@ -146,7 +146,7 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(added, {("recurring", "category"), ("transactions", "channel")})
         self.assertEqual({v for t, c in added for (v,) in rows(now[t], [c])}, {None})   # columns added since: empty
         self.assertEqual({t: rows(p, p["columns"]) for t, p in now.items() if t not in then},
-                         {"budget_months": [], "deleted_charges": [], "mailboxes": []})   # tables added since: empty
+                         {"budget_months": [], "deleted_charges": [], "mailboxes": [], "receipt_lookups": []})   # tables added since: empty
         if db.using_postgres():   # the database it was brought up to date in is gone, never committed
             self.assertEqual(dst.sa.exec_driver_sql("SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'runway_restore_%%'").scalar(), 0)
         src.close(); dst.close()

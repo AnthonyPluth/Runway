@@ -11,11 +11,11 @@ from sqlalchemy import func, select, update
 from ...storage import db
 from .. import splits
 from ...storage import settings_keys as sk
-from ...storage.models import Account, RetailCharge, RetailOrder, Transaction
+from ...storage.models import Account, ReceiptLookup, RetailCharge, RetailOrder, Transaction
 from ...money import CENT, same_amount
 from .items import categorize_items
 from .split import apply, is_ours
-from .store import FIRST_IMPORT_DAYS, RETAILERS, RetailError
+from .store import FIRST_IMPORT_DAYS, RECEIPT, RETAILERS, RetailError
 
 # How each store's charges read on a statement: "AMAZON MKTPL*2K3AB1", "Amazon.com*RT4", "AMZN Mktp US", "TARGET 00012345".
 # Not brands.MERCHANT_PATTERNS, on purpose: those pick a logo and a payee's name, where a near miss costs little, while
@@ -42,7 +42,7 @@ def match(conn) -> int:
     used = {r["tx_id"] for r in conn.execute(select(c.tx_id).where(c.tx_id.is_not(None)))}
     charges = db.rows(conn.execute(
         select(c.id, c.order_id, c.date, c.amount, c.not_tx, o.retailer).join(o, o.id == c.order_id)
-        .where(c.tx_id.is_(None)).order_by(c.date, c.id)))
+        .where(c.tx_id.is_(None), o.retailer.in_(RETAILERS)).order_by(c.date, c.id)))   # an emailed receipt's never re-pairs
     options: dict[str, list[tuple[int, str]]] = {}   # charge -> [(score, tx id)], best first
     wanted: dict[str, set[str]] = {}                  # tx id -> the orders whose charges could be it
     for ch in charges:
@@ -75,10 +75,14 @@ def match(conn) -> int:
 
 
 def unlink(conn, charge_id: str) -> None:
-    """This charge isn't that transaction: undo what Runway did to it and don't pair them again."""
+    """This charge isn't that transaction: undo what Runway did to it and don't pair them again. For an emailed
+    receipt's charge that also finishes the transaction's lookup, so its mailbox isn't searched for it again."""
     ch = conn.execute(select(RetailCharge).where(RetailCharge.id == charge_id)).fetchone()
     if not ch or not ch["tx_id"]:
         return
+    if conn.execute(select(RetailOrder.retailer).where(RetailOrder.id == ch["order_id"])).scalar() == RECEIPT:
+        db.upsert(conn, ReceiptLookup, {"tx_id": ch["tx_id"], "tries": 0, "outcome": "not_this"}, key=["tx_id"],
+                  update=["outcome"])
     applied = json.loads(ch["applied"]) if ch["applied"] else None
     tx = conn.execute(select(Transaction).where(Transaction.id == ch["tx_id"])).fetchone()
     if tx and applied:
@@ -174,8 +178,7 @@ def unmatched_count(conn, retailer: str | None = None) -> int:
     q = (select(func.count()).select_from(c).join(o, o.id == c.order_id)
          .where(c.tx_id.is_(None), c.amount < 0, c.date >= cutoff,
                 c.date <= (date.today() - timedelta(days=MATCH_AFTER)).isoformat()))
-    if retailer:
-        q = q.where(o.retailer == retailer)
+    q = q.where(o.retailer == retailer) if retailer else q.where(o.retailer.in_(RETAILERS))
     return conn.execute(q).scalar()
 
 
@@ -193,7 +196,8 @@ def candidates(conn, charge_id: str) -> list[dict]:
         .join(Account, Account.id == t.account_id)
         .where(t.posted.between((d - timedelta(days=10)).isoformat(), (d + timedelta(days=30)).isoformat()), t.amount < 0)
         .order_by(t.posted)))
-    rx = MERCHANT[ch["retailer"]]
-    rows = [r for r in rows if same_amount(r["amount"], ch["amount"]) or rx.search(f"{r['payee'] or ''} {r['description'] or ''}")]
+    rx = MERCHANT.get(ch["retailer"])   # an emailed receipt has no store's name to look for: the same amount only
+    rows = [r for r in rows if same_amount(r["amount"], ch["amount"])
+            or (rx and rx.search(f"{r['payee'] or ''} {r['description'] or ''}"))]
     rows.sort(key=lambda r: (not same_amount(r["amount"], ch["amount"]), abs((date.fromisoformat(r["posted"]) - d).days)))
     return rows[:25]

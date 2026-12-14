@@ -464,6 +464,13 @@ def search(token: str, query: str) -> list[str]:
     return ids[:MAX_FOUND]
 
 
+def newest(token: str, query: str, limit: int) -> list[str]:
+    """The ids of the newest `limit` messages a search finds (Gmail lists the newest first): one request."""
+    found = _retrying(functools.partial(_api, "/messages", token, {"q": query, "maxResults": str(limit)}))
+    listed = found.get("messages")
+    return [str(m["id"]) for m in listed or [] if isinstance(m, dict) and m.get("id")][:limit]
+
+
 def fetch(token: str, message_id: str) -> dict[str, Any]:
     """One message, whole (format=raw: the email as it was sent, base64url-encoded in "raw")."""
     quoted = urllib.parse.quote(message_id, safe="")

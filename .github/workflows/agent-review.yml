@@ -117,6 +117,7 @@ jobs:
         runway/domain/churn_found.py
         runway/domain/merchants.py
         runway/domain/retail/items.py
+        runway/domain/receipts.py
         runway/providers/banks.py
         runway/providers/carta.py
         runway/providers/carta_web.py
