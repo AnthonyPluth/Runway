@@ -56,3 +56,11 @@ export const sideways = (el: Element, onMove: (clientX: number) => void) => touc
 
 /** A Svelte action: a touch shows the readout where it lands, and dragging sideways moves it. */
 export const scrub = (el: Element, onMove: (clientX: number) => void) => touchDrag(el, onMove, true);
+
+/** The point a pointer at `clientX` is nearest, for a chart whose `count` points are spread evenly across `width` pixels
+ * from `left`; clamped to the first and last point, so a pointer past either end reads that end. */
+export function nearestIndex(clientX: number, left: number, width: number, count: number): number {
+  if (count <= 1 || width <= 0) return 0;
+  const f = Math.min(1, Math.max(0, (clientX - left) / width));
+  return Math.round(f * (count - 1));
+}

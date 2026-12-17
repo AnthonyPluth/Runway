@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { niceTicks, scrub, sideways, xScale, yScale } from "./chart";
+import { nearestIndex, niceTicks, scrub, sideways, xScale, yScale } from "./chart";
 
 describe("niceTicks", () => {
   it("steps by round numbers covering the range", () => {
@@ -121,5 +121,20 @@ describe("scrub and sideways", () => {
     fire(el, "touchmove", touch(40, 12));
     expect(moves).toEqual([30]);
     expect(later).toEqual([40]);
+  });
+});
+
+describe("nearestIndex", () => {
+  it("picks the point under the pointer", () => {
+    expect(nearestIndex(150, 100, 200, 5)).toBe(1);
+    expect(nearestIndex(200, 100, 200, 5)).toBe(2);
+  });
+  it("clamps to the ends", () => {
+    expect(nearestIndex(0, 100, 200, 5)).toBe(0);
+    expect(nearestIndex(999, 100, 200, 5)).toBe(4);
+  });
+  it("copes with one point or no width", () => {
+    expect(nearestIndex(150, 100, 200, 1)).toBe(0);
+    expect(nearestIndex(150, 100, 0, 5)).toBe(0);
   });
 });
