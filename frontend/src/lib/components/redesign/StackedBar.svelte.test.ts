@@ -16,7 +16,7 @@ describe("StackedBar", () => {
     expect(bar).toHaveAccessibleName("Assets against liabilities: Assets 62%, Liabilities 38%");
     const spans = bar.querySelectorAll("span");
     expect(spans).toHaveLength(2);
-    expect((spans[0] as HTMLElement).style.flex).toContain("520253");
+    expect((spans[0] as HTMLElement).style.flex).toContain("0.620");
   });
   it("leaves out empty segments and lists the rest under the bar", () => {
     render(StackedBar, {
@@ -29,5 +29,11 @@ describe("StackedBar", () => {
   it("draws an empty bar for nothing", () => {
     render(StackedBar, { segments: [], label: "Allocation" });
     expect(screen.getByRole("img").querySelectorAll("span")).toHaveLength(0);
+  });
+  it("fills the whole bar when the values are fractions that sum below 1", () => {
+    render(StackedBar, { label: "Allocation", segments: [{ label: "A", value: 0.47, color: "#6e9bff" }, { label: "B", value: 0.15, color: "#8fb2ff" }] });
+    const grows = [...screen.getByRole("img").querySelectorAll("span")].map((s) => parseFloat((s as HTMLElement).style.flex));
+    expect(grows.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5);
+    expect(grows[0]).toBeCloseTo(0.758, 3);
   });
 });
