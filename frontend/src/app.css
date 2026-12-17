@@ -68,6 +68,15 @@
   --sidebar-accent: #1d2025;
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: rgb(255 255 255 / 7%);
+  /* The redesign's additions (the signed-off mock; the attention amber is --warning, #ffb23e, as it was). */
+  --card-2: #1d2025;   /* a second surface on a card: a chip, an icon tile, the pressed segment */
+  --ink: #f2f3f5;   /* text, three levels: the main text, secondary lines, the faintest labels */
+  --ink-2: #b4b9c2;
+  --ink-3: #8e949e;
+  --link: #8fb2ff;   /* "See all ›", an inline link, the focus ring on the redesign's controls */
+  --positive: #4fd18b;   /* an amount that comes in */
+  --income: #5b8cff;   /* cash flow: money in and money out */
+  --spending: #d9773a;
 }
 
 @theme inline {
@@ -99,6 +108,14 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-card-2: var(--card-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-link: var(--link);
+  --color-positive: var(--positive);
+  --color-income: var(--income);
+  --color-spending: var(--spending);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
