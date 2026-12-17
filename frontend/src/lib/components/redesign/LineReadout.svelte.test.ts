@@ -36,4 +36,15 @@ describe("LineReadout", () => {
     render(LineReadout, { values: [], label: "Net worth" });
     expect(screen.getByRole("img")).toHaveAccessibleName("Net worth");
   });
+  it("drops the readout when the series shrinks under an active pointer", async () => {
+    const { container, rerender } = render(LineReadout, { values, label: "Net worth" });
+    const el = box(container as HTMLElement, 390);
+    await fireEvent.pointerMove(el, { clientX: 999 });
+    expect(container.querySelector("[data-readout]")).not.toBeNull();
+    await rerender({ values: [510000, 512400], label: "Net worth" });
+    expect(screen.queryByText("$NaN")).toBeNull();
+    expect(container.querySelector("[data-readout]")).toBeNull();
+    await rerender({ values: [], label: "Net worth" });
+    expect(container.querySelector("[data-crosshair]")).toBeNull();
+  });
 });

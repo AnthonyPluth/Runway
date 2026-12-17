@@ -23,7 +23,9 @@
     const r = box.getBoundingClientRect();
     at = nearestIndex(clientX, r.left, r.width, values.length);
   }
-  const leftPct = $derived(at === null ? 0 : (at / Math.max(1, values.length - 1)) * 100);
+  // `at` can outlive a shorter series: only a live index reads out.
+  const idx = $derived(at !== null && at < values.length ? at : null);
+  const leftPct = $derived(idx === null ? 0 : (idx / Math.max(1, values.length - 1)) * 100);
   const gid = `lr-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
@@ -36,10 +38,10 @@
       <path d={`${line}V${height}H0Z`} fill={`url(#${gid})`} />
       <path d={line} fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
     {/if}
-    {#if at !== null}<line x1={x(at)} x2={x(at)} y1="0" y2={height} stroke="rgb(255 255 255 / 35%)" vector-effect="non-scaling-stroke" data-crosshair />{/if}
+    {#if idx !== null}<line x1={x(idx)} x2={x(idx)} y1="0" y2={height} stroke="rgb(255 255 255 / 35%)" vector-effect="non-scaling-stroke" data-crosshair />{/if}
   </svg>
-  {#if at !== null}
+  {#if idx !== null}
     <span class="pointer-events-none absolute -top-1.5 z-10 -translate-x-1/2 rounded-lg bg-popover px-2 py-1 text-xs leading-4 whitespace-nowrap text-ink"
-      style:left={`clamp(2.5rem, ${leftPct}%, calc(100% - 2.5rem))`} data-readout>{format(values[at])}</span>
+      style:left={`clamp(2.5rem, ${leftPct}%, calc(100% - 2.5rem))`} data-readout>{format(values[idx])}</span>
   {/if}
 </div>
