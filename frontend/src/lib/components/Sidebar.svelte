@@ -80,8 +80,9 @@
 {/snippet}
 
 <!-- On a phone (see lib/phone.svelte.ts), MobileNav (a tab bar at the bottom) takes the sidebar's place. From 768 to 1023 px this is
-     a 72px rail; from 1024 px up the full sidebar. -->
-<aside class="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-0.5 border-r border-border bg-sidebar px-2.5 py-4 desktop:flex rail:w-[72px] rail:items-center rail:px-2">
+     a 72px rail; from 1024 px up the full sidebar. The rail sits above the page and its top bar (z-30), so a link's tooltip isn't
+     hidden behind them. -->
+<aside class="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-0.5 border-r border-border bg-sidebar px-2.5 py-4 desktop:flex rail:z-40 rail:w-[72px] rail:items-center rail:px-2">
   <a href="#dashboard" title={s?.version ? `Runway ${s.version}` : undefined}
     class="group/nav relative mb-1 flex items-center gap-2.5 rounded-md px-2.5 pt-1.5 pb-[18px] text-base font-semibold text-ink focus-visible:ring-2 focus-visible:ring-link focus-visible:outline-none rail:mb-3 rail:size-11 rail:justify-center rail:p-0">
     <img src="/logo.svg" alt="" width="26" height="26" /><span class="rail:hidden">Runway</span><span class={cn(tip, "wide:hidden")}>Runway</span>
