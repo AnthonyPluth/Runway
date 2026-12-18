@@ -92,14 +92,15 @@ def _accounts(conn) -> list[dict]:
     return rows
 
 
-def _visible_ids(conn) -> list[str]:
-    return [a["id"] for a in _accounts(conn) if not a["hidden"]]
+def _visible_ids(conn, accts: list[dict] | None = None) -> list[str]:
+    """The ids of the accounts that aren't hidden; `accts` is _accounts(conn) when the caller already has it."""
+    return [a["id"] for a in (_accounts(conn) if accts is None else accts) if not a["hidden"]]
 
 
 # ------------------------------------------------------------------------------------------------ holdings
 
-def holdings(conn) -> list[dict]:
-    ids = _visible_ids(conn)
+def holdings(conn, accts: list[dict] | None = None) -> list[dict]:
+    ids = _visible_ids(conn, accts)
     if not ids:
         return []
     s = Security
@@ -113,7 +114,8 @@ def holdings(conn) -> list[dict]:
     for r in rows:
         _add_lot(by_sec, r, manual)
     total = sum(h["value"] for h in by_sec.values()) or 1.0
-    out = [_finish_holding(conn, h, total) for h in by_sec.values()]
+    closes = _last_two_closes(conn, {h["ticker"] for h in by_sec.values() if _has_day_change(h)})
+    out = [_finish_holding(h, total, closes) for h in by_sec.values()]
     out.sort(key=lambda h: -h["value"])
     logos = merchants.holding_logos(conn, out)   # where Runway serves a holding's logo, once it has fetched one
     for h in out:
@@ -161,7 +163,7 @@ def _add_lot(by_sec: dict[str, dict], r: dict, manual: dict) -> None:
         h["accounts"].append(r["account_name"])
 
 
-def _finish_holding(conn, h: dict, total: float) -> dict:
+def _finish_holding(h: dict, total: float, closes: dict[str, list]) -> dict:
     """A fund's row for the page: its price, share of the portfolio, gain and day's change, floats rounded."""
     h["price"] = h["value"] / h["quantity"] if h["quantity"] else h["price"]
     h["allocation"] = h["value"] / total
@@ -170,22 +172,38 @@ def _finish_holding(conn, h: dict, total: float) -> dict:
         h["gain_pct"] = h["gain"] / h["cost_basis"]
     else:
         h["gain"] = h["gain_pct"] = None
-    h["day_change"] = _day_change(conn, h)
+    h["day_change"] = _day_change(h, closes)
     prev = h["value"] - h["day_change"] if h["day_change"] is not None else None
     h["day_change_pct"] = h["day_change"] / prev if prev else None
     return {k: (round(v, 6) if isinstance(v, float) else v) for k, v in h.items()}
 
 
-def _day_change(conn, h: dict) -> float | None:
-    if h["is_cash"] or not prices.usable_ticker(h["ticker"]):
-        return None
-    rows = conn.execute(select(Price.close).where(Price.ticker == h["ticker"]).order_by(Price.date.desc()).limit(2)).fetchall()
-    if len(rows) < 2 or not rows[1]["close"]:
-        return None
-    return round(h["quantity"] * (rows[0]["close"] - rows[1]["close"]), 2)
+def _has_day_change(h: dict) -> bool:
+    return not h["is_cash"] and prices.usable_ticker(h["ticker"])
 
 
-def allocation(conn, hold: list[dict]) -> dict:
+def _last_two_closes(conn, tickers: set[str]) -> dict[str, list]:
+    """Each ticker's two latest closes, newest first (fewer when fewer are kept), in one query."""
+    if not tickers:
+        return {}
+    newest = func.row_number().over(partition_by=Price.ticker, order_by=Price.date.desc()).label("n")
+    ranked = select(Price.ticker, Price.close, newest).where(Price.ticker.in_(sorted(tickers))).subquery()
+    out: dict[str, list] = defaultdict(list)
+    for r in conn.execute(select(ranked.c.ticker, ranked.c.close).where(ranked.c.n <= 2).order_by(ranked.c.ticker, ranked.c.n)):
+        out[r["ticker"]].append(r["close"])
+    return out
+
+
+def _day_change(h: dict, closes: dict[str, list]) -> float | None:
+    if not _has_day_change(h):
+        return None
+    rows = closes.get(h["ticker"], [])
+    if len(rows) < 2 or not rows[1]:
+        return None
+    return round(h["quantity"] * (rows[0] - rows[1]), 2)
+
+
+def allocation(conn, hold: list[dict], accts: list[dict] | None = None) -> dict:
     total = sum(h["value"] for h in hold) or 1.0
 
     def group(key) -> list[dict]:
@@ -196,11 +214,14 @@ def allocation(conn, hold: list[dict]) -> dict:
                       key=lambda x: -x["value"])
 
     by_account: dict[str, float] = defaultdict(float)
-    ids = _visible_ids(conn)
-    for a in _accounts(conn):
+    accts = _accounts(conn) if accts is None else accts
+    ids = _visible_ids(conn, accts)
+    held = dict(conn.execute(select(Holding.account_id, func.sum(Holding.value))
+                             .where(Holding.account_id.in_(ids)).group_by(Holding.account_id)).fetchall()) if ids else {}
+    for a in accts:
         if a["id"] not in ids:
             continue
-        v = conn.execute(select(func.sum(Holding.value)).where(Holding.account_id == a["id"])).fetchone()[0]
+        v = held.get(a["id"])
         by_account[f"{a['institution_name'] or ''} {a['name'] or ''}".strip()] += v if v is not None else (a["balance"] or 0)
     acct_total = sum(by_account.values()) or 1.0
     top = hold[:10]
@@ -228,8 +249,8 @@ _SF_KINDS = [  # SimpleFIN activity is just text; sort it into the same buckets 
 ]
 
 
-def _sf_activity(conn, since: str | None = None, limit: int = 500) -> list[dict]:
-    accts = [a for a in _accounts(conn) if not a["hidden"] and a.get("source") == "simplefin"]
+def _sf_activity(conn, since: str | None = None, limit: int = 500, accts: list[dict] | None = None) -> list[dict]:
+    accts = [a for a in (_accounts(conn) if accts is None else accts) if not a["hidden"] and a.get("source") == "simplefin"]
     if not accts:
         return []
     names = {a["id"][3:]: a["name"] for a in accts}
@@ -254,13 +275,14 @@ def _is_income(t: dict) -> bool:
     return (t.get("subtype") or "").lower() in INCOME_SUBTYPES and (t.get("amount") or 0) < 0
 
 
-def income(conn, today: date | None = None, months: int = 24) -> dict:
+def income(conn, today: date | None = None, months: int = 24, accts: list[dict] | None = None) -> dict:
     today = today or date.today()
     keys = month_keys(today, months)
     inc = {k: 0.0 for k in keys}
     fees = {k: 0.0 for k in keys}
-    _add_plaid_income(conn, keys[0] + "-01", inc, fees)
-    for t in _sf_activity(conn, since=keys[0] + "-01", limit=100000):
+    accts = _accounts(conn) if accts is None else accts
+    _add_plaid_income(conn, keys[0] + "-01", inc, fees, accts)
+    for t in _sf_activity(conn, since=keys[0] + "-01", limit=100000, accts=accts):
         k = t["date"][:7]
         if k in inc and t["subtype"] in ("dividend", "interest") and t["amount"] < 0:
             inc[k] += -t["amount"]
@@ -271,9 +293,10 @@ def income(conn, today: date | None = None, months: int = 24) -> dict:
             "income_12m": round(sum(inc[k] for k in last12), 2), "fees_12m": round(sum(fees[k] for k in last12), 2)}
 
 
-def _add_plaid_income(conn, since: str, inc: dict[str, float], fees: dict[str, float]) -> None:
+def _add_plaid_income(conn, since: str, inc: dict[str, float], fees: dict[str, float],
+                      accts: list[dict] | None = None) -> None:
     """Add dividends, interest and fees from Plaid activity to the monthly totals (months not listed are skipped)."""
-    ids = _visible_ids(conn)
+    ids = _visible_ids(conn, accts)
     if not ids:
         return
     for t in db.rows(conn.execute(select(InvTransaction).where(InvTransaction.account_id.in_(ids), InvTransaction.date >= since))):
@@ -318,10 +341,10 @@ class _PriceBook:
         return fallback
 
 
-def history(conn, today: date | None = None, days: int | None = HISTORY_DAYS) -> dict:
+def history(conn, today: date | None = None, days: int | None = HISTORY_DAYS, accts: list[dict] | None = None) -> dict:
     """Daily value, flows and returns. `days` caps how far back it goes; None goes back to the earliest activity or snapshot."""
     today = today or date.today()
-    accts = [a for a in _accounts(conn) if not a["hidden"]]
+    accts = [a for a in (_accounts(conn) if accts is None else accts) if not a["hidden"]]
     ids = [a["id"] for a in accts if a.get("source") != "simplefin"]
     sf_ids = [a["id"] for a in accts if a.get("source") == "simplefin"]
     if not accts:
@@ -795,10 +818,11 @@ def summary(conn, today: date | None = None, now: datetime | None = None) -> dic
     replay, plus the three biggest movers (by day change %, cash left out) and the last month's trend. `positions`
     is what live prices need to re-price the card in the browser. No investment accounts: an empty reply."""
     today = today or date.today()
-    if not _visible_ids(conn):
+    accts = _accounts(conn)
+    if not _visible_ids(conn, accts):
         return {"empty": True, "total": 0.0, "day_change": None, "day_change_pct": None, "market": "closed",
                 "movers": [], "trend": [], "positions": []}
-    hold = holdings(conn)
+    hold = holdings(conn, accts)
     total = sum(h["value"] for h in hold)
     moved = [h for h in hold if h["day_change"] is not None]
     day_change = sum(h["day_change"] for h in moved)
@@ -848,10 +872,11 @@ def holding_detail(conn, security_id: str, period: str = "1Y", today: date | Non
 
 def overview(conn, period: str = "1Y", today: date | None = None) -> dict:
     today = today or date.today()
-    hold = holdings(conn)
-    alloc = allocation(conn, hold)
-    inc = income(conn, today)
-    hist = history(conn, today, None if period == "MAX" else HISTORY_DAYS)   # All is uncapped
+    accts = _accounts(conn)   # read once and passed down: each part below would otherwise read them again
+    hold = holdings(conn, accts)
+    alloc = allocation(conn, hold, accts)
+    inc = income(conn, today, accts=accts)
+    hist = history(conn, today, None if period == "MAX" else HISTORY_DAYS, accts)   # All is uncapped
     bench = benchmark(conn, hist["dates"])
     perf = performance(hist, bench, period, today)
     periods = {p: performance(hist, bench, p, today) for p in ("1M", "3M", "YTD", "1Y", "2Y")}
@@ -872,5 +897,5 @@ def overview(conn, period: str = "1Y", today: date | None = None) -> dict:
         "history": {**hist, "benchmark": bench}, "performance": perf, "periods": periods,
         "xray": xray(conn, hold, alloc, inc, today),
         "plan": planner.overview(conn, hist["value"][-1] if hist.get("value") else 0.0, plan_figures(conn, hist, today), today),
-        "accounts": [a for a in _accounts(conn) if not a["duplicate_of"]],
+        "accounts": [a for a in accts if not a["duplicate_of"]],
     }

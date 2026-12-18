@@ -1,8 +1,9 @@
 """The forecast's card payment modes."""
 
+import re
 from datetime import date
 
-from sqlalchemy import delete, insert, update
+from sqlalchemy import delete, event, insert, update
 
 from runway.domain import forecast
 from runway.storage.models import Account, Budget, CardStatement, Category, Override, Recurring, Transaction
@@ -311,6 +312,35 @@ class PaymentModeTests(LedgerCase):
         fc = forecast.build(self.conn, TODAY, 90)
         i1 = (550 + charged / 2) * 0.02
         self.assertAlmostEqual(self.payments(fc)["2026-11-05"], self.minimum(550 + i1 + charged, i1), delta=0.01)
+
+    def test_the_payment_plans_are_read_once_however_many_cards(self):
+        def settings_reads():
+            reads = []
+
+            def listen(_conn, _cursor, statement, *_rest):
+                if re.search(r"\bFROM settings\b", statement):
+                    reads.append(statement)
+            event.listen(self.conn.sa, "before_cursor_execute", listen)
+            try:
+                forecast.build(self.conn, TODAY, 90)
+            finally:
+                event.remove(self.conn.sa, "before_cursor_execute", listen)
+            return len(reads)
+
+        def add_cards(first, last):
+            for i in range(first, last):
+                self.acct(f"cc{i}", "credit", -300.0, pay_from="chk")
+                self.stmt(f"cc{i}", 300.0, "2026-09-10", "2026-10-05", minimum=25.0)
+                self.acct(f"new{i}", "credit", -100.0, pay_from="chk")
+                self.conn.execute(insert(Recurring).values(name=f"Gym {i}", account_id=f"new{i}", amount=-40.0,
+                                                           frequency="monthly", anchor_date="2026-09-20"))
+
+        add_cards(0, 1)
+        one = settings_reads()
+        add_cards(1, 4)
+        self.assertTrue(any(e["kind"] == "card" and e.get("assumed_cycle")
+                            for e in forecast.build(self.conn, TODAY, 90)["events"]))
+        self.assertEqual(settings_reads(), one)
 
 
 class RemainingDueTests(LedgerCase):

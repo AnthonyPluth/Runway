@@ -233,7 +233,6 @@ migrations = "runway/storage/migrations/versions"
 migration-tests = "tests/test_migrations.py"
 tested-from = "0036"   # the first migration with a test of its own; the ones before it predate the rule. Never lower it.
 image-homes = ["runway/static/"]   # where an image belongs besides the screenshots (see Git and PRs in AGENTS.md)
-image-files = ["docs/src/assets/logo.png"]
 skills = ".claude/skills"
 feature-maps = ["tools/user_feature_map.py"]   # the verify-runway skill's references/feature-map.md (make user-feature-map)
 extra-checks = "tools.app_checks:CHECKS"

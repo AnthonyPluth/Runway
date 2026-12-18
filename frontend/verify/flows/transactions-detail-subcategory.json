@@ -4,8 +4,8 @@
   "steps": [
     { "goto": "#transactions" },
     { "wait_for": "button[aria-label^='Category for Green Grocer Market']" },
-    { "click": "[role=listitem] button[aria-haspopup=dialog]:has-text('Green Grocer Market')" },
-    { "wait_for": "[role=dialog] button[aria-label^='Category: ']" },
+    { "click": "[role=listitem] button[data-open]:has-text('Green Grocer Market')" },
+    { "wait_for": "[data-tx-detail] button[aria-label^='Category: ']" },
     { "screenshot": "detail" }
   ]
 }

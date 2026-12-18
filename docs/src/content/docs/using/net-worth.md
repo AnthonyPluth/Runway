@@ -1,20 +1,23 @@
 ---
-title: Net worth
-description: Everything you own minus what you owe, equity grants, and the retirement planner.
+title: Accounts
+description: Your net worth, every account and asset by type, equity grants, and the retirement planner.
 sidebar:
   order: 7
 ---
 
-Three tabs: **Summary**, **Equity** and **Retirement**.
+**Accounts** (a tab on a phone, in the sidebar on a computer; the old `#networth` link opens it) shows your net worth and everything that makes it up. Net worth's **Equity** and **Retirement** views are still reached from Investments and Plan.
 
-![Runway's Net worth page on a desktop: the total, its change, the chart and what makes it up](../../../../../screenshots/networth-desktop.png)
+![Runway's Accounts page on a desktop: net worth with its chart, assets against liabilities, and a card for each type of account](../../../../../screenshots/networth-desktop.png)
 
-## Summary
+## Net worth and your accounts
 
-- Every account plus homes, vehicles and anything else you own, minus cards and loans, recorded each day you open Runway. The change over 1M, 3M or 1Y ("+$4,210 (+2.9%) in the last month") is measured from the latest snapshot at least that old. A range shows up once there is a snapshot that old, and the choice appears only when there are two or more to pick from. Until there are two days of history, a dashed box where the chart will be says it builds up each day you open Runway. Pointing at the chart shows that day's total.
+- **Sync now**, **Add an asset** and **Connections** (your bank connections, in Settings → Accounts) are at the top.
+- **Net worth** is every account plus homes, vehicles and anything else you own, minus cards and loans, recorded each day you open Runway. The change over 1M, 3M or 1Y ("+$4,210 (2.9%) over 1 year") is measured from the latest snapshot at least that old. A range shows up once there is a snapshot that old, and the choice appears only when there are two or more to pick from. Until there are two days of history, it says the history builds up each day you open Runway. Pointing at the chart shows that day's total. Under it, **Assets** and **Liabilities**, with a bar of one against the other.
+- **A card for each type** (Cash, Investments, Equity (vested), Real estate, Vehicles, Other assets, Credit cards, Loans) with its total and its accounts and assets, the largest first. A type with nothing in it, and debts that are all $0, have no card. An account whose bank login needs you to sign in again says **Needs reconnecting**, with **Reconnect**, which opens the bank connections.
+- **Open a row** to see an account's balance and whether it counts in net worth (turn it off to leave it out; it's listed under **Not counted**, with **Count it again**), or an asset's value and its actions. **+ Add** on Real estate, Vehicles and Other assets adds one of that kind.
 - **Homes** can be valued automatically through [Realie](https://www.realie.ai) (a key under Settings → Accounts, each home looked up at most weekly) or by hand; vehicles and other assets by hand, with a yearly change if you like.
 - **Loans go down between updates:** a loan with an interest rate and monthly payment (the lender's through Plaid, or what you enter under Settings → Accounts) is paid down month by month from its last balance, so a home's equity grows even when the bank doesn't send a new balance.
-- **What makes it up** lists each kind of asset and debt in its own colour. Debts that are all $0 show as "Nothing owed".
+- If the page can't load the numbers again after a change, it keeps the earlier ones under **Couldn’t refresh**, with **Retry**.
 
 ## Equity
 

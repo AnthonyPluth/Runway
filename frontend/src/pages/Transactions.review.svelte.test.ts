@@ -31,6 +31,17 @@ describe("Transactions page", () => {
       expect(api).not.toHaveBeenCalledWith(expect.stringContaining("/api/overview"));
     });
 
+    it("is the To review pill, and the other pills go back to the list with the same search and account", async () => {
+      txFilters.review.q = "al"; txFilters.review.account = "a1";
+      serve(rows(), 2);
+      render(Transactions, { page: "review" });
+      await screen.findByText("Alpha");
+      const pills = within(screen.getByRole("group", { name: "Show" }));
+      expect(pills.getByRole("button", { name: "To review · 3" })).toHaveAttribute("aria-pressed", "true");
+      await userEvent.click(pills.getByRole("button", { name: /^Uncategorized/ }));
+      expect(location.hash).toBe("#transactions?q=al&account=a1&category=__none__");
+    });
+
     it("removes a transaction from the list once it's categorized, counting down", async () => {
       serve(rows(), 2, (path, o) => (path.endsWith("/category") && o?.method === "POST" ? { also_updated: 0, offer_rule: null } : undefined));
       render(Transactions, { page: "review" });

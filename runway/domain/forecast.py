@@ -410,8 +410,9 @@ def interest(plan: dict, carried: float, charges: float = 0.0) -> float:
     return (carried + max(0.0, charges) / 2) * plan["apr"] / 100 / 12
 
 
-def card_cycle(conn, card: dict, today: date, bank: dict) -> dict:
-    """Where a card stands in its billing cycle today, from its latest statement at the bank (see bank_statement).
+def card_cycle(conn, card: dict, today: date, bank: dict, plan: dict | None = None) -> dict:
+    """Where a card stands in its billing cycle today, from its latest statement at the bank (see bank_statement), paid
+    as its payment plan (`plan`, read when not given: payment_plan) says.
 
     What's left to pay on the statement (`remaining`) is the statement less what's come off it since it closed: the
     payments (money in that's a transfer, pending ones too, and any still in transit from the paying account) and the
@@ -454,7 +455,8 @@ def card_cycle(conn, card: dict, today: date, bank: dict) -> dict:
     due = parse_day(bank["next_due_date"]) if bank["next_due_date"] and parse_day(bank["next_due_date"]) > last_close \
         else next_after(last_close, bank["due_day"])
     remaining = max(0.0, statement - paid - credits)
-    plan = payment_plan(conn, card["id"], bank.get("purchase_apr"))
+    if plan is None:
+        plan = payment_plan(conn, card["id"], bank.get("purchase_apr"))
     payment = min(remaining, max(0.0, statement_payment(plan, statement, bank["minimum_payment"]) - paid))
     return {
         "last_close": last_close.isoformat(),
@@ -1042,6 +1044,8 @@ def card_payments(conn, cards: list[dict], banks: dict[str, dict | None], on_car
     out: dict = {"card_status": [], "events": [], "warnings": [], "old_keys": {}, "no_statement": {}, "unlinked": [],
                  "without_payer": [], "stale_cards": set()}
     warnings, old_keys = out["warnings"], out["old_keys"]
+    stated = {c["id"]: bank for c in cards if (bank := banks[c["id"]])}
+    plans = payment_plans(conn, list(stated), {cid: bank.get("purchase_apr") for cid, bank in stated.items()})
     for card in cards:
         label = db.account_label(card)
         bank, on_card = banks[card["id"]], on_cards[card["id"]]
@@ -1050,7 +1054,7 @@ def card_payments(conn, cards: list[dict], banks: dict[str, dict | None], on_car
             out["unlinked"].append({"id": card["id"], "name": label, "owed_now": round(max(0.0, owed(card)), 2),
                                     "linked": bool(card.get("plaid_account_id"))})
             continue
-        info = card_cycle(conn, card, today, bank)
+        info = card_cycle(conn, card, today, bank, plans[card["id"]])
         info.update({"id": card["id"], "name": label, "owed_now": round(max(0.0, owed(card)), 2)})
         info["annual_fees"] = [{"date": f["_on"], "amount": f["amount"], "category": f["category"]} for f in on_card]
         due = parse_day(info["due_date"])
@@ -1139,13 +1143,13 @@ def assumed_cycle_payments(conn, no_statement: dict[str, list[dict]], *, by_id: 
     out = []
     charged_cards = {e["account_id"] for e in events if e["kind"] == "recurring" and e["amount"] < 0} \
         | {cid for cid, on_card in no_statement.items() if on_card}
-    for cid in sorted(no_statement.keys() & (spend.keys() | charged_cards)):
+    paid = [cid for cid in sorted(no_statement.keys() & (spend.keys() | charged_cards)) if by_id[cid]["pay_from"] in cash_ids]
+    plans = payment_plans(conn, paid)
+    for cid in paid:
         card = by_id[cid]
-        if card["pay_from"] not in cash_ids:
-            continue
         payer = by_id[card["pay_from"]]
         cycles = simulate_statements(
-            month_end_cycles(today, end), card_id=cid, start=today, owing=owed(card), plan=payment_plan(conn, cid),
+            month_end_cycles(today, end), card_id=cid, start=today, owing=owed(card), plan=plans[cid],
             today=today, budgets=spend.get(cid, {}),
             charges=[e for e in events if e["account_id"] == cid and e["kind"] == "recurring"], fees=no_statement[cid],
             covers=covers[cid], spent_on=spend_of.get(cid, {}), owed_now=True)
