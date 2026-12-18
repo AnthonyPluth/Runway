@@ -7,7 +7,7 @@ from unittest import mock
 
 from sqlalchemy import delete, func, insert, select, update
 
-from runway.domain import categories, demo, forecast, recurring, splits
+from runway.domain import categories, demo, forecast, owners, recurring, splits
 from runway.storage import db
 from runway.storage import settings_keys as sk
 from runway.server import sync
@@ -180,7 +180,7 @@ class HandlerTests(DbCase):
         self.c.execute(update(Account).where(Account.id == "demo-card").values(owner="Adam"))
         self.c.execute(update(Account).where(Account.id == "demo-savings").values(owner="Pat"))
         self.c.execute(update(Account).where(Account.id == "demo-checking").values(owner=""))
-        self.assertEqual(state.owner_choices(self.c), ["Adam", "Zoe", "Pat"])
+        self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Pat"])
 
     def test_setup_steps(self):
         self.c.execute(delete(Recurring))
