@@ -45,12 +45,14 @@ export const attention = $state({
 });
 let seenVersion = -1;
 let seq = 0;
+// Bumped by each put-away or bring-back that saves, so a load that started before one doesn't put the old list back.
+let edits = 0;
 
 /** Load what needs attention, once for each version of the data (`force`: again now, Try again). */
 export function loadAttention(force = false): void {
   if (!app.state || (!force && seenVersion === app.version)) return;
   seenVersion = app.version;
-  const n = ++seq, days = overviewMemory.horizon ?? app.state.horizon_days ?? 90;
+  const n = ++seq, e = edits, days = overviewMemory.horizon ?? app.state.horizon_days ?? 90;
   if (!attention.fc) attention.error = null;   // a forecast on screen stays marked out of date until a fresh one arrives
   attention.loading = true;
   api<Overview>(`/api/overview?days=${days}`, { keep: true }).then(
@@ -59,7 +61,8 @@ export function loadAttention(force = false): void {
       attention.loading = false;
       // Only a forecast: anything else (a reply cut short) would take the header down with it, so it counts as a failure.
       if (!Array.isArray(fc?.accounts)) { attention.error = new Error("Runway sent back something unexpected."); return; }
-      attention.fc = fc; attention.dismissed = fc.dismissed_warnings ?? []; attention.error = null;
+      attention.fc = fc; attention.error = null;
+      if (e === edits) attention.dismissed = fc.dismissed_warnings ?? [];
     },
     (e: Error) => { if (n !== seq) return; attention.loading = false; attention.error = e; });
 }
@@ -108,7 +111,7 @@ export async function putAway(key: string): Promise<void> {
     const next = all.slice(-DISMISSED_MAX);
     await remember(next);
     evicted = all.slice(0, all.length - next.length);
-    attention.dismissed = next;
+    attention.dismissed = next; edits++;
   }));
   if (saved) undoable("Alert dismissed", () => bringBack(key, evicted));
 }
@@ -118,6 +121,6 @@ export function bringBack(key: string, evicted: string[] = []): Promise<void> {
   return serial(async () => {
     const next = [...evicted, ...attention.dismissed.filter((m) => m !== key)];
     await remember(next);
-    attention.dismissed = next;
+    attention.dismissed = next; edits++;
   });
 }

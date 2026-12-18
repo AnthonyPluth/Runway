@@ -13,7 +13,7 @@ import type { AppState, Overview } from "$lib/types";
 import AttentionButton from "./AttentionButton.svelte";
 import PhoneHeader from "./PhoneHeader.svelte";
 import ShellSheets from "./ShellSheets.svelte";
-import { currentCount, resetAttention, shell, useForecast } from "./shell.svelte";
+import { attention, currentCount, putAway, resetAttention, shell, useForecast } from "./shell.svelte";
 import TopBar from "./TopBar.svelte";
 
 const TODAY = "2026-06-17";
@@ -208,6 +208,24 @@ describe("when loading what needs attention again fails", () => {
     reply = () => ({}) as never;
     app.version++;
     expect(await screen.findByRole("button", { name: /out of date$/ })).toHaveAttribute("data-stale");
+  });
+});
+
+describe("a row put away while what needs attention is loading again", () => {
+  it("stays put away when the load, which started before it, answers", async () => {
+    render(TopBar);
+    await screen.findByRole("button", { name: "2 need you" });
+    let answer!: (o: Overview) => void;
+    reply = () => new Promise<Overview>((r) => { answer = r; }) as never;
+    app.version++;
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    await putAway(VISA);
+    expect(await screen.findByRole("button", { name: "1 needs you" })).toBeInTheDocument();
+    answer(TWO());   // read before the put-away saved
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attention.dismissed).toEqual([VISA]);
+    expect(currentCount()).toBe(1);
+    expect(attention.loading).toBe(false);
   });
 });
 
