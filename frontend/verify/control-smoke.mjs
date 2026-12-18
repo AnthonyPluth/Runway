@@ -82,7 +82,7 @@ r = control("start");
 expect(r.code === 1 && r.json?.error?.code === "already_running", "a second start is refused, and says what to do");
 
 r = control("info");
-expect(r.json?.ok && r.json.viewport.width === 440 && r.json.route === "/#overview", "info: the phone width, on Overview");
+expect(r.json?.ok && r.json.viewport.width === 440 && r.json.route === "/#dashboard", "info: the phone width, on the Dashboard (the old #overview route is redirected to it)");
 
 r = control("snapshot", "--text");
 expect(r.code === 0 && r.out.includes('heading "Overview" [level=1]'), "snapshot: the accessibility tree, with the page's heading");
