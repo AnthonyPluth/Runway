@@ -172,7 +172,7 @@ class HandlerTests(DbCase):
         self.assertIsNone(state.with_offset(None))
         self.assertEqual(state.with_offset("garbled"), "garbled")
 
-    def test_owner_names(self):
+    def test_owner_choices(self):
         self.c.execute(insert(User), [{"sub": "a", "first_name": "Zoe", "last_seen": 2},
                                       {"sub": "b", "first_name": "Adam", "last_seen": 1},
                                       {"sub": "c", "first_name": None, "last_seen": 0},
