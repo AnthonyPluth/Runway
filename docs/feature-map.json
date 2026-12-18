@@ -171,6 +171,7 @@
       "path": "/api/overview",
       "handler": "runway/server/api/state.py:api_overview",
       "web": [
+        "frontend/src/lib/components/shell/shell.svelte.ts",
         "frontend/src/lib/prefetch.ts",
         "frontend/src/pages/Transactions.svelte"
       ],
@@ -1764,12 +1765,11 @@
       "path": "/api/settings",
       "handler": "runway/server/api/state.py:api_settings",
       "web": [
-        "frontend/src/lib/components/overview/AttentionPage.svelte",
         "frontend/src/lib/components/overview/ForecastSettings.svelte",
         "frontend/src/lib/components/overview/setupDismiss.ts",
         "frontend/src/lib/components/settings/AccountRow.svelte",
         "frontend/src/lib/components/settings/AiCard.svelte",
-        "frontend/src/pages/Overview.svelte"
+        "frontend/src/lib/components/shell/shell.svelte.ts"
       ],
       "tests": [
         "tests/test_api_handlers.py",

@@ -3,14 +3,17 @@
   import { app, boot, route, whenBooted } from "$lib/app.svelte";
   import MobileNav from "$lib/components/MobileNav.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
+  import PhoneHeader from "$lib/components/shell/PhoneHeader.svelte";
+  import ShellSheets from "$lib/components/shell/ShellSheets.svelte";
+  import TopBar from "$lib/components/shell/TopBar.svelte";
   import { Button } from "$lib/components/ui/button";
   import * as Alert from "$lib/components/ui/alert";
   import * as Card from "$lib/components/ui/card";
   import { Toaster } from "$lib/components/ui/sonner";
   import type { Component } from "svelte";
 
-  // Every page in pages/ is picked up here by name: pages/NetWorth.svelte is #networth. A page gets the route it
-  // was opened at (`page`, e.g. "review" for Transactions) and the part after the slash (`sub`). Each page's code
+  // Every page in pages/ is picked up here by name: pages/Budget.svelte is #budget. A page gets the route it was opened
+  // at (`page`, e.g. "review" for Transactions' To review tab) and the part after the slash (`sub`). Each page's code
   // loads the first time you open it, so the app starts quickly; once loaded it's kept.
   type Page = Component<{ page: string; sub: string }>;
   const modules = import.meta.glob<{ default: Page }>("./pages/*.svelte");
@@ -18,14 +21,24 @@
   for (const [file, load] of Object.entries(modules)) {
     LOADERS[file.slice("./pages/".length, -".svelte".length).toLowerCase()] = load;
   }
-  // Routes that open another page: Review is a tab of Transactions, and #setup is Settings. (The old #budget/recurring is
-  // resolved to its new route in lib/app.svelte.ts.)
-  const ALIASES: Record<string, string> = { review: "transactions", setup: "settings" };
-  // Anything else (an old bookmark, a typo) opens Overview.
+  // Routes that open another page: To review is a tab of Transactions, and #setup is Settings. The redesign's routes open
+  // today's pages until each gets its own (Dashboard is Overview, Accounts Net worth, Cash Flow Reports, Cards & rewards
+  // Churning, Plan Net worth's Retirement, Investments' Equity Net worth's Equity). The old routes (#overview, #networth,
+  // ...) are redirected to these in lib/app.svelte.ts.
+  const ALIASES: Record<string, string> = {
+    review: "transactions", setup: "settings", dashboard: "overview", accounts: "networth", cashflow: "reports", cards: "churning", plan: "networth",
+  };
+  /** The page file and the `sub` it's given for a route. */
+  function pageFor(page: string, sub: string): [name: string, sub: string] {
+    if (page === "plan") return ["networth", "retirement"];
+    if (page === "investments" && sub.split("/")[0] === "equity") return ["networth", "equity"];
+    const name = ALIASES[page] ?? page;
+    return LOADERS[name] ? [name, sub] : ["overview", ""];   // anything else (a typo) opens the Dashboard
+  }
   const loaded: Record<string, Page> = $state({});
   let loadError = $state("");
-  const nameFor = (p: string) => (LOADERS[ALIASES[p] ?? p] ? ALIASES[p] ?? p : "overview");
-  const current = $derived(nameFor(route.page));
+  const target = $derived(pageFor(route.page, route.sub));
+  const current = $derived(target[0]);
   $effect(() => {
     const name = current;
     if (loaded[name]) return;
@@ -44,8 +57,11 @@
 
 <div class="flex min-h-dvh flex-col desktop:flex-row">
   <Sidebar />
+  <div class="flex min-w-0 flex-1 flex-col">
+  <TopBar />
   <main class="min-w-0 flex-1 p-4 pt-[var(--page-top)] pb-[calc(var(--tabbar-h)+2rem)] desktop:p-6 wide:p-8">
     <div class="mx-auto max-w-7xl">
+      <PhoneHeader />
       {#if app.sessionExpired}
         <!-- Above the page, which stays drawn underneath, so an open edit isn't lost; signing in is up to you. -->
         <Alert.Root class="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] z-30 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
@@ -67,10 +83,10 @@
           <Card.Content><Button variant="outline" onclick={() => location.reload()}>Try again</Button></Card.Content>
         </Card.Root>
       {:else if app.state && loaded[current]}
-        <!-- Churning's tabs (cards, benefits, bank bonuses) are one page's views of the same data, so they aren't redrawn. -->
-        {#key `${route.page}/${route.page === "churning" ? "" : route.sub}/${app.version}`}
+        <!-- Cards & rewards' tabs (cards, benefits, bank bonuses) are one page's views of the same data, so they aren't redrawn. -->
+        {#key `${route.page}/${route.page === "cards" ? "" : route.sub}/${app.version}`}
           {@const Page = loaded[current]}
-          <Page page={route.page} sub={route.sub} />
+          <Page page={route.page} sub={target[1]} />
         {/key}
       {:else}
         <div class="space-y-4" aria-busy="true" aria-label="Loading">
@@ -81,6 +97,8 @@
       {/if}
     </div>
   </main>
+  </div>
 </div>
 <MobileNav />
+<ShellSheets />
 <Toaster />

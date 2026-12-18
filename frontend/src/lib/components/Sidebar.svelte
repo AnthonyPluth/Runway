@@ -1,14 +1,12 @@
 <script lang="ts">
   import { app, route } from "$lib/app.svelte";
-  import { MAIN_NAV, MONEY_NAV, currentPage, signOut, signedInUser, syncDot, syncStatus, type NavGroup, type NavItem } from "$lib/nav.svelte";
+  import { MAIN_NAV, TOOLS_NAV, currentPage, signOut, signedInUser, syncDot, syncStatus, type NavGroup, type NavItem } from "$lib/nav.svelte";
   import { tablet } from "$lib/rail.svelte";
   import SyncButton from "$lib/components/SyncButton.svelte";
-  import { Badge } from "$lib/components/ui/badge";
   import * as Sheet from "$lib/components/ui/sheet";
   import { cn } from "$lib/utils";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Menu from "@lucide/svelte/icons/menu";
-  import Settings from "@lucide/svelte/icons/settings";
 
   const current = $derived(currentPage());
   const s = $derived(app.state);
@@ -28,19 +26,20 @@
 </script>
 
 {#snippet link(item: NavItem, badge?: number)}
-  <a href={`#${item.page}`} aria-current={current === item.page ? "page" : undefined}
-    class={cn("group/nav relative flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-      "rail:size-11 rail:justify-center rail:px-0",
-      current === item.page && "bg-sidebar-accent font-medium text-sidebar-accent-foreground rail:before:absolute rail:before:-left-2 rail:before:h-5 rail:before:w-1 rail:before:rounded-r-full rail:before:bg-primary")}>
-    <item.icon class="size-4 rail:size-5" aria-hidden="true" />
+  {@const here = current === item.page}
+  <a href={`#${item.page}`} aria-current={here ? "page" : undefined}
+    class={cn("group/nav relative flex min-h-10 shrink-0 items-center gap-3 rounded-[10px] px-2.5 text-sm font-medium text-ink-2 transition-colors hover:bg-card-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-link focus-visible:outline-none",
+      "rail:size-11 rail:min-h-0 rail:justify-center rail:px-0",
+      here && "bg-card-2 text-ink rail:before:absolute rail:before:-left-2 rail:before:h-5 rail:before:w-1 rail:before:rounded-r-full rail:before:bg-link")}>
+    <item.icon class={cn("size-[18px] rail:size-5", here && "text-link")} aria-hidden="true" />
     <span class={tip}>{item.label}</span>
-    {#if badge}<Badge class="ml-auto tabular-nums rail:absolute rail:top-0 rail:right-0 rail:ml-0 rail:h-4 rail:min-w-4 rail:px-1 rail:text-[10px] rail:leading-4">{badge}</Badge>{/if}
+    {#if badge}<span class="ml-auto text-xs text-ink-3 tabular-nums rail:absolute rail:top-0 rail:right-0 rail:ml-0 rail:h-4 rail:min-w-4 rail:rounded-full rail:bg-primary rail:px-1 rail:text-center rail:text-[10px] rail:leading-4 rail:font-semibold rail:text-primary-foreground">{badge}<span class="sr-only">{" to review"}</span></span>{/if}
   </a>
 {/snippet}
 
 <!-- A group's small muted label. The rail has no room for it (its divider still marks the split), but the Menu sheet does. -->
 {#snippet groupLabel(g: NavGroup, inRail: boolean)}
-  <p class={cn("px-2 pb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground", !inRail && "rail:hidden")}>{g.label}</p>
+  <p class={cn("px-2.5 pt-4 pb-1.5 text-xs text-ink-3", !inRail && "rail:hidden")}>{g.label}</p>
 {/snippet}
 
 <!-- A page in the Menu sheet, with its full label. -->
@@ -49,7 +48,7 @@
     class={cn("flex h-10 items-center gap-2.5 rounded-md px-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", current === item.page && "bg-accent font-medium")}>
     <item.icon class="size-4" aria-hidden="true" />
     <span>{item.label}</span>
-    {#if badge}<Badge class="ml-auto tabular-nums">{badge}</Badge>{/if}
+    {#if badge}<span class="ml-auto text-xs text-ink-3 tabular-nums">{badge}<span class="sr-only">{" to review"}</span></span>{/if}
   </a>
 {/snippet}
 
@@ -61,13 +60,13 @@
   <div class="flex min-w-0 flex-1 flex-col">
     {#if user}<span class="truncate text-sm font-medium" title={user.email ?? ""}>{userName}</span>{/if}
     <!-- A problem links to Settings › Connections, with the bank's message on a line of its own (not only on hover). -->
-    <div class="flex min-w-0 flex-col text-xs text-muted-foreground" title={sync.title} role="status">
+    <div class="flex min-w-0 flex-col text-[13px] text-ink-3" title={sync.title} role="status">
       {#if sync.href}
         <a href={sync.href} onclick={() => (menu = false)} class={cn("flex items-center gap-1.5 underline-offset-4 hover:underline", sync.tone === "warn" ? "text-warning" : "text-destructive")}>
-          <span class={cn("size-1.5 shrink-0 rounded-full", syncDot(sync.tone))}></span>{sync.text}
+          <span class={cn("size-[7px] shrink-0 rounded-full", syncDot(sync.tone))}></span>{sync.text}
         </a>
       {:else}
-        <span class="flex items-center gap-1.5"><span class={cn("size-1.5 shrink-0 rounded-full", syncDot(sync.tone))}></span>{sync.text}</span>
+        <span class="flex items-center gap-2"><span class={cn("size-[7px] shrink-0 rounded-full", syncDot(sync.tone))}></span>{sync.text}</span>
       {/if}
       {#if sync.detail}<span class="truncate pl-3">{sync.detail}</span>{/if}
     </div>
@@ -82,21 +81,19 @@
 
 <!-- On a phone (see lib/phone.svelte.ts), MobileNav (a tab bar at the bottom) takes the sidebar's place. From 768 to 1023 px this is
      a 72px rail; from 1024 px up the full sidebar. -->
-<aside class="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r border-border bg-sidebar p-3 desktop:flex rail:w-[72px] rail:items-center rail:px-2">
-  <a href="#overview" class="group/nav relative mb-4 flex items-center gap-2.5 rounded-md px-2 font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none rail:mb-3 rail:size-11 rail:justify-center rail:px-0">
-    <img src="/logo.svg" alt="" width="24" height="24" /><span class={tip}>Runway</span>
-    {#if s?.version}<span class="text-xs font-normal text-muted-foreground rail:hidden" title={`Runway ${s.version}`}>{s.version}</span>{/if}
+<aside class="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-0.5 border-r border-border bg-sidebar px-2.5 py-4 desktop:flex rail:w-[72px] rail:items-center rail:px-2">
+  <a href="#dashboard" title={s?.version ? `Runway ${s.version}` : undefined}
+    class="group/nav relative mb-1 flex items-center gap-2.5 rounded-md px-2.5 pt-1.5 pb-[18px] text-base font-semibold text-ink focus-visible:ring-2 focus-visible:ring-link focus-visible:outline-none rail:mb-3 rail:size-11 rail:justify-center rail:p-0">
+    <img src="/logo.svg" alt="" width="26" height="26" /><span class="rail:hidden">Runway</span><span class={cn(tip, "wide:hidden")}>Runway</span>
   </a>
-  <nav class="flex flex-col gap-1 rail:items-center" aria-label="Main">
-    {@render groupLabel(MAIN_NAV, false)}
+  <nav class="flex flex-col gap-0.5 rail:items-center" aria-label="Main">
     {#each MAIN_NAV.items as item (item.page)}{@render link(item, item.page === "transactions" ? s?.review_count : undefined)}{/each}
-    <div class="mx-1 my-2 h-px bg-border rail:mx-0 rail:w-8" role="presentation"></div>
-    {@render groupLabel(MONEY_NAV, false)}
-    {#each MONEY_NAV.items as item (item.page)}{@render link(item)}{/each}
+    <div class="mx-0 my-2 hidden h-px w-8 bg-border rail:block" role="presentation"></div>
+    {@render groupLabel(TOOLS_NAV, false)}
+    {#each TOOLS_NAV.items as item (item.page)}{@render link(item)}{/each}
   </nav>
   <div class="flex-1"></div>
-  {@render link({ page: "setup", label: "Settings", icon: Settings })}
-  <div class="mt-2 flex items-center gap-2.5 border-t border-border px-2 pt-3 rail:hidden">
+  <div class="flex items-center gap-2.5 p-2.5 rail:hidden">
     {@render account()}
   </div>
   <Sheet.Root bind:open={menu}>
@@ -114,15 +111,11 @@
         <Sheet.Description class="sr-only">All pages, your account and the sync status.</Sheet.Description>
       </Sheet.Header>
       <nav class="flex flex-col gap-1 px-4" aria-label="All pages">
-        {@render groupLabel(MAIN_NAV, true)}
         {#each MAIN_NAV.items as item (item.page)}
           {@render menuLink(item, item.page === "transactions" ? s?.review_count : undefined)}
         {/each}
-        <div class="my-2 h-px bg-border" role="presentation"></div>
-        {@render groupLabel(MONEY_NAV, true)}
-        {#each MONEY_NAV.items as item (item.page)}{@render menuLink(item)}{/each}
-        <div class="my-2 h-px bg-border" role="presentation"></div>
-        {@render menuLink({ page: "setup", label: "Settings", icon: Settings })}
+        {@render groupLabel(TOOLS_NAV, true)}
+        {#each TOOLS_NAV.items as item (item.page)}{@render menuLink(item)}{/each}
       </nav>
       <div class="mt-auto flex items-center gap-2.5 border-t border-border p-4">
         {@render account()}

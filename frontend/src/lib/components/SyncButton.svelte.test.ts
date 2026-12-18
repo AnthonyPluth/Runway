@@ -113,15 +113,16 @@ describe("SyncButton", () => {
     expect(screen.getByRole("button", { name: "Sync now" })).toBeDisabled();
   });
 
-  it("is icon-only by default, and says Sync now beside its icon when labelled", () => {
+  it("is icon-only by default, and the words Sync now in the link colour as a link (the More sheet's sync line)", () => {
     const { unmount } = render(SyncButton);
     expect(screen.getByRole("button", { name: "Sync now" })).toHaveTextContent("");
     expect(screen.getByRole("button", { name: "Sync now" })).toHaveClass("size-7");
     unmount();
-    render(SyncButton, { labelled: true });
+    render(SyncButton, { link: true });
     const button = screen.getByRole("button", { name: "Sync now" });
     expect(button).toHaveTextContent("Sync now");
-    expect(button.querySelector("svg")).toHaveClass("size-4");
+    expect(button).toHaveClass("text-link", "min-h-11");
+    expect(button.querySelector("svg")).toBeNull();
   });
 
   it("is hidden when no bank is connected", () => {

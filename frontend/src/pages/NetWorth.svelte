@@ -155,7 +155,7 @@
           <button type="button" class="inline-flex cursor-pointer items-center gap-1 rounded-sm max-md:min-h-10 max-md:min-w-10" aria-expanded={!folded[g.key]} aria-label={`${g.label}, ${folded[g.key] ? "expand" : "collapse"}`}
             onclick={() => (folded[g.key] = !folded[g.key])}><ChevronDown class={cn("size-4 text-muted-foreground transition-transform", folded[g.key] && "-rotate-90")} /></button>
           {#if g.side === "asset" && g.total > 0}<i class="mr-0.5 inline-block size-2.5 shrink-0 rounded-[3px]" style:background={colorOf(g.key)} aria-hidden="true" data-color={g.key}></i>{/if}
-          {#if g.key === "equity"}<a href="#networth/equity" class="underline-offset-4 hover:underline">{g.label}</a>
+          {#if g.key === "equity"}<a href="#investments/equity" class="underline-offset-4 hover:underline">{g.label}</a>
           {:else if g.key === "investments"}<a href="#investments" class="underline-offset-4 hover:underline" aria-label="Investments, open the Investments page">{g.label}</a>
           {:else}{g.label}{/if}
           {#if ADDABLE[g.key]}<button type="button" class="ml-1 cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground max-md:min-h-10 max-md:px-2" aria-label={`Add to ${g.label}`}
@@ -179,7 +179,7 @@
                 <span class="py-1.5 text-right text-sm tabular-nums">{fmt(i.value)}</span>
               {/snippet}
               {#if i.type === "equity"}
-                <a href="#networth/equity" class="flex w-full items-start justify-between gap-3 rounded-md text-sm hover:bg-muted/50" aria-label={`${i.name}, in the Equity view`}>{@render row()}</a>
+                <a href="#investments/equity" class="flex w-full items-start justify-between gap-3 rounded-md text-sm hover:bg-muted/50" aria-label={`${i.name}, in the Equity view`}>{@render row()}</a>
               {:else}
                 <button type="button" class="flex w-full cursor-pointer items-start justify-between gap-3 rounded-md text-sm hover:bg-muted/50"
                   onclick={() => (i.type === "asset" ? openAsset(Number(i.id)) : openAccount(String(i.id)))}>{@render row()}</button>
@@ -197,9 +197,9 @@
 </div>
 <!-- Investments has a page of its own (#investments, in the main nav); the breakdown's Investments heading links there. -->
 <SubTabs label="Net worth" current={sub === "equity" || sub === "retirement" ? sub : "summary"} tabs={[
-  { id: "summary", label: "Summary", href: "#networth" },
-  { id: "equity", label: "Equity", href: "#networth/equity" },
-  { id: "retirement", label: "Retirement", href: "#networth/retirement" },
+  { id: "summary", label: "Summary", href: "#accounts" },
+  { id: "equity", label: "Equity", href: "#investments/equity" },
+  { id: "retirement", label: "Retirement", href: "#plan" },
 ]} />
 
 {#if sub === "equity"}

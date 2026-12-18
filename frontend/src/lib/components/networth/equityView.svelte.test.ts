@@ -44,7 +44,7 @@ describe("Net worth summary", () => {
   it("has no Equity card, and its Equity (vested) group links to the equity view", async () => {
     render(NetWorth);
     const link = await screen.findByRole("link", { name: "Equity (vested)" });
-    expect(link).toHaveAttribute("href", "#networth/equity");
+    expect(link).toHaveAttribute("href", "#investments/equity");
     expect(screen.queryByRole("heading", { name: "Equity" })).not.toBeInTheDocument();
     expect(calls("/api/equity")).toHaveLength(0);
   });
@@ -81,7 +81,7 @@ describe("#networth/equity vesting chart", () => {
   });
 });
 
-describe("#networth/equity", () => {
+describe("#investments/equity", () => {
   it("says why a grant's vesting couldn't be worked out, instead of a silent zero", async () => {
     const broken = { ...grant, id: "g2", label: "ES-2", vested: 0, fully_vested_on: null, vested_value: 0, unvested_value: 0,
                      problem: "This grant’s vesting can’t be worked out: check its dates and vesting length." };
@@ -99,7 +99,7 @@ describe("#networth/equity", () => {
     render(NetWorth, { sub: "equity" });
     expect(await screen.findByRole("button", { name: "Add a company" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Equity" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Summary" })).toHaveAttribute("href", "#networth");
+    expect(screen.getByRole("link", { name: "Summary" })).toHaveAttribute("href", "#accounts");
     expect(screen.getByText("Vested now")).toBeInTheDocument();
     expect(screen.getAllByText("Still to vest").length).toBeGreaterThan(0);
     expect(screen.getByText("Acme Robotics")).toBeInTheDocument();

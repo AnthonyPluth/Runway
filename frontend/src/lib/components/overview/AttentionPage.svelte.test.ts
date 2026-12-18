@@ -11,6 +11,7 @@ import { app } from "$lib/app.svelte";
 import type { AppState, Overview as OverviewData } from "$lib/types";
 import { toast } from "svelte-sonner";
 import Overview from "../../../pages/Overview.svelte";
+import { resetAttention } from "$lib/components/shell/shell.svelte";
 import { forecastSheet, setupReview } from "./forecastSheet.svelte";
 
 const TODAY = "2026-06-17";
@@ -47,14 +48,15 @@ beforeEach(() => {
   vi.mocked(toast).mockClear();
   vi.mocked(toast.error).mockClear();
   app.state = structuredClone(STATE);
-  history.replaceState(null, "", "#overview/attention");
+  resetAttention();
+  history.replaceState(null, "", "#dashboard/attention");
 });
-afterEach(() => { cleanup(); forecastSheet.open = false; setupReview.open = false; history.replaceState(null, "", "#overview"); });
+afterEach(() => { cleanup(); forecastSheet.open = false; setupReview.open = false; history.replaceState(null, "", "#dashboard"); });
 
 const open = () => render(Overview, { sub: "attention" });
 const lastUndo = () => (vi.mocked(toast).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => Promise<void> } }).action.onClick();
 
-describe("Needs attention (#overview/attention)", () => {
+describe("Needs attention (#dashboard/attention)", () => {
   it("lists what needs attention in sections, each row linking to where it's put right, with a count", async () => {
     reply = () => fc({ ...warnings(), missed: [{ key: "rec:7:2026-06-12", recurring_id: 7, name: "Gym", amount: -40, date: "2026-06-12" }] });
     app.state = { ...STATE, sync_warnings: ["Sample Bank: the login expired"] };
@@ -66,7 +68,7 @@ describe("Needs attention (#overview/attention)", () => {
     expect(screen.getByRole("link", { name: /Rewards Visa\s*No paying account · choose one/ })).toHaveAttribute("href", "#setup/accounts");
     expect(screen.getByRole("link", { name: /Travel Amex/ })).toHaveAttribute("href", "#setup/accounts?account=amex");
     expect(screen.getByRole("link", { name: /Gym\s*5 days late · expected Jun\s12/ })).toHaveAttribute("href", "#recurring?item=7");
-    expect(screen.getByRole("link", { name: "Close" })).toHaveAttribute("href", "#overview");
+    expect(screen.getByRole("link", { name: "Close" })).toHaveAttribute("href", "#dashboard");
     expect(screen.queryByRole("heading", { name: "Overview" })).not.toBeInTheDocument();
   });
 
@@ -192,7 +194,7 @@ describe("Needs attention (#overview/attention)", () => {
   it("can't put away the missing forecast account, which opens the forecast settings", async () => {
     reply = () => fc({ accounts: [] });
     open();
-    expect(await screen.findByRole("link", { name: /No account to forecast yet/ })).toHaveAttribute("href", "#overview?forecast");
+    expect(await screen.findByRole("link", { name: /No account to forecast yet/ })).toHaveAttribute("href", "#dashboard?forecast");
     expect(screen.queryByRole("button", { name: /^Dismiss / })).not.toBeInTheDocument();
   });
 });
@@ -216,7 +218,7 @@ describe("Needs attention: setup", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Setup is done\s*Review your forecast/ }));
     expect(await screen.findByRole("heading", { name: "Review your forecast" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Finish setup" }));
-    await waitFor(() => expect(location.hash).toBe("#overview"));
+    await waitFor(() => expect(location.hash).toBe("#dashboard"));
     expect(saved).toContainEqual({ setup_dismissed: true });
   });
 
@@ -226,7 +228,7 @@ describe("Needs attention: setup", () => {
     await userEvent.click(await screen.findByRole("button", { name: /^Finish setting up/ }));
     await userEvent.click(screen.getByRole("button", { name: "Choose" }));
     expect(forecastSheet.open).toBe(true);
-    expect(location.hash).toBe("#overview");
+    expect(location.hash).toBe("#dashboard");
   });
 
   it("is put away as the checklist is, with its Undo", async () => {

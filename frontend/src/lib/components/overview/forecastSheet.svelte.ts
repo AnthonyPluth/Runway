@@ -6,21 +6,25 @@ export const forecastSheet = $state({ open: false });
 // it back from the forecast settings after setup was finished.
 export const setupReview = $state({ open: false });
 
-/** The sheet lives on the Overview itself: from another view of it (Needs attention, #overview/attention, where the
- *  getting-started checklist can be), it goes there with the sheet open. */
+// The Dashboard's route, and the old name for it (#overview, which lib/app.svelte.ts redirects to #dashboard).
+const DASHBOARD = ["dashboard", "overview"];
+
+/** The sheet lives on the Dashboard itself: from anywhere else (Needs attention, #dashboard/attention or the shell's sheet,
+ *  where the getting-started checklist can be), it goes there with the sheet open. */
 export function openForecastSettings(): void {
   forecastSheet.open = true;
-  if (location.hash.slice(1).split("?")[0].startsWith("overview/")) location.hash = "#overview";
+  const path = location.hash.slice(1).split("?")[0];
+  if (path.includes("/") || !DASHBOARD.includes(path || "dashboard")) location.hash = "#dashboard";
 }
 
-// #overview?forecast opens it from anywhere (Settings → Accounts, the README). The hash goes back to #overview, so
-// the same link works again and a reload doesn't reopen it; leaving Overview closes it.
+// #dashboard?forecast (or the old #overview?forecast) opens it from anywhere (Settings → Accounts, the README). The hash
+// goes back to #dashboard, so the same link works again and a reload doesn't reopen it; leaving the Dashboard closes it.
 function fromHash(): void {
   const [path, query = ""] = location.hash.slice(1).split("?");
-  if ((path.split("/")[0] || "overview") !== "overview") { forecastSheet.open = false; return; }
+  if (!DASHBOARD.includes(path.split("/")[0] || "dashboard")) { forecastSheet.open = false; return; }
   if (!query.split("&").includes("forecast")) return;
   forecastSheet.open = true;
-  history.replaceState(history.state, "", "#overview");
+  history.replaceState(history.state, "", "#dashboard");
 }
 fromHash();
 window.addEventListener("hashchange", fromHash);

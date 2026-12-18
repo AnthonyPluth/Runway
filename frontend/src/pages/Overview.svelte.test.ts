@@ -10,6 +10,7 @@ import { api } from "$lib/api";
 import { app, overviewMemory, route } from "$lib/app.svelte";
 import { viewport } from "$lib/phone.svelte";
 import { forecastSheet, setupReview } from "$lib/components/overview/forecastSheet.svelte";
+import { currentCount, resetAttention } from "$lib/components/shell/shell.svelte";
 import type { Overview as OverviewData } from "$lib/types";
 import { toast } from "svelte-sonner";
 import Overview from "./Overview.svelte";
@@ -49,7 +50,7 @@ const alerts = (dismissed: string[] = []): Partial<OverviewData> => ({
 const openCounts = async () => userEvent.click(await screen.findByRole("button", { name: "What the forecast counts" }));
 
 beforeEach(() => {
-  vi.mocked(api).mockReset();
+  vi.mocked(api).mockReset(); resetAttention();
   vi.mocked(toast).mockClear();
   vi.mocked(toast.error).mockClear();
   app.state = { connected: true, primary_account: "chk", horizon_days: 90, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: false } };
@@ -126,7 +127,7 @@ describe("Overview", () => {
   it("sends you to the forecast settings when there's no account to forecast", async () => {
     serve(() => fc({ accounts: [], total: [], events: [] }));
     render(Overview);
-    expect(await screen.findByRole("link", { name: /No account to forecast yet/ })).toHaveAttribute("href", "/#overview?forecast");
+    expect(await screen.findByRole("link", { name: /No account to forecast yet/ })).toHaveAttribute("href", "/#dashboard?forecast");
   });
 
   it("opens What the forecast counts when no account is in the forecast (the server sends no low)", async () => {
@@ -403,16 +404,17 @@ describe("Overview", () => {
 describe("Overview on a phone", () => {
   afterEach(() => { cleanup(); viewport.phone = false; });
 
-  it("shows the count of what needs attention as a link to Needs attention, and no chip at zero", async () => {
+  it("hands its forecast to the shell, so the header's count of what needs attention is the Dashboard's own", async () => {
     viewport.phone = true;
     app.state = { ...app.state!, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: true } };
     serve(() => fc({ warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" }] }));
     const { unmount } = render(Overview);
-    expect(await screen.findByRole("link", { name: "1 thing needs attention" })).toHaveAttribute("href", "#overview/attention");
+    await vi.waitFor(() => expect(currentCount()).toBe(1));
     unmount();
     serve(() => fc());
     render(Overview);
-    await screen.findByRole("heading", { level: 1, name: "Overview" });
+    await screen.findByRole("heading", { level: 1, name: "Dashboard" });
+    await vi.waitFor(() => expect(currentCount()).toBe(0));
     expect(screen.queryByRole("link", { name: /need.* attention/ })).not.toBeInTheDocument();
   });
 
@@ -433,7 +435,7 @@ describe("Overview on a phone", () => {
     app.state = { ...app.state!, setup: { bank: true, primary: true, recurring: false, budgets: false, dismissed: false } };
     serve(() => fc(alerts()));
     render(Overview);
-    await screen.findByRole("heading", { level: 1, name: "Overview" });
+    await screen.findByRole("heading", { level: 1, name: "Dashboard" });
     expect(screen.queryByRole("heading", { name: "Budgets" })).not.toBeInTheDocument();
     expect(screen.queryByText("Finish setting up")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Dismiss / })).not.toBeInTheDocument();
@@ -487,7 +489,7 @@ describe("Overview on a phone", () => {
 
   it("keeps a reopened setup review when it's left for Needs attention, and drops it for any other page", async () => {
     serve(() => fc());
-    for (const [page, sub, kept] of [["overview", "attention", true], ["budget", "", false], ["overview", "", false]] as const) {
+    for (const [page, sub, kept] of [["dashboard", "attention", true], ["budget", "", false], ["dashboard", "", false]] as const) {
       setupReview.open = true;
       const { unmount } = render(Overview);
       route.page = page; route.sub = sub;

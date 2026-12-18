@@ -1,19 +1,15 @@
 <script lang="ts" module>
   let comingAll = $state(false);   // Coming up's "Show all"
-  // Alerts put away on Needs attention, by their message: one stays hidden while its message reads the same, so a
-  // warning worded differently (or one you ask to see again) comes back. Saved with the other settings.
-  let dismissed = $state<string[]>([]);
   let showDismissed = $state(false);
 </script>
 
 <script lang="ts">
   import { act } from "$lib/act";
-  import { api } from "$lib/api";
   import { overviewFor, takeEarlyOverview } from "$lib/prefetch";
   import { app, overviewMemory, route } from "$lib/app.svelte";
   import MissedAlert from "$lib/components/MissedAlert.svelte";
   import AttentionPage from "$lib/components/overview/AttentionPage.svelte";
-  import { DISMISSED_MAX } from "$lib/components/overview/attention";
+  import { attention as attentionList, bringBack, putAway, useForecast } from "$lib/components/shell/shell.svelte";
   import CardsTable from "$lib/components/overview/CardsTable.svelte";
   import EventsList from "$lib/components/overview/EventsList.svelte";
   import BalanceCard from "$lib/components/overview/BalanceCard.svelte";
@@ -28,7 +24,6 @@
   import { parseDate } from "$lib/format";
   import { viewport } from "$lib/phone.svelte";
   import { syncDot, syncStatus } from "$lib/nav.svelte";
-  import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
@@ -37,7 +32,7 @@
   import { untrack } from "svelte";
 
   let { sub = "" }: { sub?: string } = $props();
-  // #overview/attention is Needs attention, a page of its own that loads what it needs (AttentionPage): nothing else
+  // #dashboard/attention is Needs attention, a page of its own that loads what it needs (AttentionPage): nothing else
   // here is loaded or drawn there. Each route draws the page afresh, so this holds for its life.
   const attentionPage = untrack(() => sub) === "attention";
   const connected = $derived(app.state?.connected);
@@ -46,7 +41,7 @@
   // settings can bring back.
   const setupLeft = $derived((!!setup && !setup.dismissed) || setupReview.open);
   // A reopened review doesn't outlive leaving Overview, but goes along to Needs attention, where setup is on a phone.
-  $effect(() => () => { if (route.page !== "overview" || route.sub !== "attention") setupReview.open = false; });
+  $effect(() => () => { if (route.page !== "dashboard" || route.sub !== "attention") setupReview.open = false; });
   const toForecast = () => document.getElementById("forecast")?.scrollIntoView({ block: "start" });
   const initial = overviewMemory.horizon ?? app.state?.horizon_days ?? 90;
 
@@ -75,7 +70,7 @@
         if (n !== seq) return;
         shown = { fc, days: d }; overviewMemory.last = shown; requested = null; failed = null; error = null;
         if (picked) overviewMemory.horizon = d;   // the successful length is the one remembered, never a failed request
-        dismissed = fc.dismissed_warnings ?? []; showDismissed = false;
+        useForecast(fc); showDismissed = false;
       },
       (e: Error) => {
         if (n !== seq) return;
@@ -88,18 +83,11 @@
   function setDays(v: string) { failed = null; picked = true; load(Number(v)); }
   const refresh = () => load(intent);
 
-  // An alert is put away by its message, so one worded differently later (the same link, a new problem) shows again.
-  const remember = (list: string[]) => api("/api/settings", { method: "POST", body: { overview_warnings_dismissed: list } });
-  async function dismiss(message: string) {
-    const next = [...dismissed, message].slice(-DISMISSED_MAX);   // the oldest go first, so the server's limit never turns Dismiss down
-    if (!(await act(async () => { await remember(next); dismissed = next; }))) return;   // the alert stays up if it didn't save
-    undoable("Alert dismissed", () => restore(message));
-  }
-  async function restore(message: string) {
-    const next = dismissed.filter((m) => m !== message);
-    await remember(next);   // a failure throws, so Undo's toast says what went wrong
-    dismissed = next;
-  }
+  // Alerts are put away on Needs attention's list (the shell's, lib/components/shell/shell.svelte.ts), by their message: one
+  // stays hidden while its message reads the same, so a warning worded differently (or one you ask to see again) comes back.
+  const dismissed = $derived(attentionList.dismissed);
+  const dismiss = putAway;
+  const restore = (message: string) => bringBack(message);
 
   // Needs attention shows its first item and "+N more", which opens the rest (all of them while put-away ones are shown).
   let moreOpen = $state(false);
@@ -190,7 +178,7 @@
           {#each expanded ? items : items.slice(0, 1) as it (it.id)}
             {#if it.w}{@render warn(it.w.text, it.w.href, gone.has(it.w.text))}
             {:else if it.m}<MissedAlert m={it.m} today={fc.today} />
-            {:else}{@render attention("No account to forecast yet. Choose your forecast account.", "/#overview?forecast")}{/if}
+            {:else}{@render attention("No account to forecast yet. Choose your forecast account.", "/#dashboard?forecast")}{/if}
           {/each}
           {#if items.length > 1 && !expanded}
             <button type="button" class="self-start px-1 text-[13px] font-medium text-primary phone:min-h-11 phone:min-w-11" aria-expanded="false" onclick={() => (moreOpen = true)}>+{items.length - 1} more</button>

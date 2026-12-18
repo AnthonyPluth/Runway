@@ -1,0 +1,17 @@
+{
+  "name": "shell-drawer",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "viewports": ["desktop"],
+  "steps": [
+    { "goto": "#dashboard" },
+    { "click": "button[data-attention] >> visible=true" },
+    { "wait_for": "[role=dialog][data-state=open]:has-text('Needs attention ·')" },
+    { "screenshot": "attention" },
+    { "press": { "selector": "[role=dialog][data-state=open]", "key": "Escape" } },
+    { "expect_focus": "header.sticky button[data-attention]" },
+    { "click": "button:has-text('Which card?') >> visible=true" },
+    { "wait_for": "[role=dialog][data-state=open]:has-text('Which card?')" },
+    { "screenshot": "which-card" }
+  ]
+}

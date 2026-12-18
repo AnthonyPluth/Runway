@@ -71,7 +71,7 @@
     <div class="flex items-center gap-3 text-sm font-medium">
       <button type="button" class="inline-flex min-h-11 cursor-pointer items-center gap-1 text-primary" aria-expanded={open} aria-controls={open ? "review-card" : undefined}
         onclick={() => (open = !open)}>Review next<ChevronDown class={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden="true" /></button>
-      <a href="#review" class="inline-flex min-h-11 items-center text-primary">See all</a>
+      <a href="#transactions/review" class="inline-flex min-h-11 items-center text-primary">See all</a>
     </div>
   </div>
 {/if}
@@ -79,7 +79,7 @@
   <section id="review-card" aria-label="To review" data-review-card class="mb-4 rounded-2xl border bg-card p-4">
     <div class="mb-3 flex items-center justify-between text-[13px]">
       <h2 class="font-semibold tracking-wide text-muted-foreground uppercase">To review · {(at % items.length) + 1} of {Math.max(total, items.length)}</h2>
-      <a href="#review" class="font-medium text-primary">See all</a>
+      <a href="#transactions/review" class="font-medium text-primary">See all</a>
     </div>
     <div class="flex items-center gap-3">
       {#if shown?.src}

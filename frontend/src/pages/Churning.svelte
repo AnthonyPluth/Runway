@@ -22,9 +22,9 @@
   import { Segmented } from "$lib/components/ui/toggle-group";
   import { fmt0 } from "$lib/format";
 
-  // Churning: credit cards and bank accounts opened for their sign-up bonuses, for you and your partner. #churning is the
-  // Overview (Upcoming, Planned, Best card, Rewards), #churning/cards the cards, #churning/benefits the card benefits and
-  // #churning/bank the bank account bonuses; the tiles above the tabs cover both cards and bank bonuses.
+  // Churning: credit cards and bank accounts opened for their sign-up bonuses, for you and your partner. #cards is the
+  // Overview (Upcoming, Planned, Best card, Rewards), #cards/cards the cards, #cards/benefits the card benefits and
+  // #cards/bank the bank account bonuses; the tiles above the tabs cover both cards and bank bonuses.
   let { sub = "" }: { sub?: string } = $props();
 
   let d = $state.raw<Churning | null>(null);
@@ -65,9 +65,9 @@
   const noData = $derived(!!d && !d.cards.length && !d.bank.length && !d.wishlist.length && !d.tasks.length);
   const tab = $derived(sub === "benefits" ? "benefits" : sub === "bank" ? "bank" : sub === "cards" || noData ? "cards" : "overview");
   const tabs = $derived([
-    ...(noData ? [] : [{ id: "overview", href: "#churning", label: "Overview" }]),
-    { id: "cards", href: "#churning/cards", label: "Cards" }, { id: "benefits", href: "#churning/benefits", label: "Benefits" },
-    { id: "bank", href: "#churning/bank", label: "Bank bonuses" },
+    ...(noData ? [] : [{ id: "overview", href: "#cards", label: "Overview" }]),
+    { id: "cards", href: "#cards/cards", label: "Cards" }, { id: "benefits", href: "#cards/benefits", label: "Benefits" },
+    { id: "bank", href: "#cards/bank", label: "Bank bonuses" },
   ]);
   // Best card ranks open cards, and Rewards shows what linked cards earned or a balance you entered: with neither they'd be empty.
   const hasOpenCards = $derived(cards.some((c) => c.status === "open"));
@@ -96,8 +96,8 @@
   async function applied(kind: Wish["kind"], id: number) {
     await load();
     showClosed = false;
-    if (kind === "card") { bankFormId = null; formId = id; location.hash = "#churning/cards"; }
-    else { formId = null; bankFormId = id; location.hash = "#churning/bank"; }
+    if (kind === "card") { bankFormId = null; formId = id; location.hash = "#cards/cards"; }
+    else { formId = null; bankFormId = id; location.hash = "#cards/bank"; }
   }
 </script>
 

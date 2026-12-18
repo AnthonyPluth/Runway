@@ -2,13 +2,13 @@
   import { app } from "$lib/app.svelte";
   import { Button } from "$lib/components/ui/button";
   import { fmt, fmt0Down, nb, relDay } from "$lib/format";
-  import { balanceAsOf, syncStatus } from "$lib/nav.svelte";
+  import { balanceAsOf } from "$lib/nav.svelte";
   import type { Overview } from "$lib/types";
   import { cn } from "$lib/utils";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-  import { attentionCount, attentionRows, countLabel } from "./attention";
+  import { attentionRows } from "./attention";
   import { balanceNote } from "./balanceNote";
   import { budgetSkipped } from "./budgetSkipped";
   import CardsTable from "./CardsTable.svelte";
@@ -22,9 +22,9 @@
   import { DEFAULT_CUSHION, forecastStatus, STATUS_WORDS } from "./status";
   import SummaryTiles from "./SummaryTiles.svelte";
 
-  // The Overview at phone width (Overview.svelte draws it in place of the desktop markup, and keeps loading, the forecast's
-  // length, retries and the Needs attention route): a one-line header with the sync text and the count of what needs
-  // attention, the hero (account and range pickers, the balance, whether the forecast holds up, the chart), the rows that
+  // The Dashboard at phone width (Overview.svelte draws it in place of the desktop markup, and keeps loading, the forecast's
+  // length, retries and the Needs attention route), under the shell's header (the title, the sync text and the count of
+  // what needs attention): the hero (account and range pickers, the balance, whether the forecast holds up, the chart), the rows that
   // change the forecast, Coming up, Credit cards and a closing list of three rows. Every figure is the forecast's own.
   // Lists sit 8px from the screen's edges and text 20px from them, inside <main>'s own 16px padding.
   let { fc, days, shownDays, requested, failed, spend, dismissed, setDays, retry, onchange }: {
@@ -46,9 +46,7 @@
   const selected = $derived(requested ?? days);
   const rangeOptions = $derived([...new Set([30, 60, 90, 180, selected])].sort((a, b) => a - b));
 
-  const sync = $derived(syncStatus(app.state));
   const rows = $derived(attentionRows(fc, app.state, dismissed, new Date(), setupReview.open));
-  const count = $derived(attentionCount(rows));
   // Only what changes the forecast has a row here; everything else is on Needs attention.
   const forecastRows = $derived(rows.filter((r) => r.forecast && !r.held));
 
@@ -72,25 +70,8 @@
 </script>
 
 <div class="mx-auto max-w-2xl" data-testid="phone-overview">
-  <header class="-mr-0.5 box-border flex h-[52px] items-center gap-1 pt-2 pl-1">
-    <h1 class="min-w-0 flex-1 text-[20px] leading-7 font-semibold tracking-[-0.01em]">Overview</h1>
-    {#if sync.text}
-      {#if sync.href && (sync.tone === "warn" || sync.tone === "bad")}
-        <a href={sync.href} title={sync.title || undefined}
-          class={cn("flex h-11 min-w-11 items-center px-1.5 text-[13px]", sync.tone === "bad" ? "text-destructive" : "text-warning", ring)}>{sync.text}</a>
-      {:else}
-        <span title={sync.title || undefined}
-          class={cn("flex h-11 items-center px-1.5 text-[13px]", sync.tone === "bad" ? "text-destructive" : sync.tone === "warn" ? "text-warning" : "text-muted-foreground")}>{sync.text}</span>
-      {/if}
-    {/if}
-    {#if count}
-      <a href="#overview/attention" aria-label={countLabel(count)} class={cn("flex h-11 min-w-11 items-center justify-center rounded-full px-1.5", ring)}>
-        <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-secondary px-2.5 text-[13px] font-medium tabular-nums" aria-hidden="true">
-          <span class="size-1.5 rounded-full bg-warning"></span>{count}
-        </span>
-      </a>
-    {/if}
-  </header>
+  <!-- The title, the sync line and what needs attention are the shell's header above (lib/components/shell/PhoneHeader.svelte). -->
+  <h1 class="sr-only">Dashboard</h1>
 
   <section class="mt-1 px-1" data-testid="balance-card" id="forecast">
     <div class="flex items-center justify-between gap-3">

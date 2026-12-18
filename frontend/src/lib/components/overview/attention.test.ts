@@ -35,7 +35,7 @@ describe("attentionRows", () => {
   it("asks for a forecast account when there is none, which can't be put away", () => {
     const [row] = attentionRows(fc({ accounts: [] }), state(), [], NOW);
     expect(row).toMatchObject({ section: "Forecast", title: "No account to forecast yet", sub: "Choose your forecast account",
-      href: "#overview?forecast", forecast: true, dismiss: null, held: false });
+      href: "#dashboard?forecast", forecast: true, dismiss: null, held: false });
   });
 
   it("says the last sync failed, with its message, put away by that message", () => {
