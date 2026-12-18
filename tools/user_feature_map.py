@@ -3,7 +3,7 @@
 when the committed file differs from what this generates. Standard library only.
 
 Everything is read from the code: the pages (`PAGES` in frontend/verify/verify.mjs), their names in the navigation
-(frontend/src/lib/nav.svelte.ts, components/MobileNav.svelte), their docs page, and the flows (frontend/verify/flows/*.json). The one hand-written part is
+(frontend/src/lib/nav.svelte.ts), their docs page, and the flows (frontend/verify/flows/*.json). The one hand-written part is
 the gotchas, in .claude/skills/verify-runway/references/feature-gotchas.md (a `## <page or flow name>` heading and bullets
 under it); a heading that names no page or flow is an error, so a renamed flow can't leave stale advice behind.
 
@@ -27,6 +27,8 @@ GOTCHAS = REFERENCES / "feature-gotchas.md"
 
 # Pages the navigation doesn't list, and the docs page (under using/) for pages whose name isn't their docs file's.
 NOT_IN_NAV = {"setup": ("Settings", "")}
+# The verify pages still visited at their old routes, which the app redirects (lib/app.svelte.ts): the route they open now.
+MOVED = {"overview": "dashboard", "networth": "accounts", "reports": "cashflow", "churning": "cards"}
 PAGE_DOCS = {"networth": "net-worth", "setup": "settings"}
 # From references/ (where the map is written) to the docs pages, so the link works on GitHub and in an editor.
 DOCS_LINK = "../../../../docs/src/content/docs/using"
@@ -38,23 +40,36 @@ def pages(verify: str) -> list[str]:
     return re.findall(r'"([^"]+)"', found.group(1)) if found else []
 
 
+def nav_items(nav: str) -> dict[str, tuple[str, str]]:
+    """Each NavItem constant's name -> (page, label)."""
+    return {name: (page, label) for name, page, label in
+            re.findall(r'const (\w+): NavItem = \{ page: "([^"]+)", label: "([^"]+)"', nav)}
+
+
 def nav_labels(nav: str) -> dict[str, tuple[str, str]]:
-    """page -> (label, the nav group's name), from the MAIN_NAV and MONEY_NAV items."""
-    out = {}
-    for group in re.finditer(r'label: "([^"]+)",\s*items: \[(.*?)\n  \],', nav, re.DOTALL):
-        for page, label in re.findall(r'page: "([^"]+)", label: "([^"]+)"', group.group(2)):
-            out[page] = (label, group.group(1))
+    """page -> (label, the nav group's name, "" for the sidebar's unnamed first group), from the NavGroups' items."""
+    items, out = nav_items(nav), {}
+    for group, names in re.findall(r'export const \w+: NavGroup = \{ label: "([^"]*)", items: \[([^\]]*)\]', nav):
+        for name in re.findall(r"\w+", names):
+            if name in items:
+                out[items[name][0]] = (items[name][1], group)
     return out
 
 
-def tab_pages(mobile_nav: str) -> list[str]:
-    """The pages in the phone's tab bar (the rest are under its More sheet)."""
-    found = re.search(r"const TAB_PAGES = \[(.*?)\]", mobile_nav)
-    return re.findall(r'"([^"]+)"', found.group(1)) if found else []
+def tab_pages(nav: str) -> list[str]:
+    """The pages in the phone's tab bar, PHONE_TABS (the rest are under its More sheet)."""
+    items = nav_items(nav)
+    found = re.search(r"export const PHONE_TABS: NavItem\[\] = \[([^\]]*)\]", nav)
+    return [items[n][0] for n in re.findall(r"\w+", found.group(1)) if n in items] if found else []
 
 
 def reach(page: str, nav: dict, tabs: list[str]) -> str:
-    desktop = f"desktop: sidebar > {nav[page][1]} > {nav[page][0]}" if page in nav else "desktop: the sidebar's Settings link"
+    page = MOVED.get(page, page)
+    if page in nav:
+        label, group = nav[page]
+        desktop = f"desktop: sidebar > {group} > {label}" if group else f"desktop: sidebar > {label}"
+    else:
+        desktop = "desktop: the sidebar's Settings link"
     phone = "phone: the tab bar" if page in tabs else "phone: tab bar > More"
     return f"{desktop}; {phone}"
 
@@ -142,7 +157,7 @@ def render(page_names: list[str], nav: dict, tabs: list[str], all_flows: list[di
         "",
     ]
     for page in page_names:
-        label, _group = nav.get(page, NOT_IN_NAV.get(page, (page.title(), "")))
+        label, _group = nav.get(MOVED.get(page, page), NOT_IN_NAV.get(page, (page.title(), "")))
         doc = docs_page(page, docs)
         lines += [f"## {label} (`{page}`)", ""]
         if doc:
@@ -189,8 +204,8 @@ def generate(root: Path = ROOT) -> tuple[str, list[str]]:
     notes, problems = gotchas(gotcha_file.read_text() if gotcha_file.exists() else "", names)
     if not page_names:
         problems.append("no PAGES found in frontend/verify/verify.mjs")
-    return render(page_names, nav_labels((root / "frontend/src/lib/nav.svelte.ts").read_text()),
-                  tab_pages((root / "frontend/src/lib/components/MobileNav.svelte").read_text()), all_flows, notes, root / "docs/src/content/docs/using"), problems
+    nav = (root / "frontend/src/lib/nav.svelte.ts").read_text()
+    return render(page_names, nav_labels(nav), tab_pages(nav), all_flows, notes, root / "docs/src/content/docs/using"), problems
 
 
 def main(argv: list[str] | None = None) -> int:

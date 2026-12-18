@@ -11,13 +11,12 @@ assert _spec and _spec.loader
 ufm = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ufm)
 
-NAV = '''export const MAIN_NAV: NavGroup = {
-  label: "Day to day",
-  items: [
-    { page: "overview", label: "Overview", icon: House },
-    { page: "budget", label: "Budget", icon: ChartPie },
-  ],
-};
+NAV = '''const DASHBOARD: NavItem = { page: "dashboard", label: "Dashboard", icon: House };
+const BUDGET: NavItem = { page: "budget", label: "Budget", icon: ChartPie };
+const CARDS: NavItem = { page: "cards", label: "Cards & rewards", icon: CreditCard, sub: "Churning" };
+export const MAIN_NAV: NavGroup = { label: "", items: [DASHBOARD, BUDGET] };
+export const TOOLS_NAV: NavGroup = { label: "Tools", items: [CARDS] };
+export const PHONE_TABS: NavItem[] = [DASHBOARD];
 '''
 FLOW = {"name": "budget-edit", "page": "budget", "viewports": ["desktop", "phone"], "steps": [
     {"goto": "#budget"}, {"goto": "#setup/data"},
@@ -29,8 +28,8 @@ FLOW = {"name": "budget-edit", "page": "budget", "viewports": ["desktop", "phone
 class Reading(unittest.TestCase):
     def test_pages_and_nav_come_from_the_code(self):
         self.assertEqual(ufm.pages('export const PAGES = ["overview", "budget"];'), ["overview", "budget"])
-        self.assertEqual(ufm.nav_labels(NAV), {"overview": ("Overview", "Day to day"), "budget": ("Budget", "Day to day")})
-        self.assertEqual(ufm.tab_pages('const TAB_PAGES = ["overview", "budget"];'), ["overview", "budget"])
+        self.assertEqual(ufm.nav_labels(NAV), {"dashboard": ("Dashboard", ""), "budget": ("Budget", ""), "cards": ("Cards & rewards", "Tools")})
+        self.assertEqual(ufm.tab_pages(NAV), ["dashboard"])
 
     def test_a_flow_is_summed_up_by_what_it_visits_touches_and_expects(self):
         self.assertEqual(ufm.summary(FLOW, "#budget"), {
@@ -42,11 +41,12 @@ class Reading(unittest.TestCase):
         self.assertEqual(ufm.quoted("button:has-text(\"Delete transaction\")"), ["Delete transaction"])
         self.assertEqual(ufm.quoted("button:text-is('Save')"), ["Save"])
 
-    def test_reach_differs_for_a_tab_a_more_sheet_page_and_settings(self):
-        nav = {"budget": ("Budget", "Day to day"), "reports": ("Reports", "Day to day")}
-        self.assertEqual(ufm.reach("budget", nav, ["budget"]), "desktop: sidebar > Day to day > Budget; phone: the tab bar")
-        self.assertIn("tab bar > More", ufm.reach("reports", nav, ["budget"]))
-        self.assertIn("Settings link", ufm.reach("setup", nav, ["budget"]))
+    def test_reach_differs_for_a_tab_a_more_sheet_page_a_tool_and_one_outside_the_nav(self):
+        nav = ufm.nav_labels(NAV)
+        self.assertEqual(ufm.reach("budget", nav, ["budget"]), "desktop: sidebar > Budget; phone: the tab bar")
+        self.assertEqual(ufm.reach("churning", nav, ["dashboard"]), "desktop: sidebar > Tools > Cards & rewards; phone: tab bar > More")
+        self.assertEqual(ufm.reach("overview", nav, ["dashboard"]), "desktop: sidebar > Dashboard; phone: the tab bar")
+        self.assertIn("Settings link", ufm.reach("setup", {}, ["budget"]))
 
 
 class Gotchas(unittest.TestCase):
