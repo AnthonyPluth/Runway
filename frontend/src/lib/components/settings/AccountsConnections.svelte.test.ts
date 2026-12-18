@@ -397,7 +397,7 @@ describe("Accounts › Connections, bank connections", () => {
     // The card is named once, on the SimpleFIN row its transactions come from; the Plaid row counts it.
     expect(within(row("plaid:a").querySelector("summary")!).getByText("Statements for 1 account")).toBeInTheDocument();
     expect(row("plaid:a")).not.toHaveTextContent("sf1");
-    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("sf1 (Statements from Plaid)")).toBeInTheDocument();
+    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("sf1 · statements from Plaid")).toBeInTheDocument();
   });
 
   it("tells two logins at one bank apart by when each was made when both bring only statements for cards SimpleFIN's row names", async () => {
@@ -410,7 +410,8 @@ describe("Accounts › Connections, bank connections", () => {
     await waitFor(() => expect(row("plaid:a")).not.toBeNull());
     expect(row("plaid:a").querySelector("summary")).toHaveTextContent(/Statements for 1 account · connected Feb 1, \d+:00 [AP]M/);
     expect(row("plaid:b").querySelector("summary")).toHaveTextContent(/Statements for 1 account · connected May 1, \d+:00 [AP]M/);
-    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("sf1 (Statements from Plaid) · sf2 (Statements from Plaid)")).toBeInTheDocument();
+    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("sf1 · sf2 · statements from Plaid")).toBeInTheDocument();
+    expect(within(row("simplefin:Sample Bank")).getByText("Statements for these accounts come from Plaid.")).toBeInTheDocument();
   });
 
   it("names a card with Plaid's statements and SimpleFIN's transactions once, on its SimpleFIN row, with where its statements come from", async () => {
@@ -423,7 +424,7 @@ describe("Accounts › Connections, bank connections", () => {
     await waitFor(() => expect(row("plaid:a")).not.toBeNull());
     const summaries = [...document.querySelectorAll("details[data-connection] > summary")].map((s) => s.textContent ?? "");
     expect(summaries.filter((t) => t.includes("Example Card"))).toHaveLength(1);
-    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("Example Card (Statements from Plaid)")).toBeInTheDocument();
+    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("Example Card · statements from Plaid")).toBeInTheDocument();
     expect(within(row("plaid:a").querySelector("summary")!).getByText("Joint Checking ··1111 · Statements for 1 more account")).toBeInTheDocument();
     expect(within(within(row("plaid:a")).getByRole("group", { name: "Sample Bank accounts" })).queryByText("Example Card")).toBeNull();
     expect(within(within(row("simplefin:Sample Bank")).getByRole("group", { name: "Sample Bank accounts" })).getByText("Example Card")).toBeInTheDocument();

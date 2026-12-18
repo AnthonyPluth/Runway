@@ -102,6 +102,28 @@ def owner_choices(conn) -> list[str]:
     return out
 
 
+# Alerts whose wording changed when the bank connections moved from Settings to Accounts › Connections: one put away
+# under its old message is read under its new one, so it stays put away after the upgrade. Old text → new text.
+REWORDED_WARNINGS = (
+    (": choose which account pays it in Settings.", ": choose which account pays it in Accounts › Connections."),
+    (": enter the card’s APR in Settings.", ": enter the card’s APR in Accounts › Connections."),
+    (" waiting to be matched: in Settings → Accounts, choose “Same as …” for each under “New from Plaid”.",
+     " waiting to be matched: in Accounts › Connections, choose “Same as …” for each under “New from Plaid”."),
+)
+
+
+def _reworded(message: str) -> str:
+    for old, new in REWORDED_WARNINGS:
+        if message.endswith(old):
+            return message[:-len(old)] + new
+    return message
+
+
+def put_away_warnings(conn) -> list[str]:
+    """The messages of the alerts put away on Overview, each in its current wording."""
+    return [_reworded(m) for m in json.loads(db.get_setting(conn, sk.OVERVIEW_WARNINGS_DISMISSED) or "[]")]
+
+
 def api_overview(conn, q, _b):
     horizon = query_int(q, "days", int(db.get_setting(conn, sk.HORIZON_DAYS, "90") or 90), 14, 365, "number of days")
     fc, moving = forecast.project(conn, date.today(), horizon)
@@ -109,7 +131,7 @@ def api_overview(conn, q, _b):
     fc["missed"] = recurring.missed(conn)
     # The alerts put away on Overview, by their message: one stays hidden while its message reads the same, so a new
     # problem worded differently (or at another link) shows again.
-    fc["dismissed_warnings"] = json.loads(db.get_setting(conn, sk.OVERVIEW_WARNINGS_DISMISSED) or "[]")
+    fc["dismissed_warnings"] = put_away_warnings(conn)
     # a recurring item wears its logo: the one you chose for it, else its last matched transaction's
     ids = sorted({e["recurring_id"] for e in fc["events"] + fc["charges"] if e.get("recurring_id")})
     if ids:

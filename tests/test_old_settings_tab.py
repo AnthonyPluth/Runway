@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OLD_NAME = re.compile(r"Settings\s*(→|›|>|->)\s*Accounts")
+OLD_RECONNECT = re.compile(r"Reconnect in Settings\b(?!\s*(→|›|>|->)\s*Services)")
 OLD_LINK = re.compile(r"#setup/(accounts|connections)\b")
 # Where an old link is still right, and why.
 OLD_LINK_ALLOWED = {
@@ -18,6 +19,17 @@ OLD_LINK_ALLOWED = {
     # Email receipts is (frontend/src/lib/app.svelte.ts), and Google's redirect is pinned by tests/test_routes.py.
     "runway/server/api/mailboxes.py",
 }
+
+# Tables of old wordings, which name the old tab on purpose: state.REWORDED_WARNINGS reads an alert put away under its old
+# message as put away under its new one.
+OLD_WORDING_TABLES = {"REWORDED_WARNINGS"}
+
+
+def old_wordings(tree: ast.AST) -> set[int]:
+    """The ids of the string constants inside an assignment to one of OLD_WORDING_TABLES."""
+    return {id(n) for node in ast.walk(tree) if isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id in OLD_WORDING_TABLES for t in node.targets)
+            for n in ast.walk(node.value)}
 
 
 def docstrings(tree: ast.AST) -> set[int]:
@@ -33,7 +45,7 @@ def docstrings(tree: ast.AST) -> set[int]:
 def strings(source: str) -> list[tuple[int, str]]:
     """(line, text) for every string literal that isn't a docstring; an f-string's literal parts are read together."""
     tree = ast.parse(source)
-    skip = docstrings(tree)
+    skip = docstrings(tree) | old_wordings(tree)
     inside_f = {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for v in n.values}
     out = []
     for node in ast.walk(tree):
@@ -56,6 +68,12 @@ def findings(path: str, source: str) -> list[str]:
     return out
 
 
+def reference_findings(path: str, text: str) -> list[str]:
+    """The lines of a skill's Markdown that name the old tab, or quote the reconnect message it used to give."""
+    return [f"{path}:{i}: names Settings' old Accounts tab: {line.strip()[:80]!r}"
+            for i, line in enumerate(text.splitlines(), 1) if OLD_NAME.search(line) or OLD_RECONNECT.search(line)]
+
+
 class OldSettingsTabTests(unittest.TestCase):
     def test_no_backend_string_sends_people_to_the_old_tab(self):
         found = []
@@ -65,6 +83,21 @@ class OldSettingsTabTests(unittest.TestCase):
                 continue        # a migration describes the app as it was when it ran
             found += findings(rel, p.read_text())
         self.assertEqual(found, [], "\n".join(found))
+
+    def test_no_verify_runway_recipe_looks_for_the_old_place(self):
+        """The verify-runway skill's recipes quote what the app shows; one quoting an old place sends an agent looking
+        for text that is no longer there."""
+        found = []
+        for p in sorted((ROOT / ".claude/skills/verify-runway").rglob("*.md")):
+            found += reference_findings(p.relative_to(ROOT).as_posix(), p.read_text())
+        self.assertEqual(found, [], "\n".join(found))
+
+    def test_finds_the_old_place_in_a_recipe(self):
+        src = ('tools/control goto \'#accounts/connections\'\n'
+               'tools/control snapshot --text   # Details has "Reconnect in Settings."\n'
+               '- Cards are matched in Settings → Accounts.\n'
+               '- Details has "Reconnect in Accounts › Connections."; Ollama is in Settings → Services.\n')
+        self.assertEqual([f.split(": ", 1)[0] for f in reference_findings("x.md", src)], ["x.md:2", "x.md:3"])
 
     def test_finds_the_old_name_and_link_in_what_people_read(self):
         src = ('def f(label):\n'
@@ -85,6 +118,11 @@ class OldSettingsTabTests(unittest.TestCase):
                '    return ("Reconnect in Accounts › Connections.", "#accounts/connections",\n'
                '            "Add an Ollama address in Settings → Services first", "#setup/services")\n')
         self.assertEqual(findings("runway/x.py", src), [])
+
+    def test_a_table_of_old_wordings_may_name_the_old_tab(self):
+        src = ('REWORDED_WARNINGS = (("in Settings → Accounts, choose", "in Accounts › Connections, choose"),)\n'
+               'OTHER = ("in Settings → Accounts, choose",)\n')
+        self.assertEqual([f.split(": ", 1)[0] for f in findings("runway/x.py", src)], ["runway/x.py:2"])
 
     def test_the_gmail_return_may_keep_its_link(self):
         self.assertEqual(findings("runway/server/api/mailboxes.py", 'L = "/?gmail=ok#setup/accounts"\n'), [])

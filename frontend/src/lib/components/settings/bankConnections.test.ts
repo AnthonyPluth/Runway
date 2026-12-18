@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankConnections, sortWarnings } from "./bankConnections";
+import { bankConnections, itemAccounts, sortWarnings } from "./bankConnections";
 import type { PlaidItem, PlaidStatus, SettingsAccount } from "./types";
 
 const acct = (id: string, over: Partial<SettingsAccount> = {}): SettingsAccount => ({ id, name: id, kind: "checking", provider: "simplefin", ...over });
@@ -37,9 +37,10 @@ describe("bank connections", () => {
     const by = Object.fromEntries(connections.map((c) => [c.key, c]));
     expect(Object.keys(by)).toEqual(["simplefin:Sample Bank", "plaid:cards", "simplefin:Sample Card Co"]);
     expect(by["simplefin:Sample Bank"].accounts.map((a) => a.id)).toEqual(["sf-chk"]);
-    expect(by["simplefin:Sample Bank"].names).toEqual(["sf-chk", "sf-sav"]);
+    expect(by["simplefin:Sample Bank"].names).toEqual(["sf-chk"]);
     expect(by["simplefin:Sample Card Co"].accounts.map((a) => a.id)).toEqual(["sf-card"]);
-    expect(by["simplefin:Sample Card Co"].names).toEqual(["sf-card ··4092 (Statements from Plaid)"]);
+    expect(by["simplefin:Sample Card Co"].names).toEqual(["sf-card ··4092", "statements from Plaid"]);
+    expect(by["simplefin:Sample Card Co"].plaidNotes).toEqual(["Statements for this account come from Plaid."]);
     expect(by["plaid:cards"].accounts.map((a) => a.id)).toEqual(["sf-moved"]);
     expect(by["plaid:cards"].names).toEqual(["sf-moved ··7731", "Statements for 1 more account"]);
   });
@@ -61,12 +62,13 @@ describe("bank connections", () => {
     ]);
     const { connections } = bankConnections(accounts, st, true);
     // The accounts named (without their note), leaving out the counts of the ones another row names.
-    const named = connections.flatMap((c) => c.names.filter((n) => !/^(Statements|Holdings) for /.test(n)).map((n) => n.replace(/ \(.*\)$/, "")));
+    const named = connections.flatMap((c) => c.names.filter((n) => !/^(Statements|Holdings) for |^(statements|holdings) from Plaid/.test(n)));
     const listed = connections.flatMap((c) => c.accounts.map((a) => a.id));
     expect(named.filter((n, i) => named.indexOf(n) !== i)).toEqual([]);
     expect(listed.filter((id, i) => listed.indexOf(id) !== i)).toEqual([]);
     const by = Object.fromEntries(connections.map((c) => [c.key, c]));
-    expect(by["simplefin:Sample Bank"].names).toEqual(["Example Card ··4092 (Statements from Plaid)", "Brokerage (Holdings from Plaid)"]);
+    expect(by["simplefin:Sample Bank"].names).toEqual(["Example Card ··4092", "Brokerage", "statements from Plaid for 1", "holdings from Plaid for 1"]);
+    expect(by["simplefin:Sample Bank"].plaidNotes).toEqual(["Statements for 1 of these accounts come from Plaid.", "Holdings for 1 of these accounts come from Plaid."]);
     expect(by["simplefin:Sample Bank"].accounts.map((a) => a.id)).toEqual(["sf-card", "sf-inv"]);
     expect(by["plaid:a"].names).toEqual(["Joint Checking ··1111", "Statements for 1 more account"]);
     expect(by["plaid:b"].names).toEqual(["Cash Visa ··7731", "Statements for 1 more account"]);
@@ -76,6 +78,30 @@ describe("bank connections", () => {
     expect(by["plaid:a"].namesNone).toBe(false);
     expect(by["plaid:cards"].accounts).toEqual([]);
     expect(by["plaid:inv"].names).toEqual(["Holdings for 1 account"]);
+  });
+
+  it("names a hidden account only in the Hidden list, not on its connection's line, and counts them on a row that has nothing else", () => {
+    const accounts = [
+      acct("sf-chk", { name: "Everyday Checking", org: "Sample Bank" }), acct("sf-sav", { name: "Old Savings", org: "Sample Bank", kind: "savings", hidden: true }),
+      acct("sf-gone", { name: "Closed Card", org: "Sample Card Co", kind: "credit", hidden: true }),
+      acct("pl:a1", { name: "Joint Checking", provider: "plaid" }), acct("pl:a2", { name: "Spare Savings", kind: "savings", provider: "plaid", hidden: true }),
+      acct("pl:b1", { name: "Hidden Visa", kind: "credit", provider: "plaid", hidden: true }),
+    ];
+    const st = status([
+      item("a", [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" },
+        { id: "a2", name: "Savings", type: "depository", mask: "2222", account_id: "pl:a2" }]),
+      item("b", [{ id: "b1", name: "Visa", type: "credit", mask: "4092", account_id: "pl:b1" }], { institution_name: "Other Bank" }),
+    ]);
+    const { connections } = bankConnections(accounts, st, true);
+    const by = Object.fromEntries(connections.map((c) => [c.key, c]));
+    const line = connections.map((c) => c.names.join(" · ")).join("\n");
+    for (const name of ["Old Savings", "Closed Card", "Spare Savings", "Hidden Visa"]) expect(line).not.toContain(name);
+    expect(by["simplefin:Sample Bank"].names).toEqual(["Everyday Checking"]);
+    expect(by["plaid:a"].names).toEqual(["Joint Checking ··1111"]);
+    expect(by["simplefin:Sample Card Co"].names).toEqual(["1 hidden account"]);
+    expect(by["plaid:b"].names).toEqual(["1 hidden account"]);
+    // The Remove dialog's count is still every account the connection reads, hidden ones too.
+    expect(itemAccounts(by["plaid:a"].item!)).toHaveLength(2);
   });
 
   it("lists apart the accounts no connection brings in: a removed Plaid connection's, or any while SimpleFIN isn't set up", () => {

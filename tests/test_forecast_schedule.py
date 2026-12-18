@@ -1,4 +1,5 @@
 """The forecast: dates and schedules, the balance chart, and its edge cases."""
+import json
 import unittest
 from unittest import mock
 from datetime import date, timedelta
@@ -6,9 +7,10 @@ from datetime import date, timedelta
 from sqlalchemy import delete, func, insert, select, update
 
 from runway.storage import db
+from runway.storage import settings_keys as sk
 from runway.domain import forecast, recurring
 from runway.providers import plaidapi
-from runway.server.api import budget
+from runway.server.api import budget, state
 from runway.storage.models import (Account, Budget, CardStatement, Category, Override, PlaidAccount, Recurring,
                                    RecurringDismissed, Transaction)
 from tests import forecast_support as fs
@@ -330,6 +332,31 @@ class ForecastTests(LedgerCase):
                                                 "forecast": True, "headline": "cc isn’t in the forecast",
                                                 "why": "It has no paying account"}])
         self.assertEqual(fc["warnings"], ["cc: choose which account pays it in Accounts › Connections."])
+
+    def test_an_alert_put_away_under_its_old_wording_stays_put_away(self):
+        """Three alerts were reworded when the connections moved from Settings to Accounts › Connections; one put away
+        (by its message) before that is read under its new message, so it doesn't come back after the upgrade."""
+        fs.pay(self, "minimum")   # carries part of each statement, with no APR
+        self.acct("cc2", "credit", -50.0)
+        self.stmt("cc2", 50.0, "2026-09-12", "2026-10-07")
+        self.acct("cc3", "credit", -70.0, pay_from="chk")
+        self.conn.execute(update(Account).where(Account.id == "cc3").values(plaid_account_id=None))   # no statement, no Plaid
+        self.conn.execute(insert(PlaidAccount).values(plaid_account_id="pcc", item_id="it", name="Visa", type="credit"))
+        old = ["cc2: choose which account pays it in Settings.",
+               "cc: the forecast carries part of its statements to the next one, but doesn’t count the interest on it: "
+               "enter the card’s APR in Settings.",
+               "Plaid has 1 card waiting to be matched: in Settings → Accounts, choose “Same as …” for each under “New "
+               "from Plaid”.",
+               "An alert the forecast doesn’t give"]
+        db.set_setting(self.conn, sk.OVERVIEW_WARNINGS_DISMISSED, json.dumps(old))
+        freeze_today(self)
+        with mock.patch.object(plaidapi, "configured", return_value=True):
+            fc = state.api_overview(self.conn, {"days": ["30"]}, {})
+        reworded = [w for w in fc["warnings"] if "Accounts › Connections" in w]
+        self.assertEqual(len(reworded), 3, fc["warnings"])
+        for w in reworded:
+            self.assertIn(w, fc["dismissed_warnings"])   # still put away: Overview hides a message it finds in this list
+        self.assertEqual(fc["dismissed_warnings"][3], "An alert the forecast doesn’t give")   # any other is kept as it was
 
     def test_cards_without_a_paying_account_are_listed_apart_from_cards_without_a_statement(self):
         self.acct("cc2", "credit", -50.0)

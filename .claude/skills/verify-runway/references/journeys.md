@@ -90,7 +90,7 @@ tools/control click button 'Sync now'
 tools/control network --text | grep 502            # POST /api/sync 502: expected here, a bug anywhere else
 tools/control goto '#accounts/connections'
 tools/control click 'details[data-connection="simplefin:Sample Bank"] > summary'   # its pill says Sync failed
-tools/control snapshot --text | grep -A3 'Sync failed'   # "The last sync didn’t finish…"; Details has "Reconnect in Settings."
+tools/control snapshot --text | grep -A3 'Sync failed'   # "The last sync didn’t finish…"; Details has "Reconnect in Accounts › Connections."
 tools/control screenshot
 tools/control bank ok                              # put it back before anything else
 ```

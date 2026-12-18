@@ -6,8 +6,7 @@
     {"goto": "#accounts/connections"},
     {"wait_for": "details[data-connection='plaid:demo-login-2'] [data-status=warn]:has-text('Reconnect')"},
     {"expect_text": {"selector": "details[data-connection='plaid:demo-login-2'] > summary", "text": "Statements for 1 account · connected"}},
-    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Card Co'] > summary", "text": "Travel Mastercard ··7731 (Statements from Plaid)"}},
-    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Card Co'] > summary", "text": "Rewards Visa ··4092 (Statements from Plaid)"}},
+    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Card Co'] > summary", "text": "Rewards Visa ··4092 · Travel Mastercard ··7731 · statements from Plaid"}},
     {"click": "details[data-connection='plaid:demo-login-2'] > summary"},
     {"expect_text": {"selector": "details[data-connection='plaid:demo-login-2'][open]", "text": "Your bank needs you to sign in again"}},
     {"wait_for": "details[data-connection='plaid:demo-login-2'][open] button:text-is('Reconnect')"},
@@ -15,6 +14,7 @@
     {"screenshot": "plaid-login"},
     {"click": "details[data-connection='simplefin:Sample Card Co'] > summary"},
     {"wait_for": "details[data-connection='simplefin:Sample Card Co'][open] [role=group]:has-text('Travel Mastercard')"},
+    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Card Co'][open]", "text": "Statements for these accounts come from Plaid."}},
     {"scroll_to": "details[data-connection='simplefin:Sample Card Co'][open]"},
     {"screenshot": "simplefin-bank"}
   ]

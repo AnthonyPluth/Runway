@@ -94,6 +94,7 @@
       <PlaidItemRow it={c.item} {items} {mine} />
     {:else}
       <p class="text-sm text-muted-foreground">SimpleFIN · {log ? (log.ok ? `synced ${when}` : `last sync failed ${when}`) : "not synced yet"}</p>
+      {#each c.plaidNotes ?? [] as note (note)}<p class="text-sm text-muted-foreground">{note}</p>{/each}
       {#if failed}<ProblemNote text="The last sync didn’t finish. Runway tries again with the next one." detail={log?.message} />{/if}
       {#each warnings as w (w)}<p class="text-sm text-warning">{w}</p>{/each}
       <p class={helpCls}>This bank is added and removed at <a class={linkCls} href="https://beta-bridge.simplefin.org" target="_blank"

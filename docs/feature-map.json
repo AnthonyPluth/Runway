@@ -180,6 +180,7 @@
         "tests/test_api_validation.py",
         "tests/test_categorize.py",
         "tests/test_forecast_cycles.py",
+        "tests/test_forecast_schedule.py",
         "tests/test_http_pinned.py",
         "tests/test_http_server.py"
       ],

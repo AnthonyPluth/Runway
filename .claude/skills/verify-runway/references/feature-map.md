@@ -390,7 +390,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#networth`; goes to: `#accounts/connections`.
 - **Widths:** phone, desktop.
-- **Expects to see:** `Statements for 1 account · connected`, `Travel Mastercard ··7731 (Statements from Plaid)`, `Rewards Visa ··4092 (Statements from Plaid)`, `Your bank needs you to sign in again`.
+- **Expects to see:** `Statements for 1 account · connected`, `Rewards Visa ··4092 · Travel Mastercard ··7731 · statements from Plaid`, `Your bank needs you to sign in again`, `Statements for these accounts come from Plaid.`.
 - **Drive it:** `tools/control flow connections-open`; or `make verify PAGES="connections-open"`.
 
 #### `connections-sync-now-phone`
