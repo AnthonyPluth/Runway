@@ -129,7 +129,7 @@
       </p>
     {/if}
     {#if n.history.length >= 2}
-      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} height={viewport.phone ? 110 : 150} />
+      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} points={pts.map((p) => fmtDate(p.date, { month: "short", day: "numeric", year: "numeric" }))} height={viewport.phone ? 110 : 150} />
       <div class="mt-1.5 flex justify-between text-[11px] leading-[14px] text-ink-3" aria-hidden="true">
         <span>{axisDate(pts[0].date, n.today)}</span><span>Today</span>
       </div>
@@ -159,7 +159,7 @@
         {:else}<span class="truncate">{g.label}</span>{/if}
         {#if ADDABLE[g.key]}<button type="button" class={cn(textLink, "text-[13px]")} aria-label={`Add to ${g.label}`} onclick={() => openAdd(ADDABLE[g.key])}>+ Add</button>{/if}
       </h2>
-      <span class="text-[15px] font-medium text-ink-2"><Amount value={Math.abs(g.total)} signed={false} cents={false} /></span>
+      <span class="text-[15px] font-medium text-ink-2"><Amount value={g.total} signed={false} cents={false} /></span>
     </div>
     <ul class="[&>li+li]:border-t [&>li+li]:border-border">
       {#each g.items as i (`${i.type}:${i.id}`)}

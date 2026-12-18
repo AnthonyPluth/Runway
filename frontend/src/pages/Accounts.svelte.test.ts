@@ -25,7 +25,7 @@ const change = async () => plain(await screen.findByTestId("nw-change"));
 let plaid: unknown = { items: [] };
 const serve = (body: unknown) => vi.mocked(api).mockImplementation((async (path: string) =>
   (path === "/api/networth" ? body : path === "/api/plaid/status" ? plaid : {})) as never);
-const chartLabel = (container: HTMLElement) => container.querySelector("[data-testid=accounts-networth] svg[role=img]")!.getAttribute("aria-label");
+const chartLabel = (container: HTMLElement) => container.querySelector("[data-testid=accounts-networth] svg[role=slider]")!.getAttribute("aria-label")!.replace(/\u00a0/g, " ");
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
@@ -94,9 +94,24 @@ describe("the Net worth card", () => {
     serve({ ...nw(history, { "30d": 500, "90d": 1500, "1y": 1500 }), change_since: { "30d": day(31), "90d": day(400), "1y": day(400) } });
     const { container } = render(Accounts);
     await userEvent.click(await screen.findByRole("button", { name: "1M" }));
-    await waitFor(() => expect(chartLabel(container)).toBe("Net worth: from $1,500.00 to $2,000.00"));
+    await waitFor(() => expect(chartLabel(container)).toBe("Net worth: from $1,500.00 on Aug 30, 2026 to $2,000.00 on Sep 30, 2026"));
     await userEvent.click(screen.getByRole("button", { name: "1Y" }));
-    await waitFor(() => expect(chartLabel(container)).toBe("Net worth: from $1,000.00 to $2,000.00"));
+    await waitFor(() => expect(chartLabel(container)).toBe("Net worth: from $1,000.00 on Aug 26, 2025 to $2,000.00 on Sep 30, 2026"));
+  });
+
+  it("steps through the history's days from the keyboard, reading each day's net worth", async () => {
+    serve(nw([30, 20, 10, 0].map((n, i) => ({ date: day(n), net: 1000 + i * 500 })), { "30d": 1500, "90d": null, "1y": null }));
+    render(Accounts);
+    const chart = await screen.findByRole("slider");
+    expect(chart).toHaveAttribute("tabindex", "0");
+    const said = () => chart.getAttribute("aria-valuetext")!.replace(/\u00a0/g, " ");
+    expect(said()).toBe("Sep 30, 2026: $2,500.00");
+    chart.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(said()).toBe("Sep 20, 2026: $2,000.00");
+    expect(screen.getByText("$2,000.00", { selector: "[data-readout]" })).toBeInTheDocument();
+    await userEvent.keyboard("{Home}");
+    expect(said()).toBe("Aug 31, 2026: $1,000.00");
   });
 
   it("shows assets and liabilities, with a bar of one against the other", async () => {
@@ -126,6 +141,18 @@ describe("the cards by type", () => {
     expect(plain(cards[0])).toMatch(/^Cash \$1,501/);
     expect(cash.getAllByRole("button").map((b) => plain(b))).toEqual(["Account a Sample Bank , $1,000.25", "Account b Sample Bank , $500.25"]);
     expect(screen.getByRole("link", { name: "Investments, open the Investments page" })).toHaveAttribute("href", "#investments");
+  });
+
+  it("shows a type whose total is below zero with a minus", async () => {
+    serve({ ...nw([], none), groups: [
+      { key: "cash", label: "Cash", side: "asset", total: -250.4, items: [acct("a", 100), acct("b", -350.4)] },
+      { key: "credit", label: "Credit cards", side: "liability", total: -75, items: [acct("c", -75, "Sample Card Co")] },
+    ] });
+    const { container } = render(Accounts);
+    await screen.findByTestId("accounts-networth");
+    const cards = [...container.querySelectorAll("section[data-group]")] as HTMLElement[];
+    expect(plain(cards[0])).toMatch(/^Cash −\$250 /);
+    expect(plain(cards[1])).toMatch(/^Credit cards −\$75 /);
   });
 
   it("leaves out a type with nothing in it, and debts all paid off", async () => {

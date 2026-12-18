@@ -44,7 +44,7 @@ describe("NetWorthCard", () => {
     expect(await screen.findByTestId("nw-amount")).toHaveTextContent("$110,000.50");
     expect(screen.getByTestId("nw-change")).toHaveTextContent(/^\+\$10,001 \(10\.0%\) over 1 year$/);
     expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute("href", "#accounts");
-    expect(screen.getByRole("img", { name: /^Net worth: from \$100,000\.00 to \$110,000\.50$/ })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: /^Net worth: from \$100,000\.00 on Dec\s17,\s2025 to \$110,000\.50 on Dec\s17,\s2026$/ })).toBeInTheDocument();
   });
 
   it("offers the ranges the history has, and changes the figure and the line with them", async () => {
@@ -55,7 +55,7 @@ describe("NetWorthCard", () => {
     await userEvent.click(screen.getByRole("button", { name: "1M" }));
     expect(screen.getByRole("button", { name: "1M" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("nw-change")).toHaveTextContent(/^\+\$1,001 \(0\.9%\) over 1 month$/);
-    expect(screen.getByRole("img", { name: /^Net worth: from \$109,000\.00/ })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: /^Net worth: from \$109,000\.00/ })).toBeInTheDocument();
   });
 
   it("leaves out a range with no change yet, and falls back to the first that has one", async () => {

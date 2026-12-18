@@ -36,7 +36,7 @@
       </p>
     {/if}
     {#if d.history.length >= 2}
-      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} height={130} />
+      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} points={pts.map((p) => fmtDate(p.date, { month: "short", day: "numeric", year: "numeric" }))} height={130} />
       <div class="mt-1.5 flex justify-between text-[11px] leading-[14px] text-ink-3" aria-hidden="true">
         <span>{axisDate(pts[0].date, d.today)}</span><span>Today</span>
       </div>
