@@ -24,7 +24,7 @@ from ..domain import brands, merchants, splits
 from ..storage import db
 from .. import validate
 from ..storage import settings_keys as sk
-from ..domain.categorize import bank_payee, clean_payee, kept_bank_names
+from ..domain.payees import bank_payee, clean_payee, kept_bank_names
 from ..storage.models import (Account, CardStatement, DeletedAccount, DeletedCharge, LoanTerms, PlaidAccount, PlaidItem,
                               Recurring, Transaction)
 from .banktx import PLAID_IDS as PLAID_IDS   # re-exported: what reads transactions tells Plaid's apart by it

@@ -10,7 +10,7 @@ from typing import cast
 from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.orm import aliased
 
-from ...domain import categories, categorize, forecast, merchants, retail, splits
+from ...domain import categories, categorize, forecast, merchants, payees, retail, splits
 from ...storage import db
 from ... import validate
 from ...storage.models import Account, AiLog, Category, Recurring, RetailCharge, Transaction, TxSplit
@@ -351,7 +351,7 @@ def api_tx_bulk(conn, _q, body, *_):
     if isinstance(body.get("restore"), list):   # Undo: the `was` an earlier change sent back
         keep = body.get("keep_bank")   # ... and whether a brand kept the bank's name before (api_tx_brand_name)
         if isinstance(keep, dict) and isinstance(keep.get("brand"), str) and keep["brand"]:
-            categorize.keep_bank_name(conn, keep["brand"], validate.on(keep.get("keep")))
+            payees.keep_bank_name(conn, keep["brand"], validate.on(keep.get("keep")))
         return {"ok": True, "updated": restore(conn, body["restore"])}
     ids = body.get("ids")
     if isinstance(body.get("filter"), dict):   # every transaction a list's filters match ("Select all 212")
@@ -642,18 +642,18 @@ def api_tx_bulk_delete(conn, _q, body: TxBulkDelete) -> TxDeleted:
 def api_tx_brand_name(conn, _q, body, tx_id):
     """Name a transaction by the bank's text instead of the brand's name a sync gave it ({"use": "bank"}), or by the
     brand's again ({"use": "brand"}). With {"all": true}, the brand's other transactions too, and the syncs from now on
-    (categorize.keep_bank_name). Sends back what Undo needs: the transactions as they were, and the brand's setting."""
+    (payees.keep_bank_name). Sends back what Undo needs: the transactions as they were, and the brand's setting."""
     every = validate.on(body.get("all"))
     try:
         brand, names = categorize.brand_renames(conn, tx_id, str(body.get("use") or ""), every)
     except ValueError as e:
         raise ApiError(str(e)) from e
     was = snapshot(conn, list(names))
-    kept = brand in categorize.kept_bank_names(conn)
+    kept = brand in payees.kept_bank_names(conn)
     for tid, payee in names.items():
         conn.execute(update(Transaction).where(Transaction.id == tid).values(payee=payee))
     if every:
-        categorize.keep_bank_name(conn, brand, body.get("use") == "bank")
+        payees.keep_bank_name(conn, brand, body.get("use") == "bank")
     return {"ok": True, "updated": len(names), "brand": brand, "payee": names[tx_id], "was": was,
             "keep_bank": {"brand": brand, "keep": kept}}
 

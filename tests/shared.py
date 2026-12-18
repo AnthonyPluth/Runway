@@ -471,14 +471,14 @@ def ts(d: date) -> int:
 
 
 _NEXT_TX: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()   # per connection: the next number add_tx hands out
-DERIVE = object()       # add_tx's payee: the description, cleaned up (categorize.clean_payee), as an import would
+DERIVE = object()       # add_tx's payee: the description, cleaned up (payees.clean_payee), as an import would
 
 
 def add_tx(conn, account, posted, amount, *, id=None, description="x", payee=DERIVE, **cols) -> str:
     """Insert a transaction and return its id. Anything else is a column by name (category=, pending=, needs_review=...);
     description=None leaves it empty. Without an id it's "<account>|<n>", counting up on this connection from the number
     of transactions there, and never the same as one already used or deleted, whatever has been removed since."""
-    from runway.domain import categorize
+    from runway.domain import payees
     if id is None:
         n = max(_NEXT_TX.get(conn, 0), conn.execute(select(func.count()).select_from(Transaction)).fetchone()[0])
         while conn.execute(select(Transaction.id).where(Transaction.id == f"{account}|{n}")).fetchone():
@@ -486,7 +486,7 @@ def add_tx(conn, account, posted, amount, *, id=None, description="x", payee=DER
         _NEXT_TX[conn] = n + 1
         id = f"{account}|{n}"
     if payee is DERIVE:
-        payee = categorize.clean_payee(description) if description is not None else None
+        payee = payees.clean_payee(description) if description is not None else None
     conn.execute(insert(Transaction).values(id=id, account_id=account, posted=posted, amount=amount,
                                             description=description, payee=payee, **cols))
     return id

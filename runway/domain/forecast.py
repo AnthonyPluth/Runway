@@ -37,14 +37,12 @@ from collections import defaultdict
 import statistics
 import urllib.parse
 from collections.abc import Iterable, Iterator
-from datetime import date, datetime, timedelta
-from typing import Literal
+from datetime import date, timedelta
 
-from dateutil.rrule import MONTHLY, WEEKLY, YEARLY, rrule, rruleset
 from sqlalchemy import ColumnElement, and_, delete, exists, func, not_, or_, select, update
 from sqlalchemy.exc import OperationalError
 
-from . import bankdays, budgets, churning, splits, statements
+from . import bankdays, budgets, churning, schedules, splits, statements
 from ..storage import db
 from ..providers import plaidapi, plaidbank, simplefin
 from ..dates import days_in_month, month_end, month_key, month_start, next_after, parse_day
@@ -64,95 +62,6 @@ NO_STATEMENT_DUE_DAYS = 25
 FEE_CATEGORY = "Fees & Interest"
 FEE_EARLY_DAYS = 45
 FEE_TEXT = re.compile(r"(?:annual|membership)\s+(?:membership\s+)?fee", re.I)
-
-
-# ------------------------------------------------------------------------------------------------ dates
-
-MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
-
-
-def parse_dates(text: str, freq: str) -> list[tuple[int, int]]:
-    """'04-15, 10-15' or 'Apr 15, Oct 15' -> [(4, 15), (10, 15)] for freq='dates'; '1, 15' -> [(0, 1), (0, 15)]
-    for freq='semimonthly' (days of every month). Raises ValueError on anything it can't read."""
-    out = []
-    for part in [p.strip() for p in (text or "").replace(";", ",").split(",") if p.strip()]:
-        if freq == "semimonthly":
-            day = int(part.lower().rstrip("stndrh"))
-            if not 1 <= day <= 31:
-                raise ValueError(part)
-            out.append((0, day))
-            continue
-        bits = part.replace("/", "-").replace(" ", "-").split("-")
-        bits = [b for b in bits if b]
-        if len(bits) != 2:
-            raise ValueError(part)
-        a, b = bits
-        mo = MONTHS.get(a[:3].lower()) if not a.isdigit() else int(a)
-        day = int(b.lower().rstrip("stndrh"))
-        if not mo or not 1 <= mo <= 12 or not 1 <= day <= 31:
-            raise ValueError(part)
-        out.append((mo, day))
-    if not out:
-        raise ValueError("no dates")
-    return sorted(set(out))
-
-
-def _monthly_rule(freq: Literal[0, 1], interval: int, dtstart: datetime, day: int, **kw) -> rrule:
-    """A rule on `day` of the month that falls back to the last day in shorter months (the 31st -> Feb 28)."""
-    if day > 28:
-        return rrule(freq, interval=interval, dtstart=dtstart, bymonthday=(day, -1), bysetpos=1, **kw)
-    return rrule(freq, interval=interval, dtstart=dtstart, bymonthday=day, **kw)
-
-
-def schedule(item: dict) -> rruleset:
-    """A recurring item's dates, as a dateutil rule set starting at its anchor date."""
-    anchor = datetime.combine(parse_day(item["anchor_date"]), datetime.min.time())
-    freq = item["frequency"]
-    rules = rruleset()
-    if freq in ("weekly", "biweekly"):
-        rules.rrule(rrule(WEEKLY, interval=1 if freq == "weekly" else 2, dtstart=anchor))
-    elif freq in ("monthly", "quarterly", "semiannual", "yearly"):
-        months = {"monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}[freq]
-        rules.rrule(_monthly_rule(MONTHLY, months, anchor, anchor.day))
-    elif freq == "once":
-        rules.rdate(anchor)
-    elif freq in ("semimonthly", "dates"):
-        for month, day in parse_dates(item.get("dates") or "", freq):
-            if freq == "semimonthly":
-                rules.rrule(_monthly_rule(MONTHLY, 1, anchor, day))
-            else:
-                rules.rrule(_monthly_rule(YEARLY, 1, anchor, day, bymonth=month))
-    return rules
-
-
-def scheduled(item: dict, start: date, end: date) -> list[date]:
-    """The dates in (start, end] a recurring item is scheduled for, before moving any off weekends and holidays."""
-    stop = min(end, parse_day(item["end_date"])) if item.get("end_date") else end
-    if stop <= start:
-        return []
-    lo = datetime.combine(start + timedelta(days=1), datetime.min.time())
-    hi = datetime.combine(stop, datetime.min.time())
-    return [d.date() for d in schedule(item).between(lo, hi, inc=True)]
-
-
-def occurrences(item: dict, start: date, end: date) -> list[date]:
-    """Dates in (start, end] on which a recurring item's money actually moves: its scheduled dates, moved off weekends
-    and bank holidays (money in to the business day before, money out to the one after; see bankdays)."""
-    stop = min(end, parse_day(item["end_date"])) if item.get("end_date") else end
-    if stop <= start:
-        return []
-    money_in = (item.get("amount") or 0) > 0
-    lo = datetime.combine(start - timedelta(days=6), datetime.min.time())
-    hi = datetime.combine(stop + timedelta(days=6), datetime.min.time())
-    out = []
-    for d in schedule(item).between(lo, hi, inc=True):
-        nominal = d.date()
-        if item.get("end_date") and nominal > parse_day(item["end_date"]):
-            continue
-        moved = bankdays.settles(nominal, money_in)
-        if start < moved <= end:
-            out.append(moved)
-    return sorted(out)
 
 
 # ------------------------------------------------------------------------------------------------ data
@@ -547,7 +456,7 @@ def fee_recurring(recurring: list[dict], account_id: str, day: date) -> bool:
     for r in recurring:
         words = " ".join([r.get("name") or "", *rec.match_texts(r)])
         if r["account_id"] == account_id and (r.get("amount") or 0) < 0 and re.search(r"\bfees?\b", words, re.I) \
-                and scheduled(r, lo, hi):
+                and schedules.scheduled(r, lo, hi):
             return True
     return False
 
@@ -836,7 +745,7 @@ def recurring_events(conn, recurring: list[dict], by_id: dict[str, dict], overri
         first_tx = conn.execute(select(func.min(T.posted)).where(T.account_id == item["account_id"])).fetchone()[0]
         since = max(today - timedelta(days=window + 1), parse_day(first_tx) + timedelta(days=window) if first_tx else today)
         paid = rec.paid_by_occurrence(item, history)
-        for d in occurrences(item, min(since, today - timedelta(days=1)), end):
+        for d in schedules.occurrences(item, min(since, today - timedelta(days=1)), end):
             key = f"rec:{item['id']}:{d.isoformat()}"
             edited = rec_overrides.get(key)
             left = rec.still_due(item, d, paid, today, amount if edited is None else round(edited, 2), edited is not None)
