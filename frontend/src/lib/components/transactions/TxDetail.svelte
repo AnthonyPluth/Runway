@@ -156,8 +156,10 @@
   let picking = $state(false);
   let splitButton = $state<HTMLButtonElement | null>(null);
   let receiptEdit = $state<HTMLButtonElement | null>(null);
-  let receiptSplit = $state(false);
+  let receiptShowsSplit = $state(false);
   const retail = $derived(t.retail ? { ...t, retail: t.retail } : null);
+  // Read through the receipt: once it goes (Not this receipt), its panel's last word on the split no longer counts.
+  const receiptSplit = $derived(!!retail && receiptShowsSplit);
   function editFromReceipt(from: HTMLButtonElement | null) { receiptEdit = from; splitFrom = "receipt"; splitting = true; }
   const lbl = "flex flex-col gap-1.5 text-xs text-muted-foreground";
 </script>
@@ -180,7 +182,7 @@
 
 <div class="flex flex-col gap-4">
   {#if retail}
-    <ReceiptPanel t={retail} {family} {stale} onCard={side} onchanged={onchanged} onedit={editFromReceipt} bind:showsSplit={receiptSplit} />
+    <ReceiptPanel t={retail} {family} {stale} onCard={side} onchanged={onchanged} onedit={editFromReceipt} bind:showsSplit={receiptShowsSplit} />
     {#if splitting && !stale && splitFrom === "receipt"}
       <SplitEditor {t} returnFocus={receiptEdit} onclose={() => (splitting = false)} onsaved={() => { splitting = false; onchanged(); }} />
     {/if}

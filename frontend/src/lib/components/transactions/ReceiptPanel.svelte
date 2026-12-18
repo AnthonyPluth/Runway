@@ -40,7 +40,14 @@
   // This transaction's charge in the order; the others are another transaction's (or none's yet).
   const mine = $derived(o?.charges.find((c) => c.tx_id === t.id));
   const others = $derived(o?.charges.filter((c) => c !== mine) ?? []);
-  const splitParts = $derived(t.is_split && mine?.applied === "split" ? (t.splits ?? []) : []);
+  // One line per category: Edit split can leave two parts in one (with different notes), and this is a summary by
+  // category, so their amounts are added up, in cents so nothing drifts.
+  const splitParts = $derived.by(() => {
+    if (!t.is_split || mine?.applied !== "split") return [];
+    const cents = new Map<string | null, number>();
+    for (const s of t.splits ?? []) cents.set(s.category, (cents.get(s.category) ?? 0) + Math.round(s.amount * 100));
+    return [...cents].map(([category, c]) => ({ category, amount: c / 100 }));
+  });
   // While the receipt loads, a split transaction's split is taken to be its items' (the usual case), so the row's own
   // Split button doesn't show and then go; a receipt that couldn't be loaded leaves it to the row.
   $effect(() => { showsSplit = o ? splitParts.length > 0 : !view.failed && !!t.is_split; });

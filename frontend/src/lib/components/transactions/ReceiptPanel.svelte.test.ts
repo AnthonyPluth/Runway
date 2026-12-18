@@ -125,6 +125,16 @@ describe("split by items", () => {
     expect(rows.map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual(["Clothing −$36.45", "Groceries −$28.13", "Household −$21.84"]);
   });
 
+  it("shows parts an edit left in one category as that category's one line, in the bar too", async () => {
+    serve(order({ charges: [charge({ applied: "split" })] }));
+    show(charged({ is_split: 1, splits: [txSplit("Clothing", -36.45), txSplit("Groceries", -28.03, { id: 2, note: "food" }),
+      txSplit("Household", -21.84, { id: 3 }), txSplit("Groceries", -0.1, { id: 4, note: "bag" })] }));
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    expect(within(split).getByRole("img")).toHaveAccessibleName(/^Split by receipt items: Clothing 42%, Groceries 33%, Household 25%$/);
+    const rows = within(split).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual(["Clothing 1 item + tax −$36.45", "Groceries 4 items + tax −$28.13", "Household 2 items + tax −$21.84"]);
+  });
+
   it("Undo split puts back exactly what was there", async () => {
     serve(order());
     const { rerender } = show(charged());
@@ -203,6 +213,36 @@ describe("not this receipt", () => {
     await undo();
     expect(api).toHaveBeenCalledWith("/api/retail/charges/receipt%7Cm1/restore", { method: "POST", body: { was } });
     expect(p.onchanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives a split transaction its own Edit split back once the receipt is gone, and Undo brings the receipt's back", async () => {
+    const was = { charge: { id: "receipt|m1", tx_id: "t1", applied: "split" }, tx: [{ id: "t1" }] };
+    serve(order({ charges: [charge({ applied: "split" })] }), { ok: true, was });
+    const { rerender } = show(splitTx());
+    await screen.findByRole("region", { name: "Split by receipt items" });
+    expect(screen.getAllByRole("button", { name: /^(Edit split|Split)$/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Not this receipt" }));
+    await waitFor(() => expect(posts("/api/retail/charges/receipt%7Cm1/unlink")).toHaveLength(1));
+    // The list reloads with the receipt gone (here the split stays, the hardest case: only the row's button can edit it).
+    await rerender({ t: { ...splitTx(), retail: null } });
+    expect(document.querySelector("[data-receipt]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit split" })).toBeEnabled();
+    serve(order({ charges: [charge({ applied: "split" })] }), { ok: true });
+    await undo();
+    await rerender({ t: splitTx() });
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    expect(within(split).getByRole("button", { name: "Edit split" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^(Edit split|Split)$/ })).toHaveLength(1);
+  });
+
+  it("gives an unsplit transaction its Split back once the receipt is gone", async () => {
+    serve(order({ charges: [charge({ applied: "split" })] }), { ok: true, was: {} });
+    const { rerender } = show(splitTx());
+    await screen.findByRole("region", { name: "Split by receipt items" });
+    await userEvent.click(screen.getByRole("button", { name: "Not this receipt" }));
+    await waitFor(() => expect(posts("/api/retail/charges/receipt%7Cm1/unlink")).toHaveLength(1));
+    await rerender({ t: charged({ retail: null }) });
+    expect(screen.getByRole("button", { name: "Split" })).toBeEnabled();
   });
 
   it("says a store's order is not this transaction's in its own words", async () => {
