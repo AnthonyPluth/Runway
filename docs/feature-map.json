@@ -2552,7 +2552,7 @@
       "path": "/api/retail/orders/{id}",
       "handler": "runway/server/api/retail.py:api_retail_order",
       "web": [
-        "frontend/src/lib/components/orders/OrderDetail.svelte"
+        "frontend/src/lib/components/orders/order.svelte.ts"
       ],
       "tests": [],
       "docs": [
@@ -2564,7 +2564,7 @@
       "path": "/api/retail/items/{id}",
       "handler": "runway/server/api/retail.py:api_retail_item",
       "web": [
-        "frontend/src/lib/components/orders/OrderDetail.svelte"
+        "frontend/src/lib/components/orders/order.svelte.ts"
       ],
       "tests": [
         "tests/test_retail.py",
@@ -2592,7 +2592,7 @@
       "path": "/api/retail/orders/{id}/suggest",
       "handler": "runway/server/api/retail.py:api_retail_suggest",
       "web": [
-        "frontend/src/lib/components/orders/OrderDetail.svelte"
+        "frontend/src/lib/components/orders/order.svelte.ts"
       ],
       "tests": [],
       "docs": [
