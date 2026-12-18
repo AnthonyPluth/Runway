@@ -18,6 +18,7 @@
   loadAttention(true);   // fresh each time it opens; what was there stays up until the new answer arrives
   const fc = $derived(attention.fc);
   const error = $derived(attention.error);
+  const busy = $derived(attention.loading);
   const load = () => loadAttention(true);
 
   let more = $state(false);            // "Show N more"
@@ -88,6 +89,15 @@
       {/each}
     </ul>
   {:else}
+    {#if error}
+      <!-- Loading it again failed: what's below is the earlier answer, so say so (the reason in the tooltip) and offer Try again. -->
+      <div role="alert" title={error.message} class="mt-1 flex items-center gap-2 pl-1 text-[13px]">
+        <span class="min-w-0 flex-1"><span class="font-medium text-warning">Couldn’t refresh</span> <span class="text-ink-3">· showing what was loaded before</span></span>
+        <button type="button" class={cn("h-11 shrink-0 rounded-full px-3 font-medium text-primary disabled:opacity-60", ring)} disabled={busy} onclick={load}>
+          {busy ? "Trying again…" : "Try again"}
+        </button>
+      </div>
+    {/if}
     {#if !sections.length && !setupRow}
       <p class="mt-5 px-1 text-[15px] text-muted-foreground">Nothing needs attention.</p>
     {/if}

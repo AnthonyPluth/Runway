@@ -13,7 +13,7 @@ import type { AppState, Overview } from "$lib/types";
 import AttentionButton from "./AttentionButton.svelte";
 import PhoneHeader from "./PhoneHeader.svelte";
 import ShellSheets from "./ShellSheets.svelte";
-import { currentCount, resetAttention, shell } from "./shell.svelte";
+import { currentCount, resetAttention, shell, useForecast } from "./shell.svelte";
 import TopBar from "./TopBar.svelte";
 
 const TODAY = "2026-06-17";
@@ -176,6 +176,53 @@ describe("the attention sheet and drawer", () => {
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await vi.waitFor(() => expect(more).toHaveFocus());
+  });
+});
+
+describe("when loading what needs attention again fails", () => {
+  it("marks the count out of date in both headers and the drawer, and Try again clears it", async () => {
+    render(PhoneHeader); render(TopBar); render(ShellSheets);
+    await screen.findByRole("button", { name: "2 need you" });
+    reply = () => { throw new Error("Server unreachable"); };
+    app.version++;   // a sync or an edit: the shell loads it again
+    const button = await screen.findByRole("button", { name: /^2 need you\s*· out of date$/ });
+    expect(button.querySelector("span")).toHaveClass("border-warning");
+    expect(button.querySelector("span")).not.toHaveClass("bg-warning");
+    const pill = screen.getByRole("button", { name: "2 things need attention, out of date" });
+    await userEvent.click(pill);   // opening it tries again, which fails again here
+    const sheet = await screen.findByRole("dialog", { name: "Needs attention · 2" });
+    const alert = await within(sheet).findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn’t refresh · showing what was loaded before");
+    expect(alert).toHaveAttribute("title", "Server unreachable");
+    expect(within(sheet).getByRole("link", { name: /Gym/ })).toBeInTheDocument();   // the earlier rows stay
+    reply = () => fc({ missed: [GYM] });
+    await userEvent.click(await within(alert).findByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(within(sheet).queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("button", { name: "1 needs you" })).not.toHaveAttribute("data-stale");
+    expect(screen.getByRole("dialog", { name: "Needs attention · 1" })).toBe(sheet);
+  });
+
+  it("says so for a reply that isn't a forecast too", async () => {
+    render(TopBar);
+    await screen.findByRole("button", { name: "2 need you" });
+    reply = () => ({}) as never;
+    app.version++;
+    expect(await screen.findByRole("button", { name: /out of date$/ })).toHaveAttribute("data-stale");
+  });
+});
+
+describe("the Dashboard's forecast", () => {
+  it("isn't replaced by an older answer to a load of the shell's still on its way", async () => {
+    let answer!: (o: Overview) => void;
+    reply = () => new Promise<Overview>((r) => { answer = r; }) as never;
+    render(TopBar);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    useForecast(fc({ missed: [GYM], dismissed_warnings: [VISA] }));   // newer: the Dashboard's
+    expect(await screen.findByRole("button", { name: "1 needs you" })).toBeInTheDocument();
+    answer(TWO());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(currentCount()).toBe(1);
+    expect(screen.getByRole("button", { name: "1 needs you" })).not.toHaveAttribute("data-stale");
   });
 });
 

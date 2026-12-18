@@ -40,7 +40,8 @@ export function returnFocus(e: Event, leaving = false): void {
 export const attention = $state({
   fc: null as Overview | null,
   dismissed: [] as string[],
-  error: null as Error | null,
+  error: null as Error | null,   // the last load's failure; with a forecast up, that forecast is out of date until one arrives
+  loading: false,
 });
 let seenVersion = -1;
 let seq = 0;
@@ -50,28 +51,36 @@ export function loadAttention(force = false): void {
   if (!app.state || (!force && seenVersion === app.version)) return;
   seenVersion = app.version;
   const n = ++seq, days = overviewMemory.horizon ?? app.state.horizon_days ?? 90;
-  attention.error = null;
+  if (!attention.fc) attention.error = null;   // a forecast on screen stays marked out of date until a fresh one arrives
+  attention.loading = true;
   api<Overview>(`/api/overview?days=${days}`, { keep: true }).then(
     (fc) => {
       if (n !== seq) return;
+      attention.loading = false;
       // Only a forecast: anything else (a reply cut short) would take the header down with it, so it counts as a failure.
-      if (!Array.isArray(fc?.accounts)) { if (!attention.fc) attention.error = new Error("Runway sent back something unexpected."); return; }
-      attention.fc = fc; attention.dismissed = fc.dismissed_warnings ?? [];
+      if (!Array.isArray(fc?.accounts)) { attention.error = new Error("Runway sent back something unexpected."); return; }
+      attention.fc = fc; attention.dismissed = fc.dismissed_warnings ?? []; attention.error = null;
     },
-    (e: Error) => { if (n === seq && !attention.fc) attention.error = e; });
+    (e: Error) => { if (n !== seq) return; attention.loading = false; attention.error = e; });
 }
+
+/** Whether what's shown is from before a load that failed (the header and the drawer say so, and offer Try again). */
+export const attentionStale = (): boolean => !!attention.fc && !!attention.error;
 
 /** Forget what was loaded (tests: each starts from nothing). */
 export function resetAttention(): void {
-  attention.fc = null; attention.dismissed = []; attention.error = null; seenVersion = -1; seq++;
+  attention.fc = null; attention.dismissed = []; attention.error = null; attention.loading = false; seenVersion = -1; seq++;
   queue = Promise.resolve();
   shell.open = ""; opener = null;
 }
 
-/** Use a forecast the Dashboard loaded (the same data), so nothing is asked twice and both say the same. */
+/** Use a forecast the Dashboard loaded (the same data), so nothing is asked twice and both say the same. A load of the
+ *  shell's still on its way is older, so its answer is dropped rather than put over this one. */
 export function useForecast(fc: Overview): void {
+  seq++;
   attention.fc = fc;
   attention.dismissed = fc.dismissed_warnings ?? [];
+  attention.error = null; attention.loading = false;
   seenVersion = app.version;
 }
 
