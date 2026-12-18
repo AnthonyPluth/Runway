@@ -429,6 +429,24 @@ describe("Transactions page", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Bravo" })).toHaveFocus());
   });
 
+  it("keeps a search made while the details were open beside the list when they close", async () => {
+    serve();
+    render(Transactions);
+    await screen.findByText("Alpha");
+    await userEvent.click(screen.getByRole("button", { name: "Alpha" }));
+    await waitFor(() => expect(location.hash).toBe("#transactions/a"));
+    await screen.findByRole("region", { name: "Transaction" });
+    const search = screen.getByRole("searchbox", { name: "Search transactions" });
+    await userEvent.type(search, "blue");
+    await waitFor(() => expect(location.hash).toBe("#transactions/a?q=blue"));
+    screen.getByRole("region", { name: "Transaction" }).focus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Transaction" })).not.toBeInTheDocument());
+    expect(location.hash).toBe("#transactions?q=blue");
+    expect(screen.getByRole("searchbox", { name: "Search transactions" })).toHaveValue("blue");
+    expect(txFilters.transactions.q).toBe("blue");
+  });
+
   it("opens the details a link names, loading the transaction when the list doesn't have it, and says so when it's gone", async () => {
     const other = tx({ id: "z|9", payee: "Zulu", category: "Coffee" });
     serve(rows(), 2, (path) => (path === "/api/transactions?limit=1&offset=0&id=z%7C9" ? { items: [other], total: 1, sum: 0 }

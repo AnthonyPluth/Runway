@@ -1,5 +1,6 @@
 <script lang="ts">
   import { currentPage, pageTitle } from "$lib/nav.svelte";
+  import { closeDetail, detailId } from "$lib/components/transactions/detail.svelte";
   import { cn } from "$lib/utils";
   import CreditCard from "@lucide/svelte/icons/credit-card";
   import Plus from "@lucide/svelte/icons/plus";
@@ -13,15 +14,20 @@
   const ring = "outline-none focus-visible:ring-2 focus-visible:ring-link";
   const button = cn("inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-medium", ring);
 
-  /** Focus Transactions' search field, once its page has drawn it. */
-  function focusSearch(tries = 60): void {
-    const field = document.querySelector<HTMLInputElement>("main input[type=search][aria-label='Search transactions']");
+  // Under 1200 px a transaction's details are a page in the list's place, hiding its search field: Search closes them first.
+  const narrow = typeof matchMedia === "function" ? matchMedia("(max-width: 1199px)") : null;
+
+  /** Focus Transactions' search field, once its page has drawn it (and, `closing`, once the details have closed). */
+  function focusSearch(closing: boolean, tries = 60): void {
+    const field = closing && detailId() ? null : document.querySelector<HTMLInputElement>("main input[type=search][aria-label='Search transactions']");
     if (field) field.focus();
-    else if (tries) setTimeout(() => focusSearch(tries - 1), 50);
+    else if (tries) setTimeout(() => focusSearch(closing, tries - 1), 50);
   }
   function search() {
+    const closing = currentPage() === "transactions" && !!detailId() && !!narrow?.matches;
     if (currentPage() !== "transactions") location.hash = "#transactions";
-    focusSearch();
+    else if (closing) closeDetail();
+    focusSearch(closing);
   }
 </script>
 

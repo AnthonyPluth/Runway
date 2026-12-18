@@ -3,9 +3,10 @@
 // or the header's arrow) returns to the list as it was, scrolled where it was; on a computer they're a panel beside it.
 import { route } from "$lib/app.svelte";
 
-// Whether the details' address was a step this page added (so closing them is a step back), and where the list was
-// scrolled when they opened.
-const opened = { pushed: false, scroll: 0 };
+// Whether the details' address was a step this page added (so closing them is a step back), the list's filters then (a
+// step back would bring those back, so once the filters change beside the panel, closing goes to the list as it is now),
+// and where the list was scrolled when they opened.
+const opened = { pushed: false, query: "", scroll: 0 };
 
 const onPage = () => route.page === "transactions" || route.page === "review";
 const list = () => (route.page === "review" ? "transactions/review" : "transactions");
@@ -25,14 +26,18 @@ export function openDetail(id: string): void {
   const to = `#${list()}/${encodeURIComponent(id)}${query()}`;
   if (route.sub) { location.replace(to); return; }
   opened.pushed = true;
+  opened.query = route.query;
   opened.scroll = window.scrollY;
   location.hash = to;
 }
 
-/** Close the details: a step back when opening them was one (so Forward opens them again), else to the list. */
+/** Close the details: a step back when opening them was one and the filters haven't changed since (so Forward opens them
+ *  again), else to the list with the filters it has now. */
 export function closeDetail(): void {
   if (!detailId()) return;
-  if (opened.pushed) { opened.pushed = false; history.back(); return; }
+  const back = opened.pushed && opened.query === route.query;
+  opened.pushed = false;
+  if (back) { history.back(); return; }
   location.replace(listHref());
 }
 
