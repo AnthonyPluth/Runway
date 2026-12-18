@@ -50,13 +50,15 @@
   const warn = $derived(status !== "Synced" && status !== "Not synced yet");
 
   const when = $derived(log?.at ? fmtDateTime(serverTime(log.at)) : "");
+  function isFocusedItem(): boolean { return !!accountFocus.item && c.item?.item_id === accountFocus.item; }
   // svelte-ignore state_referenced_locally
-  let open = $state(openRows.has(c.key) || c.accounts.some((a) => a.id === accountFocus.id || a.id === accountFocus.bank));
+  let open = $state(openRows.has(c.key) || c.accounts.some((a) => a.id === accountFocus.id) || isFocusedItem());
   // A link to one of its accounts while the page is showing opens it too (the account's row then opens itself); a link
-  // to its bank (?bank=<account id>) opens only this row.
+  // to its Plaid connection (?item=<item id>) opens only this row, matched by the connection rather than by the accounts
+  // whose transactions it brings (a card it only brings statements for is listed under SimpleFIN).
   $effect.pre(() => {
     if (accountFocus.id && c.accounts.some((a) => a.id === accountFocus.id)) { open = true; openRows.add(c.key); }
-    if (accountFocus.bank && c.accounts.some((a) => a.id === accountFocus.bank)) { open = true; openRows.add(c.key); accountFocus.bank = ""; }
+    if (isFocusedItem()) { open = true; openRows.add(c.key); accountFocus.item = ""; }
   });
   function toggled(e: Event) {
     open = (e.currentTarget as HTMLDetailsElement).open;

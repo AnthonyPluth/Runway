@@ -44,12 +44,14 @@
   }
   load();
 
-  // The accounts a Plaid login reads whose login needs you again (Settings' "Reconnect"). Only a flag on their rows: when
-  // Plaid's status can't be read the rows just don't carry it, as before there was one.
-  let reconnect = $state.raw(new Set<string>());
+  // The accounts a Plaid login reads whose login needs you again (Settings' "Reconnect"), each with that login's item id
+  // (the first such login, where two read it), which its Reconnect link opens. Only a flag on their rows: when Plaid's status can't be read the rows just don't
+  // carry it, as before there was one.
+  let reconnect = $state.raw(new Map<string, string>());
   api<PlaidStatus>("/api/plaid/status").then((s) => {
-    reconnect = new Set((s.items ?? []).filter((it) => it.error && plaidProblem(it.error).reconnect)
-      .flatMap((it) => itemAccounts(it).map((p) => p.account_id ?? "")).filter(Boolean));
+    const failing = (s.items ?? []).filter((it) => it.error && plaidProblem(it.error).reconnect);
+    reconnect = new Map(failing.flatMap((it) => itemAccounts(it).filter((p) => p.account_id)
+      .map((p): [string, string] => [p.account_id!, it.item_id])).reverse());
   }).catch(() => { /* the flag is extra: without Plaid's status the rows show as they would with no login to fix */ });
 
   // The chart's range (1M, 3M, 1Y): the change, the line and the axis follow it. Ranges with no history that old aren't offered.
@@ -161,7 +163,7 @@
     </div>
     <ul class="[&>li+li]:border-t [&>li+li]:border-border">
       {#each g.items as i (`${i.type}:${i.id}`)}
-        {@const relink = i.type === "account" && reconnect.has(String(i.id))}
+        {@const relink = i.type === "account" ? reconnect.get(String(i.id)) : undefined}
         {#snippet body()}
           <span class="min-w-0 flex-1">
             <span class="block truncate text-[15px] leading-5 text-ink">{#if i.type === "account"}<AcctLabel id={String(i.id)} name={i.name} />{:else}{i.name}{/if}</span>
@@ -181,7 +183,7 @@
               onclick={() => (i.type === "asset" ? openAsset(Number(i.id)) : openAccount(String(i.id)))}>{@render body()}</button>
           {/if}
           {#if relink}
-            <a href={`#accounts/connections?bank=${encodeURIComponent(String(i.id))}`} class={cn(btn, "relative z-10 min-h-[34px] px-3 text-[13px]")} aria-label={`Reconnect ${i.name}`}>Reconnect</a>
+            <a href={`#accounts/connections?item=${encodeURIComponent(relink)}`} class={cn(btn, "relative z-10 min-h-[34px] px-3 text-[13px]")} aria-label={`Reconnect ${i.name}`}>Reconnect</a>
           {/if}
           <Amount value={i.value} signed={false} class="text-[15px] font-medium" />
         </li>

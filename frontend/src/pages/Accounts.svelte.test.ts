@@ -175,7 +175,7 @@ describe("the cards by type", () => {
     serve(nw([], none));
     render(Accounts);
     const link = await screen.findByRole("link", { name: "Reconnect Rewards Visa" });
-    expect(link).toHaveAttribute("href", "#accounts/connections?bank=cc");   // opens that bank's row in Connections
+    expect(link).toHaveAttribute("href", "#accounts/connections?item=i1");   // opens that login's row in Connections
     expect(link.closest("li")).toHaveTextContent("Needs reconnecting");
     expect(screen.queryByRole("link", { name: "Reconnect Checking" })).toBeNull();
   });

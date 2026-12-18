@@ -367,18 +367,33 @@ describe("Accounts › Connections, bank connections", () => {
     expect(row("simplefin:Ally Bank").open).toBe(true);
   });
 
-  it("opens only the bank's row from an account's Reconnect (#accounts/connections?bank=<id>), not the account's own", async () => {
+  it("opens only the failing Plaid connection's row from an account's Reconnect (#accounts/connections?item=<item id>)", async () => {
     const { accountFocus } = await import("./accountFocus.svelte");
-    state.connected = true; state.simplefin = true;
-    serve(status());
-    accountFocus.bank = "sf3";
-    await renderPage({ accounts: [acct("sf1", "Discover"), acct("sf3", "Ally Bank")] });
-    expect(row("simplefin:Ally Bank").open).toBe(true);
-    expect(row("simplefin:Discover").open).toBe(false);
-    await waitFor(() => expect(accountFocus.bank).toBe(""));
-    const inner = [...row("simplefin:Ally Bank").querySelectorAll("details")];
+    state.connected = true;
+    serve(status([item({ item_id: "a", institution_name: "Sample Bank", accounts: [{ id: "a1", name: "Checking", type: "depository", account_id: "pl:a1" }] }),
+      item({ item_id: "b", institution_name: "Other Bank", accounts: [{ id: "b1", name: "Savings", type: "depository", account_id: "pl:b1" }] })]));
+    accountFocus.item = "a";
+    await renderPage({ accounts: [acct("pl:a1", null, "plaid"), acct("pl:b1", null, "plaid")] });
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    expect(row("plaid:a").open).toBe(true);
+    expect(row("plaid:b").open).toBe(false);
+    await waitFor(() => expect(accountFocus.item).toBe(""));
+    const inner = [...row("plaid:a").querySelectorAll("details")];
     expect(inner.length).toBeGreaterThan(0);
     expect(inner.every((d) => !d.open)).toBe(true);   // the account's own row stays shut
+  });
+
+  it("opens the Plaid connection from Reconnect for a card it brings only statements for, not the SimpleFIN row that has the card", async () => {
+    const { accountFocus } = await import("./accountFocus.svelte");
+    state.connected = true; state.simplefin = true;
+    serve(status([item({ item_id: "a", institution_name: "Sample Bank", error: "ITEM_LOGIN_REQUIRED",
+      accounts: [{ id: "a1", name: "Rewards Card", type: "credit", account_id: "sf1" }] })]));
+    accountFocus.item = "a";
+    await renderPage({ accounts: [acct("sf1", "Sample Bank")] });
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    expect(row("plaid:a").open).toBe(true);
+    expect(row("simplefin:Sample Bank").open).toBe(false);
+    expect(within(row("plaid:a")).getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
   });
 
   it("keeps a link to a Plaid account until Plaid's connections have loaded, then opens its connection", async () => {
