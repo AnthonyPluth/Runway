@@ -15,7 +15,9 @@
 
   // Which card to use for a purchase: pick a category (and an amount, if you like) and the open cards are ranked by
   // what they return. A card still short of its sign-up bonus says so: spending there may be worth more.
-  let { person, version, showOwner, today }: { person: string; version: number; showOwner: boolean; today?: string } = $props();
+  // showOwner left out (the shell's Which card? drawer, which ranks everyone's cards): the owner shows once the cards ranked
+  // belong to more than one person, as Cards & rewards shows it when more than one person is included.
+  let { person, version, showOwner, today }: { person: string; version: number; showOwner?: boolean; today?: string } = $props();
   // Some rates only count when you book through the issuer's travel portal: for travel, tick the box if you will, and
   // those count.
   let category = $state(""), amount = $state(""), portal = $state(false);
@@ -56,6 +58,7 @@
     return later.cancel;
   });
   const push = $derived(ranked?.filter((c) => c.bonus) ?? []);
+  const owners = $derived(showOwner ?? new Set(ranked?.map((c) => c.owner)).size > 1);
 </script>
 
 <Card.Root class="mb-6">
@@ -88,7 +91,7 @@
     {:else}
       {#if push.length}
         <p class="mt-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          Put spending on <b>{push[0].product}</b>{showOwner ? ` (${push[0].owner})` : ""} to hit its bonus: {fmt(push[0].bonus!.remaining)} to go by {fullDate(push[0].bonus!.deadline, today)}.
+          Put spending on <b>{push[0].product}</b>{owners ? ` (${push[0].owner})` : ""} to hit its bonus: {fmt(push[0].bonus!.remaining)} to go by {fullDate(push[0].bonus!.deadline, today)}.
         </p>
       {/if}
       <ol class={cn("mt-3 divide-y transition-opacity", loading && "opacity-60")} aria-busy={loading}>
@@ -96,7 +99,7 @@
           <li class="flex items-center gap-3 py-2">
             <span class={cn("w-5 text-right text-sm tabular-nums", i === 0 ? "font-semibold" : "text-muted-foreground")}>{i + 1}</span>
             <div class="min-w-0 flex-1">
-              <div class={cn("flex flex-wrap items-center gap-1.5 text-sm", i === 0 && "font-semibold")}>{c.product}{#if showOwner}<span class="font-normal text-muted-foreground"> · {c.owner}</span>{/if}
+              <div class={cn("flex flex-wrap items-center gap-1.5 text-sm", i === 0 && "font-semibold")}>{c.product}{#if owners}<span class="font-normal text-muted-foreground"> · {c.owner}</span>{/if}
                 {#if c.needs_portal}<Chip>Via {c.portal_name ?? "the issuer's portal"}</Chip>{/if}</div>
               <div class="text-xs text-muted-foreground">{c.multiplier}x {c.currency} at {c.cents}¢{c.bonus ? ` · bonus: ${fmt(c.bonus.remaining)} to go` : ""}</div>
               {#if c.note}<div class={cn("text-xs", c.portal_option ? "text-good" : "text-muted-foreground")}>{c.note}</div>{/if}
