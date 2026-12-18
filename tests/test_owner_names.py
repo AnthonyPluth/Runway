@@ -21,7 +21,10 @@ class OwnerNamesTests(DbCase):
 
     def test_both_callers_without_churning_owners(self):
         self.seed()
-        self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Lee", "Pat"])
+        plain = owners.owner_names(self.c)
+        self.assertEqual(plain[:2], ["Adam", "Zoe"])
+        self.assertEqual(set(plain[2:]), {"Lee", "Pat"})   # the accounts' owners: no ORDER BY, as on main
+        self.assertEqual(len(plain), 4)
         self.assertEqual(owners.owner_names(self.c, churning=True), ["Adam", "Zoe", "Lee", "Pat"])
 
     def test_churning_adds_its_columns_in_order(self):
@@ -31,7 +34,10 @@ class OwnerNamesTests(DbCase):
         self.c.execute(insert(ChurnBankBonus).values(owner="Quinn", bank="x", opened_on="2026-01-01", bonus=100))
         self.c.execute(insert(ChurnWish).values(owner="Blake"))
         self.c.execute(insert(ChurnScore).values(owner="Avery", as_of="2026-01-01", score=700))
-        self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Lee", "Pat"])
+        plain = owners.owner_names(self.c)
+        self.assertEqual(plain[:2], ["Adam", "Zoe"])
+        self.assertEqual(set(plain[2:]), {"Lee", "Pat"})
+        self.assertEqual(len(plain), 4)
         self.assertEqual(owners.owner_names(self.c, churning=True),
                          ["Adam", "Zoe", "Lee", "Pat", "Casey", "Robin", "Quinn", "Blake", "Avery"])
 
@@ -40,5 +46,8 @@ class OwnerNamesTests(DbCase):
         self.c.execute(insert(User), [{"sub": "a", "first_name": "Zoe", "last_seen": 2}, {"sub": "b", "first_name": "Adam", "last_seen": 1}])
         self.c.execute(insert(Account), [{"id": f"a{i}", "name": "N", "kind": "checking", "owner": o}
                                          for i, o in enumerate(["Pat", "Lee", "joint", "Joint", ""])])
-        self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Pat", "Lee", "joint"])   # owner_choices
+        plain = owners.owner_names(self.c)   # owner_choices
+        self.assertEqual(plain[:2], ["Adam", "Zoe"])
+        self.assertEqual(set(plain[2:]), {"Pat", "Lee", "joint"})   # lowercase stays, exact "Joint" dropped
+        self.assertEqual(len(plain), 5)
         self.assertEqual(owners.owner_names(self.c, churning=True), ["Adam", "Zoe", "Lee", "Pat"])   # known_owners
