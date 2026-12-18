@@ -10,11 +10,12 @@ from urllib.parse import urlsplit
 from sqlalchemy import delete, func, select
 
 from ...domain import brands, categorize, forecast, recurring
+from ...domain.owners import owner_names
 from ...storage import db
 from ... import validate
 from ...providers import plaid
 from ...storage import settings_keys as sk
-from ...storage.models import Account, Budget, Override, Recurring, SyncLog, Transaction, User
+from ...storage.models import Account, Budget, Override, Recurring, SyncLog, Transaction
 from ..common import ApiError, _current, clamped_int, query_int, text
 
 # An amount you've changed in the forecast: an amount of money (validate.MAX_AMOUNT), as typed.
@@ -69,7 +70,7 @@ def api_state(conn, _q, _b):
         "logodev_configured": sk.LOGODEV_TOKEN in present,        # (merchants.configured)
         "database": "postgres" if db.using_postgres() else "sqlite",
         "version": os.environ.get("RUNWAY_VERSION") or "dev",
-        "owners": owner_choices(conn),
+        "owners": owner_names(conn),
         "user": getattr(_current, "user", None),
         "setup": setup_steps(conn, s, connected),
     }
@@ -87,19 +88,6 @@ def with_offset(stamp: str | None, utc: bool = False) -> str | None:
     if t.tzinfo is None:
         t = t.replace(tzinfo=UTC) if utc else t.astimezone()
     return t.isoformat(timespec="seconds")
-
-
-def owner_choices(conn) -> list[str]:
-    """First names of everyone who has signed in (plus any owner already set), for the account Owner menus."""
-    names = [r["first_name"] for r in conn.execute(
-        select(User.first_name).where(User.first_name.is_not(None)).order_by(User.last_seen))]
-    names += [r["owner"] for r in conn.execute(
-        select(Account.owner).distinct().where(Account.owner.is_not(None), Account.owner != ""))]
-    out = []
-    for n in names:
-        if n and n not in out and n != "Joint":
-            out.append(n)
-    return out
 
 
 # Alerts whose wording changed when the bank connections moved from Settings to Accounts › Connections: one put away
