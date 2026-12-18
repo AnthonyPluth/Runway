@@ -34,3 +34,11 @@ class OwnerNamesTests(DbCase):
         self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Lee", "Pat"])
         self.assertEqual(owners.owner_names(self.c, churning=True),
                          ["Adam", "Zoe", "Lee", "Pat", "Casey", "Robin", "Quinn", "Blake", "Avery"])
+
+    def test_each_path_keeps_its_old_order_and_joint_handling(self):
+        """Expected values are what main's owner_choices and churning.known_owners returned for this same data."""
+        self.c.execute(insert(User), [{"sub": "a", "first_name": "Zoe", "last_seen": 2}, {"sub": "b", "first_name": "Adam", "last_seen": 1}])
+        self.c.execute(insert(Account), [{"id": f"a{i}", "name": "N", "kind": "checking", "owner": o}
+                                         for i, o in enumerate(["Pat", "Lee", "joint", "Joint", ""])])
+        self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Pat", "Lee", "joint"])   # owner_choices
+        self.assertEqual(owners.owner_names(self.c, churning=True), ["Adam", "Zoe", "Lee", "Pat"])   # known_owners
