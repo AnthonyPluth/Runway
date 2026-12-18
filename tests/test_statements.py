@@ -97,7 +97,7 @@ class ManualStatementForecastTests(LedgerCase):
         self.assertTrue(c["statement_stale"])
         self.assertEqual(self.card_events(fc), [("cardclose:cc:2026-08-10", "2026-09-30", -600.0, False)])
         self.assertEqual(fc["warning_links"], [{"text": "Enter cc’s latest statement so its payment stays in the forecast.",
-                                                "href": "#setup/accounts?account=cc", "setting": True, "group": "cards",
+                                                "href": "#accounts/connections?account=cc", "setting": True, "group": "cards",
                                                 "subject": "cc", "short": "Statement out of date · enter the latest",
                                                 "forecast": True, "headline": "cc’s later payments aren’t in the forecast",
                                                 "why": "Its statement is out of date"}])

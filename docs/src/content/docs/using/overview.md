@@ -7,7 +7,7 @@ sidebar:
 
 ## Finding your way around
 
-On a computer the sidebar lists **Dashboard**, **Accounts**, **Transactions** (with how many are waiting for review), **Cash Flow**, **Budget**, **Recurring**, **Investments** and **Plan**, then, under **Tools**, **Cards & rewards** and **Settings**; its foot says when Runway last synced ("Synced 9:02 AM", linking to Settings › Connections when a bank needs you). The bar along the top has the page's title, **Search** (it opens the search on Transactions), how many things need you, **Which card?** and **Add** (a transaction by hand). On a tablet the sidebar is a rail of icons, and **Menu** opens it in full.
+On a computer the sidebar lists **Dashboard**, **Accounts**, **Transactions** (with how many are waiting for review), **Cash Flow**, **Budget**, **Recurring**, **Investments** and **Plan**, then, under **Tools**, **Cards & rewards** and **Settings**; its foot says when Runway last synced ("Synced 9:02 AM", linking to Accounts › Connections when a bank needs you). The bar along the top has the page's title, **Search** (it opens the search on Transactions), how many things need you, **Which card?** and **Add** (a transaction by hand). On a tablet the sidebar is a rail of icons, and **Menu** opens it in full.
 
 On a phone the tab bar at the bottom has **Dashboard**, **Accounts**, **Transactions**, **Cash Flow** and **More**. More opens a sheet with **Needs attention** and its count, then Budget, Recurring (with how many items are overdue), Investments, Plan, Cards & rewards and Settings, and the sync line with **Sync now**. The header at the top of each page has its title, the count of what needs attention and the **Which card?** button; on the Dashboard it also says when Runway last synced.
 

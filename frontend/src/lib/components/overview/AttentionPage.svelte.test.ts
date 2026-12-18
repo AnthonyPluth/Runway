@@ -20,13 +20,13 @@ const fc = (extra: Partial<OverviewData> = {}): OverviewData => ({
   accounts: [{ id: "chk", name: "Everyday Checking", kind: "checking", balance: 1000, balance_date: TODAY }],
   events: [], cards: [], unlinked_cards: [], warnings: [], warning_links: [], missed: [], budget: null, ...extra,
 });
-const VISA = "Rewards Visa: choose which account pays it in Settings.";
+const VISA = "Rewards Visa: choose which account pays it in Accounts › Connections.";
 const AMEX = "Enter Travel Amex’s latest statement so its payment is in the forecast.";
 const warnings = (dismissed: string[] = []): Partial<OverviewData> => ({
   warnings: [VISA, AMEX],
   warning_links: [
-    { text: VISA, href: "#setup/accounts", group: "cards", subject: "Rewards Visa", short: "No paying account · choose one", forecast: true },
-    { text: AMEX, href: "#setup/accounts?account=amex", group: "cards", subject: "Travel Amex", short: "No statement · enter one", forecast: true },
+    { text: VISA, href: "#accounts/connections", group: "cards", subject: "Rewards Visa", short: "No paying account · choose one", forecast: true },
+    { text: AMEX, href: "#accounts/connections?account=amex", group: "cards", subject: "Travel Amex", short: "No statement · enter one", forecast: true },
   ],
   dismissed_warnings: dismissed,
 });
@@ -65,8 +65,8 @@ describe("Needs attention (#dashboard/attention)", () => {
     expect(await screen.findByRole("img", { name: "4 things need attention" })).toHaveTextContent("4");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Connections", "Cards", "Recurring"]);
     expect(screen.getByRole("link", { name: /Sample Bank\s*the login expired/ })).toHaveAttribute("href", "#accounts/connections");
-    expect(screen.getByRole("link", { name: /Rewards Visa\s*No paying account · choose one/ })).toHaveAttribute("href", "#setup/accounts");
-    expect(screen.getByRole("link", { name: /Travel Amex/ })).toHaveAttribute("href", "#setup/accounts?account=amex");
+    expect(screen.getByRole("link", { name: /Rewards Visa\s*No paying account · choose one/ })).toHaveAttribute("href", "#accounts/connections");
+    expect(screen.getByRole("link", { name: /Travel Amex/ })).toHaveAttribute("href", "#accounts/connections?account=amex");
     expect(screen.getByRole("link", { name: /Gym\s*5 days late · expected Jun\s12/ })).toHaveAttribute("href", "#recurring?item=7");
     expect(screen.getByRole("link", { name: "Close" })).toHaveAttribute("href", "#dashboard");
     expect(screen.queryByRole("heading", { name: "Dashboard" })).not.toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("Needs attention (#dashboard/attention)", () => {
   });
 
   it("shows the first 7 rows and reveals the rest in place with Show N more", async () => {
-    const links = Array.from({ length: 9 }, (_, i) => ({ text: `Card ${i}: choose which account pays it in Settings.`, href: "#setup/accounts",
+    const links = Array.from({ length: 9 }, (_, i) => ({ text: `Card ${i}: choose which account pays it in Accounts › Connections.`, href: "#accounts/connections",
       group: "cards" as const, subject: `Card ${i}`, short: "No paying account · choose one" }));
     reply = () => fc({ warning_links: links });
     open();

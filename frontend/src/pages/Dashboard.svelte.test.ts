@@ -261,7 +261,7 @@ describe("Dashboard", () => {
   it("leaves Needs attention's alerts to the shell: no alert list or dismiss buttons on the page", async () => {
     const W1 = "Enter Visa’s latest statement so its payment is in the forecast.";
     app.state = { ...app.state!, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: true } };
-    serve(() => fc({ warnings: [W1], warning_links: [{ text: W1, href: "#setup/accounts?account=visa" }] }));
+    serve(() => fc({ warnings: [W1], warning_links: [{ text: W1, href: "#accounts/connections?account=visa" }] }));
     render(Dashboard);
     await screen.findByTestId("balance-card");
     await vi.waitFor(() => expect(currentCount()).toBe(1));
@@ -291,7 +291,7 @@ describe("Dashboard on a phone", () => {
 
   it("hands its forecast to the shell, so the header's count of what needs attention is the Dashboard's own", async () => {
     app.state = { ...app.state!, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: true } };
-    serve(() => fc({ warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" }] }));
+    serve(() => fc({ warning_links: [{ text: "Visa: choose which account pays it in Accounts › Connections.", href: "#accounts/connections" }] }));
     const { unmount } = render(Dashboard);
     await vi.waitFor(() => expect(currentCount()).toBe(1));
     unmount();
@@ -304,11 +304,11 @@ describe("Dashboard on a phone", () => {
 
   it("gives a row to what leaves a card out of the forecast, and none to a payment that is only left out", async () => {
     serve(() => fc({ warning_links: [
-      { text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts", forecast: true, headline: "Visa isn’t in the forecast", why: "It has no paying account" },
+      { text: "Visa: choose which account pays it in Accounts › Connections.", href: "#accounts/connections", forecast: true, headline: "Visa isn’t in the forecast", why: "It has no paying account" },
       { text: "2 payments over $1,000 aren’t in the forecast.", href: "#recurring" }] }));
     render(Dashboard);
     const row = await screen.findByRole("link", { name: /Visa isn’t in the forecast/ });
-    expect(row).toHaveAttribute("href", "/#setup/accounts");
+    expect(row).toHaveAttribute("href", "/#accounts/connections");
     expect(row).toHaveTextContent("It has no paying account");
     expect(screen.queryByRole("link", { name: /2 payments over/ })).not.toBeInTheDocument();
   });

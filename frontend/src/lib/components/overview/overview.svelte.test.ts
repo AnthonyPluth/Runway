@@ -200,11 +200,11 @@ describe("SetupChecklist final review", () => {
   });
 
   it("says specifically what is missing", async () => {
-    await finishing({ fc: forecast({ accounts: [], events: [], budget: null, warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" }] }) });
+    await finishing({ fc: forecast({ accounts: [], events: [], budget: null, warning_links: [{ text: "Visa: choose which account pays it in Accounts › Connections.", href: "#accounts/connections" }] }) });
     expect(screen.getByText("No forecast account chosen")).toBeInTheDocument();
     expect(screen.getByText("No income scheduled")).toBeInTheDocument();
     expect(screen.getByText("No bills scheduled")).toBeInTheDocument();
-    expect(screen.getByText("Visa: choose which account pays it in Settings.")).toBeInTheDocument();
+    expect(screen.getByText("Visa: choose which account pays it in Accounts › Connections.")).toBeInTheDocument();
     expect(screen.getByText("No budgets in the forecast")).toBeInTheDocument();
   });
 
@@ -257,10 +257,10 @@ describe("SetupChecklist final review", () => {
   });
 
   it("leaves out the APR warning and ones put away on Overview", async () => {
-    const apr = "Visa: the forecast carries part of its statements to the next one, but doesn’t count the interest on it: enter the card’s APR in Settings.";
-    const away = "Amex: choose which account pays it in Settings.";
+    const apr = "Visa: the forecast carries part of its statements to the next one, but doesn’t count the interest on it: enter the card’s APR in Accounts › Connections.";
+    const away = "Amex: choose which account pays it in Accounts › Connections.";
     await finishing({ fc: forecast({ dismissed_warnings: [away], warning_links: [
-      { text: apr, href: "#setup/accounts" }, { text: away, href: "#setup/accounts" }] }) });
+      { text: apr, href: "#accounts/connections" }, { text: away, href: "#accounts/connections" }] }) });
     expect(screen.getByText("No card payments need attention")).toBeInTheDocument();
   });
 
@@ -292,9 +292,9 @@ describe("SetupChecklist final review", () => {
   });
 
   it("counts a card with a statement but no paying account as needing attention", async () => {
-    await finishing({ fc: forecast({ warning_links: [{ text: "Amex: choose which account pays it in Settings.", href: "#setup/accounts" }] }) });
+    await finishing({ fc: forecast({ warning_links: [{ text: "Amex: choose which account pays it in Accounts › Connections.", href: "#accounts/connections" }] }) });
     expect(screen.getByText("1 card payment to look at")).toBeInTheDocument();
-    expect(screen.getByText("Amex: choose which account pays it in Settings.")).toBeInTheDocument();
+    expect(screen.getByText("Amex: choose which account pays it in Accounts › Connections.")).toBeInTheDocument();
     expect(screen.queryByText("No card payments need attention")).toBeNull();
   });
 

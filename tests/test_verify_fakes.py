@@ -397,7 +397,7 @@ class ServeWithFakesTests(unittest.TestCase):
         self.bank("403")
         status, failed = self.call("/api/sync", {})
         self.assertEqual(status, 502)
-        self.assertIn("Reconnect in Settings.", failed["error"])
+        self.assertIn("Reconnect in Accounts › Connections.", failed["error"])
         self.assertEqual(self.call("/api/state")[1]["last_log"]["ok"], 0)
         self.bank("ok")
         self.assertEqual(self.call("/api/sync", {})[0], 200)

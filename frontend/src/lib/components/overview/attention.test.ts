@@ -15,7 +15,7 @@ const missed = (id: number, name: string, date: string): Missed => ({ key: `rec:
 const pick = (rows: AttentionRow[]) => rows.map((r) => [r.section, r.title, r.sub]);
 
 const VISA_LATE = {
-  text: "Rewards Visa: $120.00 was due Jun 10 and no payment has shown up yet.", href: "#setup/accounts", setting: false,
+  text: "Rewards Visa: $120.00 was due Jun 10 and no payment has shown up yet.", href: "#accounts/connections", setting: false,
   group: "cards" as const, subject: "Rewards Visa", short: "$120.00 was due Jun 10 · no payment yet", forecast: true,
   headline: "Rewards Visa’s $120.00 payment isn’t in the forecast", why: "It was due Jun 10 and hasn’t shown up",
 };
@@ -73,7 +73,7 @@ describe("attentionRows", () => {
       ["Cards", "Rewards Visa", "$120.00 was due Jun 10 · no payment yet"],
       ["Recurring", "2 payments over $1,000", "Not in the forecast · add as recurring"],
     ]);
-    expect(rows[0]).toMatchObject({ href: "#setup/accounts", forecast: true, dismiss: VISA_LATE.text,
+    expect(rows[0]).toMatchObject({ href: "#accounts/connections", forecast: true, dismiss: VISA_LATE.text,
       headline: VISA_LATE.headline, why: VISA_LATE.why });
     expect(rows[1]).toMatchObject({ href: "#recurring", forecast: false, dismiss: BIG.text });
     expect(rows[1]).not.toHaveProperty("headline");

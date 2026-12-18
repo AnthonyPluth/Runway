@@ -272,7 +272,8 @@ class NotifyTests(DbCase):
         self.assertEqual((got["big:chk|1"]["title"], got["big:chk|1"]["body"]), ("$812.50 at Best Buy", "On Checking (Sam)."))
         self.assertEqual(got["review:2026-09-23"]["title"], "3 transactions to review")
         self.assertNotIn("The bank said no", got["syncfail:2026-09-23"]["body"])
-        self.assertIn("Settings", got["syncfail:2026-09-23"]["body"])
+        self.assertIn("Accounts › Connections", got["syncfail:2026-09-23"]["body"])
+        self.assertEqual(got["syncfail:2026-09-23"]["url"], "/#accounts/connections")
         self.c.execute(insert(SyncLog).values(ok=1, message="fine again"))
         self.assertNotIn("syncfail:2026-09-23", {a["key"] for a in notify.alerts(self.c, TODAY, p)})
 

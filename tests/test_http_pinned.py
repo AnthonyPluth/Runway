@@ -243,7 +243,7 @@ class Pinned(unittest.TestCase):
                                        "unreadable_secrets", "warning"])
 
     def test_syncs(self):
-        self.assertJson(self.api("POST", "/api/sync"), 400, {"error": "Connect SimpleFIN or a Plaid bank in Settings first."})
+        self.assertJson(self.api("POST", "/api/sync"), 400, {"error": "Connect SimpleFIN or a Plaid bank in Accounts › Connections first."})
         with mock.patch.object(sync, "AUTO_SYNC", False):
             self.assertJson(self.api("POST", "/api/sync/auto"), 200, {"started": False})
         self.assertJson(self.api("POST", "/api/investments/sync"), 200, {"items": 0, "errors": [], "prices": {}, "bank": None})

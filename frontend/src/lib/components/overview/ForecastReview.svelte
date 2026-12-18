@@ -14,7 +14,7 @@
   const income = $derived(recurring.find((e) => e.amount > 0));
   const bills = $derived(recurring.filter((e) => e.amount < 0));
   // The forecast's own warnings about card payments (a missing or old statement, no account paying the card, a fixed
-  // amount or minimum payment not known, a payment overdue), each linking to Accounts › Connections (the server's links still say #setup/accounts, which the router sends there). The APR one isn't a
+  // amount or minimum payment not known, a payment overdue), each linking to Accounts › Connections (older links that say #setup/accounts are sent there by the router). The APR one isn't a
   // payment, and one you've put away on Overview stays put away.
   const cardPayment = /pays it|statement|fixed payment|minimum payment|was due/;
   const cards = $derived((fc?.warning_links ?? []).filter((w) => (w.href.startsWith("#setup/accounts") || w.href.startsWith("#accounts/connections")) && cardPayment.test(w.text)

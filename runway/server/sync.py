@@ -40,7 +40,7 @@ def run_sync(ask_plaid: bool = False) -> dict:
                 access_url = db.get_setting(conn, sk.SIMPLEFIN_ACCESS_URL)
                 has_plaid = plaid_banks(conn)
                 if not access_url and not has_plaid:
-                    raise ApiError("Connect SimpleFIN or a Plaid bank in Settings first.")
+                    raise ApiError("Connect SimpleFIN or a Plaid bank in Accounts › Connections first.")
                 use_plaid = has_plaid and (ask_plaid or plaid_due(db.get_setting(conn, sk.LAST_PLAID_BANK_SYNC)))
                 if use_plaid:   # counted when asked, so a failing Plaid isn't asked again until tomorrow
                     db.set_setting(conn, sk.LAST_PLAID_BANK_SYNC, datetime.now().isoformat(timespec="seconds"))
@@ -207,7 +207,7 @@ def _sync_everything(bank: bool, invest: bool) -> None:
 
 def check_mailboxes(now: datetime | None = None) -> None:
     """Once a day, from DAILY_SYNC_HOUR: ask Google about each Gmail mailbox's grant (gmail.check_all), so one it no
-    longer honours says Reconnect in Settings. Never lets a mailbox problem stop the syncs."""
+    longer honours says Reconnect in Accounts › Connections. Never lets a mailbox problem stop the syncs."""
     try:
         with db.session() as conn:
             if not daily_due(db.get_setting(conn, sk.GMAIL_LAST_CHECK), now):

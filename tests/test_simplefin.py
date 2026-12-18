@@ -312,7 +312,7 @@ class StandInBridgeTests(LedgerCase):
         with self.assertRaises(simplefin.SimpleFinError) as cm:
             self.sync(url)
         self.assertIn("rejected the access credentials (HTTP 403", str(cm.exception))
-        self.assertIn("Reconnect in Settings.", str(cm.exception))
+        self.assertIn("Reconnect in Accounts › Connections.", str(cm.exception))
         self.conn.rollback()
         self.fake.bridge.set_mode("500")
         with self.assertRaises(simplefin.SimpleFinError) as cm:

@@ -226,7 +226,7 @@ def finish(conn, today: date | None = None, via: str | None = None) -> dict:
     found = read(_capture(conn))
     if not found["grants"]:
         db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, "Runway didn't find any grants in what it read from Carta. Download what "
-                                                      "it read (Settings -> Accounts -> Store imports -> Carta) so the reading can be fixed.")
+                                                      "it read (Settings → Services → Store imports → Carta) so the reading can be fixed.")
         return {"companies": 0, "grants": 0, "pages": len(_capture(conn))}
     today = today or date.today()
     today_iso = today.isoformat()

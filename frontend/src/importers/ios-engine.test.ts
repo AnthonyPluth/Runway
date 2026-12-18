@@ -92,6 +92,8 @@ describe("runway()", () => {
   it("says what a refused token means: sign in again, or a Runway that doesn't take the app yet", async () => {
     const { e } = load(() => ({ status: 401, data: { error: "Sign in to Runway again.", login: "/auth/login" } }));
     await expect(e.runway("/api/ext/start", {})).rejects.toThrow("Sign in to Runway again.");
+    // An older Runway's own words, as it still answers them; the app only recognizes the refusal.
+    // eslint-disable-next-line no-restricted-syntax -- quotes what an older Runway says, not what this one tells people
     const { e: old } = load(() => ({ status: 401, data: { error: "Runway doesn't know this key. Make a new one under Settings → Accounts." } }));
     await expect(old.runway("/api/ext/start", {})).rejects.toThrow("This Runway doesn't take store imports from the app yet. Update Runway, then import again.");
   });

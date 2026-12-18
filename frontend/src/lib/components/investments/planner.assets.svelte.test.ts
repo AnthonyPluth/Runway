@@ -53,7 +53,7 @@ describe("RetirementPlanner", () => {
       expect(screen.getByText(/^≈ \$/)).toHaveTextContent("≈ $300,000");
       expect(screen.getByText(/^≈ \$/).getAttribute("title")).toMatch(/less \$200,000 owed on the loan today\./);
       expect(screen.queryByText(/to project it/)).not.toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: "Settings → Accounts" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Accounts|Connections/ })).not.toBeInTheDocument();
     });
 
     it("shows equity vested by the year it's sold", () => {

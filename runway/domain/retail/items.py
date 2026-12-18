@@ -201,7 +201,7 @@ def suggest_for_order(conn, order_id: str, caller=None) -> list[dict]:
     caller = caller or categorize.chat
     server = categorize.ai_access(conn)
     if not server:
-        raise RetailError("Add an Ollama address in Settings → Accounts first")
+        raise RetailError("Add an Ollama address in Settings → Services first")
     i, o = RetailItem, RetailOrder
     items = db.rows(conn.execute(
         select(i.id, i.title, i.amount, i.department, o.retailer).join(o, o.id == i.order_id)
