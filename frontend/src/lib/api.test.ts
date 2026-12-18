@@ -5,7 +5,7 @@ import { api, ApiError, forgetReplies, newPage } from "./api";
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("api", () => {
   it("GETs JSON without the CSRF header", async () => {
@@ -89,13 +89,14 @@ describe("api", () => {
   });
 
   it("never answers a read the page moved on from", async () => {
+    vi.useFakeTimers();
     let release!: (r: Response) => void;
     fetchMock.mockReturnValue(new Promise<Response>((r) => { release = r; }));
     const settled = vi.fn();
     api("/api/slow").then(settled, settled);
     newPage();
     release(new Response("{}"));
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.advanceTimersByTimeAsync(10);
     expect(settled).not.toHaveBeenCalled();
   });
 
@@ -124,13 +125,14 @@ describe("api", () => {
   });
 
   it("never answers a read the page moved on from, even when it failed", async () => {
+    vi.useFakeTimers();
     let fail!: (e: Error) => void;
     fetchMock.mockReturnValue(new Promise<Response>((_, r) => { fail = r; }));
     const settled = vi.fn();
     api("/api/slow").then(settled, settled);
     newPage();
     fail(new TypeError("Failed to fetch"));
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.advanceTimersByTimeAsync(10);
     expect(settled).not.toHaveBeenCalled();
   });
 });
