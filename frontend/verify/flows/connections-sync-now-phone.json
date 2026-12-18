@@ -1,0 +1,21 @@
+{
+  "name": "connections-sync-now-phone",
+  "page": "networth",
+  "inherits_page_baseline": true,
+  "viewports": ["phone"],
+  "steps": [
+    {"goto": "#accounts/connections"},
+    {"wait_for": "details[data-connection='simplefin:Sample Bank'] > summary"},
+    {"click": "nav[aria-label=Main]:has(button[aria-haspopup=dialog]) button:has-text('More')"},
+    {"wait_for": "[role=dialog][data-state=open]"},
+    {"expect_text": {"selector": "[role=dialog] [role=status]", "text": "Not synced yet"}},
+    {"click": "[role=dialog] button[aria-label='Sync now']", "timeout": 30000},
+    {"wait_for": "[role=dialog] [role=status]:has-text('Synced')", "timeout": 30000},
+    {"click": "[role=dialog][data-state=open] button:has-text('Close')"},
+    {"wait_for": "details[data-connection='simplefin:Sample Bank'] > summary [data-status=on]:has-text('Synced')"},
+    {"click": "details[data-connection='simplefin:Sample Bank'] > summary"},
+    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Bank'][open]", "text": "SimpleFIN · synced"}},
+    {"scroll_to": "details[data-connection='simplefin:Sample Bank'][open]"},
+    {"screenshot": "synced"}
+  ]
+}

@@ -2,7 +2,7 @@
 import type { AccountItem } from "$lib/api-types";
 import type { Account } from "$lib/types";
 
-/** A row of GET /api/accounts (the contract's AccountItem), with what Settings → Accounts edits. Cards: how the forecast
+/** A row of GET /api/accounts (the contract's AccountItem), with what Accounts › Connections edits. Cards: how the forecast
  *  pays each statement (`pay_mode`, in full by default; `pay_amount`, the fixed amount; `apr` in percent, else the
  *  issuer's `issuer_apr` through Plaid), the statement the forecast uses (`statement`: Plaid's, else the latest you
  *  entered) and the ones you entered (`statements`, newest first). Loans: the terms the retirement planner projects

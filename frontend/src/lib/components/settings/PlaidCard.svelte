@@ -10,7 +10,7 @@
   import type { PlaidStatus } from "./types";
   import { helpCls } from "./ui";
 
-  // Settings → Accounts → Connect a bank → Plaid: its API keys (collapsed once they're set) and buttons to connect another
+  // Accounts › Connections → Connect a bank → Plaid: its API keys (collapsed once they're set) and buttons to connect another
   // bank or card, or an investment account. Each connection is a row of its own under Bank connections, with its
   // accounts and what's wrong with it, if anything. This row says how many there are ("Keys saved" before the first).
   // Until a bank is connected it sits collapsed beside SimpleFIN.

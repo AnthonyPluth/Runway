@@ -79,7 +79,7 @@ BLOCKED = (
 )
 # Fields of an allowed change that are still refused: which bank connection an account's transactions come from.
 REFUSED_FIELDS = {("POST", "/api/accounts/{id}"): ("provider",)}
-FIELD_REFUSED = "Which bank connection an account comes from is changed in Runway itself (Settings → Accounts)."
+FIELD_REFUSED = "Which bank connection an account comes from is changed in Runway itself (Accounts › Connections)."
 
 # GET pages "write" also opens: what its changes need to find what to change. None holds a secret.
 WRITE_READABLE = (

@@ -58,7 +58,7 @@ type SyncTone = "" | "busy" | "warn" | "bad";
  * go about a problem (`href`, only when there is one). */
 interface SyncStatus { text: string; tone: SyncTone; title: string; detail: string; href: string }
 
-const FIX = "#setup/connections";
+const FIX = "#accounts/connections";
 const time = (t: Date) => t.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const day = (t: Date) => t.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 

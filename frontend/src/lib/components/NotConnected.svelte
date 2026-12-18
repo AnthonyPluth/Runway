@@ -16,7 +16,7 @@
     {#if text}<Card.Description>{text}</Card.Description>{/if}
   </Card.Header>
   <Card.Content class="flex flex-col items-center gap-3">
-    <Button href="#setup/connections">Connect a bank</Button>
+    <Button href="#accounts/connections">Connect a bank</Button>
     {#if secondary}
       <Button variant="link" size="sm" class="h-auto px-0 py-0" onclick={secondary.onclick}>{secondary.label}</Button>
     {/if}

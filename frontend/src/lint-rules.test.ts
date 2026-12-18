@@ -88,3 +88,21 @@ describe("no hand-drawn month arrows outside MonthPicker", () => {
     expect(await flagged('<script lang="ts">\n  import MonthPicker from "$lib/components/MonthPicker.svelte";\n</script>\n<MonthPicker month="2026-01" onchange={() => {}} />\n', "frontend/src/Example.svelte")).toEqual([]);
   });
 });
+
+// The old tab's name, put together here so this file doesn't spell it out itself.
+const OLD = (sep: string) => ["Settings", "Accounts"].join(sep);
+
+describe("no link in words to the Accounts tab Settings no longer has", () => {
+  it("flags it in a string, a template, a component's text and an attribute", async () => {
+    expect(await flagged(`export const m = "Reconnect in ${OLD(" → ")}.";`)).toEqual(["no-restricted-syntax"]);
+    expect(await flagged(`export const m = (n: string) => \`\${n}: fix it in ${OLD(" > ")}\`;`)).toEqual(["no-restricted-syntax"]);
+    expect(await flagged(`<p>Add a key in ${OLD(" › ")} first.</p>\n`, "frontend/src/Example.svelte")).toEqual(["no-restricted-syntax"]);
+    expect(await flagged(`<a href="#accounts/connections" title="Open ${OLD(" -> ")}">Fix</a>\n`, "frontend/src/Example.svelte")).toEqual(["no-restricted-syntax"]);
+  });
+  it("leaves Accounts › Connections, Settings → Services and comments alone", async () => {
+    expect(await flagged('export const m = "Reconnect in Accounts › Connections.";')).toEqual([]);
+    expect(await flagged('export const m = "Add an Ollama address in Settings → Services first.";')).toEqual([]);
+    expect(await flagged(`// these were ${OLD(" → ")} until they moved\nexport const m = "#accounts/connections";`)).toEqual([]);
+    expect(await flagged(`<!-- the old ${OLD(" → ")} tab -->\n<p>Accounts › Connections</p>\n`, "frontend/src/Example.svelte")).toEqual([]);
+  });
+});

@@ -386,7 +386,7 @@
         onclick={() => ai?.run()} />
     {/if}
   {:else if app.state?.connected}
-    <p class="text-sm text-muted-foreground">AI suggestions: <a href="#setup/connections" class="font-medium text-primary">Settings › Connections</a></p>
+    <p class="text-sm text-muted-foreground">AI suggestions: <a href="#setup/services" class="font-medium text-primary">Settings › Services</a></p>
   {/if}
 </header>
 {/if}

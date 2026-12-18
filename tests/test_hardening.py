@@ -138,6 +138,22 @@ class ServerTests(ServerCase):
             self.assertEqual(self.open("/carta/callback?mock=1", headers={"Sec-Fetch-Site": "same-origin"})[0], 302)
             sync.assert_called_once()
 
+    def test_a_failed_carta_callback_leads_back_to_services(self):
+        # Carta's settings are in Settings › Services; #setup/connections now opens Accounts › Connections.
+        back = b'href="/#setup/services">Back to Settings'
+        code, _h, body = self.open("/carta/callback?error=access_denied")
+        self.assertEqual(code, 400)
+        self.assertIn(back, body)
+        with db.session() as c:
+            db.set_setting(c, "carta_env", "production")
+        code, _h, body = self.open("/carta/callback?mock=1")
+        self.assertEqual(code, 400)
+        self.assertIn(back, body)
+        with mock.patch.object(carta, "finish_authorize", side_effect=carta.CartaError("refused")):
+            code, _h, body = self.open("/carta/callback?code=x&state=y")
+        self.assertEqual(code, 502)
+        self.assertIn(back, body)
+
     def test_a_header_is_never_split(self):
         # Any header with a line break in it is refused: the request fails cleanly (500), and nothing of the half-built
         # answer (not the 200, not the injected cookie) goes out.

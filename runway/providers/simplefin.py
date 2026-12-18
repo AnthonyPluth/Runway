@@ -103,7 +103,7 @@ class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
 
 class _NoPlainHTTP(urllib.request.HTTPHandler):
     def http_open(self, req):
-        raise SimpleFinError("A SimpleFIN address must start with https://. Reconnect SimpleFIN in Settings.")
+        raise SimpleFinError("A SimpleFIN address must start with https://. Reconnect SimpleFIN in Accounts › Connections.")
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -220,7 +220,7 @@ def fetch_accounts(access_url: str, start: date, end: date | None = None) -> dic
     except urllib.error.HTTPError as e:
         detail = _describe_http_error(e)
         if e.code == 403 and "cloudflare" not in detail.lower():
-            raise SimpleFinError(f"SimpleFIN rejected the access credentials ({detail}). Reconnect in Settings.") from e
+            raise SimpleFinError(f"SimpleFIN rejected the access credentials ({detail}). Reconnect in Accounts › Connections.") from e
         raise SimpleFinError(f"SimpleFIN request failed ({detail}).") from e
     except urllib.error.URLError as e:
         raise SimpleFinError(f"Couldn't reach SimpleFIN: {e.reason}") from e

@@ -4,7 +4,7 @@
   import type { AiLogRow } from "./types";
 
   // One line under the Suggest button: when the AI last ran and how it went. Every request is listed under
-  // Settings → Connections → AI categorization. Loading again keeps the line on screen until the new one arrives.
+  // Settings → Services → AI categorization. Loading again keeps the line on screen until the new one arrives.
   let last = $state<AiLogRow | null>(null);
   let seq = 0;
   function get() {
@@ -20,7 +20,7 @@
 </script>
 
 {#if last}
-  <p class="mb-4 text-xs text-muted-foreground" title="Every AI request is listed in Settings → Connections → AI categorization">
+  <p class="mb-4 text-xs text-muted-foreground" title="Every AI request is listed in Settings → Services → AI categorization">
     Last {what(last.purpose)} {fmtDateTime(new Date(last.at.replace(" ", "T")))}: {last.ok ? `${last.answered} of ${last.merchants} suggested` : "failed"}
   </p>
 {/if}

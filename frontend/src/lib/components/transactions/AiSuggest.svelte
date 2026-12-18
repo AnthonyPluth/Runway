@@ -129,7 +129,7 @@
 {:else if lines && left.length}
   <Card.Root class="mb-6">
     <Card.Header class="flex flex-wrap items-center justify-between gap-2">
-      <Card.Title title={answered ? undefined : "The AI didn't suggest anything this time. Try again, or switch to a stronger model in Settings → Connections."}>AI suggestions · {answered && answered < lines.length ? `${answered} of ${plural(lines.length, "merchant")}` : plural(lines.length, "merchant")}</Card.Title>
+      <Card.Title title={answered ? undefined : "The AI didn't suggest anything this time. Try again, or switch to a stronger model in Settings → Services."}>AI suggestions · {answered && answered < lines.length ? `${answered} of ${plural(lines.length, "merchant")}` : plural(lines.length, "merchant")}</Card.Title>
       {#if high.length}
         <Button size="sm" variant="outline" onclick={startHigh} title="Apply every suggestion the AI is at least 90% sure of">Apply all High <span class="tabular-nums text-muted-foreground">{high.length}</span></Button>
       {/if}

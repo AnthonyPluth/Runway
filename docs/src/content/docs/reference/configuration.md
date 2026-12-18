@@ -41,7 +41,7 @@ Rarely needed, so `.env.example` leaves them out. They work when set in `.env` (
 
 ## Gmail for Email receipts
 
-[Email receipts](/Runway/using/settings/#email-receipts) reads Gmail with a Google OAuth client that **you** create in your own Google Cloud project, so no one else's app sits between your mailbox and your server. None of it is an environment variable: the client's id and secret are entered in **Settings → Accounts → Email receipts** and kept in the database (the secret encrypted).
+[Email receipts](/Runway/using/settings/#email-receipts) reads Gmail with a Google OAuth client that **you** create in your own Google Cloud project, so no one else's app sits between your mailbox and your server. None of it is an environment variable: the client's id and secret are entered in **Settings → Services → Email receipts** and kept in the database (the secret encrypted).
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (any name, such as "Runway").
 2. **APIs & Services → Library**: enable the **Gmail API**.

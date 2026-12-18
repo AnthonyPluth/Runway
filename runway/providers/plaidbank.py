@@ -243,7 +243,7 @@ def set_provider(conn, account_id: str, provider: str, today: date | None = None
     if provider == "plaid":
         item = _item_for(conn, acct["plaid_account_id"])
         if not item:
-            raise ValueError("Match this account to a Plaid account first (Settings → Accounts).")
+            raise ValueError("Match this account to a Plaid account first (Accounts › Connections).")
         if "transactions" not in products(item):
             raise ValueError("That Plaid connection only has card statements, not transactions.")
     elif account_id.startswith("pl:"):

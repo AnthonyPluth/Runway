@@ -25,11 +25,11 @@ Click a holding's name (tap its row on a phone) for its page: the price, today's
 
 ## Prices
 
-Daily prices come from Yahoo Finance. While the market is open, prices update live; with a free [Finnhub](https://finnhub.io) key (Settings → Accounts) they become real-time trades for up to 50 of your stocks and ETFs, with Yahoo for the rest. Live prices re-price the totals and holdings; the charts are the last sync's. "Holdings updated …" turns amber once they're more than two days old.
+Daily prices come from Yahoo Finance. While the market is open, prices update live; with a free [Finnhub](https://finnhub.io) key (Settings → Services) they become real-time trades for up to 50 of your stocks and ETFs, with Yahoo for the rest. Live prices re-price the totals and holdings; the charts are the last sync's. "Holdings updated …" turns amber once they're more than two days old.
 
 ## How it's worked out
 
 - **History** is rebuilt from activity where Plaid provides it, otherwise from the position snapshots Runway saves on every sync. A change in positions between snapshots counts as money added or withdrawn, not as a gain, and returns are time-weighted.
-- **Which accounts count:** every investment account, unless you hide it in Settings → Accounts, which also leaves it out of the retirement plan. An account both SimpleFIN and Plaid send is counted once.
+- **Which accounts count:** every investment account, unless you hide it in Accounts › Connections, which also leaves it out of the retirement plan. An account both SimpleFIN and Plaid send is counted once.
 - **Tracked by hand:** an account with a balance but no holdings sits under "Accounts without automatic holdings" at the bottom. Enter its shares and your contribution split, and Runway invests each new deposit accordingly, warning when the funds you entered drift from the synced balance.
 - **Logos** come from Logo.dev with a key: a stock's by its ticker, a fund's by its fund family.

@@ -156,6 +156,6 @@ describe("a loan's payment, in words", () => {
     expect(paymentLine(withLoan({}), null, true)).toBe("Its $700/month loan payment goes on until it’s paid off in 2028.");
     expect(paymentLine(withLoan({ note: "payment_below_interest", payoff_year: null }), null, true)).toBe(
       "Its $700/month loan payment goes on past the end of the plan. It doesn’t cover the interest, so it never pays the loan down.");
-    expect(paymentLine(withLoan({ note: "no_rate", payoff_year: null }), null, true)).toContain("Add the loan’s interest rate in Settings → Accounts");
+    expect(paymentLine(withLoan({ note: "no_rate", payoff_year: null }), null, true)).toContain("Add the loan’s interest rate in Accounts › Connections");
   });
 });

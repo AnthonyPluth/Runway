@@ -17,7 +17,7 @@ export function openForecastSettings(): void {
   if (path.includes("/") || !DASHBOARD.includes(path || "dashboard")) location.hash = "#dashboard";
 }
 
-// #dashboard?forecast (or the old #overview?forecast) opens it from anywhere (Settings → Accounts, the README). The hash
+// #dashboard?forecast (or the old #overview?forecast) opens it from anywhere (Accounts › Connections, the README). The hash
 // goes back to #dashboard, so the same link works again and a reload doesn't reopen it; leaving the Dashboard closes it.
 function fromHash(): void {
   const [path, query = ""] = location.hash.slice(1).split("?");

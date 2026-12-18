@@ -7,7 +7,7 @@
   ],
   "steps": [
     {
-      "goto": "#setup/accounts"
+      "goto": "#setup/services"
     },
     {
       "wait_for": "details:has([data-service]:text-is('Email receipts')) > summary [data-status=on]:text-is('On')"

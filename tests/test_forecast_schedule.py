@@ -1,4 +1,5 @@
 """The forecast: dates and schedules, the balance chart, and its edge cases."""
+import json
 import unittest
 from unittest import mock
 from datetime import date, timedelta
@@ -6,9 +7,10 @@ from datetime import date, timedelta
 from sqlalchemy import delete, func, insert, select, update
 
 from runway.storage import db
+from runway.storage import settings_keys as sk
 from runway.domain import forecast, recurring, schedules
 from runway.providers import plaidapi
-from runway.server.api import budget
+from runway.server.api import budget, state
 from runway.storage.models import (Account, Budget, CardStatement, Category, Override, PlaidAccount, Recurring,
                                    RecurringDismissed, Transaction)
 from tests import forecast_support as fs
@@ -307,29 +309,54 @@ class ForecastTests(LedgerCase):
         self.assertEqual(fc["warnings"], ["Plaid hasn’t sent a statement for cc yet. Enter its latest statement so its "
                                           "payment is in the forecast."])
         self.assertEqual((fc["cards"], fc["unlinked_cards"]), ([], [{"id": "cc", "name": "cc", "owed_now": 900.0, "linked": True}]))
-        self.assertEqual(fc["warning_links"], [{"text": fc["warnings"][0], "href": "#setup/accounts?account=cc", "setting": True,
+        self.assertEqual(fc["warning_links"], [{"text": fc["warnings"][0], "href": "#accounts/connections?account=cc", "setting": True,
                                                 "group": "cards", "subject": "cc", "short": "No statement from Plaid yet · enter one",
                                                 "forecast": True, "headline": "cc isn’t in the forecast",
                                                 "why": "It has no statement yet"}])
         self.conn.execute(update(Account).where(Account.id == "cc").values(plaid_account_id=None))
         fc = forecast.build(self.conn, TODAY, 30)
         self.assertEqual(fc["warnings"], ["Enter cc’s latest statement so its payment is in the forecast."])
-        self.assertEqual(fc["warning_links"][0]["href"], "#setup/accounts?account=cc")
+        self.assertEqual(fc["warning_links"][0]["href"], "#accounts/connections?account=cc")
         self.conn.execute(insert(PlaidAccount).values(plaid_account_id="pcc", item_id="it", name="Visa", type="credit"))
         with mock.patch.object(plaidapi, "configured", return_value=True):
             fc = forecast.build(self.conn, TODAY, 30)
         self.assertEqual(fc["warnings"][0], "Enter cc’s latest statement (or link it through Plaid) so its payment is in the forecast.")
         self.assertIn("Plaid has 1 card waiting to be matched", fc["warnings"][1])
-        self.assertEqual(fc["warning_links"][1]["href"], "#setup/accounts")
+        self.assertEqual(fc["warning_links"][1]["href"], "#accounts/connections")
 
     def test_warnings_link_to_where_they_are_fixed(self):
         self.conn.execute(update(Account).where(Account.id == "cc").values(pay_from=None))
         fc = forecast.build(self.conn, TODAY, 30)
-        self.assertEqual(fc["warning_links"], [{"text": "cc: choose which account pays it in Settings.", "href": "#setup/accounts", "setting": True,
+        self.assertEqual(fc["warning_links"], [{"text": "cc: choose which account pays it in Accounts › Connections.", "href": "#accounts/connections", "setting": True,
                                                 "group": "cards", "subject": "cc", "short": "No paying account · choose one",
                                                 "forecast": True, "headline": "cc isn’t in the forecast",
                                                 "why": "It has no paying account"}])
-        self.assertEqual(fc["warnings"], ["cc: choose which account pays it in Settings."])
+        self.assertEqual(fc["warnings"], ["cc: choose which account pays it in Accounts › Connections."])
+
+    def test_an_alert_put_away_under_its_old_wording_stays_put_away(self):
+        """Three alerts were reworded when the connections moved from Settings to Accounts › Connections; one put away
+        (by its message) before that is read under its new message, so it doesn't come back after the upgrade."""
+        fs.pay(self, "minimum")   # carries part of each statement, with no APR
+        self.acct("cc2", "credit", -50.0)
+        self.stmt("cc2", 50.0, "2026-09-12", "2026-10-07")
+        self.acct("cc3", "credit", -70.0, pay_from="chk")
+        self.conn.execute(update(Account).where(Account.id == "cc3").values(plaid_account_id=None))   # no statement, no Plaid
+        self.conn.execute(insert(PlaidAccount).values(plaid_account_id="pcc", item_id="it", name="Visa", type="credit"))
+        old = ["cc2: choose which account pays it in Settings.",
+               "cc: the forecast carries part of its statements to the next one, but doesn’t count the interest on it: "
+               "enter the card’s APR in Settings.",
+               "Plaid has 1 card waiting to be matched: in Settings → Accounts, choose “Same as …” for each under “New "
+               "from Plaid”.",
+               "An alert the forecast doesn’t give"]
+        db.set_setting(self.conn, sk.OVERVIEW_WARNINGS_DISMISSED, json.dumps(old))
+        freeze_today(self)
+        with mock.patch.object(plaidapi, "configured", return_value=True):
+            fc = state.api_overview(self.conn, {"days": ["30"]}, {})
+        reworded = [w for w in fc["warnings"] if "Accounts › Connections" in w]
+        self.assertEqual(len(reworded), 3, fc["warnings"])
+        for w in reworded:
+            self.assertIn(w, fc["dismissed_warnings"])   # still put away: Overview hides a message it finds in this list
+        self.assertEqual(fc["dismissed_warnings"][3], "An alert the forecast doesn’t give")   # any other is kept as it was
 
     def test_cards_without_a_paying_account_are_listed_apart_from_cards_without_a_statement(self):
         self.acct("cc2", "credit", -50.0)
@@ -433,7 +460,7 @@ class ForecastEdgeTests(LedgerCase):
         self.assertTrue(all(e["date"] >= TODAY.isoformat() for e in fc["events"]))
         self.assertTrue(any("hasn't sent the statement after Jun 10" in w for w in fc["warnings"]), fc["warnings"])
         stale = next(w for w in fc["warning_links"] if "hasn't sent the statement" in w["text"])
-        self.assertEqual((stale["href"], stale["setting"]), ("#setup/connections", False))
+        self.assertEqual((stale["href"], stale["setting"]), ("#accounts/connections", False))
         self.assertEqual((stale["short"], stale["forecast"], stale["headline"], stale["why"]),
                          ("No statement since Jun 10", True, "cc’s next payment isn’t in the forecast",
                           "The bank hasn’t sent its statement"))
@@ -442,7 +469,7 @@ class ForecastEdgeTests(LedgerCase):
         self.stmt("cc", 800.0, "2026-08-10", "2026-09-05")
         fc = forecast.build(self.conn, date(2026, 9, 10), 30)
         late = next(w for w in fc["warning_links"] if "no payment has shown up yet" in w["text"])
-        self.assertEqual((late["href"], late["setting"]), ("#setup/accounts", False))
+        self.assertEqual((late["href"], late["setting"]), ("#accounts/connections", False))
 
     def test_a_payment_due_today_is_in_todays_balance(self):
         today = date(2026, 10, 5)

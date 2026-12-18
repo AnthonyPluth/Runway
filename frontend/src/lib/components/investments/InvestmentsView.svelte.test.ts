@@ -19,7 +19,7 @@ describe("InvestmentsView", () => {
     expect(within(block).getByText(/Connect a brokerage or retirement account/)).toBeInTheDocument();
     expect(within(block).getByText(/enter its holdings by hand/)).toBeInTheDocument();
     expect(within(block).queryByText(/holdings, allocation, dividends and activity/)).toBeNull();
-    expect(within(block).getByRole("link", { name: "Connect an investment account" })).toHaveAttribute("href", "#setup/connections");
+    expect(within(block).getByRole("link", { name: "Connect an investment account" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.queryByText("No investment accounts yet")).toBeNull();
   });
 
@@ -60,7 +60,7 @@ describe("InvestmentsView", () => {
     });
   });
 
-  it("has no box to leave an account out (Settings → Accounts is the only way), and shows holdings' logos", async () => {
+  it("has no box to leave an account out (Accounts › Connections is the only way), and shows holdings' logos", async () => {
     const perf = { start: "2026-08-01", return: 0.1, benchmark_return: 0.08, gain: 100 };
     const data = {
       today: "2026-09-30", total: 2500, unrealized_gain: 500, cost_basis: 2000, day_change: 12, day_change_pct: 0.005, cost_missing: 0, cost_missing_value: 0,
@@ -234,7 +234,7 @@ describe("InvestmentsView", () => {
           acct({ id: "inv_2", source: "plaid", account_id: null, name: "Unmatched" }),
         ] });
         expect(screen.getAllByTestId("account-row").map((r) => r.getAttribute("href"))).toEqual([
-          "#setup/accounts?account=plaid_acc_1", "#setup/accounts?account=ACT-9", "#setup/accounts"]);
+          "#accounts/connections?account=plaid_acc_1", "#accounts/connections?account=ACT-9", "#accounts/connections"]);
       });
 
       it("falls back to the value of an account's lots when it has no balance", async () => {
@@ -257,7 +257,7 @@ describe("InvestmentsView", () => {
         expect(rows).toHaveLength(2);
         expect(rows[0]).toHaveTextContent("Roth IRA");
         expect(rows[0]).toHaveTextContent("$1,250.00");
-        expect(rows[0]).toHaveAttribute("href", "#setup/accounts?account=plaid_a1");
+        expect(rows[0]).toHaveAttribute("href", "#accounts/connections?account=plaid_a1");
         expect(within(rows[0]).getByTestId("account-day")).toHaveTextContent("+$6.00 today");
         expect(within(rows[0]).getByTestId("account-day")).toHaveClass("text-good");
         expect(within(rows[1]).getByTestId("account-day")).toHaveTextContent("−$2.00 today");
@@ -296,7 +296,7 @@ describe("InvestmentsView", () => {
         : { inv_accounts: 1, items: [invItem("i1", "Fidelity", "ITEM_LOGIN_REQUIRED"), invItem("i2", "Schwab", "INSTITUTION_DOWN")] });
       render(InvestmentsView);
       expect(await screen.findByText(/Fidelity: Your bank needs you to sign in again\./)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Reconnect in Settings" })).toHaveAttribute("href", "#setup/accounts");
+      expect(screen.getByRole("link", { name: "Reconnect in Connections" })).toHaveAttribute("href", "#accounts/connections");
       expect(screen.getByText(/Schwab: The bank isn’t answering right now/)).toBeInTheDocument();
       expect(screen.queryByText(/ITEM_LOGIN_REQUIRED|INSTITUTION_DOWN/)).toBeNull();
     });

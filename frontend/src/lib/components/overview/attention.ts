@@ -37,7 +37,7 @@ export const MESSAGE_MAX = 400;
 /** The rows shown before "Show N more" (the setup row is always shown besides). */
 export const SHOWN = 7;
 
-const SYNC_HREF = "#setup/connections";
+const SYNC_HREF = "#accounts/connections";
 const cap = (message: string) => message.slice(0, MESSAGE_MAX);
 
 /** Steps of getting started done, of four. */

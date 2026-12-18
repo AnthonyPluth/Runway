@@ -21,7 +21,7 @@ class DemoTests(DbCase):
         self.assertEqual(self.c.execute(select(func.count()).select_from(Recurring)).fetchone()[0], len(demo.BILLS))
         self.assertTrue(db.get_setting(self.c, "simplefin_access_url").endswith(".invalid/simplefin"))
         fc = forecast.build(self.c, date(2026, 9, 28), 30)
-        self.assertEqual(fc["warnings"], ["Travel Mastercard: choose which account pays it in Settings."])   # one Overview can put away
+        self.assertEqual(fc["warnings"], ["Travel Mastercard: choose which account pays it in Accounts › Connections."])   # one Overview can put away
         card = next(c for c in fc["cards"] if c["id"] == "demo-card")
         self.assertEqual((card["statement_source"], card["last_close"], card["due_date"], card["statement_stale"]),
                          ("manual", "2026-09-28", "2026-10-23", False))

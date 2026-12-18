@@ -54,7 +54,7 @@
       {#if info.canSwitch}
         <label class={fieldCls} title="Where balances and transactions come from. Switching keeps your history; transactions both have are matched up.">
           Transactions from
-          <select class={selectCls} value={a.provider === "plaid" ? "plaid" : "simplefin"} onchange={setProvider}>
+          <select class={`${selectCls} phone:h-11`} value={a.provider === "plaid" ? "plaid" : "simplefin"} onchange={setProvider}>
             <option value="simplefin">SimpleFIN</option>
             <option value="plaid">Plaid ({info.where})</option>
           </select>
@@ -72,7 +72,7 @@
           <Button variant="outline" size="sm" onclick={() => matchPlaidAccount(a.plaid_account_id!, "")}>Unlink</Button></span>
       {:else if info.invKind}
         <label class={fieldCls}>Link to a Plaid account
-          <select class={`${selectCls} w-full sm:w-72`} disabled={!!linking} onchange={linkTo}>
+          <select class={`${selectCls} phone:h-11 w-full sm:w-72`} disabled={!!linking} onchange={linkTo}>
             <option value="">Choose…</option>
             {#each invOptions as o (o.p.id)}<option value={o.p.id}>{plaidLabel(o)} · {fmt(o.p.balance)}</option>{/each}
             {#if plaid?.configured}<option value="__connect">Connect an investment account through Plaid…</option>{/if}
@@ -80,7 +80,7 @@
         </label>
       {:else if !info.link && info.linkKind}
         <label class={fieldCls}>Link to a Plaid account
-          <select class={`${selectCls} w-full sm:w-72`} disabled={!!linking} onchange={linkTo}>
+          <select class={`${selectCls} phone:h-11 w-full sm:w-72`} disabled={!!linking} onchange={linkTo}>
             <option value="">Choose…</option>
             {#each options as o (o.p.id)}<option value={o.p.id}>{plaidLabel(o)} · {fmt(o.p.balance)}</option>{/each}
             {#if plaid?.configured}<option value="__connect">Connect a new bank through Plaid…</option>{/if}

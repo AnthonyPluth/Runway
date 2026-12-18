@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings → Accounts → Stores (the iPhone app only): each store's state, the buttons' calls over the bridge, the
+// Settings → Services → Stores (the iPhone app only): each store's state, the buttons' calls over the bridge, the
 // shell's change events, and the store imports' card (what Runway has) staying as it is outside the app.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";

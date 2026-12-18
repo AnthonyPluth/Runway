@@ -1,12 +1,12 @@
 {
   "name": "sync-reconnect-phone",
-  "page": "setup",
+  "page": "networth",
   "inherits_page_baseline": true,
   "viewports": ["phone"],
   "expected_errors": ["POST /api/sync 502"],
   "steps": [
     {"bank": "403"},
-    {"goto": "#setup/accounts"},
+    {"goto": "#accounts/connections"},
     {"click": "nav[aria-label=Main]:has(button[aria-haspopup=dialog]) button:has-text('More')"},
     {"wait_for": "[role=dialog][data-state=open]"},
     {"click": "[role=dialog] button[aria-label='Sync now']", "timeout": 30000},
@@ -18,10 +18,10 @@
     {"expect_text": {"selector": "details[data-connection='simplefin:Sample Bank'][open]", "text": "The last sync didn’t finish. Runway tries again with the next one."}},
     {"click": "details[data-connection='simplefin:Sample Bank'][open] details summary:has-text('Details')"},
     {"expect_text": {"selector": "details[data-connection='simplefin:Sample Bank'][open] details[open]", "text": "SimpleFIN rejected the access credentials"}},
-    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Bank'][open] details[open]", "text": "Reconnect in Settings."}},
+    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Bank'][open] details[open]", "text": "Reconnect in Accounts › Connections."}},
     {"scroll_to": "details[data-connection='simplefin:Sample Bank'][open] details[open]"},
     {"screenshot": "reconnect"},
     {"bank": "ok"},
-    {"goto": "#setup/accounts"}
+    {"goto": "#accounts/connections"}
   ]
 }

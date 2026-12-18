@@ -58,7 +58,7 @@ export function keepScroll(y: number): void {
 }
 
 // ------------------------------------------------------------------------------------------ routing
-// Hash routes, as in the classic app: #dashboard, #setup/connections, ...
+// Hash routes, as in the classic app: #dashboard, #accounts/connections, ...
 // `query`: what follows "?" (Transactions keeps its filters there).
 export const route = $state({ page: "dashboard", sub: "" as string, query: "" as string });
 
@@ -69,11 +69,15 @@ export const route = $state({ page: "dashboard", sub: "" as string, query: "" as
 const MOVED_PATH: Record<string, string> = { "budget/recurring": "recurring", "networth/investments": "investments" };
 const MOVED_PAGE: Record<string, string> = { overview: "dashboard", networth: "accounts", reports: "cashflow", churning: "cards" };
 
-/** Where an old route's path (no "#", no query) lives now; a current one comes back as it is. No path is #dashboard. */
-export function redirect(path: string): string {
+/** Where an old route's path (no "#", no query) lives now; a current one comes back as it is. No path is #dashboard.
+ *  Settings → Accounts (#setup/accounts, #setup/connections) is now Accounts › Connections, except on the way back from
+ *  connecting Gmail (`?gmail=` in the page's address, `search`): its Email receipts stayed in Settings, under Services. */
+export function redirect(path: string, search = ""): string {
   if (!path) return "dashboard";
   if (MOVED_PATH[path]) return MOVED_PATH[path];
   const [name, ...rest] = path.split("/");
+  if ((name === "setup" || name === "settings") && (rest[0] === "accounts" || rest[0] === "connections") && rest.length === 1)
+    return new URLSearchParams(search).has("gmail") ? "setup/services" : "accounts/connections";
   if (name === "networth" && rest[0] === "equity") return ["investments", ...rest].join("/");
   if (name === "networth" && rest[0] === "retirement") return ["plan", ...rest.slice(1)].join("/");
   if (name === "review") return ["transactions", "review", ...rest].join("/");
@@ -92,7 +96,7 @@ export function resolve(path: string): [page: string, sub: string] {
 
 function readHash(): void {
   const [given, query = ""] = location.hash.slice(1).split(/\?(.*)/s);
-  const path = redirect(given);
+  const path = redirect(given, location.search);
   if (path !== given && location.hash)
     history.replaceState(history.state, "", `${location.pathname}${location.search}#${path}${query ? `?${query}` : ""}`);
   const [page, sub] = resolve(path);

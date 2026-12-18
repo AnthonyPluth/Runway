@@ -1,0 +1,18 @@
+{
+  "name": "connections-sync-now",
+  "page": "networth",
+  "inherits_page_baseline": true,
+  "viewports": ["desktop"],
+  "steps": [
+    {"goto": "#accounts/connections"},
+    {"wait_for": "details[data-connection='simplefin:Sample Bank'] > summary"},
+    {"expect_text": {"selector": "aside [role=status]", "text": "Not synced yet"}},
+    {"click": "aside button[aria-label='Sync now']", "timeout": 30000},
+    {"wait_for": "aside [role=status]:has-text('Synced')", "timeout": 30000},
+    {"wait_for": "details[data-connection='simplefin:Sample Bank'] > summary [data-status=on]:has-text('Synced')"},
+    {"click": "details[data-connection='simplefin:Sample Bank'] > summary"},
+    {"expect_text": {"selector": "details[data-connection='simplefin:Sample Bank'][open]", "text": "SimpleFIN · synced"}},
+    {"scroll_to": "details[data-connection='simplefin:Sample Bank'][open]"},
+    {"screenshot": "synced"}
+  ]
+}

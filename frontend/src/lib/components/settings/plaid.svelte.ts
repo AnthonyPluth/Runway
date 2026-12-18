@@ -82,7 +82,7 @@ export function runPlaidLink(token: string, itemId: string | null, kind: string,
  *  left off. main.ts calls this when the app opens at that address. */
 export async function resumePlaidOAuth(): Promise<boolean> {
   const back = location.href;
-  history.replaceState(null, "", "/#setup/connections");
+  history.replaceState(null, "", "/#accounts/connections");
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   try {
     const p = await api<{ link_token: string; item_id: string | null; kind: string }>("/api/plaid/oauth_resume", { keep: true });
@@ -121,13 +121,13 @@ export async function addPlaidAccounts(ids: string[]): Promise<number> {
   return added;
 }
 
-/** Settings → Accounts, where a new connection's accounts wait for a decision (or the page again, when already there). */
+/** Accounts › Connections, where a new connection's accounts wait for a decision (or the page again, when already there). */
 function showAccounts(): void {
-  if (location.hash.split("?")[0] === "#setup/accounts") reload();
-  else location.hash = "#setup/accounts";
+  if (location.hash.split("?")[0] === "#accounts/connections") reload();
+  else location.hash = "#accounts/connections";
 }
 
-/** The Connect buttons: opens Link, and once a bank or investment account is connected, Settings → Accounts, so its
+/** The Connect buttons: opens Link, and once a bank or investment account is connected, Accounts › Connections, so its
  *  accounts are in view. */
 export async function connectPlaid(kind: string): Promise<void> {
   try {

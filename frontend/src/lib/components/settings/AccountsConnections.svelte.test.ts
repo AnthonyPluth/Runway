@@ -35,7 +35,7 @@ const serve = (st: PlaidStatus | Error) => vi.mocked(api).mockImplementation(asy
 });
 const acct = (id: string, org: string | null, provider = "simplefin"): SettingsAccount => ({ id, name: id, kind: "checking", org, provider });
 const state = app.state as unknown as Record<string, unknown>;
-// Settings → Accounts with the ways to connect a bank open (they start closed once a bank is connected).
+// Accounts › Connections with the ways to connect a bank open (they start closed once a bank is connected).
 async function renderPage(props: { accounts?: SettingsAccount[] } = {}) {
   const r = render(AccountsSection, { accounts: props.accounts ?? [] });
   render(OptionalServices);
@@ -55,7 +55,7 @@ beforeEach(() => {
     "last_llm_error"]) delete state[k];
 });
 
-describe("Settings → Accounts, connecting a bank", () => {
+describe("Accounts › Connections, connecting a bank", () => {
   it("has a row per service, banks first: before a bank, SimpleFIN and Plaid side by side, collapsed, SimpleFIN recommended", async () => {
     serve(status([], { configured: false, client_id: "" }));
     await renderPage();
@@ -144,7 +144,7 @@ describe("Settings → Accounts, connecting a bank", () => {
   });
 
   it("connects through SimpleFIN with a setup token, then shows the accounts it brought in", async () => {
-    location.hash = "#setup/connections";
+    location.hash = "#accounts/connections";
     serve(status());
     await renderPage();
     const sf = card("SimpleFIN");
@@ -157,7 +157,7 @@ describe("Settings → Accounts, connecting a bank", () => {
   });
 
   it("stays where it is when the setup token is replaced", async () => {
-    location.hash = "#setup/accounts";
+    location.hash = "#accounts/connections";
     state.connected = true; state.simplefin = true;
     serve(status());
     await renderPage();
@@ -166,7 +166,7 @@ describe("Settings → Accounts, connecting a bank", () => {
     await userEvent.type(within(sf).getByLabelText("SimpleFIN setup token"), "tok456");
     await userEvent.click(within(sf).getByRole("button", { name: "Connect and sync" }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(location.hash).toBe("#setup/accounts");
+    expect(location.hash).toBe("#accounts/connections");
   });
 
   it("lists each Plaid connection as a row of Bank connections, with Sync, Remove and Reconnect, its problem on its own row", async () => {
@@ -317,7 +317,7 @@ describe("Settings → Accounts, connecting a bank", () => {
   });
 });
 
-describe("Settings → Accounts, bank connections", () => {
+describe("Accounts › Connections, bank connections", () => {
   const row = (key: string) => document.querySelector(`details[data-connection='${key}']`) as HTMLDetailsElement;
   const pill = (key: string) => row(key).querySelector("summary [data-status]")!;
 
@@ -355,7 +355,7 @@ describe("Settings → Accounts, bank connections", () => {
     expect(within(row("simplefin:Discover")).getByLabelText("SimpleFIN setup token")).toBeInTheDocument();
   });
 
-  it("opens the connection an account link points at (#setup/accounts?account=<id>), and only that one", async () => {
+  it("opens the connection an account link points at (#accounts/connections?account=<id>), and only that one", async () => {
     const { accountFocus } = await import("./accountFocus.svelte");
     state.connected = true; state.simplefin = true;
     serve(status());
@@ -365,6 +365,94 @@ describe("Settings → Accounts, bank connections", () => {
     expect(row("simplefin:Discover").open).toBe(false);
     await waitFor(() => expect(accountFocus.id).toBe(""));
     expect(row("simplefin:Ally Bank").open).toBe(true);
+  });
+
+  it("opens only the failing Plaid connection's row from an account's Reconnect (#accounts/connections?item=<item id>)", async () => {
+    const { accountFocus } = await import("./accountFocus.svelte");
+    state.connected = true;
+    serve(status([item({ item_id: "a", institution_name: "Sample Bank", accounts: [{ id: "a1", name: "Checking", type: "depository", account_id: "pl:a1" }] }),
+      item({ item_id: "b", institution_name: "Other Bank", accounts: [{ id: "b1", name: "Savings", type: "depository", account_id: "pl:b1" }] })]));
+    accountFocus.item = "a";
+    await renderPage({ accounts: [acct("pl:a1", null, "plaid"), acct("pl:b1", null, "plaid")] });
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    expect(row("plaid:a").open).toBe(true);
+    expect(row("plaid:b").open).toBe(false);
+    await waitFor(() => expect(accountFocus.item).toBe(""));
+    const inner = [...row("plaid:a").querySelectorAll("details")];
+    expect(inner.length).toBeGreaterThan(0);
+    expect(inner.every((d) => !d.open)).toBe(true);   // the account's own row stays shut
+  });
+
+  it("opens the Plaid connection from Reconnect for a card it brings only statements for, not the SimpleFIN row that has the card", async () => {
+    const { accountFocus } = await import("./accountFocus.svelte");
+    state.connected = true; state.simplefin = true;
+    serve(status([item({ item_id: "a", institution_name: "Sample Bank", error: "ITEM_LOGIN_REQUIRED",
+      accounts: [{ id: "a1", name: "Rewards Card", type: "credit", account_id: "sf1" }] })]));
+    accountFocus.item = "a";
+    await renderPage({ accounts: [acct("sf1", "Sample Bank")] });
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    expect(row("plaid:a").open).toBe(true);
+    expect(row("simplefin:Sample Bank").open).toBe(false);
+    expect(within(row("plaid:a")).getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
+    // The card is named once, on the SimpleFIN row its transactions come from; the Plaid row counts it.
+    expect(within(row("plaid:a").querySelector("summary")!).getByText("Statements for 1 account")).toBeInTheDocument();
+    expect(row("plaid:a")).not.toHaveTextContent("sf1");
+    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("sf1 · statements from Plaid")).toBeInTheDocument();
+  });
+
+  it("tells two logins at one bank apart by when each was made when both bring only statements for cards SimpleFIN's row names", async () => {
+    state.connected = true; state.simplefin = true;
+    serve(status([
+      item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 15:00:00", accounts: [{ id: "a1", name: "Visa", type: "credit", mask: "4092", account_id: "sf1" }] }),
+      item({ item_id: "b", institution_name: "Sample Bank", created_at: "2026-05-01 15:00:00", accounts: [{ id: "b1", name: "Mastercard", type: "credit", mask: "7731", account_id: "sf2" }] }),
+    ]));
+    await renderPage({ accounts: [acct("sf1", "Sample Bank"), acct("sf2", "Sample Bank")] });
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    expect(row("plaid:a").querySelector("summary")).toHaveTextContent(/Statements for 1 account · connected Feb 1, \d+:00 [AP]M/);
+    expect(row("plaid:b").querySelector("summary")).toHaveTextContent(/Statements for 1 account · connected May 1, \d+:00 [AP]M/);
+    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("sf1 · sf2 · statements from Plaid")).toBeInTheDocument();
+    expect(within(row("simplefin:Sample Bank")).getByText("Statements for these accounts come from Plaid.")).toBeInTheDocument();
+  });
+
+  it("shows only when it was connected, not No accounts yet, for a second login at a bank that names none of its accounts", async () => {
+    state.connected = true;
+    serve(status([
+      item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 15:00:00", accounts: [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+      item({ item_id: "b", institution_name: "Sample Bank", created_at: "2026-05-01 15:00:00", accounts: [{ id: "b1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+    ]));
+    await renderPage({ accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }] });
+    await waitFor(() => expect(row("plaid:b")).not.toBeNull());
+    expect(row("plaid:b").querySelector("summary")).toHaveTextContent(/connected May 1, \d+:00 [AP]M/);
+    expect(row("plaid:b").querySelector("summary")).not.toHaveTextContent("No accounts yet");
+  });
+
+  it("treats two logins whose bank names differ only by case or surrounding spaces as the same bank for that line", async () => {
+    state.connected = true;
+    serve(status([
+      item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 15:00:00", accounts: [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+      item({ item_id: "b", institution_name: " SAMPLE bank ", created_at: "2026-05-01 15:00:00", accounts: [{ id: "b1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+    ]));
+    await renderPage({ accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }] });
+    await waitFor(() => expect(row("plaid:b")).not.toBeNull());
+    expect(row("plaid:b").querySelector("summary")).toHaveTextContent(/connected May 1, \d+:00 [AP]M/);
+    expect(row("plaid:b").querySelector("summary")).not.toHaveTextContent("No accounts yet");
+  });
+
+  it("names a card with Plaid's statements and SimpleFIN's transactions once, on its SimpleFIN row, with where its statements come from", async () => {
+    state.connected = true; state.simplefin = true;
+    serve(status([item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 10:00:00",
+      accounts: [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" },
+        { id: "a2", name: "Card", type: "credit", mask: "4092", account_id: "sf-card" }] })]));
+    await renderPage({ accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" },
+      { ...acct("sf-card", "Sample Bank"), name: "Example Card", kind: "credit" }] });
+    await waitFor(() => expect(row("plaid:a")).not.toBeNull());
+    const summaries = [...document.querySelectorAll("details[data-connection] > summary")].map((s) => s.textContent ?? "");
+    expect(summaries.filter((t) => t.includes("Example Card"))).toHaveLength(1);
+    expect(within(row("simplefin:Sample Bank").querySelector("summary")!).getByText("Example Card · statements from Plaid")).toBeInTheDocument();
+    expect(within(row("plaid:a").querySelector("summary")!).getByText("Joint Checking ··1111 · Statements for 1 more account")).toBeInTheDocument();
+    expect(within(within(row("plaid:a")).getByRole("group", { name: "Sample Bank accounts" })).queryByText("Example Card")).toBeNull();
+    expect(within(within(row("simplefin:Sample Bank")).getByRole("group", { name: "Sample Bank accounts" })).getByText("Example Card")).toBeInTheDocument();
+    expect(within(row("plaid:a")).getByText("Brings in the statements of 1 account whose transactions come through SimpleFIN.")).toBeInTheDocument();
   });
 
   it("keeps a link to a Plaid account until Plaid's connections have loaded, then opens its connection", async () => {
@@ -424,7 +512,7 @@ describe("Settings → Accounts, bank connections", () => {
   });
 });
 
-describe("Settings → Accounts, the optional services", () => {
+describe("Settings → Services, the optional services", () => {
   it("are collapsed, and say On or Not set for each", async () => {
     state.connected = true; state.ai_configured = true; state.finnhub_configured = true;
     serve(status());

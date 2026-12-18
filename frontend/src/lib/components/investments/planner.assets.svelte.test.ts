@@ -53,7 +53,7 @@ describe("RetirementPlanner", () => {
       expect(screen.getByText(/^≈ \$/)).toHaveTextContent("≈ $300,000");
       expect(screen.getByText(/^≈ \$/).getAttribute("title")).toMatch(/less \$200,000 owed on the loan today\./);
       expect(screen.queryByText(/to project it/)).not.toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: "Settings → Accounts" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Accounts|Connections/ })).not.toBeInTheDocument();
     });
 
     it("shows equity vested by the year it's sold", () => {
@@ -164,7 +164,7 @@ describe("RetirementPlanner", () => {
 
     it("asks for the rate when there's a payment but no rate", () => {
       setup(data({ assets: [repaying({ rate: null, note: "no_rate", payoff_year: null })] }));
-      expect(screen.getByText("Its $1,500/month loan payment is already in your spending, and stays in it. Add the loan’s interest rate in Settings → Accounts to see when it ends."))
+      expect(screen.getByText("Its $1,500/month loan payment is already in your spending, and stays in it. Add the loan’s interest rate in Accounts › Connections to see when it ends."))
         .toBeInTheDocument();
       expect(screen.queryByText(/pay the loan down/)).not.toBeInTheDocument();
     });

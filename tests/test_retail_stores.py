@@ -250,7 +250,7 @@ class CostcoTests(Base):
         from runway import server
         retail.costco_history(self.c, {"data": {"receiptsWithCounts": {"receipts": [self.RECEIPT]}}})
         oid = self.c.execute(select(RetailOrder.id)).fetchone()[0]
-        with self.assertRaisesRegex(retail.RetailError, "^Add an Ollama address in Settings → Accounts first$"):
+        with self.assertRaisesRegex(retail.RetailError, "^Add an Ollama address in Settings → Services first$"):
             retail.suggest_for_order(self.c, oid)
         db.set_setting(self.c, "ollama_url", "http://localhost:11434")
         asked = []

@@ -22,10 +22,10 @@ const fc = (extra: Partial<Overview> = {}): Overview => ({
   accounts: [{ id: "chk", name: "Everyday Checking", kind: "checking", balance: 1000, balance_date: TODAY }],
   events: [], cards: [], unlinked_cards: [], warnings: [], warning_links: [], missed: [], budget: null, ...extra,
 } as Overview);
-const VISA = "Rewards Visa: choose which account pays it in Settings.";
+const VISA = "Rewards Visa: choose which account pays it in Accounts › Connections.";
 const GYM = { key: "rec:7:2026-06-12", recurring_id: 7, name: "Gym", amount: -40, date: "2026-06-12" };
 const TWO = (dismissed: string[] = []) => fc({
-  warning_links: [{ text: VISA, href: "#setup/accounts", group: "cards", subject: "Rewards Visa", short: "No paying account · choose one" }],
+  warning_links: [{ text: VISA, href: "#accounts/connections", group: "cards", subject: "Rewards Visa", short: "No paying account · choose one" }],
   missed: [GYM], dismissed_warnings: dismissed,
 });
 const STATE: AppState = { connected: true, horizon_days: 90, last_sync_ok: new Date().toISOString(),
@@ -61,7 +61,7 @@ describe("the attention count", () => {
     expect(vi.mocked(api).mock.calls.filter((c) => String(c[0]).startsWith("/api/overview"))).toHaveLength(1);
     await userEvent.click(buttons[0]);
     const sheet = await screen.findByRole("dialog", { name: "Needs attention · 2" });
-    expect(within(sheet).getByRole("link", { name: /Rewards Visa/ })).toHaveAttribute("href", "#setup/accounts");
+    expect(within(sheet).getByRole("link", { name: /Rewards Visa/ })).toHaveAttribute("href", "#accounts/connections");
     expect(within(sheet).getByRole("link", { name: /Gym/ })).toHaveAttribute("href", "#recurring?item=7");
   });
 
@@ -280,7 +280,7 @@ describe("the headers", () => {
     route.page = "dashboard";
     app.state = { ...STATE, last_log: { ok: false, message: "Down" } };
     render(PhoneHeader);
-    expect(screen.getByRole("link", { name: "Last sync failed" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Last sync failed" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   it("opens Which card? with today's best-card finder, one tap from either header", async () => {

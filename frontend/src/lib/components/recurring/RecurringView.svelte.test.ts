@@ -807,7 +807,7 @@ describe("Recurring page", () => {
     render(Recurring);
     expect(await screen.findByText("Rent")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   describe("an item", () => {

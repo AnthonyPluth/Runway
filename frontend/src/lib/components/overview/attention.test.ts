@@ -15,7 +15,7 @@ const missed = (id: number, name: string, date: string): Missed => ({ key: `rec:
 const pick = (rows: AttentionRow[]) => rows.map((r) => [r.section, r.title, r.sub]);
 
 const VISA_LATE = {
-  text: "Rewards Visa: $120.00 was due Jun 10 and no payment has shown up yet.", href: "#setup/accounts", setting: false,
+  text: "Rewards Visa: $120.00 was due Jun 10 and no payment has shown up yet.", href: "#accounts/connections", setting: false,
   group: "cards" as const, subject: "Rewards Visa", short: "$120.00 was due Jun 10 · no payment yet", forecast: true,
   headline: "Rewards Visa’s $120.00 payment isn’t in the forecast", why: "It was due Jun 10 and hasn’t shown up",
 };
@@ -41,14 +41,14 @@ describe("attentionRows", () => {
   it("says the last sync failed, with its message, put away by that message", () => {
     const [row] = attentionRows(fc(), state({ last_log: { ok: false, message: "The bridge didn’t answer" } }), [], NOW);
     expect(row).toMatchObject({ section: "Connections", title: "Last sync failed", sub: "The bridge didn’t answer",
-      href: "#setup/connections", dismiss: "The bridge didn’t answer" });
+      href: "#accounts/connections", dismiss: "The bridge didn’t answer" });
   });
 
   it("says the bank data is out of date past the header pill's limit, as the pill does", () => {
     expect(attentionRows(fc(), state({ last_sync_ok: "2026-06-16T09:00:00" }), [], NOW)).toEqual([]);
     const [row] = attentionRows(fc(), state({ last_sync_ok: "2026-06-14T07:00:00" }), [], NOW);
     expect(row).toMatchObject({ section: "Connections", title: "Bank data is out of date", sub: "Updated 3 days ago",
-      href: "#setup/connections", dismiss: "Updated 3 days ago" });
+      href: "#accounts/connections", dismiss: "Updated 3 days ago" });
   });
 
   it("splits a bank's message into the bank and what it said, and keeps one without a bank whole", () => {
@@ -73,7 +73,7 @@ describe("attentionRows", () => {
       ["Cards", "Rewards Visa", "$120.00 was due Jun 10 · no payment yet"],
       ["Recurring", "2 payments over $1,000", "Not in the forecast · add as recurring"],
     ]);
-    expect(rows[0]).toMatchObject({ href: "#setup/accounts", forecast: true, dismiss: VISA_LATE.text,
+    expect(rows[0]).toMatchObject({ href: "#accounts/connections", forecast: true, dismiss: VISA_LATE.text,
       headline: VISA_LATE.headline, why: VISA_LATE.why });
     expect(rows[1]).toMatchObject({ href: "#recurring", forecast: false, dismiss: BIG.text });
     expect(rows[1]).not.toHaveProperty("headline");

@@ -65,7 +65,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 #### `settings-stores`
 
-- **Starts at:** `#overview`; goes to: `#setup/connections`.
+- **Starts at:** `#overview`; goes to: `#setup/services`.
 - **Widths:** phone, desktop.
 - **Expects to see:** `38 orders · 4 newly matched`, `Needs sign-in`, `Reading Costco receipts, 2 of 6…`, `Not set up`.
 - **Drive it:** `tools/control flow settings-stores`; or `make verify PAGES="settings-stores"`.
@@ -86,7 +86,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 #### `simplefin-connect-phone`
 
-- **Starts at:** `#overview`; goes to: `#setup/connections`.
+- **Starts at:** `#overview`; goes to: `#accounts/connections`.
 - **Widths:** phone.
 - **Touches:** `Connect a bank`, `SimpleFIN`, `Replace the setup token`, `SimpleFIN setup token`, `Connect and sync`.
 - **Drive it:** `tools/control flow simplefin-connect-phone`; or `make verify PAGES="simplefin-connect-phone"`.
@@ -95,7 +95,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 #### `simplefin-connect`
 
-- **Starts at:** `#overview`; goes to: `#setup/connections`.
+- **Starts at:** `#overview`; goes to: `#accounts/connections`.
 - **Widths:** desktop.
 - **Touches:** `Connect a bank`, `SimpleFIN`, `Replace the setup token`, `SimpleFIN setup token`, `Connect and sync`.
 - **Drive it:** `tools/control flow simplefin-connect`; or `make verify PAGES="simplefin-connect"`.
@@ -369,11 +369,49 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Accounts (`networth`)
 
-- **What exists:** Your net worth, every account and asset by type, equity grants, and the retirement planner. Docs: [Accounts](../../../../docs/src/content/docs/using/net-worth.md).
+- **What exists:** Your net worth, every account and asset by type, your bank connections, equity grants, and the retirement planner. Docs: [Accounts](../../../../docs/src/content/docs/using/net-worth.md).
 - **Reach it:** desktop: sidebar > Accounts; phone: the tab bar; URL `#networth`; control `tools/control goto networth`.
 - **Drive it:** `tools/control goto networth`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="networth"`.
+- **What usually breaks:**
+  - Accounts › Connections (`#accounts/connections`) holds the bank connections (a row per Plaid login or SimpleFIN bank, `details[data-connection="plaid:<item>"]` or `"simplefin:<bank>"`), each opening to its accounts; the old `#setup/connections` and `#setup/accounts[?account=<id>]` links open it (`#accounts/connections?item=<Plaid item id>` opens only that Plaid login's row, as an account's Reconnect on Accounts does). The demo has two Plaid logins at Sample Card Co (one needs reconnecting, so its pill says Reconnect) and no Plaid keys, so nothing syncs them. Banks: only SimpleFIN and the price service have a stand-in beside the demo server (`tools/control bank`, journeys.md's recipe 6). Plaid (its Link widget loads from Plaid), Carta, Realie, Finnhub's live stream, Logo.dev and the AI provider have none: their requests go nowhere, so check those with their unit tests.
+  - The page has two tabs that are routes of their own: `#accounts` (net worth and the cards by type) and `#accounts/connections`; `goto` the tab.
 
 ### Flows on Accounts
+
+#### `connections-account-delete`
+
+- **Starts at:** `#networth`; goes to: `#accounts/connections`.
+- **Widths:** phone, desktop.
+- **Touches:** `Everyday Checking`, `Delete account…`.
+- **Expects to see:** `Depends on it, and needs a place to go:`, `Move these to…`, `Delete them with the account instead`.
+- **Drive it:** `tools/control flow connections-account-delete`; or `make verify PAGES="connections-account-delete"`.
+
+#### `connections-open`
+
+- **Starts at:** `#networth`; goes to: `#accounts/connections`.
+- **Widths:** phone, desktop.
+- **Expects to see:** `Statements for 1 account · connected`, `Rewards Visa ··4092 · Travel Mastercard ··7731 · statements from Plaid`, `Your bank needs you to sign in again`, `Statements for these accounts come from Plaid.`.
+- **Drive it:** `tools/control flow connections-open`; or `make verify PAGES="connections-open"`.
+
+#### `connections-sync-now-phone`
+
+- **Starts at:** `#networth`; goes to: `#accounts/connections`.
+- **Widths:** phone.
+- **Touches:** `More`, `Sync now`, `Close`.
+- **Expects to see:** `Not synced yet`, `SimpleFIN · synced`.
+- **Drive it:** `tools/control flow connections-sync-now-phone`; or `make verify PAGES="connections-sync-now-phone"`.
+- **What usually breaks:**
+  - The same as connections-sync-now, with Sync now reached through More; close the sheet before opening the bank's row.
+
+#### `connections-sync-now`
+
+- **Starts at:** `#networth`; goes to: `#accounts/connections`.
+- **Widths:** desktop.
+- **Touches:** `Sync now`.
+- **Expects to see:** `Not synced yet`, `SimpleFIN · synced`.
+- **Drive it:** `tools/control flow connections-sync-now`; or `make verify PAGES="connections-sync-now"`.
+- **What usually breaks:**
+  - The demo's SimpleFIN rows already say Synced (the seed has a sync log) while the sidebar says Not synced yet; the flow checks the sidebar goes to Synced and the bank's row still says so after a sync from Connections.
 
 #### `retirement-review`
 
@@ -381,6 +419,28 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Touches:** `Start over from Runway`, `Start over? This clears`.
 - **Drive it:** `tools/control flow retirement-review`; or `make verify PAGES="retirement-review"`.
+
+#### `sync-reconnect-phone`
+
+- **Starts at:** `#networth`; goes to: `#accounts/connections`.
+- **Widths:** phone.
+- **Touches:** `More`, `Sync now`, `Close`, `Details`.
+- **Expects to see:** `The last sync didn’t finish. Runway tries again with the next one.`, `SimpleFIN rejected the access credentials`, `Reconnect in Accounts › Connections.`.
+- **Drive it:** `tools/control flow sync-reconnect-phone`; or `make verify PAGES="sync-reconnect-phone"`.
+- **What usually breaks:**
+  - The same as sync-reconnect, with the Sync button reached through More.
+
+#### `sync-reconnect`
+
+- **Starts at:** `#networth`; goes to: `#accounts/connections`.
+- **Widths:** desktop.
+- **Touches:** `Sync now`, `Details`.
+- **Expects to see:** `The last sync didn’t finish. Runway tries again with the next one.`, `SimpleFIN rejected the access credentials`, `Reconnect in Accounts › Connections.`.
+- **Drive it:** `tools/control flow sync-reconnect`; or `make verify PAGES="sync-reconnect"`.
+- **What usually breaks:**
+  - `tools/control bank 403` (a flow's `{"bank": "403"}`) makes the stand-in bank refuse; the app's 502 from `/api/sync` is expected then, and the reconnect message is under Details in each SimpleFIN bank's row of Accounts › Connections → Bank connections (its pill says Sync failed).
+  - Only a 403 gets "Reconnect in Accounts › Connections" (the bridge's message, from the provider): a 401 or a 500 fails the sync with the bridge's status in the message instead.
+  - Set the bank back (`bank ok`) afterwards, or every later sync in the session fails too.
 
 ## Cash Flow (`reports`)
 
@@ -405,18 +465,18 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Settings (`setup`)
 
-- **What exists:** Accounts, bank connections, categories, rules, notifications, backups and assistants. Docs: [Settings](../../../../docs/src/content/docs/using/settings.md).
+- **What exists:** Categories, rules, optional services, notifications, backups and assistants. Docs: [Settings](../../../../docs/src/content/docs/using/settings.md).
 - **Reach it:** desktop: sidebar > Tools > Settings; phone: tab bar > More; URL `#setup`; control `tools/control goto setup`.
 - **Drive it:** `tools/control goto setup`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="setup"`.
 - **What usually breaks:**
-  - Settings has tabs that are routes of their own (`#setup/categories`, `#setup/data`); `goto` the tab, not just `setup`.
-  - Accounts holds the bank connections (a row per Plaid login or SimpleFIN bank, `details[data-connection="plaid:<item>"]` or `"simplefin:<bank>"`), each opening to its accounts; the old `#setup/connections` link opens it. The demo has two Plaid logins at Sample Card Co (one needs reconnecting, so its pill says Reconnect) and no Plaid keys, so nothing syncs them. Banks: only SimpleFIN and the price service have a stand-in beside the demo server (`tools/control bank`, journeys.md's recipe 6). Plaid (its Link widget loads from Plaid), Carta, Realie, Finnhub's live stream, Logo.dev and the AI provider have none: their requests go nowhere, so check those with their unit tests.
+  - Settings has tabs that are routes of their own (`#setup/services`, `#setup/categories`, `#setup/data`); `goto` the tab, not just `setup`.
+  - The bank connections are not here any more: they are Accounts › Connections (`#accounts/connections`, the `networth` page's second tab); `#setup/accounts` and `#setup/connections` redirect there. The optional services (store imports, AI, Email receipts, keys) are under Services, the tab `#setup` opens on.
 
 ### Flows on Settings
 
 #### `ai-order-items`
 
-- **Starts at:** `#setup`; goes to: `#setup/connections`.
+- **Starts at:** `#setup`; goes to: `#setup/services`.
 - **Widths:** phone, desktop.
 - **Touches:** `Store imports`, `Recent orders`, `111-0000000-0000001`, `Suggest categories`.
 - **Drive it:** `tools/control flow ai-order-items`; or `make verify PAGES="ai-order-items"`.
@@ -430,7 +490,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 #### `settings-receipts-phone`
 
-- **Starts at:** `#setup`; goes to: `#setup/accounts`.
+- **Starts at:** `#setup`; goes to: `#setup/services`.
 - **Widths:** phone.
 - **Touches:** `AI categorization`, `Email receipts`, `Disconnect`, `Disconnect?`.
 - **Expects to see:** `Ollama · sorts new transactions into categories`, `The requests go only to that server`, `Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.`, `On`, `receipts@example.com`, `Not set`.
@@ -438,45 +498,8 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 #### `settings-receipts`
 
-- **Starts at:** `#setup`; goes to: `#setup/accounts`.
+- **Starts at:** `#setup`; goes to: `#setup/services`.
 - **Widths:** desktop.
 - **Touches:** `AI categorization`, `Email receipts`, `Disconnect`, `Disconnect?`.
 - **Expects to see:** `Ollama · sorts new transactions into categories`, `The requests go only to that server`, `Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.`, `On`, `receipts@example.com`, `Not set`.
 - **Drive it:** `tools/control flow settings-receipts`; or `make verify PAGES="settings-receipts"`.
-
-#### `setup-account-delete`
-
-- **Starts at:** `#setup`; goes to: `#setup/accounts`.
-- **Widths:** phone, desktop.
-- **Touches:** `Everyday Checking`, `Delete account…`.
-- **Expects to see:** `Depends on it, and needs a place to go:`, `Move these to…`, `Delete them with the account instead`.
-- **Drive it:** `tools/control flow setup-account-delete`; or `make verify PAGES="setup-account-delete"`.
-
-#### `setup-connection-open`
-
-- **Starts at:** `#setup`; goes to: `#setup/accounts`.
-- **Widths:** phone, desktop.
-- **Expects to see:** `Travel Mastercard ··7731`, `Rewards Visa ··4092`, `Your bank needs you to sign in again`.
-- **Drive it:** `tools/control flow setup-connection-open`; or `make verify PAGES="setup-connection-open"`.
-
-#### `sync-reconnect-phone`
-
-- **Starts at:** `#setup`; goes to: `#setup/accounts`.
-- **Widths:** phone.
-- **Touches:** `More`, `Sync now`, `Close`, `Details`.
-- **Expects to see:** `The last sync didn’t finish. Runway tries again with the next one.`, `SimpleFIN rejected the access credentials`, `Reconnect in Settings.`.
-- **Drive it:** `tools/control flow sync-reconnect-phone`; or `make verify PAGES="sync-reconnect-phone"`.
-- **What usually breaks:**
-  - The same as sync-reconnect, with the Sync button reached through More.
-
-#### `sync-reconnect`
-
-- **Starts at:** `#setup`; goes to: `#setup/accounts`.
-- **Widths:** desktop.
-- **Touches:** `Sync now`, `Details`.
-- **Expects to see:** `The last sync didn’t finish. Runway tries again with the next one.`, `SimpleFIN rejected the access credentials`, `Reconnect in Settings.`.
-- **Drive it:** `tools/control flow sync-reconnect`; or `make verify PAGES="sync-reconnect"`.
-- **What usually breaks:**
-  - `tools/control bank 403` (a flow's `{"bank": "403"}`) makes the stand-in bank refuse; the app's 502 from `/api/sync` is expected then, and the reconnect message is under Details in each SimpleFIN bank's row of Settings → Accounts → Bank connections (its pill says Sync failed).
-  - Only a 403 gets "Reconnect in Settings": a 401 or a 500 fails the sync with the bridge's status in the message instead.
-  - Set the bank back (`bank ok`) afterwards, or every later sync in the session fails too.

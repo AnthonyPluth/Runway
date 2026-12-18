@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.mocked(api).mockReset();
   for (const f of [toast.success, toast.error, toast.warning]) vi.mocked(f).mockReset();
   app.state = { ai_configured: true } as never;
-  history.replaceState(null, "", "/#setup/accounts");
+  history.replaceState(null, "", "/#setup/services");
 });
 afterEach(() => history.replaceState(null, "", "/"));
 
@@ -162,18 +162,18 @@ describe("Email receipts", () => {
     ["failed", "Google couldn’t connect it. Try again in a moment.", false],
   ] as const) {
     it(`back from Google (${code}): says how it went, opens the row and tidies the address`, async () => {
-      history.replaceState(null, "", `/?gmail=${code}#setup/accounts`);
+      history.replaceState(null, "", `/?gmail=${code}#setup/services`);
       serve(set({}));
       render(ReceiptsCard);
       await vi.waitFor(() => expect(ok ? toast.success : toast.error).toHaveBeenCalledWith(said));
       expect(details().open).toBe(true);
       expect(location.search).toBe("");
-      expect(location.hash).toBe("#setup/accounts");
+      expect(location.hash).toBe("#setup/services");
     });
   }
 
   it("ignores a ?gmail= it doesn't know", async () => {
-    history.replaceState(null, "", "/?gmail=<b>hi</b>#setup/accounts");
+    history.replaceState(null, "", "/?gmail=<b>hi</b>#setup/services");
     serve(set({}));
     render(ReceiptsCard);
     await vi.waitFor(() => expect(api).toHaveBeenCalled());

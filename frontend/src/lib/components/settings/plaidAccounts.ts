@@ -1,4 +1,4 @@
-// Plaid's accounts (GET /api/plaid/status), flattened across connections for Settings → Accounts. Bank and card accounts
+// Plaid's accounts (GET /api/plaid/status), flattened across connections for Accounts › Connections. Bank and card accounts
 // match your accounts; an investment item's accounts match its `candidates` (your investment accounts at that institution),
 // and "left out" is stored as account_id "ignore" rather than a flag. Investment ones are normalised here so both read alike.
 import { isBankKind, isPlaidStub } from "$lib/accounts";
@@ -32,7 +32,7 @@ export const plaidFor = (st: PlaidStatus | null, accountId: string) => allAccoun
 export const plaidLabel = ({ p, it }: PlaidBankAccount) =>
   `${it.institution_name ? it.institution_name + " " : ""}${p.name || p.official_name || "Account"}${p.mask ? ` ••${p.mask}` : ""}`;
 
-/** Where one of your accounts' balances and transactions come from, as its row in Settings → Accounts shows it: the Plaid
+/** Where one of your accounts' balances and transactions come from, as its row in Accounts › Connections shows it: the Plaid
  * link (if any), whether Plaid made the account itself, which Plaid account is behind it, and the words for all that. */
 export function sourceInfo(a: SettingsAccount, plaid: PlaidStatus | null) {
   const link = a.plaid_link;

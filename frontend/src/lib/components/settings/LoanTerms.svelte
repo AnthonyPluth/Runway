@@ -40,7 +40,7 @@
 {:else}
   <label class={fieldCls} title="The loan’s annual interest rate. With it, Net worth pays the loan down between balances and the retirement planner works out what’s still owed when you sell.">Interest rate
     <span class="relative">
-      <input type="number" inputmode="decimal" min="0" max="30" step="0.001" class={`${inputCls} w-full pr-7`} bind:value={rate}
+      <input type="number" inputmode="decimal" min="0" max="30" step="0.001" class={`${inputCls} phone:h-11 w-full pr-7`} bind:value={rate}
         placeholder="6.25" use:autosave={saveLoan} />
       <span class={percentSuffix} aria-hidden="true">%</span>
     </span>
@@ -54,7 +54,7 @@
   <label class={fieldCls} title={hintTitle}>Monthly payment
     <span class="relative">
       <span class={moneyPrefix} aria-hidden="true">$</span>
-      <input type="number" inputmode="decimal" min="0" step="0.01" class={`${inputCls} w-full pl-6`} bind:value={payment} {@attach commas}
+      <input type="number" inputmode="decimal" min="0" step="0.01" class={`${inputCls} phone:h-11 w-full pl-6`} bind:value={payment} {@attach commas}
         placeholder={hint} use:autosave={saveLoan} />
     </span>
   </label>

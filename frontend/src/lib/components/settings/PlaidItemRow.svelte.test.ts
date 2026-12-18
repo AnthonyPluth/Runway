@@ -12,7 +12,7 @@ import { api } from "$lib/api";
 import { reload } from "$lib/app.svelte";
 import { toast } from "svelte-sonner";
 import PlaidItemRow from "./PlaidItemRow.svelte";
-import type { PlaidItem } from "./types";
+import type { PlaidItem, SettingsAccount } from "./types";
 
 const item = (over: Partial<PlaidItem> = {}): PlaidItem => ({
   item_id: "it1", institution_name: "Chase", products: ["transactions"], bank: true, last_sync: "2026-09-30 15:00:00",
@@ -61,6 +61,19 @@ describe("syncing a Plaid connection", () => {
     row(item());
     await userEvent.click(screen.getByRole("button", { name: "Sync" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Synced · 3 new transactions · 0 statements"));
+  });
+});
+
+describe("a Plaid connection that only brings in what SimpleFIN's accounts lack", () => {
+  const sf: SettingsAccount[] = [{ id: "sf-1", name: "Card", kind: "credit", provider: "simplefin" }];
+  it("says statements for a bank connection and holdings for an investment one", () => {
+    const bank = item({ accounts: [{ id: "pa1", name: "Card", type: "credit", account_id: "sf-1" }] });
+    const view = render(PlaidItemRow, { it: bank, items: [bank], mine: sf });
+    expect(screen.getByText("Brings in the statements of 1 account whose transactions come through SimpleFIN.")).toBeInTheDocument();
+    view.unmount();
+    const inv = item({ bank: false, products: ["investments"], accounts: [{ id: "pa1", name: "Brokerage", type: "investment", account_id: "sf-1" }] });
+    render(PlaidItemRow, { it: inv, items: [inv], mine: sf });
+    expect(screen.getByText("Brings in the holdings of 1 account whose transactions come through SimpleFIN.")).toBeInTheDocument();
   });
 });
 

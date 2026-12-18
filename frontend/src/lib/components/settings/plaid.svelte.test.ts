@@ -122,10 +122,11 @@ describe("resumePlaidOAuth", () => {
     const p = resumePlaidOAuth();
     await vi.waitFor(() => expect(open).toHaveBeenCalled());
     expect(opts).toMatchObject({ token: "resume", receivedRedirectUri: expect.stringContaining("oauth_state_id=abc") });
-    expect(location.hash).toBe("#setup/connections");
+    expect(location.hash).toBe("#accounts/connections");
     opts.onSuccess("public", {});
     expect(await p).toBe(true);
-    expect(location.hash).toBe("#setup/accounts");
+    expect(location.hash).toBe("#accounts/connections");
+    expect(reload).toHaveBeenCalled();   // already on Accounts › Connections: drawn again, with the new accounts
   });
 
   it("stays and reloads after reconnecting through a bank's sign-in page", async () => {
@@ -136,7 +137,7 @@ describe("resumePlaidOAuth", () => {
     opts.onSuccess("public", {});
     expect(await p).toBe(true);
     expect(reload).toHaveBeenCalled();
-    expect(location.hash).toBe("#setup/connections");
+    expect(location.hash).toBe("#accounts/connections");
   });
 
   it("shows the error when it can't resume", async () => {
@@ -147,32 +148,32 @@ describe("resumePlaidOAuth", () => {
 });
 
 describe("connectPlaid", () => {
-  it("opens Settings → Accounts after connecting a bank, where its accounts wait", async () => {
-    location.hash = "#setup/connections";
+  it("opens Accounts › Connections after connecting a bank, where its accounts wait", async () => {
+    location.hash = "#dashboard";
     vi.mocked(api).mockResolvedValue({ link_token: "tok-1" });
     const p = connectPlaid("bank");
     await vi.waitFor(() => expect(open).toHaveBeenCalled());
     opts.onSuccess("public", {});
     await p;
-    expect(location.hash).toBe("#setup/accounts");
+    expect(location.hash).toBe("#accounts/connections");
   });
 
   it("reloads Accounts when connecting from there, and stays put when Link is closed", async () => {
-    location.hash = "#setup/accounts";
+    location.hash = "#accounts/connections";
     vi.mocked(api).mockResolvedValue({ link_token: "tok-1" });
     const inv = connectPlaid("investments");
     await vi.waitFor(() => expect(open).toHaveBeenCalled());
     opts.onSuccess("public", {});
     await inv;
-    expect(location.hash).toBe("#setup/accounts");
+    expect(location.hash).toBe("#accounts/connections");
     expect(reload).toHaveBeenCalled();
-    location.hash = "#setup/connections";
+    location.hash = "#dashboard";
     open.mockClear(); vi.mocked(reload).mockClear();
     const closed = connectPlaid("bank");
     await vi.waitFor(() => expect(open).toHaveBeenCalled());
     opts.onExit(null, {});
     await closed;
-    expect(location.hash).toBe("#setup/connections");
+    expect(location.hash).toBe("#dashboard");
     expect(reload).not.toHaveBeenCalled();
   });
 });

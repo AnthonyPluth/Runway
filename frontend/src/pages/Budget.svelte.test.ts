@@ -533,7 +533,7 @@ describe("Budget page", () => {
     render(Budget);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Budget");
     expect(screen.getByText("Connect a bank to set a budget")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.queryByText("Spent in budgeted categories")).not.toBeInTheDocument();
   });
 });

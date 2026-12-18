@@ -21,7 +21,7 @@ describe("Reports page", () => {
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Reports");
       expect(screen.getByRole("navigation", { name: "Reports" })).toBeInTheDocument();
       expect(screen.getByText("Connect a bank to see where your money goes")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
+      expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#accounts/connections");
       unmount();
     }
     expect(api).not.toHaveBeenCalled();

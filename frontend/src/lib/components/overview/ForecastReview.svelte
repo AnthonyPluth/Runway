@@ -14,10 +14,10 @@
   const income = $derived(recurring.find((e) => e.amount > 0));
   const bills = $derived(recurring.filter((e) => e.amount < 0));
   // The forecast's own warnings about card payments (a missing or old statement, no account paying the card, a fixed
-  // amount or minimum payment not known, a payment overdue), each linking to Settings → Accounts. The APR one isn't a
+  // amount or minimum payment not known, a payment overdue), each linking to Accounts › Connections (older links that say #setup/accounts are sent there by the router). The APR one isn't a
   // payment, and one you've put away on Overview stays put away.
   const cardPayment = /pays it|statement|fixed payment|minimum payment|was due/;
-  const cards = $derived((fc?.warning_links ?? []).filter((w) => w.href.startsWith("#setup/accounts") && cardPayment.test(w.text)
+  const cards = $derived((fc?.warning_links ?? []).filter((w) => (w.href.startsWith("#setup/accounts") || w.href.startsWith("#accounts/connections")) && cardPayment.test(w.text)
     && !/APR/.test(w.text) && !(fc?.dismissed_warnings ?? []).includes(w.text)).map((w) => w.text));
   const budget = $derived(fc?.budget);
   const editCls = "h-10 shrink-0 sm:h-8";
@@ -70,7 +70,7 @@
       {@render row("Forecast account", "account", "Edit forecast account", undefined, openForecastSettings)}
       {@render row("Next income", "income", "Edit income", "#recurring")}
       {@render row("Upcoming bills", "bills", "Edit bills", "#recurring")}
-      {@render row("Card payments", "cards", "Edit card payments", "#setup/accounts")}
+      {@render row("Card payments", "cards", "Edit card payments", "#accounts/connections")}
       {@render row("Everyday budgets", "budgets", "Edit budgets", "#budget")}
     </ul>
   {/if}

@@ -8,7 +8,7 @@
 
   // The merchant's logo, which (tucked away: click it) lets you choose another for every transaction from that
   // merchant: one of Logo.dev's matches for its name, a website's logo, none, or Runway's own pick again. With
-  // `account` it's an account's logo instead (Settings → Accounts), whose matches are for its institution; with
+  // `account` it's an account's logo instead (Accounts › Connections), whose matches are for its institution; with
   // `holding` (a holding's group on Investments) it's that holding's, whose matches are for its name.
   let { name, children, onchanged, account, holding }: { name: string; children: Snippet; onchanged: () => void; account?: string; holding?: string } = $props();
   const base = $derived(account ? `/api/accounts/${encodeURIComponent(account)}` : holding ? "/api/investments" : "/api/merchants");
@@ -119,7 +119,7 @@
             <Button type="submit" size="sm" disabled={busy || !website.trim()}>Use</Button>
           </form>
         {:else}
-          <p class="text-xs text-muted-foreground">Add a Logo.dev key in Settings → Connections to pick logos by website.</p>
+          <p class="text-xs text-muted-foreground">Add a Logo.dev key in Settings → Services to pick logos by website.</p>
         {/if}
         <div class="mt-3 flex items-center justify-between">
           <Button variant="link" size="sm" class="px-0" disabled={busy || opts.choice?.hidden} onclick={() => choose({ hidden: true }, "No logo")}>No logo</Button>

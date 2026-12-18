@@ -8,7 +8,7 @@
   import type { SettingsAccount } from "./types";
   import { helpCls, linkCls } from "./ui";
 
-  // Settings → Accounts → Connect a bank → SimpleFIN: the setup token when it isn't connected; once it is, when it last
+  // Accounts › Connections → Connect a bank → SimpleFIN: the setup token when it isn't connected; once it is, when it last
   // synced, which banks it brings in (each a row of its own under Bank connections) and a way to replace the token. A failed
   // sync, or one a bank still needs you for (an expired login, say), turns it to the warning tone and opens it: a failed
   // sync says so plainly, with SimpleFIN's own words under Details; a bank's message is shown as it is.

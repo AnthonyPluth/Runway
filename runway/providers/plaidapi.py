@@ -37,7 +37,7 @@ def base_url(conn) -> str:
 def call(conn, path: str, body: dict) -> dict:
     client_id, secret = db.get_setting(conn, sk.PLAID_CLIENT_ID), db.get_setting(conn, sk.PLAID_SECRET)
     if not client_id or not secret:
-        raise PlaidError("Add your Plaid client ID and secret in Settings first.")
+        raise PlaidError("Add your Plaid client ID and secret in Accounts › Connections first.")
     if body.get("access_token"):   # stored encrypted (runway/storage/secretbox.py); decrypted only to send to Plaid
         try:
             body = {**body, "access_token": secretbox.decrypt(body["access_token"])}

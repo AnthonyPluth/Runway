@@ -226,7 +226,7 @@
   {/if}
 </div>
 {#if !connected}
-  <p class="-mt-3 mb-6 text-sm text-muted-foreground">No bank connected, so payments aren’t matched or spotted. <a class="font-medium text-primary" href="#setup/connections">Connect a bank</a></p>
+  <p class="-mt-3 mb-6 text-sm text-muted-foreground">No bank connected, so payments aren’t matched or spotted. <a class="font-medium text-primary" href="#accounts/connections">Connect a bank</a></p>
 {/if}
 
 {#if failed}

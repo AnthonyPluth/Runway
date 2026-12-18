@@ -32,7 +32,7 @@
   // What the forecast leaves out: the cards with no statement (one card's link opens its Statement section) and the
   // cards with a statement and no paying account.
   const unlinked = $derived(fc.unlinked_cards ?? []);
-  const statementHref = $derived(unlinked.length === 1 ? `#setup/accounts?account=${encodeURIComponent(unlinked[0].id)}` : "#setup/accounts");
+  const statementHref = $derived(unlinked.length === 1 ? `#accounts/connections?account=${encodeURIComponent(unlinked[0].id)}` : "#accounts/connections");
   const unpaid = $derived(fc.cards_without_payer ?? []);
 </script>
 
@@ -103,7 +103,7 @@
             <p>{unlinked.map((c) => c.name).join(", ")}: not in the forecast until {unlinked.length > 1 ? "each has" : "it has"} a statement. <a class="font-medium text-foreground underline underline-offset-4" href={statementHref}>Enter one</a>.</p>
           {/if}
           {#if unpaid.length}
-            <p>{unpaid.map((c) => c.name).join(", ")}: not in the forecast until {unpaid.length > 1 ? "each has" : "it has"} a paying account. <a class="font-medium text-foreground underline underline-offset-4" href="#setup/accounts">Choose one</a>.</p>
+            <p>{unpaid.map((c) => c.name).join(", ")}: not in the forecast until {unpaid.length > 1 ? "each has" : "it has"} a paying account. <a class="font-medium text-foreground underline underline-offset-4" href="#accounts/connections">Choose one</a>.</p>
           {/if}
           {#if fc.budget?.used.length}<p>Everyday purchases outside your budgets aren’t in the forecast.</p>{/if}
         </div>

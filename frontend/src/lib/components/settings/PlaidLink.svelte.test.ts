@@ -20,7 +20,7 @@ import AccountsSection from "./AccountsSection.svelte";
 
 beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(reload).mockClear(); vi.mocked(toast.success).mockClear(); });
 
-describe("Settings → Accounts: investment accounts from Plaid", () => {
+describe("Accounts › Connections: investment accounts from Plaid", () => {
   const roth = { id: "iv1", name: "Roth IRA", subtype: "ira", mask: "0001", balance: 5000, account_id: null };
   const cands = [{ id: "roth", name: "Roth", display_name: "My Roth", balance: 5000, linked_to: null }, { id: "taken", name: "Taken", balance: 10, linked_to: "iv9" }];
   const invItem = (accounts: PlaidItem["accounts"]) => item(accounts, { item_id: "it2", institution_name: "Fidelity", bank: false, products: ["investments"], candidates: cands });
@@ -100,7 +100,7 @@ describe("Settings → Accounts: investment accounts from Plaid", () => {
   });
 });
 
-describe("Settings → Accounts: linking from an account row", () => {
+describe("Accounts › Connections: linking from an account row", () => {
   const show = (a: SettingsAccount, st: PlaidStatus | null) => render(AccountRow, { a, cash: [acct()], byName: {}, plaid: st, mine: [acct(), card] });
   const st = status([item([unmatched, matched, ignored])]);
 

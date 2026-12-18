@@ -1,9 +1,12 @@
-// Settings → Accounts' "Bank connections": one row per connection, each with the accounts it brings in. A Plaid
+// Accounts › Connections' "Bank connections": one row per connection, each with the accounts it brings in. A Plaid
 // connection is one login at one bank (GET /api/plaid/status's items), so two people's logins at the same bank are two
 // rows, told apart by their accounts. SimpleFIN is one link to SimpleFIN Bridge that brings in many banks: each bank
 // (an account's `org`) is a row of its own. An account belongs to the connection its transactions come from: Plaid's
 // when Plaid made it ("pl:…") or it was switched to Plaid, else SimpleFIN's. One that no connection brings in any more
-// (its Plaid connection was removed, SimpleFIN was never set up) is listed apart, under "Other accounts".
+// (its Plaid connection was removed, SimpleFIN was never set up) is listed apart, under "Other accounts". Each account is
+// named once on the page: a card a Plaid login brings only the statements of (an investment account, only the holdings
+// of) is named on its SimpleFIN row, whose line ends "statements from Plaid" ("holdings from Plaid"), and only counted on
+// the Plaid row; a hidden account is named only in the Hidden list, and a row whose accounts are all hidden counts them.
 import { KIND_GROUPS, isPlaidStub } from "$lib/accounts";
 import { accountName } from "$lib/types";
 import type { PlaidAccount, PlaidItem, PlaidStatus, SettingsAccount } from "./types";
@@ -18,14 +21,37 @@ export interface BankConnection {
   item?: PlaidItem;
   /** The accounts it brings in, shown in full under it (not the hidden ones: they're listed together, apart). */
   accounts: SettingsAccount[];
-  /** What its line under the name says: each account it reads, with its last digits when they're known. */
+  /** What its line under the name says: each of its accounts that isn't hidden, with its last digits when they're
+   *  known; on a SimpleFIN row, last (so a narrow line clamps it first), whether statements or holdings come from Plaid;
+   *  on a Plaid row, how many more it brings only statements or holdings for, which another row names; with none to
+   *  name, how many hidden ones it brings. */
   names: string[];
+  /** A SimpleFIN row's notes for when it's open: which of its accounts' statements or holdings come from Plaid, in full. */
+  plaidNotes?: string[];
+  /** A Plaid connection whose line names none of its accounts, as other rows name them all. */
+  namesNone?: boolean;
 }
 
 const KIND_ORDER: string[] = KIND_GROUPS.flatMap(([, kinds]) => [...kinds]);
 const byKind = (a: SettingsAccount, b: SettingsAccount) =>
   KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || accountName(a).localeCompare(accountName(b));
 const masked = (name: string, mask?: string | null) => (mask ? `${name} ··${mask}` : name);
+const hiddenCount = (n: number) => `${n} hidden ${n === 1 ? "account" : "accounts"}`;
+
+/** A SimpleFIN row's line ending and open-row notes for its `shown` accounts whose statements or holdings come from Plaid. */
+function plaidParts(shown: SettingsAccount[], fromPlaid: Map<string, "statements" | "holdings">): { tail: string[]; notes: string[] } {
+  const tail: string[] = [];
+  const notes: string[] = [];
+  for (const what of ["statements", "holdings"] as const) {
+    const n = shown.filter((a) => fromPlaid.get(a.id) === what).length;
+    if (!n) continue;
+    const all = n === shown.length;
+    const Of = what === "statements" ? "Statements for" : "Holdings for";
+    tail.push(`${what} from Plaid${all ? "" : ` for ${n}`}`);
+    notes.push(`${Of} ${all ? (n === 1 ? "this account" : "these accounts") : `${n} of these accounts`} come from Plaid.`);
+  }
+  return { tail, notes };
+}
 
 /** A Plaid account's name as the line shows it: yours if it's matched to one of your accounts, else Plaid's. */
 function plaidName(p: PlaidAccount, mine: Map<string, SettingsAccount>): string {
@@ -48,15 +74,32 @@ export function bankConnections(accounts: SettingsAccount[], plaid: PlaidStatus 
   { connections: BankConnection[]; other: SettingsAccount[] } {
   const mine = new Map(accounts.map((a) => [a.id, a]));
   const owned = new Set<string>();
+  // The accounts a Plaid login brings only statements or holdings for, with which of the two.
+  const fromPlaid = new Map<string, "statements" | "holdings">();
   const out: BankConnection[] = [];
   for (const it of plaid?.items ?? []) {
     const reads = itemAccounts(it);
-    // Its own: the ones whose transactions come through it. A card it only brings statements for stays SimpleFIN's.
-    const own = reads.map((p) => (p.account_id ? mine.get(p.account_id) : undefined))
-      .filter((a): a is SettingsAccount => !!a && (isPlaidStub(a.id) || a.provider === "plaid"));
+    // Its own: the ones whose transactions come through it. A card it only brings statements for stays SimpleFIN's, and
+    // so is named there; so is one another Plaid login already has.
+    const ownsIt = (a: SettingsAccount) => (isPlaidStub(a.id) || a.provider === "plaid") && !owned.has(a.id);
+    const own: SettingsAccount[] = [];
+    const names: string[] = [];
+    let lent = 0;
+    let shared = 0;
+    for (const p of reads) {
+      const a = p.account_id ? mine.get(p.account_id) : undefined;
+      if (a && ownsIt(a)) { own.push(a); if (!a.hidden) names.push(plaidName(p, mine)); }
+      else if (a && !isPlaidStub(a.id) && a.provider !== "plaid") { lent++; fromPlaid.set(a.id, it.bank ? "statements" : "holdings"); }
+      else if (a) shared++; // another Plaid login owns it: the "Counted twice" note says so, not a count here
+      else names.push(plaidName(p, mine));
+    }
     for (const a of own) owned.add(a.id);
+    const namesNone = !names.length && lent + shared > 0;
+    if (lent) names.push(`${it.bank ? "Statements" : "Holdings"} for ${names.length ? `${lent} more` : lent} ${lent === 1 ? "account" : "accounts"}`);
+    const hidden = own.filter((a) => a.hidden).length;
+    if (!names.length && hidden) names.push(hiddenCount(hidden));
     out.push({ key: `plaid:${it.item_id}`, provider: "plaid", name: it.institution_name || "Plaid connection", item: it,
-      accounts: own.filter((a) => !a.hidden).sort(byKind), names: reads.map((p) => plaidName(p, mine)) });
+      accounts: own.filter((a) => !a.hidden).sort(byKind), names, namesNone });
   }
   if (simplefin) {
     const banks = new Map<string, SettingsAccount[]>();
@@ -67,9 +110,10 @@ export function bankConnections(accounts: SettingsAccount[], plaid: PlaidStatus 
       owned.add(a.id);
     }
     for (const [org, list] of banks) {
-      const all = list.sort(byKind);
-      out.push({ key: `simplefin:${org}`, provider: "simplefin", name: org, accounts: all.filter((a) => !a.hidden),
-        names: all.map((a) => masked(accountName(a), a.plaid_link?.mask)) });
+      const shown = list.sort(byKind).filter((a) => !a.hidden);
+      const { tail, notes } = plaidParts(shown, fromPlaid);
+      const names = shown.length ? [...shown.map((a) => masked(accountName(a), a.plaid_link?.mask)), ...tail] : [hiddenCount(list.length)];
+      out.push({ key: `simplefin:${org}`, provider: "simplefin", name: org, accounts: shown, names, plaidNotes: notes });
     }
   }
   const created = (c: BankConnection) => c.item?.created_at ?? "";

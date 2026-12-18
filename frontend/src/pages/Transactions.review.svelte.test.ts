@@ -122,7 +122,7 @@ describe("Transactions page", () => {
       const { unmount } = render(Transactions, { page: "review" });
       await screen.findByText("Alpha");
       expect(screen.queryByRole("button", { name: "Suggest categories" })).not.toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Settings › Connections" })).toHaveAttribute("href", "#setup/connections");
+      expect(screen.getByRole("link", { name: "Settings › Services" })).toHaveAttribute("href", "#setup/services");
       unmount();
       app.state = { connected: true, review_count: 3, ai_configured: true };
       render(Transactions, { page: "review" });
@@ -136,7 +136,7 @@ describe("Transactions page", () => {
       const { unmount } = render(Transactions, { page: "review" });
       expect(await screen.findByText(/All caught up/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Suggest categories" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: "Settings › Connections" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Settings › Services" })).not.toBeInTheDocument();
       unmount();
       app.state = { connected: true, review_count: 1, ai_configured: true };
       serve([tx({ id: "a", payee: "Alpha", category: null, needs_review: 1 })], 1);

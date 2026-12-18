@@ -27,7 +27,7 @@ describe("syncStatus", () => {
 
   it("flags a failed sync with the reason in view, and links to the connections", () => {
     expect(syncStatus(s({ last_log: { ok: false, message: "Token expired" } })))
-      .toEqual({ text: "Last sync failed", tone: "bad", title: "Token expired", detail: "Token expired", href: "#setup/connections" });
+      .toEqual({ text: "Last sync failed", tone: "bad", title: "Token expired", detail: "Token expired", href: "#accounts/connections" });
   });
 
   it("shows the time when the last good sync was today", () => {
@@ -46,14 +46,14 @@ describe("syncStatus", () => {
   });
 
   it("calls a sync over a day old out as old, in amber", () => {
-    expect(syncStatus(s({ last_sync_ok: "2026-03-09T09:05:00" }))).toMatchObject({ text: "Updated yesterday", tone: "warn", href: "#setup/connections" });
+    expect(syncStatus(s({ last_sync_ok: "2026-03-09T09:05:00" }))).toMatchObject({ text: "Updated yesterday", tone: "warn", href: "#accounts/connections" });
     expect(syncStatus(s({ last_sync_ok: "2026-03-07T09:05:00" }))).toMatchObject({ text: "Updated 3 days ago", tone: "warn" });
   });
 
   it("warns when the sync worked but a bank needs attention, with what it said in view", () => {
     const one = syncStatus(s({ last_sync_ok: "2026-03-10T09:05:00", sync_warnings: ["Chase: log in again"] }));
     expect(one).toEqual({ text: "Synced · 1 bank needs attention", tone: "warn", title: "Last synced Mar 10, 9:05 AM\nChase: log in again",
-                          detail: "Chase: log in again", href: "#setup/connections" });
+                          detail: "Chase: log in again", href: "#accounts/connections" });
     expect(syncStatus(s({ last_sync_ok: "2026-03-10T09:05:00", sync_warnings: ["a", "b"] }))).toMatchObject({ text: "Synced · 2 banks need attention", detail: "a; b" });
   });
 
@@ -63,7 +63,7 @@ describe("syncStatus", () => {
 
   it("tells a connected bank that hasn't synced from one that isn't connected", () => {
     expect(syncStatus(s())).toMatchObject({ text: "Not synced yet", tone: "busy", href: "" });
-    expect(syncStatus(s({ connected: false }))).toMatchObject({ text: "Bank not connected", tone: "bad", href: "#setup/connections" });
+    expect(syncStatus(s({ connected: false }))).toMatchObject({ text: "Bank not connected", tone: "bad", href: "#accounts/connections" });
   });
 });
 
