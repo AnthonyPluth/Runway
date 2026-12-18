@@ -237,8 +237,7 @@ def merchant(conn, name: str, end: str, months: int = 12) -> dict:
             txs.append(r)
     ids = [t["id"] for t in txs]
     whole = {}
-    for i in range(0, len(ids), 500):
-        chunk = ids[i:i + 500]
+    for chunk in db.chunks(ids):
         whole.update({r["id"]: r for r in db.rows(conn.execute(
             select(Transaction.id, Transaction.posted, Transaction.amount, Transaction.category, Transaction.is_split)
             .where(Transaction.id.in_(chunk))))})

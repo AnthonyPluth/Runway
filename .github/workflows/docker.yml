@@ -92,8 +92,8 @@ jobs:
           { echo "backend=$backend"; echo "web=$web"; echo "web_tests<<END_OF_FILES"; echo "$web_tests"; echo "END_OF_FILES"; } >> "$GITHUB_OUTPUT"
           echo "Python tests: $backend; web app checks: $web; web app tests: $([ "$web_tests" = all ] && echo all || echo "related to $(grep -c . <<< "$web_tests" || true) changed file(s)")"
 
-  # The Python tests, on SQLite (with coverage, lint and type-check) and on Postgres. The Postgres tests are split in
-  # three, each with its own throwaway Postgres (tests/shard.py): on one runner they mostly wait on each other.
+  # The Python tests, on SQLite (with coverage) and on Postgres. The Postgres tests are split in three, each with its own
+  # throwaway Postgres (tests/shard.py): on one runner they mostly wait on each other. The lint runs beside them (`lint`).
   test:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
@@ -190,19 +190,31 @@ jobs:
           disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+
+  # The Python dependency audit, lint, type-check and import boundaries, beside the tests rather than after the SQLite
+  # run, so a lint failure shows in minutes. Same path condition as `test`, and the same virtualenv cache as its SQLite
+  # leg (the dependencies are the same).
+  lint:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest   # hosted: the Python tools run on GitHub's runners
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python-poetry   # zizmor: ignore[self-repository] -- GitHub's documented form for a local action
+        with:
+          cache-name: sqlite
+          python-version: "3.14"
       - name: Check dependencies for known vulnerabilities
-        if: matrix.database == 'sqlite'
         run: poetry run pip-audit
       - name: Lint (Python with ruff)
-        if: matrix.database == 'sqlite'
         run: poetry run ruff check .
       # Type-check (settings in pyproject.toml). mypy runs in the Poetry environment so it sees Runway's dependencies.
       - name: Type-check (Python with mypy)
-        if: matrix.database == 'sqlite'
         run: poetry run mypy
       # The backend's import boundaries (import-linter's contracts in pyproject.toml; AGENTS.md → Layout).
       - name: Check import boundaries (Python with import-linter)
-        if: matrix.database == 'sqlite'
         run: poetry run lint-imports
 
   # The feature map (docs/feature-map.json and its docs page) is generated from the routes, the web app, the tests and
@@ -319,10 +331,10 @@ jobs:
         RUNWAY_ALLOW_NO_AUTH=1
         RUNWAY_NO_SYNC=1
 
-  # Once the tests, the web app's checks and the build have all passed, push the image (from the build's cache, so it isn't
-  # built again) and then tag the release; the build's outputs are passed back in.
+  # Once the tests, the Python lint, the web app's checks and the build have all passed, push the image (from the build's
+  # cache, so it isn't built again) and then tag the release; the build's outputs are passed back in.
   publish:
-    needs: [test, web, build]
+    needs: [test, lint, web, build]
     if: needs.build.outputs.skip != 'true'
     permissions:
       contents: write          # create the tag and the release
