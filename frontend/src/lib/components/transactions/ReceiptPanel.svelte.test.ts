@@ -125,6 +125,32 @@ describe("split by items", () => {
     expect(rows.map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual(["Clothing −$36.45", "Groceries −$28.13", "Household −$21.84"]);
   });
 
+  const lines = (rows: HTMLElement[]) => rows.map((r) => r.textContent!.replace(/\s+/g, " ").trim());
+
+  it("shows no item counts when the charge is one shipment of an order paid in several", async () => {
+    const mixed = [["Desk lamp", 20, "Groceries"], ["Dish rack", 30, "Household"], ["Tea sampler", 60, "Groceries"]]
+      .map(([title, amount, category], i) => ({ id: i + 1, title, quantity: 1, amount, category }));
+    serve(order({ items: mixed, total: 110, subtotal: 110, tax: 0, charges: [charge({ amount: -50, applied: "split" }), charge({ id: "receipt|m2", amount: -60, tx_id: "t2" })] }));
+    show(charged({ amount: -50, is_split: 1, splits: [txSplit("Groceries", -20), txSplit("Household", -30, { id: 2 })] }));
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    expect(lines(within(split).getAllByRole("listitem"))).toEqual(["Groceries −$20.00", "Household −$30.00"]);
+  });
+
+  it("shows no item counts when an item has no price, since the server leaves it out of the split", async () => {
+    const free = items.map((x) => (x.title === "Dish soap" ? { ...x, amount: 0 } : x));
+    serve(order({ items: free, charges: [charge({ applied: "split" })] }));
+    show(splitTx());
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    expect(lines(within(split).getAllByRole("listitem"))).toEqual(["Clothing −$36.45", "Groceries −$28.13", "Household −$21.84"]);
+  });
+
+  it("shows each line's count when one charge pays the whole order and every item has a category and a price", async () => {
+    serve(order({ charges: [charge({ applied: "split" })] }));
+    show(splitTx());
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    expect(lines(within(split).getAllByRole("listitem"))).toEqual(["Clothing 1 item + tax −$36.45", "Groceries 4 items + tax −$28.13", "Household 2 items + tax −$21.84"]);
+  });
+
   it("shows parts an edit left in one category as that category's one line, in the bar too", async () => {
     serve(order({ charges: [charge({ applied: "split" })] }));
     show(charged({ is_split: 1, splits: [txSplit("Clothing", -36.45), txSplit("Groceries", -28.03, { id: 2, note: "food" }),

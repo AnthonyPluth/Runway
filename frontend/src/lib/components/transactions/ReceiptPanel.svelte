@@ -52,9 +52,13 @@
   // Split button doesn't show and then go; a receipt that couldn't be loaded leaves it to the row.
   $effect(() => { showsSplit = o ? splitParts.length > 0 : !view.failed && !!t.is_split; });
   const extra = $derived(!o ? "" : o.shipping ? " + tax & shipping" : o.tax ? " + tax" : "");
-  // The server puts an item with no category of its own into a fallback category when it splits, and nothing it sends
-  // says which line that was: so while any item has none, no line's count is known, and none is shown.
-  const countsKnown = $derived(!!o && o.items.every((x) => x.category));
+  // Whether a line's item count is exact from what the panel has. The rule is runway/domain/retail/split.py's: `allocate`
+  // spreads this charge over the items with a price above zero (`apply` has already left the others out), and `_shipment`
+  // narrows them to the items of one shipment when the charge is less than the order's total; an item with no category
+  // goes into a fallback line that nothing in the reply names. So the count is known only when every item has a category
+  // and a price, and the charge is the whole order; otherwise a line shows its amount alone.
+  const countsKnown = $derived(!!o && o.items.every((x) => x.category && x.amount > 0)
+    && (!o.total || Math.abs(t.amount) >= o.total - 0.01));
   function count(category: string | null | undefined) {
     if (!countsKnown) return undefined;
     const n = (o?.items ?? []).filter((x) => x.category === category).length;
