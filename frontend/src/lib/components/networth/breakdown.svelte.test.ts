@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
-vi.mock("$lib/app.svelte", () => ({ app: { state: { brands: {}, connected: true }, version: 0 }, refreshState: vi.fn(), reload: vi.fn() }));
+vi.mock("$lib/app.svelte", () => ({ app: { state: { brands: {}, connected: true }, version: 0 }, refreshState: vi.fn(), reload: vi.fn(), syncNow: vi.fn() }));
 
 import { api } from "$lib/api";
-import NetWorth from "../../../pages/NetWorth.svelte";
+import Accounts from "../../../pages/Accounts.svelte";
 
 const calls = (path: string) => vi.mocked(api).mock.calls.filter((c) => c[0] === path);
 const body = (c: unknown[]) => (c[1] as { body: Record<string, unknown> }).body;
@@ -40,16 +40,16 @@ beforeEach(() => {
 });
 
 describe("the breakdown", () => {
-  it("lists each asset once, with no separate assets card", async () => {
-    render(NetWorth);
+  it("lists each asset once, in its type's card", async () => {
+    const { container } = render(Accounts);
     await screen.findByRole("button", { name: /^House\b/ });
     expect(screen.getAllByText("House")).toHaveLength(1);
+    expect(container.querySelector("section[data-group=home]")).toHaveTextContent("House");
     expect(screen.queryByText("Home, vehicles and other assets")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add an asset" })).not.toBeInTheDocument();
   });
 
   it("opens an asset row in a side panel with its actions, and removes it from there", async () => {
-    render(NetWorth);
+    render(Accounts);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^House\b/ }));
     const dialog = await screen.findByRole("dialog", { name: "House" });
@@ -69,7 +69,7 @@ describe("the breakdown", () => {
   });
 
   it("shows a vehicle's value link and saves a new value from the panel", async () => {
-    render(NetWorth);
+    render(Accounts);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^Outback\b/ }));
     const dialog = await screen.findByRole("dialog", { name: "Outback" });
@@ -86,7 +86,7 @@ describe("the breakdown", () => {
     data = nw();
     data.realie = { configured: true, used: 3, limit: 25 };
     data.assets_list = [{ ...house, address: "1 Main St, Springfield, IL 62701", source: "realie", realie_valued: true } as unknown as typeof house, car];
-    render(NetWorth);
+    render(Accounts);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^House\b/ }));
     const dialog = await screen.findByRole("dialog", { name: "House" });
@@ -96,7 +96,7 @@ describe("the breakdown", () => {
   });
 
   it("edits details in the panel and goes back to the summary", async () => {
-    render(NetWorth);
+    render(Accounts);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^Outback\b/ }));
     const dialog = await screen.findByRole("dialog", { name: "Outback" });
@@ -107,7 +107,7 @@ describe("the breakdown", () => {
   });
 
   it("adds to a group with its + Add, starting on that kind", async () => {
-    render(NetWorth);
+    render(Accounts);
     const user = userEvent.setup();
     expect(screen.queryByRole("button", { name: "Add to Cash" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Add to Vehicles" }));
@@ -122,26 +122,18 @@ describe("the breakdown", () => {
     await waitFor(() => expect(calls("/api/networth")).toHaveLength(2));
   });
 
-  it("prompts to add an asset when there are none", async () => {
+  it("adds an asset when there are none, from Add an asset", async () => {
     data = nw(false);
-    render(NetWorth);
+    render(Accounts);
     const user = userEvent.setup();
-    expect(await screen.findByText(/Add a home, vehicle or other asset/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add an asset" }));
+    expect(screen.queryByRole("button", { name: "Add to Real estate" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Add an asset" }));
     expect(await screen.findByRole("dialog", { name: "Add a home" })).toBeInTheDocument();
   });
 
-  it("folds a group away and back", async () => {
-    render(NetWorth);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Cash, collapse" }));
-    expect(screen.queryByRole("button", { name: /^Checking\b/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Cash, expand" }));
-    expect(screen.getByRole("button", { name: /^Checking\b/ })).toBeInTheDocument();
-  });
-
-  it("links a company row under Equity (vested) to the equity view", async () => {
-    render(NetWorth);
+  it("links a company row under Equity (vested), and the card's title, to the equity view", async () => {
+    render(Accounts);
     expect(await screen.findByRole("link", { name: /Acme Robotics/ })).toHaveAttribute("href", "#investments/equity");
+    expect(screen.getByRole("link", { name: "Equity (vested)" })).toHaveAttribute("href", "#investments/equity");
   });
 });

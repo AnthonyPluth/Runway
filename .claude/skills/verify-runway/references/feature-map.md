@@ -346,7 +346,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Accounts (`networth`)
 
-- **What exists:** Everything you own minus what you owe, equity grants, and the retirement planner. Docs: [Net worth](../../../../docs/src/content/docs/using/net-worth.md).
+- **What exists:** Your net worth, every account and asset by type, equity grants, and the retirement planner. Docs: [Accounts](../../../../docs/src/content/docs/using/net-worth.md).
 - **Reach it:** desktop: sidebar > Accounts; phone: the tab bar; URL `#networth`; control `tools/control goto networth`.
 - **Drive it:** `tools/control goto networth`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="networth"`.
 
