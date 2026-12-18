@@ -85,7 +85,7 @@ r = control("info");
 expect(r.json?.ok && r.json.viewport.width === 440 && r.json.route === "/#dashboard", "info: the phone width, on the Dashboard (the old #overview route is redirected to it)");
 
 r = control("snapshot", "--text");
-expect(r.code === 0 && r.out.includes('heading "Overview" [level=1]'), "snapshot: the accessibility tree, with the page's heading");
+expect(r.code === 0 && r.out.includes('heading "Dashboard" [level=1]'), "snapshot: the accessibility tree, with the page's heading");
 
 r = control("screenshot");
 const shot = r.json?.path && join(root, r.json.path);
@@ -118,14 +118,14 @@ expect(!reachedServer().length, "the server never got it");
 // The guard is off while a command acts, so what a read-only eval leaves behind must not get through then either.
 r = control("eval", "() => { setTimeout(() => fetch('/api/control-smoke', { method: 'POST', headers: { 'X-Runway': '1' } }), 1500); return 'during the next command'; }");
 expect(r.code === 0 && r.json?.timersLeft === 1, "a read-only eval with a 1.5 s write timer answers, saying it left a timer running");
-r = control("goto", "overview");
+r = control("goto", "dashboard");
 expect(r.code === 0 && /stopped 1 timer a read-only eval left running/.test(r.json?.warning ?? ""), "the goto right after it stops that timer first, and says so");
 await sleep(2500);
 control("info");
 expect(!reachedServer().length, "the server never got the POST");
 r = control("eval", "() => { document.addEventListener('click', () => fetch('/api/control-smoke', { method: 'POST', headers: { 'X-Runway': '1' } }), { once: true }); return 'on the next click'; }");
 expect(r.code === 0, "a read-only eval leaves a listener that writes on the next click");
-r = control("click", "heading", "Overview");
+r = control("click", "heading", "Coming up");
 await sleep(1000);
 const after = control("info");
 expect(r.code === 0 && /blocked before it was sent .*POST \/api\/control-smoke/.test(`${r.json?.warning ?? ""} ${after.json?.warning ?? ""}`) && !reachedServer().length,
