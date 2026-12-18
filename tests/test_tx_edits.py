@@ -11,6 +11,7 @@ from runway.domain import categorize, splits
 from runway.storage.models import Account, PlaidAccount, RetailCharge, RetailOrder, Transaction, TxSplit
 from runway.server.api import transactions as tx
 from runway.server.common import ApiError
+from runway.storage import db
 from tests.shared import TODAY, LedgerCase, ts
 
 
@@ -294,7 +295,7 @@ class BulkDeleteTests(Ledger):
             if len(calls) == 4:   # the second chunk's parts
                 raise RuntimeError("disk full")
             return real(*a, **kw)
-        with mock.patch.object(tx, "_CHUNK", 2), mock.patch.object(tx, "delete", flaky), self.assertRaises(RuntimeError):
+        with mock.patch.object(db, "CHUNK", 2), mock.patch.object(tx, "delete", flaky), self.assertRaises(RuntimeError):
             self.bulk(ids=["chk|1", "chk|2", "chk|3", "card|4", "card|5"])
         self.assertGreaterEqual(len(calls), 4)
         self.assertEqual(len(self.ids()), 6)

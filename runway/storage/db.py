@@ -41,9 +41,10 @@ BASELINE = "0001"   # the first migration: the schema as it was before Runway us
 CHUNK = 500   # ids in one IN (...) query
 
 
-def chunks(seq, size: int = CHUNK):
-    """The sequence in slices of at most `size` (an empty one gives none), for a query that names many ids: SQLite and
-    Postgres both cap how many parameters one statement takes."""
+def chunks(seq, size: int | None = None):
+    """The sequence in slices of at most `size` (default `CHUNK`, read at call time; an empty sequence gives none), for a
+    query that names many ids: SQLite and Postgres both cap how many parameters one statement takes."""
+    size = size or CHUNK
     for i in range(0, len(seq), size):
         yield seq[i:i + size]
 

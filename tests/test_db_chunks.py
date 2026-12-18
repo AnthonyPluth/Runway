@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from runway.storage import db
 
@@ -20,3 +21,7 @@ class ChunksTest(unittest.TestCase):
 
     def test_size_is_a_parameter(self):
         self.assertEqual(list(db.chunks([1, 2, 3, 4, 5], 2)), [[1, 2], [3, 4], [5]])
+
+    def test_default_size_is_read_at_call_time(self):
+        with mock.patch.object(db, "CHUNK", 2):
+            self.assertEqual(list(db.chunks([1, 2, 3, 4, 5])), [[1, 2], [3, 4], [5]])
