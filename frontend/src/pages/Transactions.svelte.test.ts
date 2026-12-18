@@ -499,6 +499,22 @@ describe("Transactions page", () => {
     expect(within(panel).getByRole("button", { name: "Split" })).toBeEnabled();
   });
 
+  it("says the open transaction isn't here any more when a change leaves it deleted, instead of keeping editable details", async () => {
+    let gone = false;
+    serve(rows(), 2, (path) => (path === "/api/transactions?limit=1&offset=0&id=z%7C9"
+      ? { items: gone ? [] : [tx({ id: "z|9", payee: "Zulu", category: "Coffee" })], total: gone ? 0 : 1, sum: 0 } : undefined));
+    history.replaceState(null, "", "/#transactions/z%7C9"); route.sub = "z%7C9";
+    render(Transactions);
+    const panel = await screen.findByRole("region", { name: "Transaction" });
+    expect(await within(panel).findByRole("heading", { name: "Zulu" })).toBeInTheDocument();
+    gone = true;
+    const field = within(panel).getByDisplayValue("Zulu");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Zulu Co{Enter}");
+    expect(await within(panel).findByText("This transaction isn’t here any more.")).toBeInTheDocument();
+    expect(within(panel).queryByDisplayValue("Zulu")).not.toBeInTheDocument();
+  });
+
   it("adds a transaction from the button beside the heading", async () => {
     serve();
     render(Transactions);

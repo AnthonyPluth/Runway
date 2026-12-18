@@ -329,7 +329,7 @@
     try {
       const r = await apiCall<"GET /api/transactions">(`/api/transactions?${new URLSearchParams({ limit: "1", offset: "0", id })}`);
       if (detailId() !== id) return;
-      if (r.items[0]) detailTx = r.items[0];
+      if (r.items[0]) detailTx = r.items[0]; else { detailTx = null; detailMissing = true; }
       refreshError = "";
     } catch (err) { if (detailId() === id) refreshError = errMsg(err); }
   }
