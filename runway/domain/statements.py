@@ -88,11 +88,6 @@ def remove(conn, account_id: str, statement_date: str) -> bool:
                                                       ManualStatement.statement_date == statement_date)).rowcount > 0
 
 
-def history(conn, account_id: str) -> list[dict]:
-    """The statements you entered for a card, newest first."""
-    return history_of(by_account(conn, [account_id])[account_id])
-
-
 def by_account(conn, account_ids: list[str]) -> dict[str, list[dict]]:
     """Every statement you entered for each of these cards, newest first, in one query (for history_of and latest_of)."""
     m = ManualStatement
@@ -105,7 +100,7 @@ def by_account(conn, account_ids: list[str]) -> dict[str, list[dict]]:
 
 
 def history_of(rows: list[dict]) -> list[dict]:
-    """history(), from a card's by_account() rows."""
+    """The statements you entered for a card, newest first, from its by_account() rows."""
     return [{k: r[k] for k in ("statement_date", "balance", "due_date", "minimum_payment", "entered_at")} for r in rows]
 
 
