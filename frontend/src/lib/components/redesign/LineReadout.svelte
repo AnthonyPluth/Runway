@@ -7,9 +7,10 @@
   // does the same; dragging up or down still scrolls). To the keyboard and a screen reader it is a slider: it is named by
   // where the line starts and ends, the arrow keys step a point (a tenth of the line with Shift), Home and End go to the
   // ends, Escape puts the readout away, and each step is read out. `values` are evenly spaced; `format` turns one into
-  // text; `points`, when given, names each value's point (a date): it is read out and shown in the tag beside the value.
-  let { values, label, format = fmt0, points, height = 130, class: className }: {
-    values: number[]; label: string; format?: (v: number) => string; points?: string[]; height?: number; class?: string;
+  // text; `points`, when given, names each value's point (a date) in full for what's read out; `tags` is the same in a shorter
+  // form for the tag beside the value (it falls back to `points`).
+  let { values, label, format = fmt0, points, tags, height = 130, class: className }: {
+    values: number[]; label: string; format?: (v: number) => string; points?: string[]; tags?: string[]; height?: number; class?: string;
   } = $props();
   const W = 1000;
   let box = $state<HTMLDivElement>();
@@ -20,6 +21,7 @@
   const y = (v: number) => height - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * height;
   const line = $derived(values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(""));
   const n = $derived(values.length);
+  const tagAt = (i: number) => tags?.[i] ?? points?.[i];
   const on = (i: number) => (points?.[i] ? ` on ${points[i]}` : "");
   const summary = $derived(n ? `${label}: from ${format(values[0])}${on(0)} to ${format(values[n - 1])}${on(n - 1)}` : label);
   const spoken = (i: number) => (points?.[i] ? `${points[i]}: ${format(values[i])}` : format(values[i]));
@@ -60,6 +62,6 @@
   </svg>
   {#if idx !== null}
     <span class="pointer-events-none absolute -top-1.5 z-10 -translate-x-1/2 rounded-lg bg-popover px-2 py-1 text-xs leading-4 whitespace-nowrap text-ink"
-      style:left={`clamp(${points?.[idx] ? 4 : 2.5}rem, ${leftPct}%, calc(100% - ${points?.[idx] ? 4 : 2.5}rem))`} data-readout>{#if points?.[idx]}<span class="text-ink-3" data-readout-date>{points[idx]}</span>{" "}{/if}{format(values[idx])}</span>
+      style:left={`clamp(${tagAt(idx) ? 4 : 2.5}rem, ${leftPct}%, calc(100% - ${tagAt(idx) ? 4 : 2.5}rem))`} data-readout>{#if tagAt(idx)}<span class="text-ink-3" data-readout-date>{tagAt(idx)}</span>{" "}{/if}{format(values[idx])}</span>
   {/if}
 </div>

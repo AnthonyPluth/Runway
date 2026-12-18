@@ -41,6 +41,13 @@ describe("LineReadout", () => {
     await userEvent.keyboard("{Home}");
     expect(container.querySelector("[data-readout-date]")).toHaveTextContent("Day 1");
   });
+  it("reads out the full points but shows the shorter tags beside the value", async () => {
+    const { container } = render(LineReadout, { values, label: "Net worth", points, tags: ["D1", "D2", "D3", "D4", "D5"] });
+    screen.getByRole("slider").focus();
+    await userEvent.keyboard("{Home}");
+    expect(container.querySelector("[data-readout-date]")).toHaveTextContent("D1");
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "Day 1: $510,000");
+  });
   it("shows only the value when it has no points", async () => {
     const { container } = render(LineReadout, { values, label: "Net worth" });
     await fireEvent.pointerMove(box(container as HTMLElement, 390), { clientX: 0 });

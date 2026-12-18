@@ -4,7 +4,7 @@
   import { app, syncNow } from "$lib/app.svelte";
   import AcctLabel from "$lib/components/AcctLabel.svelte";
   import NotConnected from "$lib/components/NotConnected.svelte";
-  import { changeOver, NW_RANGES, points, rangeOptions, shownRange, type RangeKey } from "$lib/components/dashboard/netWorth";
+  import { changeOver, NW_RANGES, points, rangeOptions, readoutDates, shownRange, type RangeKey } from "$lib/components/dashboard/netWorth";
   import { CARD } from "$lib/components/dashboard/cards";
   import AccountPanel, { type PanelAccount } from "$lib/components/networth/AccountPanel.svelte";
   import AssetPanel from "$lib/components/networth/AssetPanel.svelte";
@@ -21,7 +21,6 @@
   import type { PlaidStatus } from "$lib/components/settings/types";
   import { Button } from "$lib/components/ui/button";
   import { fmt, fmt0, fmtDate, fmtSigned0, nb } from "$lib/format";
-  import { fullDate } from "$lib/components/churning/churning";
   import { viewport } from "$lib/phone.svelte";
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
@@ -120,6 +119,7 @@
   {@const range = shownRange(n, picked)}
   {@const ch = changeOver(n, range)}
   {@const pts = points(n, range)}
+  {@const dates = readoutDates(pts.map((p) => p.date), n.today)}
   {@const options = rangeOptions(n)}
   <section class={CARD} data-testid="accounts-networth">
     <CardHeader title="Net worth" />
@@ -130,7 +130,7 @@
       </p>
     {/if}
     {#if n.history.length >= 2}
-      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} points={pts.map((p) => fullDate(p.date, n.today))} height={viewport.phone ? 110 : 150} />
+      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} points={dates.points} tags={dates.tags} height={viewport.phone ? 110 : 150} />
       <div class="mt-1.5 flex justify-between text-[11px] leading-[14px] text-ink-3" aria-hidden="true">
         <span>{axisDate(pts[0].date, n.today)}</span><span>Today</span>
       </div>
