@@ -555,7 +555,6 @@
       "handler": "runway/server/api/state.py:api_override_set",
       "web": [
         "frontend/src/lib/components/MissedAlert.svelte",
-        "frontend/src/lib/components/overview/CardsTable.svelte",
         "frontend/src/lib/components/overview/EventsList.svelte",
         "frontend/src/lib/components/recurring/RecurringItem.svelte"
       ],
@@ -574,7 +573,6 @@
       "handler": "runway/server/api/state.py:api_override_delete",
       "web": [
         "frontend/src/lib/components/MissedAlert.svelte",
-        "frontend/src/lib/components/overview/CardsTable.svelte",
         "frontend/src/lib/components/overview/EventsList.svelte",
         "frontend/src/lib/components/recurring/RecurringItem.svelte"
       ],
@@ -1467,9 +1465,7 @@
       "method": "GET",
       "path": "/api/investments/summary",
       "handler": "runway/server/api/investments.py:api_investments_summary",
-      "web": [
-        "frontend/src/lib/components/overview/InvestmentsCard.svelte"
-      ],
+      "web": [],
       "tests": [
         "tests/test_api_contract.py",
         "tests/test_investments.py"
