@@ -45,7 +45,11 @@
   // Split button doesn't show and then go; a receipt that couldn't be loaded leaves it to the row.
   $effect(() => { showsSplit = o ? splitParts.length > 0 : !view.failed && !!t.is_split; });
   const extra = $derived(!o ? "" : o.shipping ? " + tax & shipping" : o.tax ? " + tax" : "");
+  // The server puts an item with no category of its own into a fallback category when it splits, and nothing it sends
+  // says which line that was: so while any item has none, no line's count is known, and none is shown.
+  const countsKnown = $derived(!!o && o.items.every((x) => x.category));
   function count(category: string | null | undefined) {
+    if (!countsKnown) return undefined;
     const n = (o?.items ?? []).filter((x) => x.category === category).length;
     return n ? `${n} item${n === 1 ? "" : "s"}${extra}` : undefined;
   }

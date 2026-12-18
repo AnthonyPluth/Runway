@@ -116,6 +116,15 @@ describe("split by items", () => {
     expect(screen.queryByRole("button", { name: "Split by items" })).not.toBeInTheDocument();
   });
 
+  it("shows no item counts while an item has no category, since the server put it in a line it doesn't name", async () => {
+    const loose = items.map((x) => (x.title === "Dish soap" ? { ...x, category: null } : x));
+    serve(order({ items: loose, charges: [charge({ applied: "split" })] }));
+    show(splitTx());
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    const rows = within(split).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual(["Clothing −$36.45", "Groceries −$28.13", "Household −$21.84"]);
+  });
+
   it("Undo split puts back exactly what was there", async () => {
     serve(order());
     const { rerender } = show(charged());
