@@ -79,7 +79,7 @@ PER_ACCOUNT = (sf_raw, card_pay_mode, card_pay_amount, card_apr)
 
 
 # Merchant names
-BRAND_NAMES_OFF = "brand_names_off"   # JSON: brands whose transactions keep the bank's name (categorize.keep_bank_name)
+BRAND_NAMES_OFF = "brand_names_off"   # JSON: brands whose transactions keep the bank's name (payees.keep_bank_name)
 
 # Recurring items
 RECURRING_SUGGESTIONS_DISMISSED = "recurring_suggestions_dismissed"   # JSON: keys of suggestions marked "not recurring"

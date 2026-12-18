@@ -6,7 +6,7 @@ from unittest import mock
 from sqlalchemy import event, insert, select, update
 
 from runway.storage import db
-from runway.domain import forecast, recurring
+from runway.domain import forecast, recurring, schedules
 from runway.storage.models import Category, Merchant, Override, Recurring, RecurringDismissed, Transaction
 from runway.server import routes
 from runway.server.common import ApiError
@@ -367,7 +367,7 @@ class ChangedAmountTests(LedgerCase):
         self.tx("chk", "2026-09-30", 2150.4, self.PAY)
         recurring.auto_match(self.conn)
         item = self.item()
-        self.assertEqual(forecast.occurrences(item, date(2026, 9, 1), date(2026, 10, 31)),
+        self.assertEqual(schedules.occurrences(item, date(2026, 9, 1), date(2026, 10, 31)),
                          [date(2026, 9, 15), date(2026, 9, 30), date(2026, 10, 15), date(2026, 10, 30)])
         def september():
             return [m["date"] for m in recurring.missed(self.conn, date(2026, 10, 10)) if m["date"] >= "2026-09"]
@@ -596,8 +596,8 @@ class OneTimeTests(LedgerCase):
 
     def test_it_is_forecast_once_on_its_date(self):
         self.assertEqual(self.events(TODAY), [("2026-10-20", 1240, None)])
-        self.assertEqual(forecast.occurrences(self.item(), TODAY, date(2028, 1, 1)), [date(2026, 10, 20)])
-        self.assertEqual(forecast.occurrences({**self.item(), "anchor_date": "2026-10-24"}, TODAY, date(2028, 1, 1)),
+        self.assertEqual(schedules.occurrences(self.item(), TODAY, date(2028, 1, 1)), [date(2026, 10, 20)])
+        self.assertEqual(schedules.occurrences({**self.item(), "anchor_date": "2026-10-24"}, TODAY, date(2028, 1, 1)),
                          [date(2026, 10, 23)])
 
     def test_only_a_payment_near_its_date_matches_it(self):
@@ -824,7 +824,7 @@ class MissedGroupTests(LedgerCase):
         # Not forecast (Upcoming lists the forecast's events), not due, not missed.
         self.assertEqual(self.events(), [])
         ended = dict(self.conn.execute(select(Recurring)).fetchone())   # what came before the end date is still its schedule
-        self.assertEqual(forecast.occurrences(ended, date(2026, 8, 20), date(2026, 12, 31)), [date(2026, 8, 24)])
+        self.assertEqual(schedules.occurrences(ended, date(2026, 8, 20), date(2026, 12, 31)), [date(2026, 8, 24)])
         item = self.listed()
         self.assertEqual((item["next_date"], item["late_date"], item["missed"], item["missed_run"]), (None, None, [], []))
         self.assertEqual(self.missed(), [])
@@ -859,9 +859,9 @@ class MissedGroupTests(LedgerCase):
     def test_the_end_date_stops_an_occurrence_moved_off_a_weekend_too(self):
         # Money out due on a Saturday moves to Monday; its end date counts the Saturday, so it has to fall before that.
         item = {"frequency": "weekly", "anchor_date": "2026-08-01", "amount": -10, "end_date": None, "dates": None}
-        self.assertEqual(forecast.occurrences(item, date(2026, 8, 9), date(2026, 8, 10)), [date(2026, 8, 10)])
+        self.assertEqual(schedules.occurrences(item, date(2026, 8, 9), date(2026, 8, 10)), [date(2026, 8, 10)])
         self.assertEqual(recurring.end_before(item, date(2026, 8, 10)), "2026-08-07")
-        self.assertEqual(forecast.occurrences({**item, "end_date": "2026-08-07"}, date(2026, 8, 2), date(2026, 8, 20)), [date(2026, 8, 3)])
+        self.assertEqual(schedules.occurrences({**item, "end_date": "2026-08-07"}, date(2026, 8, 2), date(2026, 8, 20)), [date(2026, 8, 3)])
         # It never came at all: no end date before it starts.
         self.assertIsNone(recurring.end_before(item, date(2026, 8, 3)))
 

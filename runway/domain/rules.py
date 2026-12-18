@@ -65,10 +65,9 @@ def _text_matches(r: dict, tx: dict) -> bool:
     # "paypal ach transfer" rule isn't one for PayPal purchases).
     payee = " ".join((tx.get("payee") or "").lower().split())
     short = payees.short_match(m)
-    if short and payee == short:
-        from .categorize import tidy_payee   # here, not at the top: categorize imports this module
-        if payees.bank_tailed(tidy_payee(tx.get("description"))):   # tidied: trace numbers and "(Cash)" off first
-            return True
+    # The description tidied: trace numbers and "(Cash)" off first.
+    if short and payee == short and payees.bank_tailed(payees.tidy_payee(tx.get("description"))):
+        return True
     return _brand_matches(m, mode, payee, tx.get("description"))
 
 
@@ -77,8 +76,7 @@ def _brand_matches(m: str, mode: str, payee: str, description: str | None) -> bo
     brand's name now ("Amazon", brands.merchant_name), but only the ones whose own bank text gives the payee the rule
     was made from, as the rule would have matched that payee: not every Amazon purchase (an "amzn digital" rule isn't
     one for the "Amazon.com" orders)."""
-    from .categorize import bank_payee   # here, not at the top: categorize imports this module
-    f = " ".join(bank_payee(description).lower().split())
+    f = " ".join(payees.bank_payee(description).lower().split())
     fits = lambda text: (mode == "exact" and text == m) or (mode == "starts" and text.startswith(m)) or (mode == "contains" and m in text)
     # And the other way: a rule made from the brand's name ("amazon") still knows its transactions when you've chosen
     # the bank's name for them ("Amzn Mktp Us"), by the brand their bank text gives.
