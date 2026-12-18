@@ -140,6 +140,10 @@ def engine(path: str | None = None) -> Engine:
 # once (so the connection that wrote sees the change), and its transaction counts it again when it commits or rolls
 # back (so another connection that worked something out from what was there before the commit doesn't keep it). A
 # write whose table can't be told (DDL, a statement given as text) counts as a write to every table.
+# The count after the commit is only in Connection.commit, rollback and close: a commit through SQLAlchemy's own
+# connection (engine().connect() with begin(), as migrate and backup._scratch do) gets only the count the commit
+# listener makes just before its COMMIT, so a poll between the two can keep the old value; and a write from another
+# process (run.py restore while the server runs) isn't counted at all. A new write path goes through Connection.
 
 ANY_TABLE = "*"
 # Statements given as text that don't change any table's rows.

@@ -3,11 +3,11 @@ import unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import event, insert, select, update
 
 from runway.storage import db
 from runway.domain import forecast, recurring
-from runway.storage.models import Category, Merchant, Override, Recurring, Transaction
+from runway.storage.models import Category, Merchant, Override, Recurring, RecurringDismissed, Transaction
 from runway.server import routes
 from runway.server.common import ApiError
 from tests.shared import TODAY, LedgerCase, add_tx, freeze_today
@@ -866,10 +866,6 @@ class MissedGroupTests(LedgerCase):
         self.assertIsNone(recurring.end_before(item, date(2026, 8, 3)))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MissedCountTests(LedgerCase):
     """The app's state, asked every minute, counts the items with a missed occurrence without working them all out each
     time: the count is kept until something it's worked out from changes, and is never stale after a change. A $25
@@ -967,6 +963,36 @@ class MissedCountTests(LedgerCase):
         other.commit()
         self.assertEqual(self.polled(), 1)
 
+    def poll_from_inside(self, eng):
+        """Poll once, from the next commit on `eng` (after its own listener counted the change, before the COMMIT runs),
+        as a poll on another connection can: it reads what was there before the commit."""
+        seen = []
+        event.listen(eng, "commit", lambda _sa: seen.append(self.polled_quietly()), once=True)
+        return seen
+
+    def polled_quietly(self) -> int:
+        with db.session() as conn:
+            return recurring.missed_count(conn)
+
+    def test_a_poll_while_a_change_commits_doesnt_keep_the_old_count(self):
+        self.assertEqual(self.polled(), 2)
+        other = db.connect(self.path)
+        self.addCleanup(other.close)
+        recurring.dismiss(other, f"rec:{self.dues}:2026-09-04")
+        seen = self.poll_from_inside(other.sa.engine)
+        other.commit()
+        self.assertEqual(seen, [2])           # (it read the rows from before the commit)
+        self.assertEqual(self.polled(), 1)    # (Connection.commit counted the change again once it had committed)
+
+    def test_a_poll_before_a_raw_connection_commits_doesnt_keep_the_old_count(self):
+        # A commit through SQLAlchemy's own connection (as migrate and backup do) counts its tables in the commit listener.
+        self.assertEqual(self.polled(), 2)
+        with db.engine(self.path).connect() as raw:
+            with raw.begin():
+                raw.execute(insert(RecurringDismissed).values(key=f"rec:{self.dues}:2026-09-04"))
+                self.assertEqual(self.polled_quietly(), 2)   # (not committed yet: kept under the statement's count)
+        self.assertEqual(self.polled(), 1)
+
     def test_the_next_day_its_worked_out_again(self):
         self.request("POST", f"/api/recurring/{self.gym}/skip-missed", {})
         self.assertEqual(self.polled(), 1)
@@ -975,3 +1001,7 @@ class MissedCountTests(LedgerCase):
             self.assertEqual(self.scans(lambda: self.assertEqual(self.request("GET", "/api/state")["recurring_missed"], 2)), 1)
             self.assertEqual(self.scans(lambda: self.request("GET", "/api/state")), 0)
         self.assertEqual(self.polled(), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
