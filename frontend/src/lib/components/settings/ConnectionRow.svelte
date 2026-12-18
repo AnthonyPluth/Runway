@@ -67,7 +67,9 @@
   let replacing = $state(false);
   // A Plaid login whose accounts other rows name has nothing of its own to be told apart by from another login at the
   // same bank, so its line says when it was made.
-  // The bank's name is compared as the backend's duplicate check does: case and surrounding spaces ignored.
+  // Another login at the same bank is one with the same name, case and surrounding spaces ignored. That is narrower than
+  // the backend's duplicate check (plaid.duplicates), which also matches on institution_id: the connections list doesn't
+  // carry institution_id, so two logins at one institution under different names aren't told apart here.
   const bank = (n?: string | null) => (n || "").trim().toLowerCase();
   const made = $derived(c.namesNone && c.item?.created_at
     && items.some((o) => o.item_id !== c.item!.item_id && bank(o.institution_name) === bank(c.item!.institution_name))
