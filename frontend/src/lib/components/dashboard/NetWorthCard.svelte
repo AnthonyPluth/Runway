@@ -6,7 +6,7 @@
   import { fmt, fmtDate, fmtSigned0 } from "$lib/format";
   import { cn } from "$lib/utils";
   import { CARD } from "./cards";
-  import { changeOver, NW_RANGES, points, rangeOptions, shownRange, type RangeKey } from "./netWorth";
+  import { changeOver, NW_RANGES, points, rangeOptions, readoutDates, shownRange, type RangeKey } from "./netWorth";
   import type { Worth } from "./worth.svelte";
 
   // The Dashboard's first card: net worth, its change over the chosen range, the history as a line, and the ranges the
@@ -28,6 +28,7 @@
     {@const range = shownRange(d, picked)}
     {@const ch = changeOver(d, range)}
     {@const pts = points(d, range)}
+    {@const dates = readoutDates(pts.map((p) => p.date), d.today)}
     {@const options = rangeOptions(d)}
     <p class="text-[30px] leading-9 font-semibold tracking-[-0.02em]" data-testid="nw-amount"><Amount value={d.net} signed={false} class="[&_[data-cents]]:text-[19px] [&_[data-cents]]:tracking-normal" /></p>
     {#if ch}
@@ -36,7 +37,7 @@
       </p>
     {/if}
     {#if d.history.length >= 2}
-      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} height={130} />
+      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} points={dates.points} tags={dates.tags} height={130} />
       <div class="mt-1.5 flex justify-between text-[11px] leading-[14px] text-ink-3" aria-hidden="true">
         <span>{axisDate(pts[0].date, d.today)}</span><span>Today</span>
       </div>

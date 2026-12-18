@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/svelte";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
@@ -31,53 +30,14 @@ beforeEach(() => {
       : path.startsWith("/api/investments?") ? { plan: PLAN } : {})) as never);
 });
 
-describe("Net worth before a bank is connected", () => {
-  it("asks you to connect one, keeping the heading and tabs, and can still add an asset by hand", async () => {
-    app.state = { brands: {}, connected: false };
-    render(NetWorth);
-    expect(await screen.findByText("Connect a bank to track your net worth")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Net worth" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Retirement" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
-    expect(screen.queryByText("What makes it up")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add an asset by hand" }));
-    expect(await screen.findByText("Add a home")).toBeInTheDocument();
-  });
-
-  it("shows the page as usual when assets are tracked by hand", async () => {
-    app.state = { brands: {}, connected: false };
-    summary.assets_list = [{ id: 1, name: "House", kind: "home", current_value: 300000 }];
-    render(NetWorth);
-    expect(await screen.findByText("What makes it up")).toBeInTheDocument();
-    expect(screen.queryByText("Connect a bank to track your net worth")).not.toBeInTheDocument();
-  });
-});
-
 describe("the Net worth tabs", () => {
-  it("shows the tab bar with Summary current by default", async () => {
-    render(NetWorth);
-    await screen.findByText("What makes it up");
+  it("links Summary to Accounts, where the summary is now, beside Equity and Retirement", () => {
+    render(NetWorth, { sub: "equity" });
     const tabs = screen.getByRole("navigation", { name: "Net worth" });
     expect(screen.getByRole("heading", { name: "Net worth" })).toBeInTheDocument();
     expect(Array.from(tabs.querySelectorAll("a")).map((a) => [a.textContent!.trim(), a.getAttribute("href")])).toEqual([
       ["Summary", "#accounts"], ["Equity", "#investments/equity"], ["Retirement", "#plan"]]);
-    expect(screen.getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("has no Investments tab: that is the Investments page, which the breakdown's Investments heading opens", async () => {
-    summary.groups = [{ key: "investments", label: "Investments", side: "asset", total: 5500,
-      items: [{ type: "account", id: "brk", name: "Brokerage", org: "Sample Brokerage Co", value: 5500, as_of: "2026-09-30" }] }];
-    render(NetWorth);
-    await screen.findByText("What makes it up");
-    const tabs = screen.getByRole("navigation", { name: "Net worth" });
-    expect(within(tabs).queryByRole("link", { name: "Investments" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Investments, open the Investments page" })).toHaveAttribute("href", "#investments");
-  });
-
-  it("shows the Summary for an unknown tab, as the old Investments tab's address now opens the Investments page", async () => {
-    render(NetWorth, { sub: "investments" });
-    expect(await screen.findByText("What makes it up")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
+    expect(api).not.toHaveBeenCalledWith("/api/networth");
   });
 
   it("opens Equity on #networth/equity, without its own back link", () => {

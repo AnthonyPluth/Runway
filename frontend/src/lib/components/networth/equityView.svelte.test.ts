@@ -7,9 +7,10 @@ vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 const phone = vi.hoisted(() => ({ phone: false }));
 vi.mock("$lib/phone.svelte", () => ({ viewport: phone, isPhone: () => phone.phone, PHONE_QUERY: "" }));
-vi.mock("$lib/app.svelte", () => ({ app: { state: { brands: {}, connected: true }, version: 0 }, refreshState: vi.fn(), reload: vi.fn() }));
+vi.mock("$lib/app.svelte", () => ({ app: { state: { brands: {}, connected: true }, version: 0 }, refreshState: vi.fn(), reload: vi.fn(), syncNow: vi.fn() }));
 
 import { api } from "$lib/api";
+import Accounts from "../../../pages/Accounts.svelte";
 import NetWorth from "../../../pages/NetWorth.svelte";
 
 const calls = (path: string) => vi.mocked(api).mock.calls.filter((c) => c[0] === path);
@@ -40,9 +41,9 @@ beforeEach(() => {
   }) as never);
 });
 
-describe("Net worth summary", () => {
-  it("has no Equity card, and its Equity (vested) group links to the equity view", async () => {
-    render(NetWorth);
+describe("Accounts", () => {
+  it("has no Equity view, and its Equity (vested) card links to the equity view", async () => {
+    render(Accounts);
     const link = await screen.findByRole("link", { name: "Equity (vested)" });
     expect(link).toHaveAttribute("href", "#investments/equity");
     expect(screen.queryByRole("heading", { name: "Equity" })).not.toBeInTheDocument();

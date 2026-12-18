@@ -48,3 +48,13 @@ export function points(d: NetWorth, k: RangeKey): NetWorth["history"] {
   const inRange = d.history.filter((h) => h.date >= cutoff);
   return inRange.length >= 2 ? inRange : d.history;
 }
+
+/** A date for each point of the line: `points` always carry the year ("Sep 30, 2026", read out), and `tags` (beside the
+ * value) drop it only when the whole line sits in the server's current year, so a line that crosses years never shows two
+ * different days as the same "Dec 17". */
+export function readoutDates(dates: string[], today: string): { points: string[]; tags: string[] } {
+  const full = (s: string) => fmtDate(s, { month: "short", day: "numeric", year: "numeric" });
+  const short = (s: string) => fmtDate(s, { month: "short", day: "numeric" });
+  const oneYear = dates.length > 0 && dates.every((s) => s.slice(0, 4) === today.slice(0, 4));
+  return { points: dates.map(full), tags: dates.map(oneYear ? short : full) };
+}

@@ -10,6 +10,7 @@ import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
 import { benefit, card, churning } from "$lib/components/churning/fixtures";
 import { viewport } from "$lib/phone.svelte";
+import Accounts from "./Accounts.svelte";
 import Churning from "./Churning.svelte";
 import NetWorth from "./NetWorth.svelte";
 import Reports from "./Reports.svelte";
@@ -94,7 +95,7 @@ describe("Churning", () => {
   });
 });
 
-describe("Net worth", () => {
+describe("Accounts and Net worth", () => {
   const summary = {
     today: "2026-09-30", net: 5000, assets: 5500, liabilities: 500, history: [], first_snapshot: null, change: { "30d": null, "90d": null, "1y": null },
     assets_list: [], loan_accounts: [], realie: { configured: false, used: 0, limit: 0 }, excluded: [{ id: "x", name: "Old card", org: null, kind: "credit", balance: -50 }],
@@ -102,28 +103,26 @@ describe("Net worth", () => {
   };
   beforeEach(() => { vi.mocked(api).mockImplementation((async (path: string) => (path === "/api/networth" ? summary : {})) as never); });
 
-  it("has the assets and liabilities to edit, and all three tabs, on a phone", async () => {
+  it("has the accounts and assets to edit on a phone", async () => {
     viewport.phone = true;
-    render(NetWorth);
+    render(Accounts);
     expect(await screen.findByText("$5,000")).toBeInTheDocument();
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /^Checking\b.*\$5,500\.00$/ })).toBeInTheDocument();
     expect(screen.getByText(/Not counted/)).toBeInTheDocument();
-    const tabs = screen.getByRole("navigation", { name: "Net worth" });
-    expect(within(tabs).getAllByRole("link").map((a) => a.textContent!.trim())).toEqual(["Summary", "Equity", "Retirement"]);
   });
 
   it.each([["equity", "/api/equity"], ["retirement", "/api/investments?"]])("shows %s on a phone, with no note about a computer", async (sub, path) => {
     viewport.phone = true;
     render(NetWorth, { sub });
     expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Net worth" })).getAllByRole("link").map((a) => a.textContent!.trim())).toEqual(["Summary", "Equity", "Retirement"]);
     await vi.waitFor(() => expect(vi.mocked(api).mock.calls.some(([p]) => String(p).startsWith(path))).toBe(true));
   });
 
-  it("lists its accounts and tabs on a computer", async () => {
-    render(NetWorth);
+  it("lists its accounts on a computer", async () => {
+    render(Accounts);
     expect(await screen.findByRole("button", { name: /^Checking\b.*\$5,500\.00$/ })).toBeInTheDocument();
-    expect(within(screen.getByRole("navigation", { name: "Net worth" })).getAllByRole("link")).toHaveLength(3);
     expect(screen.getByText(/Not counted/)).toBeInTheDocument();
   });
 });
