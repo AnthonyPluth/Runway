@@ -8,9 +8,8 @@ vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn
 
 import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
-import type { CardSummary, Overview as OverviewData } from "$lib/types";
+import type { Overview as OverviewData } from "$lib/types";
 import { toast } from "svelte-sonner";
-import CardsTable from "./CardsTable.svelte";
 import { forecastSheet, setupReview } from "./forecastSheet.svelte";
 import SetupChecklist from "./SetupChecklist.svelte";
 
@@ -201,7 +200,7 @@ describe("SetupChecklist final review", () => {
   });
 
   it("says specifically what is missing", async () => {
-    await finishing({ fc: forecast({ accounts: [], events: [], budget: null, warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#accounts/connections" }] }) });
+    await finishing({ fc: forecast({ accounts: [], events: [], budget: null, warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" }] }) });
     expect(screen.getByText("No forecast account chosen")).toBeInTheDocument();
     expect(screen.getByText("No income scheduled")).toBeInTheDocument();
     expect(screen.getByText("No bills scheduled")).toBeInTheDocument();
@@ -261,7 +260,7 @@ describe("SetupChecklist final review", () => {
     const apr = "Visa: the forecast carries part of its statements to the next one, but doesn’t count the interest on it: enter the card’s APR in Settings.";
     const away = "Amex: choose which account pays it in Settings.";
     await finishing({ fc: forecast({ dismissed_warnings: [away], warning_links: [
-      { text: apr, href: "#accounts/connections" }, { text: away, href: "#accounts/connections" }] }) });
+      { text: apr, href: "#setup/accounts" }, { text: away, href: "#setup/accounts" }] }) });
     expect(screen.getByText("No card payments need attention")).toBeInTheDocument();
   });
 
@@ -293,7 +292,7 @@ describe("SetupChecklist final review", () => {
   });
 
   it("counts a card with a statement but no paying account as needing attention", async () => {
-    await finishing({ fc: forecast({ warning_links: [{ text: "Amex: choose which account pays it in Settings.", href: "#accounts/connections" }] }) });
+    await finishing({ fc: forecast({ warning_links: [{ text: "Amex: choose which account pays it in Settings.", href: "#setup/accounts" }] }) });
     expect(screen.getByText("1 card payment to look at")).toBeInTheDocument();
     expect(screen.getByText("Amex: choose which account pays it in Settings.")).toBeInTheDocument();
     expect(screen.queryByText("No card payments need attention")).toBeNull();
@@ -306,160 +305,5 @@ describe("SetupChecklist final review", () => {
     app.state = { connected: false, setup: { ...done, bank: false } };
     render(SetupChecklist, { welcome: true });
     expect(screen.queryByRole("heading", { name: "Review your forecast" })).toBeNull();
-  });
-});
-
-describe("CardsTable", () => {
-  const card = (extra: Partial<CardSummary> = {}): CardSummary => ({
-    id: "c1", name: "Sapphire", owed_now: 800, statement_key: "stmt-c1", statement_balance: 600, last_close: "2026-03-01", remaining: 600,
-    due_date: "2026-03-26", minimum_payment: 35, ...extra,
-  });
-  const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${iso}T12:00:00`) });
-
-  it("explains how to enter cards' statements when there are none", () => {
-    render(CardsTable, { onchanged: vi.fn(), cards: [] });
-    expect(screen.getByText(/Enter each card’s latest statement/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Accounts › Connections" })).toHaveAttribute("href", "#accounts/connections");
-  });
-
-  it("leaves out cards with a $0 balance and nothing left to pay", () => {
-    at("2026-03-10");
-    render(CardsTable, { onchanged: vi.fn(), cards: [card(), card({ id: "c2", name: "Freedom", owed_now: 0, statement_balance: 0, remaining: 0 }),
-      card({ id: "c3", name: "Venture", owed_now: 0, remaining: 50 }), card({ id: "c4", name: "Amex", owed_now: 0, remaining: 0, credit: 20 })] });
-    expect(screen.getByText("Sapphire")).toBeInTheDocument();
-    expect(screen.queryByText("Freedom")).toBeNull();
-    expect(screen.getByText("Venture")).toBeInTheDocument();
-    expect(screen.queryByText("Amex")).toBeNull();
-  });
-
-  it("lists cards in the order they're due, the paid ones last", () => {
-    at("2026-03-10");
-    render(CardsTable, { onchanged: vi.fn(), cards: [
-      card({ id: "c1", name: "Sapphire", due_date: "2026-03-26" }),
-      card({ id: "c2", name: "Venture", due_date: "2026-03-09" }),
-      card({ id: "c3", name: "Amex", owed_now: 300, remaining: 0 }),
-      card({ id: "c4", name: "Freedom", due_date: "2026-03-12" }),
-    ] });
-    const names = screen.getAllByText(/^(Sapphire|Venture|Amex|Freedom)$/).map((el) => el.textContent);
-    expect(names).toEqual(["Venture", "Freedom", "Sapphire", "Amex"]);
-  });
-
-  it("says so when every card is at $0", () => {
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ owed_now: 0, remaining: 0 })] });
-    expect(screen.queryByText("Sapphire")).toBeNull();
-    expect(screen.getByText("None of your cards owe anything right now.")).toBeInTheDocument();
-  });
-
-  it("shows the balance only when it differs from what's due, and doesn't say how the statement was entered", () => {
-    at("2026-03-10");
-    const { unmount } = render(CardsTable, { onchanged: vi.fn(), cards: [card({ statement_source: "manual" })] });
-    expect(screen.getByText("balance $800.00")).toBeInTheDocument();
-    expect(screen.queryByText(/entered by hand/)).toBeNull();
-    unmount();
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ owed_now: 600 })] });
-    expect(screen.queryByText(/^balance/)).toBeNull();
-  });
-
-  it("shows a card’s balance, what's due on its statement, the due date and minimum", () => {
-    at("2026-03-10");
-    render(CardsTable, { onchanged: vi.fn(), cards: [card()] });
-    expect(screen.getByText(/balance \$800\.00/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "$600.00" })).toBeInTheDocument();
-    expect(screen.getByText("due Mar 26")).not.toHaveClass("text-warning");
-    expect(screen.getByText(/min \$35\.00/)).toBeInTheDocument();
-  });
-
-  it("highlights a payment due within a week", () => {
-    at("2026-03-22");
-    render(CardsTable, { onchanged: vi.fn(), cards: [card()] });
-    expect(screen.getByText("due Mar 26")).toHaveClass("text-warning");
-  });
-
-  it("shows only what's still due after a part payment or credit, with the statement in its tooltip", () => {
-    at("2026-03-10");
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ remaining: 250, paid_since_close: 300, credits_since_close: 50 })] });
-    const due = screen.getByRole("button", { name: "$250.00" });
-    expect(due).toHaveAttribute("title", "Amount due · statement closed Mar\u00a01: $600.00 · paid $300.00 and credited $50.00 since · click to correct it");
-    expect(screen.queryByText(/\$600\.00/)).toBeNull();
-    expect(screen.queryByText(/left/)).toBeNull();
-    expect(screen.getByText("due Mar 26")).toBeInTheDocument();
-  });
-
-  it("says Paid once nothing remains", () => {
-    at("2026-03-10");
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ remaining: 0, paid_since_close: 600 })] });
-    expect(screen.getByText("Paid ✓")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "$0.00" })).toHaveAttribute("title", "Amount due · statement closed Mar\u00a01: $600.00 · paid $600.00 since · click to correct it");
-    expect(screen.queryByText(/due Mar/)).toBeNull();
-  });
-
-  it("says how much of the statement a card that isn't paid in full pays, and what carries over", () => {
-    at("2026-03-10");
-    const { unmount } = render(CardsTable, { onchanged: vi.fn(), cards: [card({ pay_mode: "minimum", payment: 35, carried: 565 })] });
-    expect(screen.getByText(/pays \$35\.00 of \$600\.00/)).toHaveAttribute("title", "The rest, $565.00, carries into the next statement");
-    unmount();
-    const over = render(CardsTable, { onchanged: vi.fn(), cards: [card({ pay_mode: "minimum", payment: 1000, carried: -400 })] });
-    expect(screen.getByText(/pays \$1,000\.00 of \$600\.00/)).toHaveAttribute("title", "The extra $400.00 comes off the next statement");
-    over.unmount();
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ pay_mode: "full", payment: 600, carried: 0 })] });
-    expect(screen.queryByText(/pays/)).toBeNull();
-  });
-
-  it("separates the notes with dots and spaces", () => {
-    at("2026-03-10");
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ statement_source: "manual" })] });
-    const line = screen.getByText("due Mar 26").parentElement!.textContent!.replace(/\s+/g, " ").trim();
-    expect(line).toBe("due Mar 26 · min $35.00");
-  });
-
-  it("doesn't show an average spend a statement", () => {
-    render(CardsTable, { onchanged: vi.fn(), cards: [card()] });
-    expect(screen.queryByText(/a statement/)).not.toBeInTheDocument();
-    expect(screen.getByText(/balance \$/)).toBeInTheDocument();
-  });
-
-  it("lets you correct the amount due, kept as the statement it implies, and undo that", async () => {
-    at("2026-03-10");
-    const onchanged = vi.fn();
-    render(CardsTable, { onchanged, cards: [card({ statement_set: true, statement_balance: 610, statement_reported: 590, remaining: 260,
-                                                   paid_since_close: 300.1, credits_since_close: 49.9 })] });
-    expect(screen.getByText("set")).toHaveAttribute("title", "Entered by you · the bank’s statement leaves $240.00 due");
-    expect(screen.getByRole("button", { name: "reset" })).toHaveAttribute("title", "Go back to the amount due on the bank's statement ($240.00)");
-    await userEvent.click(screen.getByRole("button", { name: "$260.00" }));
-    const box = screen.getByRole("spinbutton", { name: "Amount due" });
-    await userEvent.clear(box);
-    await userEvent.type(box, "0.1{Enter}");
-    expect(api).toHaveBeenCalledWith("/api/overrides", { method: "POST", body: { key: "stmt-c1", amount: 350.1 } });
-    expect(onchanged).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "reset" }));
-    expect(api).toHaveBeenCalledWith("/api/overrides", { method: "DELETE", body: { key: "stmt-c1" } });
-    expect(onchanged).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps an amount due of nothing, and saves nothing for the amount already shown", async () => {
-    at("2026-03-10");
-    render(CardsTable, { onchanged: vi.fn(), cards: [card({ remaining: 250, paid_since_close: 350 })] });
-    await userEvent.click(screen.getByRole("button", { name: "$250.00" }));
-    await userEvent.keyboard("{Enter}");
-    expect(api).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "$250.00" }));
-    const box = screen.getByRole("spinbutton", { name: "Amount due" });
-    await userEvent.clear(box);
-    await userEvent.type(box, "0{Enter}");
-    expect(api).toHaveBeenCalledWith("/api/overrides", { method: "POST", body: { key: "stmt-c1", amount: 350 } });
-  });
-
-  it("says when an amount due couldn't be saved, and leaves the amount as it was", async () => {
-    at("2026-03-10");
-    vi.mocked(api).mockRejectedValueOnce(new Error("Couldn't save"));
-    const onchanged = vi.fn();
-    render(CardsTable, { onchanged, cards: [card({ remaining: 250, paid_since_close: 350 })] });
-    await userEvent.click(screen.getByRole("button", { name: "$250.00" }));
-    const box = screen.getByRole("spinbutton", { name: "Amount due" });
-    await userEvent.clear(box);
-    await userEvent.type(box, "100{Enter}");
-    expect(toast.error).toHaveBeenCalledWith("Couldn't save");
-    expect(onchanged).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "$250.00" })).toBeInTheDocument();
   });
 });

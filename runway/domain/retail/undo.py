@@ -83,9 +83,9 @@ def items_of_transactions(conn, tx_ids: list[str]) -> dict[str, list[dict]]:
     orders = sorted({o for v in by_tx.values() for o in v})
     i = RetailItem
     items: dict[str, list[dict]] = {}
-    for n in range(0, len(orders), 500):
+    for part in db.chunks(orders):
         for r in conn.execute(select(i.id, i.order_id, i.category, i.category_source, i.confidence)
-                              .where(i.order_id.in_(orders[n:n + 500])).order_by(i.id)):
+                              .where(i.order_id.in_(part)).order_by(i.id)):
             items.setdefault(r["order_id"], []).append(
                 {"id": r["id"], "category": r["category"], "category_source": r["category_source"], "confidence": r["confidence"]})
     return {t: [it for o in os for it in items.get(o, [])] for t, os in by_tx.items()}
@@ -96,8 +96,8 @@ def charges_of_transactions(conn, tx_ids: list[str]) -> dict[str, list[dict]]:
     transaction re-split by Undo would look like a split you made, and stop following its items."""
     c = RetailCharge
     out: dict[str, list[dict]] = {}
-    for n in range(0, len(tx_ids), 500):
-        for r in conn.execute(select(c.id, c.tx_id, c.applied).where(c.tx_id.in_(tx_ids[n:n + 500])).order_by(c.id)):
+    for part in db.chunks(tx_ids):
+        for r in conn.execute(select(c.id, c.tx_id, c.applied).where(c.tx_id.in_(part)).order_by(c.id)):
             out.setdefault(r["tx_id"], []).append({"id": r["id"], "applied": r["applied"]})
     return out
 

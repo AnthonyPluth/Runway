@@ -50,7 +50,7 @@ beforeEach(() => {
   // jsdom has no layout, so every element looks hidden to the focus trap's tabbable check; give each a box.
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("the attention count", () => {
   it("is one number from one source: the pill, the desktop button, More's row and the sheet's title", async () => {
@@ -87,10 +87,11 @@ describe("the attention count", () => {
   });
 
   it("shows nothing for a reply that isn't a forecast, rather than taking the header down", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     reply = () => ({}) as never;
     render(AttentionButton);
     await vi.waitFor(() => expect(vi.mocked(api).mock.calls.some((c) => String(c[0]).startsWith("/api/overview"))).toBe(true));
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(screen.queryByRole("button")).toBeNull();
     expect(currentCount()).toBeNull();
   });
@@ -153,12 +154,13 @@ describe("the attention sheet and drawer", () => {
   });
 
   it("closes when a row takes you to where it's put right, without pulling focus back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { pill, sheet } = await openSheet();
     const link = within(sheet).getByRole("link", { name: /Gym/ });
     link.addEventListener("click", (e) => e.preventDefault());
     await userEvent.click(link);
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.advanceTimersByTimeAsync(20);
     expect(pill).not.toHaveFocus();
   });
 
@@ -213,6 +215,7 @@ describe("when loading what needs attention again fails", () => {
 
 describe("a row put away while what needs attention is loading again", () => {
   it("stays put away when the load, which started before it, answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     render(TopBar);
     await screen.findByRole("button", { name: "2 need you" });
     let answer!: (o: Overview) => void;
@@ -222,7 +225,7 @@ describe("a row put away while what needs attention is loading again", () => {
     await putAway(VISA);
     expect(await screen.findByRole("button", { name: "1 needs you" })).toBeInTheDocument();
     answer(TWO());   // read before the put-away saved
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(attention.dismissed).toEqual([VISA]);
     expect(currentCount()).toBe(1);
     expect(attention.loading).toBe(false);
@@ -231,6 +234,7 @@ describe("a row put away while what needs attention is loading again", () => {
 
 describe("the Dashboard's forecast", () => {
   it("isn't replaced by an older answer to a load of the shell's still on its way", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     let answer!: (o: Overview) => void;
     reply = () => new Promise<Overview>((r) => { answer = r; }) as never;
     render(TopBar);
@@ -238,7 +242,7 @@ describe("the Dashboard's forecast", () => {
     useForecast(fc({ missed: [GYM], dismissed_warnings: [VISA] }));   // newer: the Dashboard's
     expect(await screen.findByRole("button", { name: "1 needs you" })).toBeInTheDocument();
     answer(TWO());
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(currentCount()).toBe(1);
     expect(screen.getByRole("button", { name: "1 needs you" })).not.toHaveAttribute("data-stale");
   });

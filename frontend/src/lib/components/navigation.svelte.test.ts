@@ -463,7 +463,7 @@ describe("MobileNav", () => {
   describe("More sheet focus", () => {
     // jsdom has no layout, so every element looks hidden to the focus trap's tabbable check; give each a box.
     beforeEach(() => { vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList); });
-    afterEach(() => { vi.restoreAllMocks(); });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
     const openMore = async () => {
       app.state = state({ version: "1.4.0", user: { name: "Ann", email: "ann@x.com" } });
       render(MobileNav);
@@ -537,11 +537,12 @@ describe("MobileNav", () => {
     });
 
     it("closes on choosing a page without pulling focus back to More", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       const { more, sheet } = await openMore();
       await vi.waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement));
       route.page = "cashflow";
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
       expect(more).not.toHaveFocus();
     });
 

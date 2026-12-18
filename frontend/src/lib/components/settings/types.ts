@@ -1,5 +1,5 @@
 // The shapes of the API replies Settings uses (see runway/server.py, rules.py, plaid.py, retail/, push.py).
-import type { AccountItem, EnteredStatement, PlaidStatement } from "$lib/api-types";
+import type { AccountItem } from "$lib/api-types";
 import type { Account } from "$lib/types";
 
 /** A row of GET /api/accounts (the contract's AccountItem), with what Accounts › Connections edits. Cards: how the forecast
@@ -14,9 +14,6 @@ export type SettingsAccount = Account & Partial<Omit<AccountItem, "id" | "name" 
  *  set; `inferred_payment` comes from the payments into the account lately. */
 export type { LoanTerms, ManualStatement } from "$lib/api-types";
 
-/** A card's statement: Plaid's (with its bank), or one you entered (whether a newer one should have been entered by
- *  now, and when the next is expected to close). */
-export type CardStatementInfo = PlaidStatement | EnteredStatement;
 /** GET /api/accounts/{id}/removal: what deleting it takes with it, what depends on it (and can move to one of `targets`
  * instead), and whether you have to choose (`choose`: anything depends on it). */
 export interface AccountRemoval {
