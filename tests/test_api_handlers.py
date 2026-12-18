@@ -15,7 +15,7 @@ from runway.server.api import accounts, budget, connections, notifications, stat
 from runway.server.common import ApiError
 from runway.storage.models import (Account, AiLog, Budget, CardStatement, Category, Holding, InvAccount, InvTransaction,
                                    LoanTerms, ManualPosition, NotifyLog, Override, PlaidAccount, PlaidItem, Recurring,
-                                   Security, SyncLog, Transaction, User)
+                                   RetailCharge, RetailOrder, Security, SyncLog, Transaction, User)
 from tests.shared import TODAY, DbCase, freeze_today
 
 # (date.today() is frozen at shared.TODAY in each test's setUp: the handlers read the clock too)
@@ -475,6 +475,27 @@ class HandlerTests(DbCase):
         self.assertEqual(len(transactions.api_transactions(self.c, {"id": [""]}, {})["items"]), 200)   # (no ids: the list)
         with self.assertRaises(ApiError):
             transactions.api_transactions(self.c, {"id": [str(i) for i in range(transactions.MAX_IDS + 1)]}, {})
+
+    def test_transaction_receipt_filter(self):
+        """?receipt=1: only charges matched to a store order or an emailed receipt (the rows with a receipt icon), with
+        the other filters still applying."""
+        a, b = (r[0] for r in self.c.execute(select(Transaction.id).where(Transaction.amount < 0).order_by(Transaction.id).limit(2)))
+        self.c.execute(insert(RetailOrder).values(id="o-test", retailer="target", order_number="900-1", channel="store",
+                                                  placed="2026-03-01", total=10.0))
+        self.c.execute(insert(RetailCharge).values(id="o-test|1", order_id="o-test", date="2026-03-01", amount=-10.0, tx_id=a))
+        self.c.execute(insert(RetailCharge).values(id="o-test|2", order_id="o-test", date="2026-03-01", amount=-1.0, tx_id=None))
+        matched = {r[0] for r in self.c.execute(select(RetailCharge.tx_id).where(RetailCharge.tx_id.is_not(None)))}
+        self.assertIn(a, matched)
+        self.assertNotIn(b, matched)
+        self.assertEqual(set(self.ids(receipt="1", limit=1000)), matched)
+        shown = transactions.api_transactions(self.c, q(receipt="1", limit=1000), {})
+        self.assertTrue(all(t["retail"] for t in shown["items"]))
+        self.assertEqual(shown["total"], len(matched))
+        one = next(iter(matched))
+        account = self.one(select(Transaction.account_id).where(Transaction.id == one))[0]
+        self.assertIn(one, self.ids(receipt="1", account=account))
+        self.assertEqual(self.ids(receipt="1", q="no such merchant anywhere"), [])
+        self.assertEqual(set(self.ids(receipt="0", limit=1000)), set(self.ids(limit=1000)))   # only "1" filters
 
     def test_transaction_category_filters(self):
         categories.add(self.c, "Farmers Market", "Groceries")

@@ -156,13 +156,13 @@ describe("Transactions on a phone: filters", () => {
 });
 
 describe("Transactions on a phone: simplified", () => {
-  it("has no All, To review or Pending chips, has Accounts under Filters, and the review card still links to the Review tab", async () => {
+  it("has the pills but no account chip or Pending, has Accounts under Filters, and the review card still links to To review", async () => {
     open(waiting(), waiting());
     render(Transactions);
     await screen.findByText("2 to review");
     expect(document.querySelector("[data-chips]")).toBeNull();
     expect(screen.queryByRole("button", { name: "Pending" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "All" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Show" })).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#transactions/review");
     expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
   });
@@ -174,6 +174,33 @@ describe("Transactions on a phone: simplified", () => {
     expect(screen.queryByRole("button", { name: /^Delete Zulu/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByText("Zulu"));
     expect(await screen.findByRole("button", { name: "Delete transaction" })).toBeInTheDocument();
+  });
+
+  it("opens the details as a page in the list's place, and Back returns to the same filtered list, scrolled where it was", async () => {
+    const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    Object.defineProperty(window, "scrollY", { value: 640, configurable: true });
+    try {
+      open([tx({ id: "z", payee: "Zulu" }), tx({ id: "y", payee: "Yankee" })]);
+      history.replaceState(null, "", "/#transactions?q=u"); route.query = "q=u";
+      render(Transactions);
+      await screen.findByText("Zulu");
+      await userEvent.click(screen.getByText("Zulu"));
+      await waitFor(() => expect(location.hash).toBe("#transactions/z?q=u"));
+      const page = await screen.findByRole("region", { name: "Transaction" });
+      expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();   // the header's back arrow is the way back
+      expect(screen.getByRole("searchbox").closest(".hidden")).not.toBeNull();   // the list is still there, out of sight
+      expect(scrolled).toHaveBeenLastCalledWith(0, 0);
+      expect(page).toBeVisible();
+      history.back();
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Transaction" })).not.toBeInTheDocument());
+      expect(location.hash).toBe("#transactions?q=u");
+      expect(screen.getByRole("searchbox")).toHaveValue("u");
+      await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith(0, 640));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Zulu" })).toHaveFocus());
+    } finally {
+      scrolled.mockRestore();
+      Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+    }
   });
 });
 

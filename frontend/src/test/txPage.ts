@@ -8,7 +8,7 @@ import { endBatch } from "$lib/undoBatch";
 import { toast } from "svelte-sonner";
 import { category, tx } from "./fixtures";
 
-export const none = () => ({ q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "" as const, scope: "" });
+export const none = () => ({ q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "" as const, scope: "", receipt: "" });
 export const summary = () => document.querySelector("[data-summary]");
 export const accounts = [{ id: "a1", name: "Checking", kind: "checking" }, { id: "inv", name: "Brokerage", kind: "investment" }];
 export const rows = (): Tx[] => [tx({ id: "a", payee: "Alpha", category: "Coffee" }), tx({ id: "b", payee: "Bravo", category: "Groceries" })];
@@ -25,7 +25,8 @@ export const serve = (list: Tx[] = rows(), total = list.length, extra: Handler =
     if (path.startsWith("/api/transactions?")) return { items: list, total, sum: list.reduce((n, t) => n + t.amount, 0) };
     return {};
   }) as never);
-export const lastList = () => vi.mocked(api).mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith("/api/transactions?") && !p.includes("ignored=only") && !p.includes("limit=20&")).at(-1)!;
+export const lastList = () => vi.mocked(api).mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith("/api/transactions?") && !p.includes("ignored=only") && !p.includes("limit=20&") &&
+  !p.startsWith("/api/transactions?limit=1&")).at(-1)!;   // (not the review card's, the Uncategorized count's or one transaction's details)
 
 export function resetTxPage() {
   endBatch();
@@ -36,6 +37,6 @@ export function resetTxPage() {
   Object.assign(txFilters.transactions, none());
   Object.assign(txFilters.review, none());
   txShow.ignored = false;
-  route.query = ""; route.page = "transactions";
+  route.query = ""; route.page = "transactions"; route.sub = "";
   history.replaceState(null, "", "/#transactions");
 }

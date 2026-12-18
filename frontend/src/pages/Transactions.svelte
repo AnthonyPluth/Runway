@@ -5,7 +5,6 @@
   import { apiCall } from "$lib/contract";
   import { app, refreshState, route } from "$lib/app.svelte";
   import { catLabel, catPath, categories, loadCategories, staleCategories } from "$lib/categories.svelte";
-  import SubTabs from "$lib/components/SubTabs.svelte";
   import AiLog from "$lib/components/transactions/AiLog.svelte";
   import AiButton from "$lib/components/AiButton.svelte";
   import AiSuggest from "$lib/components/transactions/AiSuggest.svelte";
@@ -15,6 +14,11 @@
   import ReviewCard from "$lib/components/transactions/ReviewCard.svelte";
   import TxTable from "$lib/components/transactions/TxTable.svelte";
   import TxSheet from "$lib/components/transactions/TxSheet.svelte";
+  import TxPanel from "$lib/components/transactions/TxPanel.svelte";
+  import TxPills, { type Pill } from "$lib/components/transactions/TxPills.svelte";
+  import { closeDetail, detailClosed, detailId, openDetail } from "$lib/components/transactions/detail.svelte";
+  import { tablet } from "$lib/rail.svelte";
+  import { tick, untrack } from "svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import NotConnected from "$lib/components/NotConnected.svelte";
   import Upcoming from "$lib/components/transactions/Upcoming.svelte";
@@ -27,7 +31,7 @@
   import * as Card from "$lib/components/ui/card";
   import { Input } from "$lib/components/ui/input";
   import { NativeSelect } from "$lib/components/ui/native-select";
-  import { amountLabel, isFiltered, KINDS, rangeLabel, txShow } from "$lib/filters.svelte";
+  import { amountLabel, isFiltered, KINDS, rangeLabel, toQuery, txFilters, txShow, type TxFilters } from "$lib/filters.svelte";
   import { viewport } from "$lib/phone.svelte";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import { fmtSigned, plural } from "$lib/format";
@@ -46,8 +50,9 @@
   import ReviewBar from "$lib/components/transactions/ReviewBar.svelte";
   import { TxListing } from "$lib/components/transactions/txList.svelte";
 
-  // Transactions (#transactions) and its To review tab (#transactions/review) share one list: same filters, same columns.
-  // Changing a category saves immediately; in Review the transaction then leaves the list.
+  // Transactions (#transactions) and its To review filter (#transactions/review) share one list: same filters, same columns.
+  // Changing a category saves immediately; in Review the transaction then leaves the list. `sub`: a transaction whose
+  // details are open (#transactions/<id>; detail.svelte.ts reads it from the address).
   let { page = "transactions", sub: _sub = "" }: { page?: string; sub?: string } = $props();
   // svelte-ignore state_referenced_locally
   const review = page === "review";
@@ -130,7 +135,7 @@
         const r = await apiCall<"GET /api/transactions">(`/api/transactions?${new URLSearchParams({ review: "1", limit: "20", offset: "0" })}`);
         if (mine !== queueSeq) return;
         queue = r.items.filter((t) => t.needs_review); queueTotal = r.total;
-      } catch { if (mine === queueSeq) { queue = []; queueTotal = 0; } }   // the card is an extra: without it the list and the Review tab still work
+      } catch { if (mine === queueSeq) { queue = []; queueTotal = 0; } }   // the card is an extra: without it the list and To review still work
       finally { if (lastRefresh === mine) refresh = null; }
     })();
     refresh = run; lastRefresh = mine;
@@ -148,17 +153,43 @@
       if (mine !== queueSeq) return;
       const have = new Set(queue.map((t) => t.id));
       queue = [...queue, ...r.items.filter((t) => t.needs_review && !have.has(t.id))]; queueTotal = r.total;
-    } catch { /* the card goes on with what it has; the Review tab has the rest */ }
+    } catch { /* the card goes on with what it has; To review has the rest */ }
   }
   // Something changed in the list (a row accepted, a bulk change, an undo): the card follows.
-  const changed = () => { loadQueue(); return txs.load(); };
+  const changed = () => { loadQueue(); loadUncategorized(); return txs.load(); };
+
+  // The pills over the list (TxPills): All, To review (this page's review list, at its own address), Uncategorized (the
+  // category filter's "Uncategorized") and Has receipt. One is on at a time; each keeps the search, account and dates.
+  const pill = $derived<Pill>(review ? "review" : txs.f.category === "__none__" ? "uncategorized" : txs.f.receipt ? "receipt" : "all");
+  // How many have no category (as All counts them, without what's marked Ignore): asked for again after a change.
+  let uncategorized = $state<number | null>(null);
+  let uncategorizedSeq = 0;
+  async function loadUncategorized() {
+    const mine = ++uncategorizedSeq;
+    try {
+      const r = await apiCall<"GET /api/transactions">(`/api/transactions?${new URLSearchParams({ limit: "1", offset: "0", category: "__none__", ignored: "0" })}`);
+      if (mine === uncategorizedSeq) uncategorized = r.total;
+    } catch { if (mine === uncategorizedSeq) uncategorized = null; }   // the pill goes on without its count
+  }
+  $effect(() => { void app.state?.review_count; if (app.state?.connected) untrack(loadUncategorized); });   // a category set anywhere moves both
+  /** The filters that go along from one pill to the next (not Uncategorized's category, nor Has receipt). */
+  const carried = (f: TxFilters): TxFilters => ({ ...f, category: f.category === "__none__" ? "" : f.category, receipt: "" });
+  function pick(p: Pill) {
+    if (p === pill) return;
+    if (p === "review") { Object.assign(txFilters.review, carried(txs.f)); location.hash = "#transactions/review"; return; }
+    const next = { category: p === "uncategorized" ? "__none__" : carried(txs.f).category, receipt: p === "receipt" ? "1" : "" };
+    if (!review) { txs.setMore(next); return; }
+    Object.assign(txFilters.transactions, carried(txs.f), next);
+    const qs = toQuery(txFilters.transactions);
+    location.hash = `#transactions${qs ? `?${qs}` : ""}`;
+  }
 
   const shownEvents = (events: UpcomingEvent[]) => {
     const a = txs.applied, q = a.q.trim().toLowerCase();
     return events.filter((e) => (!q || e.name.toLowerCase().includes(q)) && (!a.account || e.account_id === a.account) &&
       (!a.category || (a.category === "__none__" ? !e.category : catPath(e.category).includes(a.category))) &&
       (!a.from || e.date >= a.from) && (!a.to || e.date <= a.to) && (!a.min || Math.abs(e.amount) >= Number(a.min) - 0.005) &&
-      (!a.max || Math.abs(e.amount) <= Number(a.max) + 0.005) && (a.kind !== "transfer") &&
+      (!a.max || Math.abs(e.amount) <= Number(a.max) + 0.005) && (a.kind !== "transfer") && !a.receipt &&
       (!a.kind || (a.kind === "in" ? e.amount > 0 : e.amount < 0)));
   };
 
@@ -261,49 +292,90 @@
     });
   }
 
-  // The sheet: a transaction's details (by id, so it shows the list's latest copy after a reload; the one it was opened
-  // with if it has left the list, as in Review), or a new one to add.
-  let sheetOpen = $state(false);
-  let sheetTx = $state<Tx | null>(null);
-  const shown = $derived(sheetTx ? (txs.list?.items.find((x) => x.id === sheetTx!.id) ?? sheetTx) : null);
-  function openTx(t: Tx) { sheetTx = t; sheetOpen = true; }
-  function openAdd() { sheetTx = null; sheetOpen = true; }
-  // A category saved from the sheet: as from the row, and the sheet's copy follows (it may have left Review's list).
-  async function saveFromSheet(t: Tx, category: string) {
+  // A transaction's details, at their own address (detail.svelte.ts): a page in the list's place on a phone, a tablet or
+  // a narrow window (`pageForm`), a panel beside the list on a computer. Shown by id, so they show the list's latest copy after a reload;
+  // the one they were opened with if it has left the list (as in Review), or, opened from a link, the one asked for.
+  const openId = $derived(detailId());
+  // The panel needs the room of a computer's window (1200 px and up): narrower, beside the list, both would be cramped.
+  const narrowQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 1199px)") : null;
+  let narrow = $state(narrowQuery?.matches ?? false);
+  $effect(() => {
+    if (!narrowQuery) return;
+    const follow = (e: MediaQueryListEvent) => { narrow = e.matches; };
+    narrowQuery.addEventListener("change", follow);
+    return () => narrowQuery.removeEventListener("change", follow);
+  });
+  const pageForm = $derived(viewport.phone || tablet.rail || narrow);
+  let detailTx = $state<Tx | null>(null);
+  let detailMissing = $state(false);
+  let detailError = $state("");
+  const shown = $derived(openId ? (txs.list?.items.find((x) => x.id === openId) ?? (detailTx?.id === openId ? detailTx : null)) : null);
+  let panel = $state<TxPanel>();
+  async function loadDetail(id: string) {
+    detailMissing = false; detailError = "";
+    try {
+      const r = await apiCall<"GET /api/transactions">(`/api/transactions?${new URLSearchParams({ limit: "1", offset: "0", id })}`);
+      if (detailId() !== id) return;
+      if (r.items[0]) detailTx = r.items[0]; else detailMissing = true;
+    } catch (err) { if (detailId() === id) detailError = errMsg(err); }
+  }
+  function openTx(t: Tx) { detailTx = t; detailMissing = false; detailError = ""; openDetail(t.id); }
+  // Opening: the details get the keyboard (and on a phone the page starts at its top); a link to one the list doesn't
+  // have loads it. Closing (the back arrow, the browser's Back, Escape, ✕): the list comes back scrolled where it was
+  // (phone), and the keyboard goes back to the row.
+  let wasOpen = "";
+  $effect(() => {
+    const id = openId;
+    untrack(() => {
+      const before = wasOpen;
+      wasOpen = id;
+      if (id && id !== before) {
+        if (!(txs.list?.items.some((x) => x.id === id) || detailTx?.id === id)) loadDetail(id);
+        if (!before && pageForm) window.scrollTo(0, 0);
+        tick().then(() => panel?.focus());
+      } else if (!id && before) {
+        const y = detailClosed();
+        tick().then(() => {
+          if (pageForm) window.scrollTo(0, y);
+          const row = [...document.querySelectorAll<HTMLElement>("[data-tx]")].find((r) => r.dataset.tx === before);
+          row?.querySelector<HTMLElement>("[data-open]")?.focus({ preventScroll: pageForm });
+        });
+      }
+    });
+  });
+  // A category saved from the details: as from the row, and their copy follows (it may have left Review's list).
+  async function saveFromDetail(t: Tx, category: string) {
     const ok = await save(t, category);
-    if (ok && sheetTx?.id === t.id) sheetTx = { ...sheetTx, category, needs_review: 0, category_source: "manual", is_split: 0, splits: [] };
+    if (ok && detailTx?.id === t.id) detailTx = { ...detailTx, category, needs_review: 0, category_source: "manual", is_split: 0, splits: [] };
     return ok;
   }
+
+  // A new transaction to add, in a sheet.
+  let sheetOpen = $state(false);
+  function openAdd() { sheetOpen = true; }
 
   let ai = $state<AiSuggest>();
   let aiStatus = $state<"idle" | "asking" | "asked">("idle");
   let aiLog = $state<AiLog>();
 </script>
 
-<header class="mb-4 flex flex-wrap items-center justify-between gap-3">
-  <!-- Review's count sits beside the heading, not in it, so the heading reads as just "Transactions". All's is in the
-       line under the filters, with what they add up to. -->
-  <div class="flex items-baseline gap-2">
-    <h1 bind:this={rv.heading} tabindex="-1" class="text-[34px] leading-[1.05] font-extrabold tracking-[-0.035em] outline-none">Transactions</h1>
-    {#if review}<span class="text-base font-normal text-muted-foreground tabular-nums">{txs.list && app.state?.connected && txs.count ? `${txs.count} to go` : ""}</span>{/if}
-  </div>
-  {#if !review && app.state?.connected}
-    <Button variant="outline" onclick={openAdd} title="Add a transaction by hand"><Plus />Add</Button>
-  {/if}
-  {#if review && app.state?.ai_configured}
+<!-- The page's title is the header's (TopBar, PhoneHeader); this heading is for screen readers, and where Review puts the
+     keyboard once it's caught up. -->
+<h1 bind:this={rv.heading} tabindex="-1" class="sr-only">Transactions</h1>
+{#if review}
+<header class={cn("mb-3 flex flex-wrap items-center justify-end gap-3", openId && pageForm && "hidden")}>
+  <!-- Review's count of what's left under these filters; All's is in the line under the filters, with what they add up to. -->
+  {#if txs.list && app.state?.connected && txs.count}<span class="mr-auto text-sm text-muted-foreground tabular-nums">{txs.count} to go</span>{/if}
+  {#if app.state?.ai_configured}
     {#if txs.list && txs.count > 0}
       <AiButton busy={aiStatus === "asking"} busyLabel="Suggesting…" label={aiStatus === "asked" ? "Ask again" : "Suggest categories"}
         onclick={() => ai?.run()} />
     {/if}
-  {:else if review && app.state?.connected}
+  {:else if app.state?.connected}
     <p class="text-sm text-muted-foreground">AI suggestions: <a href="#setup/connections" class="font-medium text-primary">Settings › Connections</a></p>
   {/if}
 </header>
-
-<SubTabs label="Transactions" current={review ? "review" : "transactions"} tabs={[
-  { id: "transactions", href: "#transactions", label: "All" },
-  { id: "review", href: "#transactions/review", label: "To review", badge: app.state?.review_count || undefined },
-]} />
+{/if}
 
 {#if !app.state?.connected}
   <NotConnected title={review ? "Connect a bank to review transactions" : "Connect a bank to see your transactions"} />
@@ -318,6 +390,10 @@
 {:else}
   {@const accounts = ready.accounts}
   {@const recurring = ready.recurring}
+  <!-- On a computer the details are a panel beside the list (which stays in view); on a phone, a tablet or a narrow window
+       a page in its place. -->
+  <div class={cn(openId && !pageForm && "grid grid-cols-[minmax(0,1fr)_380px] items-start gap-4")}>
+  <div class={cn("min-w-0", openId && pageForm && "hidden")}>
   {#if review}
     <AiSuggest bind:this={ai} bind:status={aiStatus} onasked={(failed) => aiLog?.refresh(failed)} onchanged={txs.load} />
     {#if app.state?.ai_configured}<AiLog bind:this={aiLog} />{/if}
@@ -336,7 +412,12 @@
         <SlidersHorizontal aria-hidden="true" />Filters{#if filterCount}<span class="tabular-nums" data-filter-count>{filterCount}</span>{/if}
       </Button>
     {/if}
+    {#if !review}
+      <!-- Add a transaction by hand; on a computer it's the top bar's Add (TopBar). -->
+      <Button variant="outline" class="size-11 shrink-0 rounded-full p-0 desktop:hidden" aria-label="Add" title="Add a transaction by hand" onclick={openAdd}><Plus aria-hidden="true" /></Button>
+    {/if}
   </div>
+  <TxPills current={pill} review={app.state?.review_count ?? 0} {uncategorized} onpick={pick} />
   {#if !review && !viewport.phone}
     <!-- On a phone the account is one of the secondary filters, in the panel below. -->
     <FilterChips f={txs.f} accounts={accounts.filter((a) => a.kind !== "investment")} onaccount={txs.load} />
@@ -441,26 +522,34 @@
     {:else}
       {#key txs.loads}
         <TxTable items={txs.list.items} total={txs.list.total} {review} {recurring} {only} family={txs.list.family} oneAccount={!!txs.applied.account} every={txs.everyFilter}
-          bind:selecting focused={rv.keyed} onsave={save} onaccept={accept} onchanged={changed} onmore={txs.more} onopen={openTx} today={hostToday} />
+          bind:selecting focused={rv.keyed} onsave={save} onaccept={accept} onchanged={changed} onmore={txs.more} onopen={openTx} open={openId} today={hostToday} />
       {/key}
     {/if}
     </div>
   {/if}
   </div>
 
-  <TxSheet bind:open={sheetOpen} t={shown} {accounts} account={txs.applied.account} {recurring} family={txs.list?.family} onsave={saveFromSheet} onchanged={changed}
-    onpatched={(x) => { if (sheetTx && x.id === sheetTx.id) sheetTx = { ...sheetTx, ...x }; }} />
-
   {#if app.state?.logodev_configured}
     <p class="mt-3 text-xs text-muted-foreground"><a class="underline underline-offset-4 hover:text-foreground" href="https://logo.dev" target="_blank" rel="noopener">Logos provided by Logo.dev</a></p>
   {/if}
+  </div>
+
+  {#if openId}
+    <TxPanel bind:this={panel} t={shown} missing={detailMissing} error={detailError} side={!pageForm} phone={viewport.phone} {recurring} family={txs.list?.family}
+      onsave={saveFromDetail} onchanged={changed} onclose={closeDetail} onretry={() => loadDetail(openId)}
+      onpatched={(x) => { if (detailTx && x.id === detailTx.id) detailTx = { ...detailTx, ...x }; }} />
+  {/if}
+  </div>
+
+  <TxSheet bind:open={sheetOpen} {accounts} account={txs.applied.account} onchanged={changed} />
 {/if}
 {/if}
 
 <!-- While the review bar sticks above the tab bar (phone), room for it at the end, so the last row can scroll clear of it. -->
-{#if barShown}<div class="h-[var(--review-bar-h)]" data-review-bar-clearance aria-hidden="true"></div>{/if}
+{#if barShown && !(openId && pageForm)}<div class="h-[var(--review-bar-h)]" data-review-bar-clearance aria-hidden="true"></div>{/if}
 
-<svelte:window onkeydown={rv.onkey} />
+<!-- Review's keys are the list's: not while its details are a page in its place. -->
+<svelte:window onkeydown={(e) => { if (!(openId && pageForm)) rv.onkey(e); }} />
 
 {#snippet chip(label: string, clear: string, onclear: () => void)}
   <span class="inline-flex h-8 items-center gap-1 rounded-full bg-primary/15 pr-1 pl-3 text-sm text-primary">

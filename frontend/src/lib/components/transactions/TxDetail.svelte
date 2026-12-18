@@ -7,9 +7,10 @@
   import OrderDetail from "$lib/components/orders/OrderDetail.svelte";
   import type { RecurringItem } from "$lib/components/recurring/types";
   import { Badge } from "$lib/components/ui/badge";
+  import Logo from "$lib/components/Logo.svelte";
+  import Amount from "$lib/components/redesign/Amount.svelte";
   import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
-  import * as Sheet from "$lib/components/ui/sheet";
   import { Segmented } from "$lib/components/ui/toggle-group";
   import { fmt, fmtDate, fmtSigned } from "$lib/format";
   import { undoable } from "$lib/undo";
@@ -21,9 +22,11 @@
   import type { Tx } from "./types";
   import TxDelete from "./TxDelete.svelte";
   import { setByLabel } from "./sources";
+  import { txLogo } from "./logo";
   import { act, errMsg } from "$lib/act";
 
-  // One transaction in the sheet: its name, category, date, amount and note, each saved when you leave it (or pick
+  // One transaction's details (TxPanel: a page on a phone, a panel beside the list on a computer): at the top its logo,
+  // name, day, account and amount, as the row shows them; then its name, category, date, amount and note, each saved when you leave it (or pick
   // one), with an Undo. A bank's date and amount you changed stay yours (the bank's is a hover away), and a pending one's
   // are the bank's until it posts. Below: whether it counts, where it came from, and its split, recurring item and receipt.
   // `onsave` saves a category as the row does (false when it couldn't be); `onchanged` loads the list again.
@@ -40,6 +43,8 @@
   const split = $derived(!!t.is_split && !!t.splits?.length);
   const linked = $derived((t.recurring_id ?? 0) > 0);
   const brand = $derived(app.state?.brands?.[t.account_id]);
+  const tile = $derived(txLogo(t, app.state?.brands));
+  const initial = $derived(tile.bank?.initial || (name.replace(/^[^A-Za-z0-9]+/, "")[0] || "?").toUpperCase());
   // Who chose its category, said as "Set by …".
   const setBy = $derived(setByLabel(t.category_source, t.retail?.retailer));
   const from = $derived(manual ? "Added by you" : [brand?.institution, t.source === "plaid" ? "via Plaid" : t.source === "simplefin" ? "via SimpleFIN" : ""].filter(Boolean).join(" "));
@@ -149,15 +154,23 @@
   const lbl = "flex flex-col gap-1.5 text-xs text-muted-foreground";
 </script>
 
-<Sheet.Header>
-  <Sheet.Title class="truncate">{name || "Transaction"}</Sheet.Title>
-  <Sheet.Description class="flex flex-wrap items-center gap-x-2 gap-y-1">
-    <span class={cn("text-2xl font-bold tabular-nums text-foreground", t.amount > 0 && "text-good", t.pending && "opacity-70")}>{fmtSigned(t.amount)}</span>
+<div class="mb-4 flex items-center gap-3">
+  {#if tile.src}
+    <Logo src={tile.src} size={44} class="rounded-xl" />
+  {:else}
+    <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-card-2 text-base font-semibold text-ink-2" aria-hidden="true">{initial}</span>
+  {/if}
+  <div class="min-w-0 flex-1">
+    <h3 class="truncate text-[17px] leading-6 font-semibold" data-testid="tx-detail-name">{name || "Transaction"}</h3>
+    <p class="truncate text-[13px] leading-[18px] text-ink-2">{[fmtDate(t.posted.slice(0, 10), { month: "short", day: "numeric", year: "numeric" }), t.account_name].filter(Boolean).join(" · ")}</p>
+  </div>
+  <div class="flex shrink-0 flex-col items-end gap-1">
+    <Amount value={t.amount} class={cn("text-[20px] font-medium", t.pending && "opacity-70")} />
     {#if t.pending}<Badge variant="secondary">pending</Badge>{/if}
-  </Sheet.Description>
-</Sheet.Header>
+  </div>
+</div>
 
-<div class="flex flex-col gap-4 px-4 pb-6">
+<div class="flex flex-col gap-4">
   <label class={lbl}>Name
     <Input bind:ref={nameEl} bind:value={fName} onchange={saveName} onkeydown={enter} class="text-foreground" aria-invalid={!!errors.name || undefined} />
     {#if errors.name}<span class="text-destructive" role="alert">{errors.name}</span>{/if}

@@ -1,5 +1,5 @@
 // The Transactions page's list: its filters (and the address that mirrors them), loading it, loading more of it, and
-// loading it again after a change. The page's All and To review tabs each have one. Modelled on reports/chart.svelte.ts's
+// loading it again after a change. The page's All and To review lists each have one. Modelled on reports/chart.svelte.ts's
 // Report: the last list stays on screen while a new one loads, and a slow old answer never replaces a newer one.
 import { errMsg } from "$lib/act";
 import { categories } from "$lib/categories.svelte";

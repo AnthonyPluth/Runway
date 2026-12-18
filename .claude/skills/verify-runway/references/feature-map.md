@@ -206,12 +206,28 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **What usually breaks:**
   - The confirm dialog is the thing to look at; `Cancel` it, since the flow never confirms the delete.
 
+#### `transactions-detail-phone`
+
+- **Starts at:** `#transactions`.
+- **Widths:** phone.
+- **Touches:** `Receipt: Target in store · 7 items`, `Back to transactions`.
+- **Expects to see:** `Transaction`.
+- **Drive it:** `tools/control flow transactions-detail-phone`; or `make verify PAGES="transactions-detail-phone"`.
+
 #### `transactions-detail-subcategory`
 
 - **Starts at:** `#transactions`.
 - **Widths:** phone, desktop.
 - **Touches:** `Green Grocer Market`.
 - **Drive it:** `tools/control flow transactions-detail-subcategory`; or `make verify PAGES="transactions-detail-subcategory"`.
+
+#### `transactions-detail`
+
+- **Starts at:** `#transactions`.
+- **Widths:** desktop.
+- **Touches:** `Receipt: Target in store · 7 items`.
+- **Expects to see:** `Transaction`.
+- **Drive it:** `tools/control flow transactions-detail`; or `make verify PAGES="transactions-detail"`.
 
 #### `transactions-email-receipt`
 
@@ -227,6 +243,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone.
 - **Touches:** `Filters`.
 - **Drive it:** `tools/control flow transactions-first-screen-phone`; or `make verify PAGES="transactions-first-screen-phone"`.
+
+#### `transactions-pills`
+
+- **Starts at:** `#transactions`.
+- **Widths:** phone, desktop.
+- **Touches:** `Has receipt`, `To review`.
+- **Drive it:** `tools/control flow transactions-pills`; or `make verify PAGES="transactions-pills"`.
 
 #### `transactions-receipt`
 

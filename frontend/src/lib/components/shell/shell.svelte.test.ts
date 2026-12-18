@@ -252,6 +252,16 @@ describe("the headers", () => {
     expect(screen.getAllByTestId("page-title").map((t) => t.textContent)).toEqual([title, title]);
   });
 
+  it("titles a transaction's details \"Transaction\" on a phone, with a back arrow to the list and its filters", async () => {
+    route.page = "transactions"; route.sub = "a%7C1"; route.query = "q=rent";
+    try {
+      render(PhoneHeader); render(TopBar);
+      expect(screen.getAllByTestId("page-title").map((t) => t.textContent)).toEqual(["Transaction", "Transactions"]);
+      await userEvent.click(screen.getByRole("button", { name: "Back to transactions" }));
+      expect(location.hash).toBe("#transactions?q=rent");   // opened from a link, not a step this page added: to the list
+    } finally { route.sub = ""; route.query = ""; }
+  });
+
   it("shows the sync line on the phone's Dashboard header only", () => {
     route.page = "dashboard";
     const { unmount } = render(PhoneHeader);

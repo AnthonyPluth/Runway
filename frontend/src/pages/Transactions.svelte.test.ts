@@ -20,14 +20,19 @@ beforeEach(resetTxPage);
 const allActivity = async () => userEvent.click(await screen.findByRole("tab", { name: "All activity" }));
 
 describe("Transactions page", () => {
-  it("lists the transactions with their count, and the review tab's badge", async () => {
+  it("lists the transactions with their count, and the pills with To review's and Uncategorized's counts", async () => {
     serve(rows(), 2);
     render(Transactions);
     expect(await screen.findByText("Alpha")).toBeInTheDocument();
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1).toHaveAccessibleName("Transactions");
     expect(summary()).toHaveTextContent("2 transactions · −$25.00 net");
-    for (const link of screen.getAllByRole("link", { name: /To review/ })) expect(link).toHaveTextContent("3");   // the tab and the chip
+    const pills = within(screen.getByRole("group", { name: "Show" }));
+    expect(pills.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(pills.getByRole("button", { name: "To review · 3" })).toHaveAttribute("aria-pressed", "false");
+    expect(await pills.findByRole("button", { name: "Uncategorized · 2" })).toHaveAttribute("aria-pressed", "false");   // (the mock's total)
+    expect(pills.getByRole("button", { name: "Has receipt" })).toHaveAttribute("aria-pressed", "false");
+    expect(vi.mocked(api)).toHaveBeenCalledWith("/api/transactions?limit=1&offset=0&category=__none__&ignored=0");
     expect(lastList()).toContain("limit=100");
     expect(lastList()).not.toContain("review=1");
   });
@@ -110,7 +115,7 @@ describe("Transactions page", () => {
     expect(screen.getByText("Connect a bank to see your transactions")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Transactions");
-    expect(screen.getByRole("link", { name: /To review/ })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Show" })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
@@ -200,9 +205,11 @@ describe("Transactions page", () => {
     serve(rows(), 2, (path, o) => (path.endsWith("/category") && o?.method === "POST" ? { also_updated: 4, offer_rule: null } : undefined));
     render(Transactions);
     await screen.findByText("Alpha");
-    const before = vi.mocked(api).mock.calls.filter((c) => String(c[0]).startsWith("/api/transactions?") && !String(c[0]).includes("ignored=only")).length;
+    const lists = () => vi.mocked(api).mock.calls.filter((c) => String(c[0]).startsWith("/api/transactions?") && !String(c[0]).includes("ignored=only") &&
+      !String(c[0]).startsWith("/api/transactions?limit=1&")).length;   // (not the Uncategorized pill's count)
+    const before = lists();
     await pickCategory(screen.getByRole("combobox", { name: /^Category for Alpha(:|$)/ }), "Groceries");
-    await waitFor(() => expect(vi.mocked(api).mock.calls.filter((c) => String(c[0]).startsWith("/api/transactions?") && !String(c[0]).includes("ignored=only")).length).toBe(before + 1));
+    await waitFor(() => expect(lists()).toBe(before + 1));
   });
 
   it("shows the error when saving a category fails", async () => {
@@ -211,6 +218,67 @@ describe("Transactions page", () => {
     await screen.findByText("Alpha");
     await pickCategory(screen.getByRole("combobox", { name: /^Category for Alpha(:|$)/ }), "Groceries");
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Cannot save"));
+  });
+
+  describe("the pills", () => {
+    const pills = () => within(screen.getByRole("group", { name: "Show" }));
+
+    it("Uncategorized is the category filter's Uncategorized, in the address too; All takes it off", async () => {
+      serve();
+      render(Transactions);
+      await screen.findByText("Alpha");
+      await userEvent.click(pills().getByRole("button", { name: /^Uncategorized/ }));
+      await waitFor(() => expect(lastList()).toContain("category=__none__"));
+      expect(location.hash).toBe("#transactions?category=__none__");
+      expect(pills().getByRole("button", { name: /^Uncategorized/ })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("combobox", { name: "Category" })).toHaveValue("__none__");
+      await userEvent.click(pills().getByRole("button", { name: "All" }));
+      await waitFor(() => expect(lastList()).not.toContain("category="));
+      expect(location.hash).toBe("#transactions");
+    });
+
+    it("Has receipt keeps the search, account and dates, and takes the place of Uncategorized", async () => {
+      route.query = "q=al&account=a1&from=2026-01-01&category=__none__";
+      serve();
+      render(Transactions);
+      await screen.findByText("Alpha");
+      await userEvent.click(pills().getByRole("button", { name: "Has receipt" }));
+      await waitFor(() => expect(lastList()).toContain("q=al&account=a1&from=2026-01-01&receipt=1"));
+      expect(lastList()).not.toContain("category=");
+      expect(location.hash).toBe("#transactions?q=al&account=a1&from=2026-01-01&receipt=1");
+      expect(pills().getByRole("button", { name: "Has receipt" })).toHaveAttribute("aria-pressed", "true");
+      expect(pills().getByRole("button", { name: /^Uncategorized/ })).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("opens with Has receipt from the address, and leaves out the scheduled items, which have no receipts", async () => {
+      route.query = "receipt=1";
+      serve(rows(), 2, (path) => (path.startsWith("/api/overview") ? { events: [{ date: "2099-03-10", name: "Rent", amount: -900, kind: "recurring", key: "r",
+        balance_after: 100, account_id: "a1", account: "Checking" }] } : undefined));
+      render(Transactions);
+      await screen.findByText("Alpha");
+      expect(lastList()).toContain("receipt=1");
+      expect(pills().getByRole("button", { name: "Has receipt" })).toHaveAttribute("aria-pressed", "true");
+      await userEvent.click(await screen.findByRole("tab", { name: "Scheduled" }));
+      expect(await screen.findByTestId("nothing-scheduled")).toBeInTheDocument();
+    });
+
+    it("To review opens the review list with the same search, account and dates (not Has receipt)", async () => {
+      route.query = "q=al&account=a1&receipt=1";
+      serve();
+      render(Transactions);
+      await screen.findByText("Alpha");
+      await userEvent.click(pills().getByRole("button", { name: "To review · 3" }));
+      expect(location.hash).toBe("#transactions/review");
+      expect(txFilters.review).toEqual({ ...none(), q: "al", account: "a1" });
+    });
+
+    it("the Uncategorized count goes without its number when it can't be counted", async () => {
+      serve(rows(), 2, (path) => { if (path.startsWith("/api/transactions?limit=1&offset=0&category=__none__")) throw new Error("offline"); return undefined; });
+      render(Transactions);
+      await screen.findByText("Alpha");
+      await waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith("/api/transactions?limit=1&offset=0&category=__none__&ignored=0"));
+      expect(pills().getByRole("button", { name: "Uncategorized" })).toBeInTheDocument();
+    });
   });
 
   describe("filters in the address", () => {
@@ -338,12 +406,39 @@ describe("Transactions page", () => {
     expect(await screen.findByText("Alpha")).toBeInTheDocument();
   });
 
-  it("opens a transaction's details in the sheet from its row (the name, stretched over it)", async () => {
+  it("opens a transaction's details at their own address, beside the list, from its row (the name, stretched over it)", async () => {
     serve();
     render(Transactions);
     await screen.findByText("Alpha");
     await userEvent.click(screen.getByRole("button", { name: "Alpha" }));
-    expect(await screen.findByRole("dialog", { name: "Alpha" })).toBeInTheDocument();
+    await waitFor(() => expect(location.hash).toBe("#transactions/a"));
+    const panel = await screen.findByRole("region", { name: "Transaction" });
+    expect(within(panel).getByRole("heading", { name: "Alpha" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bravo" })).toBeVisible();   // the list stays in view
+    expect(screen.getByRole("button", { name: "Alpha" })).toHaveAttribute("aria-current", "true");
+    await waitFor(() => expect(panel).toHaveFocus());
+    // Another row's details take their place (no new step for Back).
+    await userEvent.click(screen.getByRole("button", { name: "Bravo" }));
+    await waitFor(() => expect(location.hash).toBe("#transactions/b"));
+    expect(await within(screen.getByRole("region", { name: "Transaction" })).findByRole("heading", { name: "Bravo" })).toBeInTheDocument();
+    // Escape closes the panel and gives the keyboard back to the row.
+    screen.getByRole("region", { name: "Transaction" }).focus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Transaction" })).not.toBeInTheDocument());
+    expect(location.hash).toBe("#transactions");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Bravo" })).toHaveFocus());
+  });
+
+  it("opens the details a link names, loading the transaction when the list doesn't have it, and says so when it's gone", async () => {
+    const other = tx({ id: "z|9", payee: "Zulu", category: "Coffee" });
+    serve(rows(), 2, (path) => (path === "/api/transactions?limit=1&offset=0&id=z%7C9" ? { items: [other], total: 1, sum: 0 }
+      : path === "/api/transactions?limit=1&offset=0&id=gone" ? { items: [], total: 0, sum: 0 } : undefined));
+    history.replaceState(null, "", "/#transactions/z%7C9"); route.sub = "z%7C9";
+    render(Transactions);
+    const panel = await screen.findByRole("region", { name: "Transaction" });
+    expect(await within(panel).findByRole("heading", { name: "Zulu" })).toBeInTheDocument();
+    location.hash = "#transactions/gone";
+    expect(await screen.findByText("This transaction isn’t here any more.")).toBeInTheDocument();
   });
 
   it("adds a transaction from the button beside the heading", async () => {

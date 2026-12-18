@@ -1,0 +1,37 @@
+{
+  "name": "transactions-detail-phone",
+  "page": "transactions",
+  "inherits_page_baseline": true,
+  "viewports": [
+    "phone"
+  ],
+  "steps": [
+    {
+      "goto": "#transactions"
+    },
+    {
+      "click": "[data-tx]:has(button[aria-label='Receipt: Target in store · 7 items']) button[data-open]"
+    },
+    {
+      "wait_for": "[data-tx-detail] button[aria-label^='Category for Whole milk, 1 gal']"
+    },
+    {
+      "expect_text": {
+        "selector": "[data-testid=page-title]:visible",
+        "text": "Transaction"
+      }
+    },
+    {
+      "screenshot": "page"
+    },
+    {
+      "click": "button[aria-label='Back to transactions']"
+    },
+    {
+      "wait_for": "[data-tx]"
+    },
+    {
+      "expect_focus": "[data-tx]:has(button[aria-label='Receipt: Target in store · 7 items']) button[data-open]"
+    }
+  ]
+}

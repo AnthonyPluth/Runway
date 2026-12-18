@@ -87,6 +87,8 @@ def tx_where(conn, q) -> tuple[list, list[str]]:
         where.append(T.recurring_id == row_id(q["recurring"][0], "Unknown recurring item", 400))
     if q.get("account", [""])[0]:
         where.append(T.account_id == q["account"][0])
+    if q.get("receipt", [""])[0] == "1":   # matched to a store order or an emailed receipt (the row's receipt icon)
+        where.append(select(RetailCharge.id).where(RetailCharge.tx_id == T.id).exists())
     if q.get("category", [""])[0]:
         cat = q["category"][0]
         if cat == "__none__":
