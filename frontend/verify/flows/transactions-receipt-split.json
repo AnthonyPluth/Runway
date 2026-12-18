@@ -1,0 +1,53 @@
+{
+  "name": "transactions-receipt-split",
+  "page": "transactions",
+  "inherits_page_baseline": true,
+  "viewports": [
+    "desktop"
+  ],
+  "steps": [
+    {
+      "goto": "#transactions"
+    },
+    {
+      "click": "[data-tx]:has(button[aria-label='Receipt: Target in store · 7 items']) button[data-open]"
+    },
+    {
+      "wait_for": "[data-tx-detail] [data-receipt] button:has-text('Split by items')"
+    },
+    {
+      "click": "[data-tx-detail] [data-receipt] button:has-text('Split by items')"
+    },
+    {
+      "wait_for": "[data-tx-detail] [data-receipt-split] button:has-text('Undo split')"
+    },
+    {
+      "expect_text": {
+        "selector": "[data-receipt-split] h4",
+        "text": "Split by receipt items"
+      }
+    },
+    {
+      "screenshot": "split"
+    },
+    {
+      "click": "[data-receipt-split] button:has-text('Undo split')"
+    },
+    {
+      "wait_for": "[data-tx-detail] [data-receipt] button:has-text('Split by items')"
+    },
+    {
+      "wait_for": "body:not(:has([data-sonner-toast]))",
+      "timeout": 20000
+    },
+    {
+      "press": {
+        "selector": "[data-tx-detail]",
+        "key": "Escape"
+      }
+    },
+    {
+      "expect_focus": "[data-tx]:has(button[aria-label='Receipt: Target in store · 7 items']) button[data-open]"
+    }
+  ]
+}

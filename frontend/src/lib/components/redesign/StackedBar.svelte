@@ -1,5 +1,7 @@
 <script lang="ts" module>
   export type Segment = { label: string; value: number; color: string };
+  /** The mock's blues for a bar's segments, in turn (assets by type; a split's categories). */
+  export const BLUES = ["#6e9bff", "#4a6fc4", "#8fb2ff", "#33508f"];
 </script>
 
 <script lang="ts">
