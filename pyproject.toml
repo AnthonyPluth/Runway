@@ -209,8 +209,9 @@ protected_modules = ["sqlite3", "psycopg", "alembic"]
 allowed_importers = ["runway.storage"]
 broken_contract_guidance = "Reach the database through runway.storage.db (db.session(), db.connect())."
 
-# The domain's import cycles stay broken, so no module needs an import inside a function to get round one. What the
-# providers and the rules need of the payee cleanup is in payees, and what recurring needs of the dates in schedules.
+# The categorizer's and the forecast's import cycles stay broken, so neither needs an import inside a function to get
+# round one. What the providers and the rules need of the payee cleanup is in payees, and what recurring needs of the
+# dates in schedules.
 [[tool.importlinter.contracts]]
 id = "providers-without-categorizer"
 name = "The providers don't import the categorizer (they take the payee cleanup from runway.domain.payees)"
