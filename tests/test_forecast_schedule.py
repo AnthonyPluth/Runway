@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, insert, select, update
 
 from runway.storage import db
 from runway.storage import settings_keys as sk
-from runway.domain import forecast, recurring
+from runway.domain import forecast, recurring, schedules
 from runway.providers import plaidapi
 from runway.server.api import budget, state
 from runway.storage.models import (Account, Budget, CardStatement, Category, Override, PlaidAccount, Recurring,
@@ -25,35 +25,35 @@ class DateTests(unittest.TestCase):
 
     def test_scheduled_dates(self):
         m = {"anchor_date": "2026-01-31", "frequency": "monthly", "end_date": None}
-        self.assertEqual(forecast.scheduled(m, TODAY, date(2026, 12, 31)),
+        self.assertEqual(schedules.scheduled(m, TODAY, date(2026, 12, 31)),
                          [date(2026, 9, 30), date(2026, 10, 31), date(2026, 11, 30), date(2026, 12, 31)])
         b = {"anchor_date": "2026-09-18", "frequency": "biweekly", "end_date": None}
-        self.assertEqual(forecast.scheduled(b, TODAY, date(2026, 10, 31)), [date(2026, 10, 2), date(2026, 10, 16), date(2026, 10, 30)])
+        self.assertEqual(schedules.scheduled(b, TODAY, date(2026, 10, 31)), [date(2026, 10, 2), date(2026, 10, 16), date(2026, 10, 30)])
         f = {"anchor_date": "2026-10-10", "frequency": "monthly", "end_date": "2026-11-15"}
-        self.assertEqual(forecast.scheduled(f, TODAY, date(2026, 12, 31)), [date(2026, 10, 10), date(2026, 11, 10)])
+        self.assertEqual(schedules.scheduled(f, TODAY, date(2026, 12, 31)), [date(2026, 10, 10), date(2026, 11, 10)])
         y = {"anchor_date": "2025-12-01", "frequency": "yearly", "end_date": None}
-        self.assertEqual(forecast.scheduled(y, TODAY, date(2027, 12, 31)), [date(2026, 12, 1), date(2027, 12, 1)])
+        self.assertEqual(schedules.scheduled(y, TODAY, date(2027, 12, 31)), [date(2026, 12, 1), date(2027, 12, 1)])
 
     def test_money_moves_on_business_days(self):
         from runway.domain import bankdays
         pay = {"frequency": "semimonthly", "dates": "15,31", "anchor_date": "2026-01-01", "end_date": None, "amount": 4180}
-        self.assertEqual(forecast.occurrences(pay, date(2026, 1, 31), date(2026, 3, 31)),
+        self.assertEqual(schedules.occurrences(pay, date(2026, 1, 31), date(2026, 3, 31)),
                          [date(2026, 2, 13), date(2026, 2, 27), date(2026, 3, 13), date(2026, 3, 31)])
         gym = {"frequency": "monthly", "anchor_date": "2026-07-05", "end_date": None, "amount": -40}
-        self.assertEqual(forecast.occurrences(gym, date(2026, 8, 31), date(2026, 9, 30)), [date(2026, 9, 8)])
+        self.assertEqual(schedules.occurrences(gym, date(2026, 8, 31), date(2026, 9, 30)), [date(2026, 9, 8)])
         self.assertEqual(bankdays.next_business_day(date(2026, 10, 10)), date(2026, 10, 13))
         self.assertFalse(bankdays.is_business_day(date(2027, 7, 5)))
         self.assertTrue(bankdays.is_business_day(date(2026, 7, 3)))
         self.assertFalse(bankdays.is_business_day(date(2026, 11, 26)))
         rent = {"frequency": "monthly", "anchor_date": "2026-01-31", "end_date": None, "amount": -1500}
-        self.assertEqual(forecast.occurrences(rent, date(2026, 11, 1), date(2026, 11, 30)), [date(2026, 11, 2), date(2026, 11, 30)])
+        self.assertEqual(schedules.occurrences(rent, date(2026, 11, 1), date(2026, 11, 30)), [date(2026, 11, 2), date(2026, 11, 30)])
 
     def test_a_date_just_outside_the_window_can_move_into_it(self):
         pay = {"frequency": "monthly", "anchor_date": "2026-10-10", "end_date": None, "amount": 3000}
-        self.assertEqual(forecast.occurrences(pay, date(2026, 9, 30), date(2026, 10, 9)), [date(2026, 10, 9)])
+        self.assertEqual(schedules.occurrences(pay, date(2026, 9, 30), date(2026, 10, 9)), [date(2026, 10, 9)])
         bill = {"frequency": "monthly", "anchor_date": "2026-10-10", "end_date": None, "amount": -40}
-        self.assertEqual(forecast.occurrences(bill, date(2026, 10, 10), date(2026, 10, 31)), [date(2026, 10, 13)])
-        self.assertEqual(forecast.occurrences(bill, date(2026, 10, 1), date(2026, 10, 12)), [])
+        self.assertEqual(schedules.occurrences(bill, date(2026, 10, 10), date(2026, 10, 31)), [date(2026, 10, 13)])
+        self.assertEqual(schedules.occurrences(bill, date(2026, 10, 1), date(2026, 10, 12)), [])
 
 
 class ForecastTests(LedgerCase):
@@ -392,19 +392,18 @@ class ForecastTests(LedgerCase):
 
 class ScheduleAndMissedTests(LedgerCase):
     def test_dates_each_year_and_twice_a_month(self):
-        from runway.domain import forecast
         tax = {"frequency": "dates", "dates": "04-15,10-15", "anchor_date": "2026-01-01", "end_date": None}
-        self.assertEqual([d.isoformat() for d in forecast.scheduled(tax, date(2026, 1, 1), date(2027, 12, 31))],
+        self.assertEqual([d.isoformat() for d in schedules.scheduled(tax, date(2026, 1, 1), date(2027, 12, 31))],
                          ["2026-04-15", "2026-10-15", "2027-04-15", "2027-10-15"])
         pay = {"frequency": "semimonthly", "dates": "15,31", "anchor_date": "2026-01-01", "end_date": None}
-        self.assertEqual([d.isoformat() for d in forecast.scheduled(pay, date(2026, 1, 31), date(2026, 3, 1))],
+        self.assertEqual([d.isoformat() for d in schedules.scheduled(pay, date(2026, 1, 31), date(2026, 3, 1))],
                          ["2026-02-15", "2026-02-28"])
         q = {"frequency": "quarterly", "anchor_date": "2026-01-10", "end_date": None}
-        self.assertEqual([d.isoformat() for d in forecast.scheduled(q, date(2026, 1, 1), date(2026, 12, 31))],
+        self.assertEqual([d.isoformat() for d in schedules.scheduled(q, date(2026, 1, 1), date(2026, 12, 31))],
                          ["2026-01-10", "2026-04-10", "2026-07-10", "2026-10-10"])
-        self.assertEqual(forecast.parse_dates("Apr 15, oct 15th", "dates"), [(4, 15), (10, 15)])
+        self.assertEqual(schedules.parse_dates("Apr 15, oct 15th", "dates"), [(4, 15), (10, 15)])
         with self.assertRaises(ValueError):
-            forecast.parse_dates("13-40", "dates")
+            schedules.parse_dates("13-40", "dates")
 
     def test_api_accepts_and_normalises_dates(self):
         from runway import server
@@ -591,6 +590,6 @@ class ForecastEdgeTests(LedgerCase):
 
     def test_two_dates_on_the_same_business_day_are_two_payments(self):
         item = {"frequency": "dates", "dates": "10-10, 10-11", "anchor_date": "2026-01-01", "amount": -100}
-        days = forecast.occurrences(item, date(2026, 10, 1), date(2026, 10, 31))
+        days = schedules.occurrences(item, date(2026, 10, 1), date(2026, 10, 31))
         self.assertEqual(len(days), 2)
         self.assertEqual(days[0], days[1])

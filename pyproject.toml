@@ -209,6 +209,23 @@ protected_modules = ["sqlite3", "psycopg", "alembic"]
 allowed_importers = ["runway.storage"]
 broken_contract_guidance = "Reach the database through runway.storage.db (db.session(), db.connect())."
 
+# The categorizer's and the forecast's import cycles stay broken, so neither needs an import inside a function to get
+# round one. What the providers and the rules need of the payee cleanup is in payees, and what recurring needs of the
+# dates in schedules.
+[[tool.importlinter.contracts]]
+id = "providers-without-categorizer"
+name = "The providers don't import the categorizer (they take the payee cleanup from runway.domain.payees)"
+type = "forbidden"
+source_modules = ["runway.providers"]
+forbidden_modules = ["runway.domain.categorize"]
+
+[[tool.importlinter.contracts]]
+id = "categorizer-on-top"
+name = "Payees, rules, schedules and recurring don't import the categorizer or the forecast (both import them)"
+type = "forbidden"
+source_modules = ["runway.domain.payees", "runway.domain.rules", "runway.domain.schedules", "runway.domain.recurring"]
+forbidden_modules = ["runway.domain.categorize", "runway.domain.forecast"]
+
 [tool.mypy]
 # Static type checking: `make lint` and CI run `mypy` over the app. Not strict yet: unannotated functions are still
 # checked inside (check_untyped_defs), but nothing is required to carry annotations. Database rows are loosely typed

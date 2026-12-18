@@ -261,6 +261,15 @@ class SecondReviewPaths(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file())
                 self.assertIn(path, risky_paths())
 
+    def test_the_forecast_and_the_module_that_dates_its_recurring_items_are_listed(self):
+        # invariant 4: the forecast, and the schedule maths that decides which days a recurring item's money lands on
+        # (occurrences), wherever that lives, so moving it out of forecast.py doesn't take it out of the review
+        definers = sorted(path for path, src in _runway_modules()
+                          if any(isinstance(node, ast.FunctionDef) and node.name in ("occurrences", "scheduled")
+                                 for node in ast.parse(src).body))
+        self.assertIn("runway/domain/schedules.py", definers)   # the search still finds today's home
+        self.assertEqual([path for path in ["runway/domain/forecast.py", *definers] if path not in risky_paths()], [])
+
     def test_no_module_reads_settings_rows_around_get_setting_unreviewed(self):
         direct = sorted(path for path, src in _runway_modules() if reads_settings_rows(src))
         self.assertEqual([path for path in direct if path not in risky_paths() and path not in ROWS_NOT_SECRET], [])

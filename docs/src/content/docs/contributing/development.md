@@ -190,7 +190,7 @@ Every query, in the app and the tests, is a SQLAlchemy statement over the models
 |---|---|
 | `run.py` | Starts the server; the `backup`, `restore`, `demo` and `verify` commands |
 | `runway/server/` | The web server: `handler.py` (who may reach what, security headers, limits), `routes.py` (the route table, for the web app and `/mcp` alike), `api/` (one module per area), `oauth_http.py` and `mcp_*.py` (assistants), `static.py`, `sync.py` (the background sync) |
-| `runway/domain/` | What Runway works out from your data: `forecast.py`, `statements.py`, `recurring.py`, `bankdays.py`; `categorize.py`, `rules.py`, `payees.py`, `splits.py`; `budgets.py`, `reports.py`; `networth.py`, `loans.py`, `equity.py`, `portfolio.py`, `planner.py`; `churning.py` and `churn_*.py`; `notify.py`, `deleted_accounts.py`, `demo.py`; `retail/` (store orders: one parser per store, matching and splitting) |
+| `runway/domain/` | What Runway works out from your data: `forecast.py`, `statements.py`, `recurring.py`, `schedules.py`, `bankdays.py`; `categorize.py`, `rules.py`, `payees.py`, `splits.py`; `budgets.py`, `reports.py`; `networth.py`, `loans.py`, `equity.py`, `portfolio.py`, `planner.py`; `churning.py` and `churn_*.py`; `notify.py`, `deleted_accounts.py`, `demo.py`; `retail/` (store orders: one parser per store, matching and splitting) |
 | `runway/providers/` | Each outside service: `simplefin.py`, `plaid*.py`, `carta*.py`, `prices.py`, `finnhub.py`, `realie.py`, `webpush.py`; `banktx.py` and `banks.py` are what the bank providers share |
 | `runway/storage/` | The database: `db.py`, `schema.py`, `models.py`, `settings_keys.py`, `secretbox.py` (secrets encrypted at rest), `backup.py`, and `migrations/` |
 | `runway/tls.py`, `validate.py`, `dates.py`, `money.py`, `monitoring.py`, `oidc.py` | Shared by everything: the one module that opens outbound connections; checking input; month arithmetic; amounts to the cent; the log, scrubbed; sign-in |
@@ -200,7 +200,7 @@ Every query, in the app and the tests, is a SQLAlchemy statement over the models
 | `tests/` | The Python tests, including a mock OIDC provider |
 | `tools/` | Scripts for the repository: the feature map, the API contract, Runway's own fleet checks (`app_checks.py`) and the `fleet` shim, the screenshot sync |
 
-**Import boundaries** (`make lint`, through [import-linter](https://import-linter.readthedocs.io), contracts in `pyproject.toml`): only the server imports `runway/server/`; only `runway/tls.py` opens outbound connections; a provider doesn't import another provider; `runway/storage/` imports nothing above it, and only it imports the database drivers and Alembic. When a contract breaks, move the code rather than adding an exception.
+**Import boundaries** (`make lint`, through [import-linter](https://import-linter.readthedocs.io), contracts in `pyproject.toml`): only the server imports `runway/server/`; only `runway/tls.py` opens outbound connections; a provider doesn't import another provider, nor the categorizer (it takes the payee cleanup from `payees.py`); `payees.py`, `rules.py`, `schedules.py` and `recurring.py` import neither the categorizer nor the forecast; `runway/storage/` imports nothing above it, and only it imports the database drivers and Alembic. When a contract breaks, move the code rather than adding an exception.
 
 ## API handlers
 

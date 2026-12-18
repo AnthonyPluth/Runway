@@ -31,7 +31,7 @@ class PayeeTests(unittest.TestCase):
             "": "",
         }
         for raw, want in cases.items():
-            self.assertEqual(categorize.bank_payee(raw), want, raw)
+            self.assertEqual(payees.bank_payee(raw), want, raw)
 
     def test_the_banks_transfer_words_come_off_the_merchant(self):
         cases = {
@@ -44,7 +44,7 @@ class PayeeTests(unittest.TestCase):
             "ACME CORP PAYROLL PPD ID: 1234567": "Acme Corp Payroll",
         }
         for raw, want in cases.items():
-            self.assertEqual(categorize.clean_payee(raw), want, raw)
+            self.assertEqual(payees.clean_payee(raw), want, raw)
         for long in ("Target Cach Tran Cash", "Target C Cash", "Direct Deposit Target Debitach Tran Cash", "Target Debit Cach Tran"):
             self.assertEqual(payees.shorten(long), "Target", long)
         self.assertEqual(payees.shorten("Lakeside Bank Baweb Pay Cash"), "Lakeside Bank")
@@ -53,7 +53,7 @@ class PayeeTests(unittest.TestCase):
         for name in ("Apple Cash", "Apple Pay", "Charlotte's Web", "Vitamin C", "Target C", "Discover Credit", "Ach Payment",
                      "Direct Deposit Acme Payroll", "Cash App", "Chase Bill Pay", "Bach Pay", "Coach", "Ppd", "Target"):
             self.assertEqual(payees.shorten(name), name, name)
-            self.assertEqual(categorize.bank_payee(name.upper()), name, name)
+            self.assertEqual(payees.bank_payee(name.upper()), name, name)
 
     def test_a_payee_from_the_banks_text_or_from_you(self):
         self.assertTrue(payees.from_bank("Target Cach Tran Cash", "DIRECT DEBIT TARGET DEBIT CACH TRAN (Cash)"))
@@ -78,18 +78,18 @@ class BrandNameTests(unittest.TestCase):
             "UBER *EATS PENDING": "Uber Eats", "UBER *TRIP": "Uber", "UBER *ONE": "Uber One",
         }
         for raw, want in cases.items():
-            self.assertEqual(categorize.clean_payee(raw), want, raw)
+            self.assertEqual(payees.clean_payee(raw), want, raw)
 
     def test_not_every_mention_of_a_brand_is_the_brand(self):
         for raw in ("PAYMENT TO AMAZON", "AMAZONIA CAFE", "AMAZON CORP SYF PAYMNT", "AMAZON.COM SVCS PAYROLL PPD ID: 123",
                     "COSTCO GAS #123", "TARGET CARD SRVC", "APPLE CASH", "APPLE PAY", "APPLE MUSIC", "UBER *PASS",
                     "PEACOCK CAFE", "HILTON HEAD PIZZA", "SOUTHWEST GAS", "DD *DOORDASH MCDONALDS", "VENMO *JOHN",
                     "CLAUDE'S BARBER", "TARGETED MARKETING", "GOOGLE *YOUTUBE", "COMCAST WEB PAY", "KINDLE SVCS*2K3AB1"):
-            self.assertEqual(categorize.clean_payee(raw), categorize.bank_payee(raw), raw)
+            self.assertEqual(payees.clean_payee(raw), payees.bank_payee(raw), raw)
 
     def test_brands_you_chose_keep_the_banks_name(self):
-        self.assertEqual(categorize.clean_payee("AMZN Mktp US*2K3AB1", keep_bank={"Amazon"}), "Amzn Mktp Us")
-        self.assertEqual(categorize.clean_payee("WM SUPERCENTER #123", keep_bank={"Amazon"}), "Walmart")
+        self.assertEqual(payees.clean_payee("AMZN Mktp US*2K3AB1", keep_bank={"Amazon"}), "Amzn Mktp Us")
+        self.assertEqual(payees.clean_payee("WM SUPERCENTER #123", keep_bank={"Amazon"}), "Walmart")
 
     def test_what_the_details_offer(self):
         choice = categorize.brand_choice
@@ -162,7 +162,7 @@ class BrandNameApiTests(LedgerCase):
         r = self.call("chk|0", use="bank")
         self.assertEqual((r["updated"], r["payee"], r["brand"]), (1, "Amzn Mktp Us", "Amazon"))
         self.assertEqual(self.payees(), {**before, "chk|0": "Amzn Mktp Us"})
-        self.assertEqual(categorize.kept_bank_names(self.conn), set())
+        self.assertEqual(payees.kept_bank_names(self.conn), set())
         server.api_tx_bulk(self.conn, {}, {"restore": r["was"], "keep_bank": r["keep_bank"]})
         self.assertEqual(self.payees(), before)
         self.call("chk|0", use="bank")
@@ -174,7 +174,7 @@ class BrandNameApiTests(LedgerCase):
         self.assertEqual(r["updated"], 4)
         self.assertEqual(self.payees(), {"chk|0": "Amzn Mktp Us", "chk|1": "Amazon.com", "chk|2": "Amzn Digital",
                                          "chk|3": "Walmart", "chk|4": "Amzn Mktp Us", "chk|5": "Gift For Sam"})
-        self.assertEqual(categorize.kept_bank_names(self.conn), {"Amazon"})
+        self.assertEqual(payees.kept_bank_names(self.conn), {"Amazon"})
         simplefin.store_payload(self.conn, {"errors": [], "accounts": [{
             "org": {"name": "Chase"}, "id": "chk", "name": "Checking", "currency": "USD", "balance": "100",
             "balance-date": ts(TODAY), "transactions": [
@@ -198,12 +198,12 @@ class BrandNameApiTests(LedgerCase):
         self.conn.execute(delete(Transaction).where(Transaction.id.in_(["chk|n1", "chk|n2"])))
         server.api_tx_bulk(self.conn, {}, {"restore": r["was"], "keep_bank": r["keep_bank"]})
         self.assertEqual(self.payees(), before)
-        self.assertEqual(categorize.kept_bank_names(self.conn), set())
+        self.assertEqual(payees.kept_bank_names(self.conn), set())
         self.call("chk|0", use="bank", all=True)
         r = self.call("chk|4", use="brand", all=True)
         self.assertEqual((r["updated"], r["keep_bank"]), (4, {"brand": "Amazon", "keep": True}))
         self.assertEqual(self.payees(), before)
-        self.assertEqual(categorize.kept_bank_names(self.conn), set())
+        self.assertEqual(payees.kept_bank_names(self.conn), set())
 
     def test_what_cant_be_renamed(self):
         for tx_id, body in (("chk|5", {"use": "bank"}),
@@ -212,9 +212,9 @@ class BrandNameApiTests(LedgerCase):
                 self.call(tx_id, **body)
         self.assertEqual(self.payees()["chk|5"], "Gift For Sam")
         db.set_setting(self.conn, "brand_names_off", "{oops")
-        self.assertEqual(categorize.kept_bank_names(self.conn), set())
+        self.assertEqual(payees.kept_bank_names(self.conn), set())
         self.call("chk|0", use="bank", all=True)
-        self.assertEqual(categorize.kept_bank_names(self.conn), {"Amazon"})
+        self.assertEqual(payees.kept_bank_names(self.conn), {"Amazon"})
 
 
 class ChatTests(unittest.TestCase):

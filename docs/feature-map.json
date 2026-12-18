@@ -158,6 +158,7 @@
         "tests/test_mcp.py",
         "tests/test_monitoring.py",
         "tests/test_receipts.py",
+        "tests/test_recurring.py",
         "tests/test_security.py",
         "tests/test_server.py",
         "tests/test_verify_fakes.py"
@@ -182,7 +183,8 @@
         "tests/test_forecast_cycles.py",
         "tests/test_forecast_schedule.py",
         "tests/test_http_pinned.py",
-        "tests/test_http_server.py"
+        "tests/test_http_server.py",
+        "tests/test_recurring.py"
       ],
       "docs": [
         "using/overview"
@@ -1194,7 +1196,8 @@
       "tests": [
         "tests/test_api_validation.py",
         "tests/test_categories_recurring_pinned.py",
-        "tests/test_mcp.py"
+        "tests/test_mcp.py",
+        "tests/test_recurring.py"
       ],
       "docs": [
         "using/recurring"

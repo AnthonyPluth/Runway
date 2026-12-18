@@ -1,4 +1,5 @@
-"""Categorization: payee cleanup, built-in heuristics, user rules, optional AI (on your own Ollama server), and a review queue."""
+"""Categorization: built-in heuristics, user rules, optional AI (on your own Ollama server), and a review queue. The payee
+cleanup a sync does is in payees."""
 from __future__ import annotations
 
 import json
@@ -6,7 +7,6 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Collection
 
 from sqlalchemy import Integer, case, delete, func, insert, or_, select, type_coerce, update
 
@@ -22,50 +22,6 @@ REVIEW_THRESHOLD = 0.85
 OLLAMA_MODEL = "llama3.1"   # what an empty model field means (the model has to be pulled on the server)
 OLLAMA_TIMEOUT = 3600       # seconds to wait on your own server: a big local model on modest hardware can take many minutes
 
-# Processor prefixes that hide the real merchant name.
-_PREFIX = re.compile(
-    r"^(?:tst\s*\*|sq\s*\*|dd\s*\*|py\s*\*|sp\s*\*|pp\s*\*|paypal\s*\*|toast\s*\*|clover\s*\*|"
-    r"pos\s+(?:purchase\s+)?|debit card purchase\s+|direct debit\s+|ach debit\s+|ach credit\s+|"
-    r"checkcard\s+\d*\s*|purchase authorized on\s+\d+/\d+\s+)",
-    re.I,
-)
-_KEEP_SECOND = {"eats", "prime", "music", "one", "pass", "plus"}  # "UBER *EATS" differs from "UBER *TRIP"
-_BRAND_STAR = re.compile(r"^([A-Za-z][A-Za-z0-9&'.]{1,20})\s*\*\s*\S")   # "LYFT   *SCHD AIR" -> "LYFT"
-_TRAILING_NOISE = re.compile(
-    r"(\s+-\s+\d.*$|\s+#+\s*\d+.*$|\s*##\d+.*$|\s+\d{3,}.*$|\s+\(cash\)$|\s+x{3,}\d*.*$|\s+-\s*$)", re.I
-)
-
-
-def bank_payee(raw: str | None) -> str:
-    """The payee the bank's text gives on its own: tidied, without its transfer words ("Target Debit Cach Tran" ->
-    "Target"), but not yet the brand's name ("Amzn Mktp Us")."""
-    return payees.shorten(tidy_payee(raw))
-
-
-def clean_payee(raw: str | None, keep_bank: Collection[str] = ()) -> str:
-    """The payee a sync gives a transaction from the bank's text: `bank_payee`, or the brand's own name for a big
-    merchant ("AMZN Mktp US*2K3" -> "Amazon": brands.merchant_name), except for the brands in `keep_bank` (the ones
-    you chose to keep the bank's name for: kept_bank_names)."""
-    name = bank_payee(raw)
-    brand = brands.merchant_name(name)
-    return brand if brand and brand not in keep_bank else name
-
-
-def kept_bank_names(conn) -> set[str]:
-    """The brands whose transactions keep the bank's name instead of the brand's (Use the bank's name, for all)."""
-    try:
-        names = json.loads(db.get_setting(conn, sk.BRAND_NAMES_OFF) or "[]")
-    except ValueError:
-        return set()
-    return {n for n in names if isinstance(n, str)} if isinstance(names, list) else set()
-
-
-def keep_bank_name(conn, brand: str, keep: bool) -> None:
-    """Keep the bank's name for this brand's transactions from now on (or go back to the brand's)."""
-    names = kept_bank_names(conn)
-    names = names | {brand} if keep else names - {brand}
-    db.set_setting(conn, sk.BRAND_NAMES_OFF, json.dumps(sorted(names)))
-
 
 def text_key(s: str | None) -> str:
     """Text as names are compared: lower-cased, its whitespace collapsed."""
@@ -78,7 +34,7 @@ def brand_choice(tx: dict) -> dict | None:
     brand's could be ("using": "bank"); None otherwise (a name Plaid gave it, one you gave it, or no brand)."""
     if tx.get("merchant_id") or not tx.get("description"):
         return None
-    bank = bank_payee(tx["description"])
+    bank = payees.bank_payee(tx["description"])
     brand = brands.merchant_name(bank)
     if not brand or text_key(brand) == text_key(bank):
         return None
@@ -112,30 +68,6 @@ def brand_renames(conn, tx_id: str, use: str, everywhere: bool) -> tuple[str, di
             if c and c["brand"] == brand and c["using"] != use:
                 out[r["id"]] = c["bank_name"] if use == "bank" else brand
     return brand, out
-
-
-def tidy_payee(raw: str | None) -> str:
-    """The bank's text without processor prefixes, order codes and trailing numbers, in title case: the payee before
-    `payees.shorten` cuts the bank's transfer words."""
-    if not raw:
-        return ""
-    s = re.sub(r"\s+", " ", raw).strip()
-    for _ in range(2):
-        s = _PREFIX.sub("", s).strip()
-    m = _BRAND_STAR.match(s)
-    if m:
-        nxt = s[m.end() - 1 :].split(" ")[0].lower()
-        s = f"{m.group(1)} {nxt}" if nxt in _KEEP_SECOND else m.group(1)
-    s = re.sub(r"\s*\*\s*[A-Za-z0-9]{5,}$", "", s)  # trailing order codes: "AMZN Mktp US*2K3AB1"
-    s = s.replace("*", " ")
-    prev = None
-    while prev != s:
-        prev = s
-        s = _TRAILING_NOISE.sub("", s).strip(" -")
-    s = re.sub(r"\s+", " ", s).strip()
-    if not s:
-        s = re.sub(r"\s+", " ", raw).strip()
-    return " ".join(w[:1].upper() + w[1:].lower() if w.isupper() or w.islower() else w for w in s.split(" "))
 
 
 # ---------------------------------------------------------------------------------------------------------

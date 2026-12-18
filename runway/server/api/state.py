@@ -58,7 +58,7 @@ def api_state(conn, _q, _b):
         "last_backup": with_offset(s[sk.LAST_BACKUP]),   # the last backup downloaded from Settings
         "review_count": conn.execute(select(func.count()).select_from(Transaction)
                                      .where(Transaction.needs_review == 1, db.not_investment())).fetchone()[0],
-        "recurring_missed": len({m["recurring_id"] for m in recurring.missed(conn)}),   # the items Recurring's Needs attention lists
+        "recurring_missed": recurring.missed_count(conn),   # the items Recurring's Needs attention lists
         "plaid_undecided": plaid.undecided_count(conn),   # accounts from Plaid waiting for you to say what they are
         "horizon_days": int(s[sk.HORIZON_DAYS] or 90),
         "forecast_cushion": int(s[sk.FORECAST_CUSHION] or 500),   # whole dollars: the forecast reads Tight under it

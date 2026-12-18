@@ -21,7 +21,7 @@ from ..storage import db
 from ..domain import deleted_accounts, splits
 from .. import tls, validate
 from ..storage import settings_keys as sk
-from ..domain.categorize import bank_payee, clean_payee, kept_bank_names
+from ..domain.payees import bank_payee, clean_payee, kept_bank_names
 from ..storage.models import Account, Transaction
 
 CHUNK_DAYS = 85          # bridge limit is 90 days per request
@@ -338,7 +338,7 @@ def _store_transaction(conn, acct_id: str, tx: dict, carried: dict[tuple, list],
                        today: date, keep_bank: set[str] | frozenset[str] = frozenset()) -> str | None:
     """Save one transaction. Returns its id if it's new and needs categorizing; None if it was already here, is a
     copy of one Plaid brought in, or took over a pending item's category. A big merchant gets the brand's name, unless
-    it's one of `keep_bank` (categorize.clean_payee)."""
+    it's one of `keep_bank` (payees.clean_payee)."""
     pending = 1 if tx.get("pending") else 0
     posted = _ts_to_date(tx.get("posted")) or _ts_to_date(tx.get("transacted_at")) or today.isoformat()
     amount = validate.parse_external(tx.get("amount")) or 0.0

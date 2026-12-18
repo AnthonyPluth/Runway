@@ -8,7 +8,7 @@ from sqlalchemy import and_, delete, func, insert, not_, or_, select, update
 
 from ... import dates, validate
 from ...storage import db
-from ...domain import forecast, merchants, recurring
+from ...domain import forecast, merchants, recurring, schedules
 from ...storage.models import Account, Category, Override, Recurring, Transaction
 from ...money import CENT
 from ..common import ApiError, row_id, text
@@ -71,7 +71,7 @@ def _due(it: dict, hist: list[dict], today: date, skipped: set[str], first_tx: s
     since = max(today - timedelta(days=window + 1), dates.parse_day(first_tx) + timedelta(days=window) if first_tx else today)
     paid = recurring.paid_by_occurrence(it, hist)
     due, skips = [], []
-    for d in forecast.occurrences(it, min(since, today - timedelta(days=1)), today + timedelta(days=400)):
+    for d in schedules.occurrences(it, min(since, today - timedelta(days=1)), today + timedelta(days=400)):
         if f"rec:{it['id']}:{d.isoformat()}" in skipped:
             skips.append(d)
         elif recurring.still_due(it, d, paid, today, it["expected_amount"]) is not None:
@@ -134,7 +134,7 @@ def _recurring_values(conn, body):
     dates = None
     if freq in ("dates", "semimonthly"):
         try:
-            spec = forecast.parse_dates(text(body.get("dates"), "dates"), freq)
+            spec = schedules.parse_dates(text(body.get("dates"), "dates"), freq)
         except ValueError:
             raise ApiError("List the dates like 04-15, 10-15 (or Apr 15, Oct 15)" if freq == "dates"
                            else "List the days of the month like 1, 15") from None
@@ -173,7 +173,7 @@ def api_recurring_preview(_conn, _q, body):
     listed = None
     if freq in ("dates", "semimonthly"):
         try:
-            spec = forecast.parse_dates(text(body.get("dates"), "dates"), freq)
+            spec = schedules.parse_dates(text(body.get("dates"), "dates"), freq)
         except ValueError:
             raise ApiError("List the dates like 04-15, 10-15 (or Apr 15, Oct 15)" if freq == "dates"
                            else "List the days of the month like 1, 15") from None
@@ -185,7 +185,7 @@ def api_recurring_preview(_conn, _q, body):
     start = (min(date.today(), day) if freq == "once" else date.today()) - timedelta(days=1)
     if day > date.today():
         start = day - timedelta(days=7)
-    found = forecast.occurrences(item, start, start + timedelta(days=1200))
+    found = schedules.occurrences(item, start, start + timedelta(days=1200))
     return {"dates": [d.isoformat() for d in found[:1 if freq == "once" else PREVIEW_COUNT]]}
 
 

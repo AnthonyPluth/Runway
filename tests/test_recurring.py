@@ -1,15 +1,16 @@
 """Recurring: matching recurring payments and their amounts."""
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import event, insert, select, update
 
 from runway.storage import db
-from runway.domain import forecast, recurring
-from runway.storage.models import Category, Merchant, Override, Recurring, Transaction
+from runway.domain import forecast, recurring, schedules
+from runway.storage.models import Category, Merchant, Override, Recurring, RecurringDismissed, Transaction
+from runway.server import routes
 from runway.server.common import ApiError
-from tests.shared import TODAY, LedgerCase, add_tx
+from tests.shared import TODAY, LedgerCase, add_tx, freeze_today
 
 
 class RecurringTests(LedgerCase):
@@ -366,7 +367,7 @@ class ChangedAmountTests(LedgerCase):
         self.tx("chk", "2026-09-30", 2150.4, self.PAY)
         recurring.auto_match(self.conn)
         item = self.item()
-        self.assertEqual(forecast.occurrences(item, date(2026, 9, 1), date(2026, 10, 31)),
+        self.assertEqual(schedules.occurrences(item, date(2026, 9, 1), date(2026, 10, 31)),
                          [date(2026, 9, 15), date(2026, 9, 30), date(2026, 10, 15), date(2026, 10, 30)])
         def september():
             return [m["date"] for m in recurring.missed(self.conn, date(2026, 10, 10)) if m["date"] >= "2026-09"]
@@ -595,8 +596,8 @@ class OneTimeTests(LedgerCase):
 
     def test_it_is_forecast_once_on_its_date(self):
         self.assertEqual(self.events(TODAY), [("2026-10-20", 1240, None)])
-        self.assertEqual(forecast.occurrences(self.item(), TODAY, date(2028, 1, 1)), [date(2026, 10, 20)])
-        self.assertEqual(forecast.occurrences({**self.item(), "anchor_date": "2026-10-24"}, TODAY, date(2028, 1, 1)),
+        self.assertEqual(schedules.occurrences(self.item(), TODAY, date(2028, 1, 1)), [date(2026, 10, 20)])
+        self.assertEqual(schedules.occurrences({**self.item(), "anchor_date": "2026-10-24"}, TODAY, date(2028, 1, 1)),
                          [date(2026, 10, 23)])
 
     def test_only_a_payment_near_its_date_matches_it(self):
@@ -823,7 +824,7 @@ class MissedGroupTests(LedgerCase):
         # Not forecast (Upcoming lists the forecast's events), not due, not missed.
         self.assertEqual(self.events(), [])
         ended = dict(self.conn.execute(select(Recurring)).fetchone())   # what came before the end date is still its schedule
-        self.assertEqual(forecast.occurrences(ended, date(2026, 8, 20), date(2026, 12, 31)), [date(2026, 8, 24)])
+        self.assertEqual(schedules.occurrences(ended, date(2026, 8, 20), date(2026, 12, 31)), [date(2026, 8, 24)])
         item = self.listed()
         self.assertEqual((item["next_date"], item["late_date"], item["missed"], item["missed_run"]), (None, None, [], []))
         self.assertEqual(self.missed(), [])
@@ -858,11 +859,148 @@ class MissedGroupTests(LedgerCase):
     def test_the_end_date_stops_an_occurrence_moved_off_a_weekend_too(self):
         # Money out due on a Saturday moves to Monday; its end date counts the Saturday, so it has to fall before that.
         item = {"frequency": "weekly", "anchor_date": "2026-08-01", "amount": -10, "end_date": None, "dates": None}
-        self.assertEqual(forecast.occurrences(item, date(2026, 8, 9), date(2026, 8, 10)), [date(2026, 8, 10)])
+        self.assertEqual(schedules.occurrences(item, date(2026, 8, 9), date(2026, 8, 10)), [date(2026, 8, 10)])
         self.assertEqual(recurring.end_before(item, date(2026, 8, 10)), "2026-08-07")
-        self.assertEqual(forecast.occurrences({**item, "end_date": "2026-08-07"}, date(2026, 8, 2), date(2026, 8, 20)), [date(2026, 8, 3)])
+        self.assertEqual(schedules.occurrences({**item, "end_date": "2026-08-07"}, date(2026, 8, 2), date(2026, 8, 20)), [date(2026, 8, 3)])
         # It never came at all: no end date before it starts.
         self.assertIsNone(recurring.end_before(item, date(2026, 8, 3)))
+
+
+class MissedCountTests(LedgerCase):
+    """The app's state, asked every minute, counts the items with a missed occurrence without working them all out each
+    time: the count is kept until something it's worked out from changes, and is never stale after a change. A $25
+    weekly gym fee that has missed three Mondays (as MissedGroupTests) and $40 monthly dues that missed Sep 4: two."""
+
+    def setUp(self):
+        super().setUp()
+        freeze_today(self)
+        from runway.server.api import recurring as api
+        self.api = api
+        self.acct("chk", "checking", 2000.0)
+        for d in ("2026-08-03", "2026-08-10", "2026-08-17", "2026-08-24"):
+            self.tx("chk", d, -25.0, "GYM CLUB DUES")
+        self.tx("chk", "2026-08-04", -40.0, "CITY CLUB DUES")
+        self.gym = api.api_recurring_add(self.conn, None, {"name": "Gym", "account_id": "chk", "amount": -25, "frequency": "weekly",
+                                                           "anchor_date": "2026-08-03", "match": "gym club"})["id"]
+        self.dues = api.api_recurring_add(self.conn, None, {"name": "Dues", "account_id": "chk", "amount": -40, "frequency": "monthly",
+                                                            "anchor_date": "2026-08-04", "match": "city club"})["id"]
+        self.conn.commit()
+
+    def request(self, method, path, body=None):
+        with mock.patch("builtins.print"):
+            return routes.dispatch(routes.match(method, path), {}, body or {})
+
+    def polled(self) -> int:
+        """/api/state's count, and that it's what working them all out again gives."""
+        n = self.request("GET", "/api/state")["recurring_missed"]
+        with db.session() as conn:
+            self.assertEqual(n, len({m["recurring_id"] for m in recurring.missed_and_runs(conn, date.today())[0]}))
+        return n
+
+    def scans(self, fn) -> int:
+        with mock.patch.object(recurring, "missed_and_runs", wraps=recurring.missed_and_runs) as scan:
+            fn()
+        return scan.call_count
+
+    def test_a_second_poll_doesnt_work_them_out_again(self):
+        self.assertEqual(self.scans(lambda: self.request("GET", "/api/state")), 1)
+        self.assertEqual(self.scans(lambda: self.request("GET", "/api/state")), 0)
+        self.assertEqual(self.polled(), 2)
+
+    def test_overview_and_recurring_work_them_out_once_and_keep_the_count_for_the_next_poll(self):
+        for path in ("/api/overview", "/api/recurring"):
+            with self.subTest(path=path):
+                self.request("POST", "/api/recurring/dismiss", {"key": f"rec:{self.dues}:2026-08-01"})   # (a change: kept counts go)
+                self.assertEqual(self.scans(lambda p=path: self.request("GET", p)), 1)
+                self.assertEqual(self.scans(lambda: self.request("GET", "/api/state")), 0)
+                self.assertEqual(self.polled(), 2)
+
+    def test_the_count_follows_each_kind_of_change(self):
+        dues_tx = add_tx(self.conn, "chk", "2026-09-05", -40.0, description="ONLINE PAYMENT")
+        self.conn.commit()
+        self.assertEqual(self.polled(), 2)
+        with self.subTest("a transaction linked to an item"):
+            self.request("POST", f"/api/transactions/{dues_tx}/recurring", {"recurring_id": self.dues})
+            self.assertEqual(self.polled(), 1)
+        with self.subTest("and unlinked"):
+            self.request("POST", f"/api/transactions/{dues_tx}/recurring", {"recurring_id": None})
+            self.assertEqual(self.polled(), 2)
+        with self.subTest("a missed one dismissed"):
+            self.request("POST", "/api/recurring/dismiss", {"key": f"rec:{self.dues}:2026-09-04"})
+            self.assertEqual(self.polled(), 1)
+        with self.subTest("the missed ones skipped"):
+            self.request("POST", f"/api/recurring/{self.gym}/skip-missed", {})
+            self.assertEqual(self.polled(), 0)
+        with self.subTest("a skip undone"):
+            self.request("DELETE", "/api/overrides", {"key": f"rec:{self.gym}:2026-09-14"})
+            self.assertEqual(self.polled(), 1)
+        with self.subTest("an item deleted"):
+            self.request("DELETE", f"/api/recurring/{self.gym}")
+            self.assertEqual(self.polled(), 0)
+        with self.subTest("an item added"):
+            self.request("POST", "/api/recurring", {"name": "Gym", "account_id": "chk", "amount": -25, "frequency": "weekly",
+                                                    "anchor_date": "2026-08-03", "match": "gym club"})
+            self.assertEqual(self.polled(), 1)
+
+    def test_a_sync_that_brings_the_payment_changes_the_count(self):
+        self.assertEqual(self.polled(), 2)
+        with db.session() as conn:   # (as a sync saves what it brought, and matches it)
+            add_tx(conn, "chk", "2026-09-04", -40.0, description="CITY CLUB DUES")
+            recurring.auto_match(conn)
+        self.assertEqual(self.polled(), 1)
+
+    def test_a_change_counts_once_it_commits_and_not_after_its_rolled_back(self):
+        self.assertEqual(self.polled(), 2)
+        other = db.connect(self.path)
+        self.addCleanup(other.close)
+        recurring.dismiss(other, f"rec:{self.dues}:2026-09-04")
+        self.assertEqual(recurring.missed_count(other), 1)   # (it sees its own change)
+        self.assertEqual(self.polled(), 2)                   # (nobody else does, yet)
+        other.rollback()
+        self.assertEqual(self.polled(), 2)
+        recurring.dismiss(other, f"rec:{self.dues}:2026-09-04")
+        self.assertEqual(self.polled(), 2)
+        other.commit()
+        self.assertEqual(self.polled(), 1)
+
+    def poll_from_inside(self, eng):
+        """Poll once, from the next commit on `eng` (after its own listener counted the change, before the COMMIT runs),
+        as a poll on another connection can: it reads what was there before the commit."""
+        seen = []
+        event.listen(eng, "commit", lambda _sa: seen.append(self.polled_quietly()), once=True)
+        return seen
+
+    def polled_quietly(self) -> int:
+        with db.session() as conn:
+            return recurring.missed_count(conn)
+
+    def test_a_poll_while_a_change_commits_doesnt_keep_the_old_count(self):
+        self.assertEqual(self.polled(), 2)
+        other = db.connect(self.path)
+        self.addCleanup(other.close)
+        recurring.dismiss(other, f"rec:{self.dues}:2026-09-04")
+        seen = self.poll_from_inside(other.sa.engine)
+        other.commit()
+        self.assertEqual(seen, [2])           # (it read the rows from before the commit)
+        self.assertEqual(self.polled(), 1)    # (Connection.commit counted the change again once it had committed)
+
+    def test_a_poll_before_a_raw_connection_commits_doesnt_keep_the_old_count(self):
+        # A commit through SQLAlchemy's own connection (as migrate and backup do) counts its tables in the commit listener.
+        self.assertEqual(self.polled(), 2)
+        with db.engine(self.path).connect() as raw:
+            with raw.begin():
+                raw.execute(insert(RecurringDismissed).values(key=f"rec:{self.dues}:2026-09-04"))
+                self.assertEqual(self.polled_quietly(), 2)   # (not committed yet: kept under the statement's count)
+        self.assertEqual(self.polled(), 1)
+
+    def test_the_next_day_its_worked_out_again(self):
+        self.request("POST", f"/api/recurring/{self.gym}/skip-missed", {})
+        self.assertEqual(self.polled(), 1)
+        with mock.patch.object(recurring, "date", wraps=date) as d:
+            d.today.return_value = TODAY + timedelta(days=1)   # Monday Sep 21's window has closed with nothing paid
+            self.assertEqual(self.scans(lambda: self.assertEqual(self.request("GET", "/api/state")["recurring_missed"], 2)), 1)
+            self.assertEqual(self.scans(lambda: self.request("GET", "/api/state")), 0)
+        self.assertEqual(self.polled(), 1)
 
 
 if __name__ == "__main__":

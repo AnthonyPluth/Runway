@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import and_, false, func, insert, or_, select, true, update
 
-from . import bankdays, brands
+from . import bankdays, brands, payees, schedules
 from .. import dates
 from ..storage import db
 from ..storage.models import Account, Override, Recurring, RecurringDismissed, Transaction
@@ -117,11 +117,10 @@ def auto_match(conn, recurring_ids: list[int] | None = None) -> int:
         # ("Amzn Mktp Us"), by the brand their bank text gives.
         named = {m for m in texts if m in brands.BRAND_NAMES}
         if named:
-            from .categorize import bank_payee   # here, not at the top: categorize imports this module's importers
             key = lambda s: " ".join((s or "").lower().split())
             ids = [r["id"] for r in conn.execute(select(t.id, t.payee, t.description).where(*common))
-                   if key(r["payee"]) == key(bank_payee(r["description"]))   # still the bank's name, not one you gave it
-                   and (brands.merchant_name(bank_payee(r["description"])) or "").lower() in named]
+                   if key(r["payee"]) == key(payees.bank_payee(r["description"]))   # still the bank's name, not one you gave it
+                   and (brands.merchant_name(payees.bank_payee(r["description"])) or "").lower() in named]
             if ids:
                 linked += conn.execute(update(t).where(t.id.in_(ids), t.recurring_id.is_(None))
                                        .values(recurring_id=item["id"], recurring_linked_by="auto")).rowcount
@@ -241,13 +240,11 @@ def by_occurrence(item: dict, payments: list[dict]) -> list[tuple[date | None, l
     """Payments (posted, amount) grouped by the occurrence each was for: the scheduled date nearest it within the
     matching window (the earlier on a tie, so two windows that overlap don't both count it). One outside every window
     is a group of its own, with no date. Newest group first."""
-    from . import forecast   # forecast imports this module
-
     if not payments:
         return []
     window = MATCH_WINDOW_DAYS.get(item["frequency"], 6)
     days = [date.fromisoformat(p["posted"]) for p in payments]
-    occs = forecast.occurrences(item, min(days) - timedelta(days=window + 1), max(days) + timedelta(days=window))
+    occs = schedules.occurrences(item, min(days) - timedelta(days=window + 1), max(days) + timedelta(days=window))
     groups: dict[date | int, list[dict]] = {}
     for i, (p, d) in enumerate(zip(payments, days, strict=True)):
         near = min(occs, key=lambda o: (abs((o - d).days), o), default=None)
@@ -368,9 +365,8 @@ def missed_and_runs(conn, today: date | None = None, lookback: int = LOOKBACK_DA
     """missed(), and for each item the missed occurrences in a row up to its latest one whose window has closed, oldest
     first: {item id: that run} (empty when the latest was paid, skipped or dismissed). An occurrence that was paid,
     skipped or dismissed ends a run; the lookback bounds it."""
-    from . import forecast   # forecast imports this module
-
     today = today or date.today()
+    at = db.stamp(conn, MISSED_TABLES, today) if lookback == LOOKBACK_DAYS else None
     dismissed = set(conn.execute(select(RecurringDismissed.key)).scalars()) | skipped_keys(conn)
     out = []
     t = Transaction
@@ -397,7 +393,7 @@ def missed_and_runs(conn, today: date | None = None, lookback: int = LOOKBACK_DA
         start = starts[item["id"]]
         hist = [p for p in posted.get(item["id"], []) if p >= (start - timedelta(days=40)).isoformat()]
         run: list[dict] = []
-        for occ in forecast.occurrences(item, start, today - timedelta(days=window + 1)):
+        for occ in schedules.occurrences(item, start, today - timedelta(days=window + 1)):
             key = f"rec:{item['id']}:{occ.isoformat()}"
             lo, hi = (occ - timedelta(days=window)).isoformat(), (occ + timedelta(days=window)).isoformat()
             if key in dismissed or any(lo <= p <= hi for p in hist):
@@ -410,7 +406,28 @@ def missed_and_runs(conn, today: date | None = None, lookback: int = LOOKBACK_DA
             run.append(m)
         runs[item["id"]] = run
     out.sort(key=lambda m: m["date"], reverse=True)
+    db.remember(conn, MISSED_COUNT, at, len({m["recurring_id"] for m in out}))
     return out, runs
+
+
+# What missed() is worked out from: the items, their accounts, the transactions linked to them, and the dates dismissed
+# or skipped. missed_count keeps its count until one of these tables is written (a sync, a transaction or item changed,
+# a date dismissed or skipped), or the day changes.
+MISSED_TABLES = (Recurring.__table__.name, Account.__table__.name, Transaction.__table__.name,
+                 RecurringDismissed.__table__.name, Override.__table__.name)
+MISSED_COUNT = "recurring.missed_count"
+
+
+def missed_count(conn, today: date | None = None) -> int:
+    """How many items have an occurrence missed (the ones Recurring's Needs attention lists). The app's state asks for
+    it every minute: it's worked out again only once something it's worked out from has changed (MISSED_TABLES) or the
+    day has, and Overview and Recurring, which work out missed() anyway, keep theirs for it."""
+    today = today or date.today()
+    n = db.remembered(conn, MISSED_COUNT, MISSED_TABLES, today)
+    if n is None:
+        out, _runs = missed_and_runs(conn, today)
+        n = len({m["recurring_id"] for m in out})
+    return n
 
 
 # "Mark as ended" is offered once an item has missed this many in a row.
@@ -420,12 +437,10 @@ ENDED_AFTER = 3
 def end_before(item: dict, day: date) -> str | None:
     """The end date that stops an item just before its occurrence on `day` (the day its money moves): the day before,
     or earlier when that occurrence was moved later off a weekend or holiday (an end date counts the scheduled date,
-    forecast.occurrences). None when that would end it before it starts (it never came at all)."""
-    from . import forecast   # forecast imports this module
-
+    schedules.occurrences). None when that would end it before it starts (it never came at all)."""
     end = day - timedelta(days=1)
     for _ in range(10):   # a weekend and a holiday move a date a few days at most
-        if day not in forecast.occurrences({**item, "end_date": end.isoformat()}, end - timedelta(days=1), day):
+        if day not in schedules.occurrences({**item, "end_date": end.isoformat()}, end - timedelta(days=1), day):
             break
         end -= timedelta(days=1)
     else:
