@@ -50,9 +50,10 @@
     <div class={head}>
       <Sheet.Title class={title}>Which card?</Sheet.Title>
     </div>
-    <!-- BestCard is today's, unchanged (its redesign is its own change); its controls get a finger's 44px here on a phone. -->
+    <!-- BestCard is today's, unchanged (its redesign is its own change); its controls get a finger's 44px here on a phone. It ranks
+         everyone's cards, so it names each card's owner once they belong to more than one person. -->
     <div class="px-4 pt-2 phone:[&_button]:min-h-11 phone:[&_input]:min-h-11">
-      <BestCard person={BOTH} version={app.version} showOwner={false} />
+      <BestCard person={BOTH} version={app.version} />
     </div>
   </Sheet.Content>
 </Sheet.Root>

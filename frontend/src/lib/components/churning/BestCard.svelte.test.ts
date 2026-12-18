@@ -157,6 +157,21 @@ describe("asking for the ranking", () => {
     expect(screen.queryByText(/Couldn’t rank/)).toBeNull();
   });
 
+  it("left to choose (the shell's drawer), names each card's owner once the cards ranked belong to more than one person", async () => {
+    vi.mocked(api).mockResolvedValue({ cards: [rank("Sapphire Preferred", { id: 1, owner: "Alex" }), rank("Sapphire Preferred", { id: 2, owner: "Sam" })] } as never);
+    const { unmount } = render(BestCard, { person: "", version: 0 });
+    const rows = (await screen.findByRole("list")).querySelectorAll("li");
+    expect(rows[0]).toHaveTextContent("· Alex");
+    expect(rows[1]).toHaveTextContent("· Sam");
+    unmount();
+
+    vi.mocked(api).mockResolvedValue({ cards: [rank("Sapphire Preferred", { id: 1 }), rank("Freedom", { id: 2 })] } as never);
+    render(BestCard, { person: "", version: 0 });
+    const one = (await screen.findByRole("list")).querySelectorAll("li");
+    expect(one[0]).toHaveTextContent("Sapphire Preferred");
+    expect(screen.queryByText(/· Alex/)).toBeNull();
+  });
+
   it("writes the money in a row one way, to the cent", async () => {
     vi.mocked(api).mockResolvedValue({ cards: [rank("Freedom", { value: 1.5, bonus: { remaining: 1250.5, deadline: "2026-12-01", amount: 200, currency: "cash" } })] } as never);
     render(BestCard, { person: "", version: 0, showOwner: false, today: "2026-09-30" });
