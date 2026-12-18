@@ -31,8 +31,8 @@
   // are the bank's until it posts. Below: whether it counts, where it came from, and its split, recurring item and receipt.
   // `onsave` saves a category as the row does (false when it couldn't be); `onchanged` loads the list again.
   // `onpatched`: the transaction as an edit left it, for the sheet to show if the list no longer has it.
-  let { t, recurring, family, onsave, onchanged, onclose, onpatched }: {
-    t: Tx; recurring: RecurringItem[]; family?: string[];
+  let { t, stale = false, recurring, family, onsave, onchanged, onclose, onpatched }: {
+    t: Tx; stale?: boolean; recurring: RecurringItem[]; family?: string[];
     onsave: (t: Tx, category: string) => Promise<boolean | void>; onchanged: () => void; onclose: () => void;
     onpatched?: (t: Partial<Tx>) => void;
   } = $props();
@@ -233,7 +233,7 @@
   </div>
 
   <div class="flex flex-wrap gap-2">
-    <Button bind:ref={splitButton} variant="outline" size="sm" aria-expanded={splitting} onclick={() => (splitting = !splitting)}>{split ? "Edit split" : "Split"}</Button>
+    <Button bind:ref={splitButton} variant="outline" size="sm" aria-expanded={splitting && !stale} disabled={stale} title={stale ? "Refresh this transaction first" : undefined} onclick={() => (splitting = !splitting)}>{split ? "Edit split" : "Split"}</Button>
     {#if !picking}
       <Button variant="outline" size="sm" class="min-w-0" onclick={() => (picking = true)} title={linked ? "Change the recurring item" : undefined}>
         <span class="truncate">{linked ? `Recurring: ${t.recurring_name}` : "Link to recurring"}</span></Button>
@@ -241,7 +241,7 @@
       <RecurringPicker {t} items={recurring} onclose={() => (picking = false)} {onchanged} />
     {/if}
   </div>
-  {#if splitting}
+  {#if splitting && !stale}
     <SplitEditor {t} returnFocus={splitButton} onclose={() => (splitting = false)} onsaved={() => { splitting = false; onchanged(); }} />
   {/if}
 

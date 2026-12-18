@@ -10,11 +10,12 @@
   // computer (`side`), headed "Transaction" with a close button, and closed with Escape too; elsewhere a page in the
   // list's place, whose way back is the header's arrow on a phone (this keeps a close button on a tablet, which has none).
   // `t` is null while it loads, when there's no such transaction (`missing`: deleted, or a link to one that's gone), or
-  // when it couldn't be loaded (`error`, with a Retry: `onretry`).
-  let { t, missing = false, error = "", side = false, phone = false, recurring, family, onsave, onchanged, onpatched, onclose, onretry }: {
-    t: Tx | null; missing?: boolean; error?: string; side?: boolean; phone?: boolean; recurring: RecurringItem[]; family?: string[];
+  // when it couldn't be loaded (`error`, with a Retry: `onretry`). `stale` is why the copy shown couldn't be read again
+  // after a change (with a retry: `onrefresh`): it may be out of date, so it says so and the split editor stays shut.
+  let { t, missing = false, error = "", stale = "", side = false, phone = false, recurring, family, onsave, onchanged, onpatched, onclose, onretry, onrefresh }: {
+    t: Tx | null; missing?: boolean; error?: string; stale?: string; side?: boolean; phone?: boolean; recurring: RecurringItem[]; family?: string[];
     onsave: (t: Tx, category: string) => Promise<boolean | void>; onchanged: () => void; onpatched?: (t: Partial<Tx>) => void;
-    onclose: () => void; onretry?: () => void;
+    onclose: () => void; onretry?: () => void; onrefresh?: () => void;
   } = $props();
   let el = $state<HTMLElement | null>(null);
   /** Put the keyboard on the details, so they're read first (not the first field: a phone's keyboard would cover them). */
@@ -41,7 +42,13 @@
     {/if}
   </div>
   {#if t}
-    {#key t.id}<TxDetail {t} {recurring} {family} {onsave} {onchanged} {onpatched} {onclose} />{/key}
+    {#if stale}
+      <div role="alert" class="mb-3 rounded-xl bg-muted px-3 py-2 text-sm">
+        <p>Couldn’t refresh this transaction, so what’s shown may be out of date: {stale}</p>
+        <Button class="mt-2" variant="outline" size="sm" onclick={onrefresh}>Try again</Button>
+      </div>
+    {/if}
+    {#key t.id}<TxDetail {t} stale={!!stale} {recurring} {family} {onsave} {onchanged} {onpatched} {onclose} />{/key}
   {:else if error}
     <div role="alert" class="py-6 text-center text-sm">
       <p>Couldn’t load this transaction: {error}</p>

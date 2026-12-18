@@ -309,10 +309,11 @@
   let detailTx = $state<Tx | null>(null);
   let detailMissing = $state(false);
   let detailError = $state("");
+  let refreshError = $state("");
   const shown = $derived(openId ? (txs.list?.items.find((x) => x.id === openId) ?? (detailTx?.id === openId ? detailTx : null)) : null);
   let panel = $state<TxPanel>();
   async function loadDetail(id: string) {
-    detailMissing = false; detailError = "";
+    detailMissing = false; detailError = ""; refreshError = "";
     try {
       const r = await apiCall<"GET /api/transactions">(`/api/transactions?${new URLSearchParams({ limit: "1", offset: "0", id })}`);
       if (detailId() !== id) return;
@@ -320,16 +321,19 @@
     } catch (err) { if (detailId() === id) detailError = errMsg(err); }
   }
   // Its details after a change made there (a recurring link, a split): the open transaction's own copy is read again, so a
-  // transaction the list doesn't hold (a link's, older than the list's first rows) doesn't keep what it had.
+  // transaction the list doesn't hold (a link's, older than the list's first rows) doesn't keep what it had. When that
+  // read fails the panel says its copy may be out of date (`refreshError`, with a retry) and holds back the split editor.
   async function refreshDetail() {
     const id = detailId();
     if (!id) return;
     try {
       const r = await apiCall<"GET /api/transactions">(`/api/transactions?${new URLSearchParams({ limit: "1", offset: "0", id })}`);
-      if (detailId() === id && r.items[0]) detailTx = r.items[0];
-    } catch { /* the list's copy, or the one already shown, stays */ }
+      if (detailId() !== id) return;
+      if (r.items[0]) detailTx = r.items[0];
+      refreshError = "";
+    } catch (err) { if (detailId() === id) refreshError = errMsg(err); }
   }
-  function openTx(t: Tx) { detailTx = t; detailMissing = false; detailError = ""; openDetail(t.id); }
+  function openTx(t: Tx) { detailTx = t; detailMissing = false; detailError = ""; refreshError = ""; openDetail(t.id); }
   // Opening: the details get the keyboard (and on a phone the page starts at its top); a link to one the list doesn't
   // have loads it. Closing (the back arrow, the browser's Back, Escape, ✕): the list comes back scrolled where it was
   // (phone), and the keyboard goes back to the row.
@@ -545,7 +549,7 @@
   </div>
 
   {#if openId}
-    <TxPanel bind:this={panel} t={shown} missing={detailMissing} error={detailError} side={!pageForm} phone={viewport.phone} {recurring} family={txs.list?.family}
+    <TxPanel bind:this={panel} t={shown} missing={detailMissing} error={detailError} stale={refreshError} onrefresh={refreshDetail} side={!pageForm} phone={viewport.phone} {recurring} family={txs.list?.family}
       onsave={saveFromDetail} onchanged={changed} onclose={closeDetail} onretry={() => loadDetail(openId)}
       onpatched={(x) => { if (detailTx && x.id === detailTx.id) detailTx = { ...detailTx, ...x }; }} />
   {/if}
