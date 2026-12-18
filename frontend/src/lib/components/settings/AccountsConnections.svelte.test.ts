@@ -414,6 +414,30 @@ describe("Accounts › Connections, bank connections", () => {
     expect(within(row("simplefin:Sample Bank")).getByText("Statements for these accounts come from Plaid.")).toBeInTheDocument();
   });
 
+  it("shows only when it was connected, not No accounts yet, for a second login at a bank that names none of its accounts", async () => {
+    state.connected = true;
+    serve(status([
+      item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 15:00:00", accounts: [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+      item({ item_id: "b", institution_name: "Sample Bank", created_at: "2026-05-01 15:00:00", accounts: [{ id: "b1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+    ]));
+    await renderPage({ accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }] });
+    await waitFor(() => expect(row("plaid:b")).not.toBeNull());
+    expect(row("plaid:b").querySelector("summary")).toHaveTextContent(/connected May 1, \d+:00 [AP]M/);
+    expect(row("plaid:b").querySelector("summary")).not.toHaveTextContent("No accounts yet");
+  });
+
+  it("treats two logins whose bank names differ only by case or surrounding spaces as the same bank for that line", async () => {
+    state.connected = true;
+    serve(status([
+      item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 15:00:00", accounts: [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+      item({ item_id: "b", institution_name: " SAMPLE bank ", created_at: "2026-05-01 15:00:00", accounts: [{ id: "b1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }] }),
+    ]));
+    await renderPage({ accounts: [{ ...acct("pl:a1", null, "plaid"), name: "Joint Checking" }] });
+    await waitFor(() => expect(row("plaid:b")).not.toBeNull());
+    expect(row("plaid:b").querySelector("summary")).toHaveTextContent(/connected May 1, \d+:00 [AP]M/);
+    expect(row("plaid:b").querySelector("summary")).not.toHaveTextContent("No accounts yet");
+  });
+
   it("names a card with Plaid's statements and SimpleFIN's transactions once, on its SimpleFIN row, with where its statements come from", async () => {
     state.connected = true; state.simplefin = true;
     serve(status([item({ item_id: "a", institution_name: "Sample Bank", created_at: "2026-02-01 10:00:00",
