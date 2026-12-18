@@ -14,7 +14,7 @@ xcodegen          # writes Runway.xcodeproj from project.yml (not committed)
 open Runway.xcodeproj
 ```
 
-Capacitor 8.6.0 comes from Swift Package Manager (`capacitor-swift-pm`, pinned to the tag's commit in `project.yml`, since the project and so its `Package.resolved` are not committed). The build doesn't use `package.json`: `npm ci` only puts Capacitor's JavaScript and Swift sources in `node_modules/` to read (nothing runs `cap sync`). Keep its versions the same as the Swift package's.
+Capacitor 8.6.0 comes from Swift Package Manager (`capacitor-swift-pm`, pinned to the tag's commit in `project.yml`, since the project and so its `Package.resolved` are not committed). There is no npm project in `ios/`: nothing runs `npm` or `cap sync`.
 
 Set `RUNWAY_BUNDLE_ID` and `DEVELOPMENT_TEAM` in `Config.xcconfig` (placeholders: `com.anthonypluth.runway`, empty). The bundle identifier must match the one registered in the Apple developer account. The app needs iOS 17 or later (`WKWebsiteDataStore(forIdentifier:)`, see `WebDataStores.swift`).
 
