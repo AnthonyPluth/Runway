@@ -1095,22 +1095,16 @@
  "state": {
   "connected": true,
   "brands": {
-   "demo-checking": {
-    "src": null,
-    "auto": null,
-    "institution": "Sample Bank",
-    "initial": "S"
-   },
-   "demo-savings": {
-    "src": null,
-    "auto": null,
-    "institution": "Sample Bank",
-    "initial": "S"
-   },
    "demo-card": {
     "src": null,
     "auto": null,
     "institution": "Sample Card Co",
+    "initial": "S"
+   },
+   "demo-checking": {
+    "src": null,
+    "auto": null,
+    "institution": "Sample Bank",
     "initial": "S"
    },
    "demo-mortgage": {
@@ -1119,17 +1113,17 @@
     "institution": "Sample Lending",
     "initial": "S"
    },
+   "demo-savings": {
+    "src": null,
+    "auto": null,
+    "institution": "Sample Bank",
+    "initial": "S"
+   },
    "demo-travel": {
     "src": null,
     "auto": null,
     "institution": "Sample Card Co",
     "initial": "S"
-   },
-   "plaid-card-1": {
-    "src": null,
-    "auto": null,
-    "institution": "Card Bank 1",
-    "initial": "C"
    },
    "hand-card-1": {
     "src": null,
@@ -1137,29 +1131,35 @@
     "institution": null,
     "initial": "H"
    },
-   "plaid-card-2": {
-    "src": null,
-    "auto": null,
-    "institution": "Card Bank 2",
-    "initial": "C"
-   },
    "hand-card-2": {
     "src": null,
     "auto": null,
     "institution": null,
     "initial": "H"
    },
-   "plaid-card-3": {
-    "src": null,
-    "auto": null,
-    "institution": "Card Bank 3",
-    "initial": "C"
-   },
    "hand-card-3": {
     "src": null,
     "auto": null,
     "institution": null,
     "initial": "H"
+   },
+   "plaid-card-1": {
+    "src": null,
+    "auto": null,
+    "institution": "Card Bank 1",
+    "initial": "C"
+   },
+   "plaid-card-2": {
+    "src": null,
+    "auto": null,
+    "institution": "Card Bank 2",
+    "initial": "C"
+   },
+   "plaid-card-3": {
+    "src": null,
+    "auto": null,
+    "institution": "Card Bank 3",
+    "initial": "C"
    }
   },
   "connection_logos": {

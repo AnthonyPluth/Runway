@@ -89,7 +89,7 @@ class ListPageTests(DbCase):
                       (sk.HORIZON_DAYS, "120"), (sk.FORECAST_CUSHION, "750"), (sk.AUTO_AI_ON_SYNC, "0"),
                       (sk.LAST_SYNC_WARNINGS, '["Bank: hello"]'), (sk.LAST_SIMPLEFIN_WARNINGS, '["Bank: hello"]'),
                       (sk.PRIMARY_ACCOUNT, "demo-checking"), (sk.OLLAMA_URL, "http://localhost:11434"),
-                      (sk.OLLAMA_MODEL, "some-model"), (sk.LAST_BACKUP, "2026-09-01T10:00:00"))
+                      (sk.OLLAMA_MODEL, "some-model"), (sk.LAST_BACKUP, "2026-09-01T10:00:00+00:00"))   # (an offset: a bare time is read in the host's zone)
 
     def answers(self) -> dict:
         """What the list pages answer now, as JSON (key order kept: it's the order the page reads)."""
@@ -109,6 +109,9 @@ class ListPageTests(DbCase):
             for st in a.get("statements", []):
                 st["entered_at"] = "(when it was entered)"    # the clock's, not the frozen day's
         out["state"]["last_log"]["at"] = "(when the sample data was made)"
+        # (brands is keyed by account and built from a query with no ORDER BY: Postgres returns the rows in another order
+        # than SQLite; what's pinned is each account's brand, not the order of the keys)
+        out["state"]["brands"] = dict(sorted(out["state"]["brands"].items()))
         return out
 
     def test_the_pages_answer_as_pinned(self):
