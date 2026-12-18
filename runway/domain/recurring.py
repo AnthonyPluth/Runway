@@ -371,6 +371,7 @@ def missed_and_runs(conn, today: date | None = None, lookback: int = LOOKBACK_DA
     from . import forecast   # forecast imports this module
 
     today = today or date.today()
+    at = db.stamp(conn, MISSED_TABLES, today) if lookback == LOOKBACK_DAYS else None
     dismissed = set(conn.execute(select(RecurringDismissed.key)).scalars()) | skipped_keys(conn)
     out = []
     t = Transaction
@@ -410,7 +411,28 @@ def missed_and_runs(conn, today: date | None = None, lookback: int = LOOKBACK_DA
             run.append(m)
         runs[item["id"]] = run
     out.sort(key=lambda m: m["date"], reverse=True)
+    db.remember(conn, MISSED_COUNT, at, len({m["recurring_id"] for m in out}))
     return out, runs
+
+
+# What missed() is worked out from: the items, their accounts, the transactions linked to them, and the dates dismissed
+# or skipped. missed_count keeps its count until one of these tables is written (a sync, a transaction or item changed,
+# a date dismissed or skipped), or the day changes.
+MISSED_TABLES = (Recurring.__table__.name, Account.__table__.name, Transaction.__table__.name,
+                 RecurringDismissed.__table__.name, Override.__table__.name)
+MISSED_COUNT = "recurring.missed_count"
+
+
+def missed_count(conn, today: date | None = None) -> int:
+    """How many items have an occurrence missed (the ones Recurring's Needs attention lists). The app's state asks for
+    it every minute: it's worked out again only once something it's worked out from has changed (MISSED_TABLES) or the
+    day has, and Overview and Recurring, which work out missed() anyway, keep theirs for it."""
+    today = today or date.today()
+    n = db.remembered(conn, MISSED_COUNT, MISSED_TABLES, today)
+    if n is None:
+        out, _runs = missed_and_runs(conn, today)
+        n = len({m["recurring_id"] for m in out})
+    return n
 
 
 # "Mark as ended" is offered once an item has missed this many in a row.

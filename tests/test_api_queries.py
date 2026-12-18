@@ -137,6 +137,14 @@ class ListPageTests(DbCase):
         many = {name: q.of(fn) for name, fn in pages.items()}
         self.assertEqual(many, few)
 
+    def test_a_second_poll_of_the_state_doesnt_work_out_the_missed_ones_again(self):
+        """The web app asks for /api/state every minute: the count of items with a missed occurrence is kept from the
+        first ask (recurring.missed_count), so the second asks the five questions that work it out fewer times."""
+        self.c.commit()   # (kept only once every connection sees what it was worked out from)
+        q = Queries(self.c)
+        first, second = q.of(lambda: state.api_state(self.c, {}, {})), q.of(lambda: state.api_state(self.c, {}, {}))
+        self.assertEqual(first - second, 5)
+
 
 def old_day_change(conn, h):
     """A holding's day change the way it was asked, one query per ticker."""

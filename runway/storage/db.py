@@ -15,6 +15,7 @@ import os
 import re
 import sqlite3
 import threading
+import weakref
 from contextlib import contextmanager
 from urllib.parse import urlsplit
 
@@ -29,7 +30,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 from sqlalchemy.schema import CreateColumn
-from sqlalchemy.sql.expression import FunctionElement
+from sqlalchemy.sql.expression import FunctionElement, SelectBase
 
 from .. import monitoring
 from . import schema, secretbox
@@ -127,8 +128,126 @@ def engine(path: str | None = None) -> Engine:
     key = (engine_url(path), path if using_postgres() else None)
     with _engines_lock:
         if key not in _engines:
-            _engines[key] = _postgres_engine(key[0], path) if using_postgres() else _sqlite_engine(key[0])
+            eng = _postgres_engine(key[0], path) if using_postgres() else _sqlite_engine(key[0])
+            _watch_changes(eng)
+            _engines[key] = eng
         return _engines[key]
+
+
+# ------------------------------------------------------------------------------------------------ changes
+# What a database has been written to, so something worked out from a few tables can be kept until one of them changes
+# (remembered, remember). Each engine counts the writes to each table: a statement that writes a table counts it at
+# once (so the connection that wrote sees the change), and its transaction counts it again when it commits or rolls
+# back (so another connection that worked something out from what was there before the commit doesn't keep it). A
+# write whose table can't be told (DDL, a statement given as text) counts as a write to every table.
+# The count after the commit is only in Connection.commit, rollback and close: a commit through SQLAlchemy's own
+# connection (engine().connect() with begin(), as migrate and backup._scratch do) gets only the count the commit
+# listener makes just before its COMMIT, so a poll between the two can keep the old value; and a write from another
+# process (run.py restore while the server runs) isn't counted at all. A new write path goes through Connection.
+
+ANY_TABLE = "*"
+# Statements given as text that don't change any table's rows.
+_READS = frozenset({"SELECT", "PRAGMA", "SET", "SHOW", "SAVEPOINT", "RELEASE", "BEGIN", "EXPLAIN"})
+_PENDING = "runway_written"   # in a connection's info: the tables its open transaction has written
+
+
+class _Changes:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.counts: dict[str, int] = {}
+        self.kept: dict[str, tuple] = {}   # name: (the stamp it was worked out at, its value)
+
+    def count(self, tables) -> None:
+        with self.lock:
+            for t in tables:
+                self.counts[t] = self.counts.get(t, 0) + 1
+
+    def stamp(self, tables) -> tuple:
+        with self.lock:
+            return (self.counts.get(ANY_TABLE, 0), *(self.counts.get(t, 0) for t in tables))
+
+
+_changes: weakref.WeakKeyDictionary[Engine, _Changes] = weakref.WeakKeyDictionary()   # (an engine tests forget goes)
+
+
+def _written(context, statement: str) -> set[str]:
+    """The tables a statement writes (ANY_TABLE when it can't be told), none for a read."""
+    if context is not None and (context.isinsert or context.isupdate or context.isdelete):
+        name = getattr(getattr(getattr(context.compiled, "statement", None), "table", None), "name", None)
+        return {name} if isinstance(name, str) else {ANY_TABLE}
+    if context is not None and isinstance(getattr(context.compiled, "statement", None), SelectBase):
+        return set()
+    words = statement.split(None, 1)
+    return set() if words and words[0].upper() in _READS else {ANY_TABLE}
+
+
+def _watch_changes(eng: Engine) -> None:
+    changes = _changes[eng] = _Changes()
+
+    @event.listens_for(eng, "after_cursor_execute")
+    def _wrote(sa_conn, _cursor, statement, _params, context, _many):
+        if tables := _written(context, statement):
+            sa_conn.info.setdefault(_PENDING, set()).update(tables)
+            changes.count(tables)
+
+    @event.listens_for(eng, "commit")
+    def _commit(sa_conn):   # (before it commits: Connection.commit counts them again after)
+        changes.count(sa_conn.info.get(_PENDING, ()))
+
+    @event.listens_for(eng, "rollback")
+    def _rollback(sa_conn):
+        changes.count(sa_conn.info.get(_PENDING, ()))
+
+
+def _written_now(sa_conn) -> tuple[Engine, set[str] | None]:
+    """The connection's engine and what its open transaction has written (taken off it), for _ended."""
+    if sa_conn.closed:
+        return sa_conn.engine, None
+    if sa_conn.invalidated:   # (its info went with the database connection: say everything changed)
+        return sa_conn.engine, {ANY_TABLE}
+    return sa_conn.engine, sa_conn.info.pop(_PENDING, None)
+
+
+def _ended(eng: Engine, written: set[str] | None) -> None:
+    """A transaction that wrote these tables has committed or rolled back: they count again, now that every connection
+    sees the change (or sees it gone)."""
+    if written and (changes := _changes.get(eng)) is not None:
+        changes.count(written)
+
+
+def _changes_seen_by_all(conn: Connection, tables: tuple[str, ...]) -> _Changes | None:
+    """The database's changes, unless this connection has written one of `tables` and not committed it yet: what it
+    reads of them then is its own, not what every connection sees, so it's neither kept nor read from what was kept."""
+    written = conn.sa.info.get(_PENDING, ())
+    if ANY_TABLE in written or any(t in written for t in tables):
+        return None
+    return _changes.get(conn.sa.engine)
+
+
+def remembered(conn: Connection, name: str, tables: tuple[str, ...], *key):
+    """What remember() kept under this name for this database, if none of `tables` has been written since it was
+    worked out and `key` (the day, say) is the same; None otherwise."""
+    changes = _changes_seen_by_all(conn, tables)
+    if changes is None:
+        return None
+    stamp = (changes.stamp(tables), key)
+    with changes.lock:
+        kept = changes.kept.get(name)
+    return kept[1] if kept is not None and kept[0] == stamp else None
+
+
+def stamp(conn: Connection, tables: tuple[str, ...], *key) -> tuple | None:
+    """Where `tables` stand now, taken before working something out from them, for remember() (None: not to be kept)."""
+    changes = _changes_seen_by_all(conn, tables)
+    return None if changes is None else (changes.stamp(tables), key)
+
+
+def remember(conn: Connection, name: str, at: tuple | None, value) -> None:
+    """Keep `value`, worked out from the tables as they stood at `at` (stamp()), until one of them is written."""
+    changes = _changes.get(conn.sa.engine)
+    if changes is not None and at is not None:
+        with changes.lock:
+            changes.kept[name] = (at, value)
 
 
 def _sqlite_engine(url: str) -> Engine:
@@ -319,17 +438,21 @@ class Connection:
         if self._orm is not None:
             self._orm.commit()   # flushes; commits the transaction if the Session began it, else leaves that to us
         self.sa.commit()         # nothing to do if the Session just committed it
+        _ended(*_written_now(self.sa))
 
     def rollback(self) -> None:
         if self._orm is not None:
             self._orm.rollback()
         self.sa.rollback()
+        _ended(*_written_now(self.sa))
 
     def close(self) -> None:
         if self._orm is not None:
             self._orm.close()
             self._orm = None
+        ended = _written_now(self.sa)   # (closing rolls back what wasn't committed)
         self.sa.close()
+        _ended(*ended)
 
 
 # Postgres's SQLSTATEs for "another transaction is in the way, try again": lock_not_available (a lock_timeout ran out),
