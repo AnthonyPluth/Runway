@@ -22,7 +22,7 @@
     <dl class="grid grid-cols-3 gap-2">
       <div><dt class="text-[13px] leading-[18px] text-ink-2">Income</dt><dd class="text-[17px] font-semibold tabular-nums">{fmt0(now?.income ?? 0)}</dd></div>
       <div><dt class="text-[13px] leading-[18px] text-ink-2">Spending</dt><dd class="text-[17px] font-semibold tabular-nums">{fmt0(now?.spending ?? 0)}</dd></div>
-      <div><dt class="text-[13px] leading-[18px] text-ink-2">Saved so far</dt><dd class="text-[17px] font-semibold tabular-nums">{now?.rate == null ? "—" : pct(Math.max(0, now.rate))}</dd></div>
+      <div><dt class="text-[13px] leading-[18px] text-ink-2">Saved so far</dt><dd class="text-[17px] font-semibold tabular-nums">{now?.rate == null ? "—" : pct(now.rate)}</dd></div>
     </dl>
     <ul class="mt-3 grid h-24 items-end gap-2" style:grid-template-columns={`repeat(${r.months.length}, minmax(0, 1fr))`}
       aria-label="Income and spending by month">

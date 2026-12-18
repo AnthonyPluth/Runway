@@ -61,6 +61,15 @@ describe("CashFlowCard", () => {
     expect(screen.getByRole("link", { name: "Cash Flow" })).toHaveAttribute("href", "#cashflow");
   });
 
+  it("keeps the sign of a negative savings rate, so overspending doesn't read as breaking even", async () => {
+    const deficit = [...months.slice(0, -1), { month: "2026-12", income: 3000, spending: 4500, net: -1500, rate: -0.5 }];
+    vi.mocked(api).mockResolvedValue({ months: deficit, year: {} } as never);
+    render(CashFlowCard);
+    expect(await screen.findByText("Saved so far")).toBeInTheDocument();
+    expect(screen.getByText("Saved so far").nextElementSibling).toHaveTextContent("−50%");
+    expect(screen.getByRole("listitem", { name: "Dec: income $3,000, spending $4,500" })).toBeInTheDocument();
+  });
+
   it("says so when it can't load, and tries again", async () => {
     vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ months, year: {} } as never);
     render(CashFlowCard);
