@@ -70,11 +70,9 @@ npm run build      # into runway/static/app/
 
 ### The phone tab bar
 
-On a phone `MobileNav.svelte` draws the navigation as frosted glass: the popover surface at 60% (`bg-popover/60`) over a 28px backdrop blur with `saturate(2)`; a browser without `backdrop-filter` gets the solid surface. `--tabbar-h` in `app.css` is the distance from the screen's bottom to the bar's top.
+On a phone `MobileNav.svelte` docks the navigation to the bottom edge, as the signed-off design has it: the background at 96% (`bg-background/96`) with a hairline along its top, 48px tabs, and the home indicator's inset (at least 6px) below them. `--tabbar-h` in `app.css` is the distance from the screen's bottom to the bar's top; the page's bottom padding, the toasts and sticky footers follow it.
 
-Both numbers were chosen by measuring, in headless Chromium at 440×956 with the GPU path on (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`, so `backdrop-filter` renders), over every demo page at six scroll positions. The spread of brightness behind a label (text bleeding through the glass) was 4.2 for the first, more transparent version, 2.0 at 50% popover, 1.6 at 60% and 1.3 at 70%; 60% keeps the text behind soft while the blur still shows the page's colours (70% starts to look like a solid bar), and a `brightness(1.1)` boost lifted the bleed, so it is dropped.
-
-The inactive labels use `--nav-inactive` (`#b9bec7` in the dark theme), lighter than the shared `muted-foreground` (`#9aa0aa`), and used by `MobileNav.svelte` only. On the first glass `muted-foreground` measured 3.7:1 at the lowest mean and 3.3:1 at the brightest pixel behind a label, under the 4.5:1 normal text needs; with the 60% surface and `#b9bec7` the labels measure at least 7.4:1 on average and 7.1:1 at the brightest pixel. Content brighter than the demo pages could lower these: repeat the measurements over every page at several scroll positions.
+The inactive labels are `ink-3` (`#8e949e`), about 6.3:1 against the bar's near-black; the current tab's label is `ink` and its icon `link` blue on a 16% tint of it. The earlier frosted-glass bar's `--nav-inactive` stays in the theme, unused by the bar, until a token change removes it.
 
 ### The redesign's tokens and primitives
 

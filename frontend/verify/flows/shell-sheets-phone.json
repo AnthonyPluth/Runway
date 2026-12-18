@@ -1,0 +1,20 @@
+{
+  "name": "shell-sheets-phone",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "viewports": ["phone"],
+  "steps": [
+    { "goto": "#dashboard" },
+    { "click": "nav[aria-label=Main]:has(button[aria-haspopup=dialog]) button:has-text('More')" },
+    { "wait_for": "[role=dialog][data-state=open] button:has-text('Needs attention')" },
+    { "screenshot": "more" },
+    { "click": "[role=dialog][data-state=open] button:has-text('Needs attention')" },
+    { "wait_for": "[role=dialog][data-state=open]:has-text('Needs attention ·')" },
+    { "screenshot": "attention" },
+    { "press": { "selector": "[role=dialog][data-state=open]", "key": "Escape" } },
+    { "expect_focus": "nav button[aria-haspopup=dialog]" },
+    { "click": "button[aria-label='Which card to use']" },
+    { "wait_for": "[role=dialog][data-state=open]:has-text('Which card?')" },
+    { "screenshot": "which-card" }
+  ]
+}

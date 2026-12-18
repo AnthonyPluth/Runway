@@ -142,6 +142,6 @@ describe("the breakdown", () => {
 
   it("links a company row under Equity (vested) to the equity view", async () => {
     render(NetWorth);
-    expect(await screen.findByRole("link", { name: /Acme Robotics/ })).toHaveAttribute("href", "#networth/equity");
+    expect(await screen.findByRole("link", { name: /Acme Robotics/ })).toHaveAttribute("href", "#investments/equity");
   });
 });

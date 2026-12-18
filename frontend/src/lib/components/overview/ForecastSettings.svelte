@@ -46,7 +46,7 @@
   }
   async function reviewSetup() {
     setupReview.open = true; forecastSheet.open = false;
-    if (viewport.phone) { location.hash = "#overview/attention"; return; }   // on a phone, setup is on Needs attention
+    if (viewport.phone) { location.hash = "#dashboard/attention"; return; }   // on a phone, setup is on Needs attention
     await tick();
     document.getElementById("setup-checklist")?.scrollIntoView({ block: "start" });
   }

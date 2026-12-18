@@ -5,7 +5,15 @@ sidebar:
   order: 1
 ---
 
-Runway's pages sit in the sidebar (a tab bar at the bottom on a phone, a rail of icons on a tablet), in two groups: **Day to day** (**Overview**, **Transactions**, **Budget**, **Recurring** and **Reports**) and **Wealth** (**Investments**, **Net worth** with its Summary, Equity and Retirement tabs, and **Churning**), with **Settings** at the bottom. The phone's tab bar keeps Overview, Transactions, Budget and Invest, with the rest under **More**, a plain list of Recurring, Reports, Net worth, Churning and Settings (Recurring says how many items are overdue), the sync status with **Sync now**, and the sign-out link. Every page and editor works at any width.
+## Finding your way around
+
+On a computer the sidebar lists **Dashboard**, **Accounts**, **Transactions** (with how many are waiting for review), **Cash Flow**, **Budget**, **Recurring**, **Investments** and **Plan**, then, under **Tools**, **Cards & rewards** and **Settings**; its foot says when Runway last synced ("Synced 9:02 AM", linking to Settings › Connections when a bank needs you). The bar along the top has the page's title, **Search** (it opens the search on Transactions), how many things need you, **Which card?** and **Add** (a transaction by hand). On a tablet the sidebar is a rail of icons, and **Menu** opens it in full.
+
+On a phone the tab bar at the bottom has **Dashboard**, **Accounts**, **Transactions**, **Cash Flow** and **More**. More opens a sheet with **Needs attention** and its count, then Budget, Recurring (with how many items are overdue), Investments, Plan, Cards & rewards and Settings, and the sync line with **Sync now**. The header at the top of each page has its title, the count of what needs attention and the **Which card?** button; on the Dashboard it also says when Runway last synced.
+
+**Needs attention** opens from the count: a sheet from the bottom on a phone, a panel on the right on a computer. Each item links to where it's put right; **✕** puts one away, and what you've put away is listed under **Put away**, with **Bring back**. With nothing to look at the count is grey and the sheet says so.
+
+The old addresses still work and take you to where each page lives now: `#overview` to `#dashboard`, `#networth` to `#accounts` (its Equity tab to `#investments/equity`, Retirement to `#plan`), `#reports/…` to `#cashflow/…`, `#churning/…` to `#cards/…` and `#review` to `#transactions/review`. Until each page is redesigned, Dashboard shows the Overview below, Accounts the Net worth page, Cash Flow the Reports, Plan Net worth's Retirement and Cards & rewards the Churning page.
 
 Overview is the forecast: your chosen account's balance, day by day, for the next 30 days to 6 months.
 
@@ -15,7 +23,7 @@ Overview is the forecast: your chosen account's balance, day by day, for the nex
 
 On a phone the Overview is laid out for a small screen; the desktop and the tablet's rail are unchanged for now.
 
-- **The header** is one line: the page's name, the sync text ("Synced 9:02 AM", amber or red with a link when a bank needs you) and, when anything needs attention, a count that opens [Needs attention](#needs-attention). The count is the same one the page shows; the alerts themselves, **Dismiss** and the setup checklist are on that page, not here.
+- **The header** is the app's own (above): the page's name, the sync text ("Synced 9:02 AM", amber or red with a link when a bank needs you), the count of what needs attention and **Which card?**. The alerts themselves, **Dismiss** and the setup checklist are in Needs attention, not here.
 - **The hero** has the forecast account's name (tap it for the forecast settings) and a **Forecast range** picker (1, 2, 3 or 6 months) on one line, then the balance and a status in words: **On track** (stays above an amount for the range), **Tight** (gets down to an amount under your cushion, $500 unless you change it in the forecast settings, today, tomorrow or on a day) or **Heads up** (dips below zero). The info button at its end opens **What the forecast counts**. The chart under it is a step line with a ring on the lowest point, at most two gridlines and a label for each month; drag across it (or use the arrow keys, Home, End and **L**) for a day's readout.
 - **Rows that change the forecast** come next, one for each thing that leaves something out of it (a card with no paying account, say), each opening where it's put right. With none, there is no list.
 - **Coming up** lists the next six items, each with its date, name, amount and, where it applies, "late", "rest", "edited" or "skipped"; the lowest point is marked on the payment that takes the balance there. Tap an amount to change it for that date, with Undo. **Full schedule** opens the Scheduled view on Transactions.
@@ -51,7 +59,7 @@ The first alert shows as a banner, with **+N more** for the rest. Each links to 
 
 ### The Needs attention page
 
-Needs attention also has a page of its own (`#overview/attention`), with how many things are left beside its title and **×** back to the Overview. Each row says what it's about over the problem in a few words, and opens where it's put right. The sections, each only when it has something in it:
+Needs attention also has a page of its own (`#dashboard/attention`), with how many things are left beside its title and **×** back to the Dashboard. Each row says what it's about over the problem in a few words, and opens where it's put right. The sections, each only when it has something in it:
 
 - **Forecast:** no account to forecast yet, which opens the forecast settings.
 - **Connections:** a sync that failed, with what went wrong; bank data more than a day old ("Updated 3 days ago"); and what each bank said on the last sync, the bank's name over its message. Each opens the bank connections in Settings → Accounts.

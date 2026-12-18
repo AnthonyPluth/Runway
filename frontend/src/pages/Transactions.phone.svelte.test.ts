@@ -163,7 +163,7 @@ describe("Transactions on a phone: simplified", () => {
     expect(document.querySelector("[data-chips]")).toBeNull();
     expect(screen.queryByRole("button", { name: "Pending" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "All" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#review");
+    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#transactions/review");
     expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
   });
 
@@ -183,7 +183,7 @@ describe("Transactions on a phone: the review card", () => {
     render(Transactions);
     await screen.findByText("2 to review");
     expect(card()).toBeNull();
-    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#review");
+    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#transactions/review");
     expect(screen.getByRole("button", { name: "Review next" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Review next" })).not.toHaveAttribute("aria-controls");   // nothing to point at while collapsed
   });

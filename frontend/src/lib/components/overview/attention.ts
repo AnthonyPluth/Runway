@@ -1,4 +1,4 @@
-// What Needs attention lists (AttentionPage, #overview/attention), as rows in its sections: the forecast's account,
+// What Needs attention lists (AttentionPage: the shell's sheet and drawer, and #dashboard/attention), as rows in its sections: the forecast's account,
 // the bank connections, the forecast's warnings about cards and big payments, recurring payments that didn't show up,
 // and getting started. Rows are put away the way the Overview's alerts are, by a message saved in
 // overview_warnings_dismissed: a row stays put away while it reads the same, so a new problem shows again.
@@ -71,7 +71,7 @@ export function attentionRows(fc: Overview, state: AppState | null, dismissed: s
   const rows: Omit<AttentionRow, "held">[] = [];
   if (!fc.accounts.length)
     rows.push({ key: "no-account", section: "Forecast", title: "No account to forecast yet", sub: "Choose your forecast account",
-      href: "#overview?forecast", forecast: true, dismiss: null });
+      href: "#dashboard?forecast", forecast: true, dismiss: null });
   if (state?.last_log && !state.last_log.ok) {
     const why = state.last_log.message ?? "";
     rows.push({ key: "sync-failed", section: "Connections", title: "Last sync failed", sub: why, href: SYNC_HREF, forecast: false,

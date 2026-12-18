@@ -60,7 +60,7 @@ describe("the Net worth tabs", () => {
     const tabs = screen.getByRole("navigation", { name: "Net worth" });
     expect(screen.getByRole("heading", { name: "Net worth" })).toBeInTheDocument();
     expect(Array.from(tabs.querySelectorAll("a")).map((a) => [a.textContent!.trim(), a.getAttribute("href")])).toEqual([
-      ["Summary", "#networth"], ["Equity", "#networth/equity"], ["Retirement", "#networth/retirement"]]);
+      ["Summary", "#accounts"], ["Equity", "#investments/equity"], ["Retirement", "#plan"]]);
     expect(screen.getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
   });
 

@@ -77,7 +77,7 @@ describe("the Churning page", () => {
     await screen.findByText("Planned", { selector: "[data-slot=card-title]" });
     expect(screen.queryByRole("button", { name: "Add a card" })).toBeNull();
     const links = within(screen.getByRole("navigation", { name: "Churning sections" })).getAllByRole("link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#churning", "#churning/cards", "#churning/benefits", "#churning/bank"]);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#cards", "#cards/cards", "#cards/benefits", "#cards/bank"]);
     await rerender({ sub: "cards" });
     expect(await screen.findByRole("button", { name: "Add a card" })).toBeInTheDocument();
     expect(screen.queryByText("Planned", { selector: "[data-slot=card-title]" })).toBeNull();
@@ -321,10 +321,10 @@ describe("the Churning page", () => {
       if (opts?.method === "POST") return { ok: true };
       return path.startsWith("/api/churning/best") ? { cards: [] } : churning({ cards: [card()], wishlist: [wish()] });
     }) as never);
-    location.hash = "#churning";
+    location.hash = "#cards";
     render(Churning, { sub: "" });
     await userEvent.click(await screen.findByRole("button", { name: "I applied for Sapphire Preferred" }));
-    await waitFor(() => expect(location.hash).toBe("#churning/cards"));
+    await waitFor(() => expect(location.hash).toBe("#cards/cards"));
   });
 
   describe("loading and errors", () => {

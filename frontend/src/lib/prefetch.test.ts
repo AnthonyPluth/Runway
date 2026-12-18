@@ -11,7 +11,7 @@ import { MAX_AGE_MS, overviewFor, prefetchOverview, takeEarlyOverview } from "$l
 // An Overview that covers `days` days (its dates run from today through the horizon).
 const fc = (days: number) => ({ dates: Array.from({ length: days + 1 }, (_, i) => String(i)) }) as unknown as Overview;
 
-beforeEach(() => { vi.mocked(api).mockReset(); route.page = "overview"; takeEarlyOverview(); vi.useFakeTimers(); });
+beforeEach(() => { vi.mocked(api).mockReset(); route.page = "dashboard"; takeEarlyOverview(); vi.useFakeTimers(); });
 afterEach(() => vi.useRealTimers());
 
 describe("prefetchOverview", () => {

@@ -1,0 +1,32 @@
+<script lang="ts">
+  import { app } from "$lib/app.svelte";
+  import { currentPage, pageTitle, syncStatus } from "$lib/nav.svelte";
+  import { cn } from "$lib/utils";
+  import CreditCard from "@lucide/svelte/icons/credit-card";
+  import AttentionButton from "./AttentionButton.svelte";
+  import { openSheet } from "./shell.svelte";
+
+  // The page's header on a phone (a computer has TopBar): the title, on the Dashboard the sync line ("Synced 9:02 AM", a link
+  // to the connections when something's wrong), what needs attention, and Which card?.
+  const title = $derived(pageTitle());
+  const dashboard = $derived(currentPage() === "dashboard");
+  const sync = $derived(syncStatus(app.state));
+  const ring = "outline-none focus-visible:ring-2 focus-visible:ring-link";
+</script>
+
+<header class="mb-1 flex min-h-[52px] items-center gap-1 pl-1 desktop:hidden">
+  <p class="min-w-0 flex-1 truncate text-[20px] leading-[26px] font-semibold tracking-[-0.01em] text-ink" data-testid="page-title">{title}</p>
+  {#if dashboard && sync.text}
+    {#if sync.href}
+      <a href={sync.href} title={sync.title || undefined}
+        class={cn("flex h-11 items-center px-1 text-[13px]", sync.tone === "bad" ? "text-destructive" : "text-warning", ring)}>{sync.text}</a>
+    {:else}
+      <span title={sync.title || undefined} class={cn("px-1 text-[13px]", sync.tone === "warn" ? "text-warning" : "text-ink-3")}>{sync.text}</span>
+    {/if}
+  {/if}
+  <AttentionButton phone />
+  <button type="button" aria-label="Which card to use" aria-haspopup="dialog" onclick={(e) => openSheet("which", e.currentTarget)}
+    class={cn("flex h-11 min-w-11 cursor-pointer items-center justify-center rounded-full", ring)}>
+    <span class="flex h-[30px] w-10 items-center justify-center rounded-full bg-link/16 text-link" aria-hidden="true"><CreditCard class="size-[18px]" /></span>
+  </button>
+</header>

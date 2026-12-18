@@ -58,22 +58,44 @@ export function keepScroll(y: number): void {
 }
 
 // ------------------------------------------------------------------------------------------ routing
-// Hash routes, as in the classic app: #overview, #setup/connections, ...
+// Hash routes, as in the classic app: #dashboard, #setup/connections, ...
 // `query`: what follows "?" (Transactions keeps its filters there).
-export const route = $state({ page: "overview", sub: "" as string, query: "" as string });
+export const route = $state({ page: "dashboard", sub: "" as string, query: "" as string });
 
-// Old routes that moved, by their full path: they resolve to the new route here, so everything downstream (the page, the
-// nav highlight) sees only the current routes. #budget/recurring was Bills & income, now the Recurring page;
-// #networth/investments was Net worth's Investments tab, the same view as the Investments page.
-const MOVED: Record<string, [page: string, sub: string]> = { "budget/recurring": ["recurring", ""], "networth/investments": ["investments", ""] };
+// Old routes that moved, by their full path or by their first part (then the rest of the path comes along). The address is
+// rewritten to the new route, so a bookmark, a notification's link or a page's old link lands where it lives now, with its
+// sub-path and query. #budget/recurring was Bills & income, now Recurring; #networth/investments was Net worth's
+// Investments tab, the same view as the Investments page; Net worth's Equity is Investments' and its Retirement is Plan.
+const MOVED_PATH: Record<string, string> = { "budget/recurring": "recurring", "networth/investments": "investments" };
+const MOVED_PAGE: Record<string, string> = { overview: "dashboard", networth: "accounts", reports: "cashflow", churning: "cards" };
+
+/** Where an old route's path (no "#", no query) lives now; a current one comes back as it is. No path is #dashboard. */
+export function redirect(path: string): string {
+  if (!path) return "dashboard";
+  if (MOVED_PATH[path]) return MOVED_PATH[path];
+  const [name, ...rest] = path.split("/");
+  if (name === "networth" && rest[0] === "equity") return ["investments", ...rest].join("/");
+  if (name === "networth" && rest[0] === "retirement") return ["plan", ...rest.slice(1)].join("/");
+  if (name === "review") return ["transactions", "review", ...rest].join("/");
+  return MOVED_PAGE[name] ? [MOVED_PAGE[name], ...rest].join("/") : path;
+}
+
+/** A current route's path as the route: its page and the part after the slash. #transactions/review is the To review
+ *  tab, the page Transactions draws as "review"; the old #settings name is Settings (#setup). */
+export function resolve(path: string): [page: string, sub: string] {
+  if (path === "transactions/review") return ["review", ""];
+  const [name, ...rest] = path.split("/");
+  return [name === "settings" ? "setup" : name, rest.join("/")];   // (more than one part after the page: #investments/holding/<id>)
+}
 
 function readHash(): void {
-  const [path, query = ""] = (location.hash || "#overview").slice(1).split(/\?(.*)/s);
-  const [name, ...rest] = path.split("/");
-  const rawSub = rest.join("/");   // (more than one part after the page: #investments/holding/<id>)
-  const [page, sub] = MOVED[path] ?? [name === "settings" ? "setup" : name, rawSub];
-  if ((page || "overview") !== route.page) newPage();   // a tab inside the same page keeps its data and place
-  route.page = page || "overview";
+  const [given, query = ""] = location.hash.slice(1).split(/\?(.*)/s);
+  const path = redirect(given);
+  if (path !== given && location.hash)
+    history.replaceState(history.state, "", `${location.pathname}${location.search}#${path}${query ? `?${query}` : ""}`);
+  const [page, sub] = resolve(path);
+  if (page !== route.page) newPage();   // a tab inside the same page keeps its data and place
+  route.page = page;
   route.sub = sub;
   route.query = query;
 }
@@ -82,7 +104,7 @@ function readHash(): void {
  *  filters, as they change. */
 export function setQuery(query: string): void {
   if (query === route.query) return;
-  const path = (location.hash || "#overview").split("?")[0];
+  const path = (location.hash || "#dashboard").split("?")[0];
   history.replaceState(history.state, "", `${location.pathname}${location.search}${path}${query ? `?${query}` : ""}`);
   route.query = query;
 }

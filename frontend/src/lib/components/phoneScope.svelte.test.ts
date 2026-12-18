@@ -21,7 +21,7 @@ import OrderDetail from "./orders/OrderDetail.svelte";
 import RecurringFields from "./recurring/RecurringFields.svelte";
 import SplitEditor from "./transactions/SplitEditor.svelte";
 
-beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(api).mockResolvedValue({}); });
+beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(api).mockImplementation((path: string) => (String(path).startsWith("/api/overview") ? new Promise(() => {}) : Promise.resolve({})) as never); });
 afterEach(() => { cleanup(); viewport.phone = false; });
 
 describe("NotConnected", () => {
@@ -114,12 +114,13 @@ describe("churning benefits with none yet", () => {
 });
 
 describe("the More sheet", () => {
-  beforeEach(() => { app.state = { connected: true, last_sync_ok: new Date(Date.now() - 36e5).toISOString() } as AppState; route.page = "overview"; route.sub = ""; });
+  beforeEach(() => { app.state = { connected: true, last_sync_ok: new Date(Date.now() - 36e5).toISOString() } as AppState; route.page = "dashboard"; route.sub = ""; });
 
-  it("only lists pages a phone can use: Recurring, Reports, Net worth, Churning and Settings", async () => {
+  it("lists Needs attention, then Budget, Recurring, Investments, Plan, Cards & rewards and Settings", async () => {
     render(MobileNav);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const sheet = screen.getByRole("dialog", { name: "More" });
-    expect(Array.from(sheet.querySelectorAll("nav a")).map((a) => a.textContent!.trim())).toEqual(["Recurring", "Reports", "Net worth", "Churning", "Settings"]);
+    expect(Array.from(sheet.querySelectorAll("nav a")).map((a) => a.querySelector("span span")!.textContent!.trim())).toEqual(["Budget", "Recurring", "Investments", "Plan", "Cards & rewards", "Settings"]);
+    expect(sheet.querySelector("button[aria-haspopup=dialog]")).toHaveTextContent("Needs attention");
   });
 });

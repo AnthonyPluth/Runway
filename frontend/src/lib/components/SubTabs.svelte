@@ -2,7 +2,7 @@
   import { Badge } from "$lib/components/ui/badge";
   import { cn } from "$lib/utils";
 
-  // Tabs inside a page that are routes of their own (#reports/trends, #review): links, so Back works.
+  // Tabs inside a page that are routes of their own (#cashflow/trends, #transactions/review): links, so Back works.
   let { tabs, current, label, class: className }: {
     tabs: { href: string; label: string; id: string; badge?: number }[]; current: string; label: string; class?: string;
   } = $props();

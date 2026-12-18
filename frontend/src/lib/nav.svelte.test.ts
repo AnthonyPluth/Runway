@@ -8,7 +8,7 @@ vi.mock("svelte-sonner", () => ({ toast: { error: vi.fn() } }));
 
 import { api, forgetReplies } from "./api";
 import { route } from "./app.svelte";
-import { balanceAsOf, currentPage, signOut, signedInUser, syncDot, syncStatus } from "./nav.svelte";
+import { MAIN_NAV, MORE_NAV, PHONE_TABS, TOOLS_NAV, balanceAsOf, currentPage, pageTitle, signOut, signedInUser, syncDot, syncStatus } from "./nav.svelte";
 import { recall, remember } from "./swr";
 
 const s = (x: Partial<AppState> = {}): AppState => ({ connected: true, ...x });
@@ -69,7 +69,7 @@ describe("syncStatus", () => {
 
 describe("syncDot", () => {
   it("uses the app's tones, and keeps a syncing dot still for someone who asked for less motion", () => {
-    expect(syncDot("")).toBe("bg-good");
+    expect(syncDot("")).toBe("bg-ink-3");
     expect(syncDot("warn")).toBe("bg-warning");
     expect(syncDot("bad")).toBe("bg-destructive");
     expect(syncDot("busy")).toContain("motion-reduce:animate-none");
@@ -111,15 +111,34 @@ describe("currentPage", () => {
     expect(currentPage()).toBe("budget");
   });
 
-  it("shows Investments for #investments, and Net worth for each of its tabs", () => {
-    route.page = "investments"; route.sub = "";
-    expect(currentPage()).toBe("investments");
-    route.page = "networth"; route.sub = "equity";
-    expect(currentPage()).toBe("networth");
-    route.sub = "retirement";
-    expect(currentPage()).toBe("networth");
-    route.sub = "";
-    expect(currentPage()).toBe("networth");
+  it("lights the new routes as themselves: Investments' Equity as Investments, Plan as Plan", () => {
+    for (const [page, sub] of [["dashboard", ""], ["accounts", ""], ["cashflow", "breakdown"], ["investments", "equity"], ["plan", ""], ["cards", "bank"]]) {
+      route.page = page; route.sub = sub;
+      expect(currentPage()).toBe(page);
+    }
+  });
+});
+
+describe("the nav", () => {
+  it("has the design's sidebar order, Tools, phone tabs and More", () => {
+    expect(MAIN_NAV.items.map((x) => x.label)).toEqual(["Dashboard", "Accounts", "Transactions", "Cash Flow", "Budget", "Recurring", "Investments", "Plan"]);
+    expect(TOOLS_NAV).toMatchObject({ label: "Tools", items: [{ page: "cards", label: "Cards & rewards" }, { page: "setup", label: "Settings" }] });
+    expect(PHONE_TABS.map((x) => x.page)).toEqual(["dashboard", "accounts", "transactions", "cashflow"]);
+    expect(MORE_NAV.map((x) => x.page)).toEqual(["budget", "recurring", "investments", "plan", "cards", "setup"]);
+  });
+
+  it("reaches every page from the sidebar, and from the tab bar or More on a phone", () => {
+    const sidebar = [...MAIN_NAV.items, ...TOOLS_NAV.items].map((x) => x.page).sort();
+    expect([...PHONE_TABS, ...MORE_NAV].map((x) => x.page).sort()).toEqual(sidebar);
+    expect(sidebar).toEqual(["accounts", "budget", "cards", "cashflow", "dashboard", "investments", "plan", "recurring", "setup", "transactions"]);
+  });
+
+  it("titles each page, To review as Transactions", () => {
+    expect(pageTitle("cashflow")).toBe("Cash Flow");
+    expect(pageTitle("cards")).toBe("Cards & rewards");
+    expect(pageTitle("setup")).toBe("Settings");
+    route.page = "review";
+    expect(pageTitle()).toBe("Transactions");
   });
 });
 

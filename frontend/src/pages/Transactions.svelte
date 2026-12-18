@@ -46,7 +46,7 @@
   import ReviewBar from "$lib/components/transactions/ReviewBar.svelte";
   import { TxListing } from "$lib/components/transactions/txList.svelte";
 
-  // Transactions (#transactions) and its To review tab (#review) share one list: same filters, same columns.
+  // Transactions (#transactions) and its To review tab (#transactions/review) share one list: same filters, same columns.
   // Changing a category saves immediately; in Review the transaction then leaves the list.
   let { page = "transactions", sub: _sub = "" }: { page?: string; sub?: string } = $props();
   // svelte-ignore state_referenced_locally
@@ -302,7 +302,7 @@
 
 <SubTabs label="Transactions" current={review ? "review" : "transactions"} tabs={[
   { id: "transactions", href: "#transactions", label: "All" },
-  { id: "review", href: "#review", label: "To review", badge: app.state?.review_count || undefined },
+  { id: "review", href: "#transactions/review", label: "To review", badge: app.state?.review_count || undefined },
 ]} />
 
 {#if !app.state?.connected}

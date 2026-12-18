@@ -8,7 +8,7 @@
   import Merchants from "$lib/components/reports/Merchants.svelte";
   import Trends from "$lib/components/reports/Trends.svelte";
 
-  // Reports: five views of where the money went, each a route of its own (#reports/trends). Cash flow is the default.
+  // Reports: five views of where the money went, each a route of its own (#cashflow/trends). Cash flow is the default.
   let { sub = "" }: { page?: string; sub?: string } = $props();
   const TABS = [
     { id: "cashflow", label: "Cash flow", view: Cashflow },
@@ -21,7 +21,7 @@
 </script>
 
 <h1 class="mb-6 text-[34px] leading-[1.05] font-extrabold tracking-[-0.035em]">Reports</h1>
-<SubTabs label="Reports" current={tab.id} tabs={TABS.map((t) => ({ id: t.id, label: t.label, href: `#reports/${t.id}` }))} />
+<SubTabs label="Reports" current={tab.id} tabs={TABS.map((t) => ({ id: t.id, label: t.label, href: `#cashflow/${t.id}` }))} />
 {#if app.state?.connected}
   <tab.view />
 {:else}

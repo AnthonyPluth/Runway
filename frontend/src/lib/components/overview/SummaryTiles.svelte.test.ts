@@ -26,7 +26,7 @@ describe("SummaryTiles", () => {
   it("has a tile each for spending, net worth and investments, each asking for its own numbers once", async () => {
     serve(networth());
     tiles();
-    expect(await screen.findByRole("link", { name: /^Net worth/ })).toHaveAttribute("href", "#networth");
+    expect(await screen.findByRole("link", { name: /^Net worth/ })).toHaveAttribute("href", "#accounts");
     expect(vi.mocked(api).mock.calls.map((c) => String(c[0]).split("?")[0]).sort())
       .toEqual(["/api/budget", "/api/investments/summary", "/api/month_pace", "/api/networth"]);
   });
@@ -77,7 +77,7 @@ describe("SummaryTiles, phone variant", () => {
     expect(await screen.findByRole("link", { name: /^Spent in / })).toHaveAttribute("href", "#budget");
     expect(screen.getByRole("link", { name: /^Spent in / })).toHaveTextContent("$2,965");
     expect(await screen.findByRole("link", { name: /^Investments/ })).toHaveTextContent("+$110.85 today");
-    expect(screen.getByRole("link", { name: /^Net worth/ })).toHaveAttribute("href", "#networth");
+    expect(screen.getByRole("link", { name: /^Net worth/ })).toHaveAttribute("href", "#accounts");
     expect(screen.getByRole("link", { name: /^Net worth/ })).toHaveTextContent("$91,250");
   });
 

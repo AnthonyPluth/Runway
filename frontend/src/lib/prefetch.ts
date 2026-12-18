@@ -14,7 +14,7 @@ let early: { at: number; page: number; reply: Promise<Overview> } | null = null;
 
 /** Start Overview's request now, if Overview is the page being opened. Call once, before the state is asked for. */
 export function prefetchOverview(): void {
-  if (early || route.page !== "overview") return;
+  if (early || route.page !== "dashboard") return;
   const reply = api<Overview>("/api/overview");
   early = { at: Date.now(), page: currentPage(), reply };
   // Nobody may ever ask for it (another page opens first): that is not an error to report. Overview, if it does use

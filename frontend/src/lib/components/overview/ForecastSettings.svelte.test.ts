@@ -61,7 +61,7 @@ describe("ForecastSettings", () => {
       await user.click(screen.getByRole("button", { name: "Review your setup" }));
       expect(setupReview.open).toBe(true);
       expect(forecastSheet.open).toBe(false);
-      expect(location.hash).toBe("#overview/attention");
+      expect(location.hash).toBe("#dashboard/attention");
     } finally {
       viewport.phone = false;
       history.replaceState(null, "", "#overview");

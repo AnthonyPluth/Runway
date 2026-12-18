@@ -1,75 +1,39 @@
 <script lang="ts">
   import { act } from "$lib/act";
-  import { api } from "$lib/api";
-  import { app, overviewMemory } from "$lib/app.svelte";
+  import { app } from "$lib/app.svelte";
+  import { attention, bringBack, currentRows, loadAttention, putAway } from "$lib/components/shell/shell.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { overviewFor, takeEarlyOverview } from "$lib/prefetch";
-  import type { Overview } from "$lib/types";
-  import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
   import X from "@lucide/svelte/icons/x";
-  import { attentionCount, attentionRows, countLabel, DISMISSED_MAX, listed, SECTIONS, setupDone, type AttentionRow } from "./attention";
-  import { setupReview } from "./forecastSheet.svelte";
+  import { attentionCount, countLabel, listed, SECTIONS, setupDone, type AttentionRow } from "./attention";
   import SetupChecklist from "./SetupChecklist.svelte";
   import { dismissSetup } from "./setupDismiss";
 
-  // Needs attention (#overview/attention), a page of its own: everything to look at in sections (attention.ts), each
-  // row linking to where it's put right, and getting started in a list of its own, whose checklist opens here. A row is
-  // put away like the Overview's alerts (overview_warnings_dismissed, with Undo) and can be brought back. The forecast
-  // it reads is the Overview's, at the length last chosen there.
-  const days = overviewMemory.horizon ?? app.state?.horizon_days ?? 90;
-  let fc = $state.raw<Overview | null>(null);
-  let error = $state<Error | null>(null);
-  let dismissed = $state<string[]>([]);
-  let early = takeEarlyOverview();   // the app's first draw may use the forecast asked for while the state loaded
-  function load() {
-    error = null;
-    const reply = overviewFor(days, early);
-    early = null;
-    reply.then((d) => { fc = d; dismissed = d.dismissed_warnings ?? []; }, (e: Error) => { if (!fc) error = e; });
-  }
-  load();
+  // Needs attention: everything to look at (attention.ts), each row linking to where it's put right, and getting
+  // started in a list of its own, whose checklist opens here. A row is put away like the Dashboard's alerts
+  // (overview_warnings_dismissed, with Undo) and can be brought back. What it lists is the shell's (shell.svelte.ts), the
+  // same as the header's count. `sheet`: drawn in the shell's sheet (a phone) or drawer (a computer), whose title says
+  // what it is: the open rows in one list, then the ones put away. Otherwise the page #dashboard/attention, in sections.
+  let { sheet = false, onnavigate }: { sheet?: boolean; onnavigate?: () => void } = $props();
+  loadAttention(true);   // fresh each time it opens; what was there stays up until the new answer arrives
+  const fc = $derived(attention.fc);
+  const error = $derived(attention.error);
+  const load = () => loadAttention(true);
 
   let more = $state(false);            // "Show N more"
   let showDismissed = $state(false);   // the rows put away, shown again so they can be brought back
   let checklist = $state(false);       // the setup row opens the getting-started checklist below its list
-  const rows = $derived(fc ? attentionRows(fc, app.state, dismissed, new Date(), setupReview.open) : []);
+  const rows = $derived(fc ? currentRows() : []);
   const count = $derived(attentionCount(rows));
-  const heldCount = $derived(rows.filter((r) => r.held).length);
-  const shown = $derived(listed(rows, { all: more || showDismissed, held: showDismissed }));
+  const heldRows = $derived(rows.filter((r) => r.held));
+  const heldCount = $derived(heldRows.length);
+  const shown = $derived(sheet ? { rows: rows.filter((r) => !r.held), more: 0 } : listed(rows, { all: more || showDismissed, held: showDismissed }));
   const sections = $derived(SECTIONS.filter((s) => s !== "Setup")
     .map((name) => ({ name, rows: shown.rows.filter((r) => r.section === name) })).filter((s) => s.rows.length));
   const setupRow = $derived(shown.rows.find((r) => r.section === "Setup"));
   const setupFinished = $derived(!!app.state?.setup && setupDone(app.state.setup) === 4);
-
-  // Put away by its message, so one worded differently later (a new problem) shows again. The oldest go first, so the
-  // server's limit never turns it down; one that didn't save stays up, and says why.
-  const remember = (list: string[]) => api("/api/settings", { method: "POST", body: { overview_warnings_dismissed: list } });
-  // Each save replaces the whole list, so they run one at a time, each from the list the one before saved.
-  let queue: Promise<unknown> = Promise.resolve();
-  function serial<T>(job: () => Promise<T>): Promise<T> {
-    const run = queue.then(job, job);
-    queue = run.catch(() => { /* a failure is the caller's to show; the next job runs regardless */ });
-    return run;
-  }
-  async function dismiss(key: string) {
-    let evicted: string[] = [];   // Undo puts these back too
-    const saved = await act(() => serial(async () => {
-      const all = [...dismissed.filter((m) => m !== key), key];
-      const next = all.slice(-DISMISSED_MAX);
-      await remember(next);
-      evicted = all.slice(0, all.length - next.length);
-      dismissed = next;
-    }));
-    if (saved) undoable("Alert dismissed", () => restore(key, evicted));
-  }
-  function restore(key: string, evicted: string[] = []) {
-    return serial(async () => {
-      const next = [...evicted, ...dismissed.filter((m) => m !== key)];
-      await remember(next);   // a failure throws, so Undo's toast (or act) says what went wrong
-      dismissed = next;
-    });
-  }
+  const dismiss = putAway;
+  const restore = (key: string) => bringBack(key);
 
   const ring = "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
   const surface = "-mx-2 overflow-hidden rounded-2xl bg-card";
@@ -83,19 +47,21 @@
 
 {#snippet row(r: AttentionRow)}
   <li class={cn("flex h-[58px] items-center", r.held && "opacity-80")}>
-    <a href={r.href} class={cn("flex h-full min-w-0 flex-1 flex-col justify-center pl-3 focus-visible:ring-inset", r.dismiss === null ? "pr-3" : "pr-1", ring)}>
+    <a href={r.href} onclick={() => onnavigate?.()} class={cn("flex h-full min-w-0 flex-1 flex-col justify-center pl-3 focus-visible:ring-inset", r.dismiss === null ? "pr-3" : "pr-1", ring)}>
       {@render lines(r.title, r.sub)}
     </a>
     {#if r.dismiss !== null && r.held}
-      <button type="button" class={cn("mr-1 h-11 shrink-0 rounded-full px-3 text-[13px] font-medium text-primary", ring)} aria-label={`Show again ${r.title}`}
-        onclick={() => act(() => restore(r.dismiss!))}>Show again</button>
+      {@const again = sheet ? "Bring back" : "Show again"}
+      <button type="button" class={cn("mr-1 h-11 shrink-0 rounded-full px-3 text-[13px] font-medium text-primary", ring)} aria-label={`${again} ${r.title}`}
+        onclick={() => act(() => restore(r.dismiss!))}>{again}</button>
     {:else if r.dismiss !== null}
       <button type="button" class={cn(iconButton, "mr-1")} aria-label={`Dismiss ${r.title}`} onclick={() => dismiss(r.dismiss!)}><X class="size-5" aria-hidden="true" /></button>
     {/if}
   </li>
 {/snippet}
 
-<div class="mx-auto max-w-2xl">
+<div class={sheet ? "" : "mx-auto max-w-2xl"}>
+  {#if !sheet}
   <header class="-mr-2 flex items-center gap-2.5 pl-1">
     <h1 class="text-[20px] leading-7 font-semibold">Needs attention</h1>
     {#if fc && count}
@@ -103,8 +69,9 @@
         <span class="size-1.5 rounded-full bg-warning" aria-hidden="true"></span>{count}
       </span>
     {/if}
-    <a href="#overview" aria-label="Close" class={cn(iconButton, "ml-auto")}><X class="size-5" aria-hidden="true" /></a>
+    <a href="#dashboard" aria-label="Close" class={cn(iconButton, "ml-auto")}><X class="size-5" aria-hidden="true" /></a>
   </header>
+  {/if}
 
   {#if error && !fc}
     <div class="mt-5 px-1">
@@ -124,14 +91,23 @@
     {#if !sections.length && !setupRow}
       <p class="mt-5 px-1 text-[15px] text-muted-foreground">Nothing needs attention.</p>
     {/if}
-    {#each sections as s (s.name)}
-      <section>
-        <h2 class="eyebrow mt-5 flex h-11 items-center px-1">{s.name}</h2>
-        <ul class={cn(surface, "divide-y divide-border")}>
-          {#each s.rows as r (r.key)}{@render row(r)}{/each}
+    {#if sheet}
+      {@const open = shown.rows.filter((r) => r.section !== "Setup")}
+      {#if open.length}
+        <ul class={cn(surface, "mt-1 divide-y divide-border")} aria-label="Open">
+          {#each open as r (r.key)}{@render row(r)}{/each}
         </ul>
-      </section>
-    {/each}
+      {/if}
+    {:else}
+      {#each sections as s (s.name)}
+        <section>
+          <h2 class="eyebrow mt-5 flex h-11 items-center px-1">{s.name}</h2>
+          <ul class={cn(surface, "divide-y divide-border")}>
+            {#each s.rows as r (r.key)}{@render row(r)}{/each}
+          </ul>
+        </section>
+      {/each}
+    {/if}
 
     {#if setupRow}
       <ul class={cn(surface, "mt-5")} aria-label="Getting started">
@@ -144,11 +120,20 @@
         </li>
       </ul>
       {#if checklist}
-        <div class="mt-5"><SetupChecklist {fc} onretry={load} onfinish={() => { location.hash = "#overview"; }} open /></div>
+        <div class="mt-5"><SetupChecklist {fc} onretry={load} onfinish={() => { onnavigate?.(); location.hash = "#dashboard"; }} open /></div>
       {/if}
     {/if}
 
-    {#if shown.more || heldCount}
+    {#if sheet}
+      {#if heldCount}
+        <section>
+          <h2 class="mt-5 flex h-11 items-center px-1 text-[12px] font-medium text-ink-3">Put away</h2>
+          <ul class={cn(surface, "divide-y divide-border")}>
+            {#each heldRows as r (r.key)}{@render row(r)}{/each}
+          </ul>
+        </section>
+      {/if}
+    {:else if shown.more || heldCount}
       <ul class={cn(surface, "mt-5 divide-y divide-border")}>
         {#if shown.more}
           <li><button type="button" class={cn("h-[46px] w-full text-center text-[15px] text-primary focus-visible:ring-inset", ring)}

@@ -8,7 +8,8 @@ vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn
 
 import { api, newPage } from "./api";
 import { loadCategories } from "./categories.svelte";
-import { app, boot, checkIn, editing, refreshState, reload, route, syncOnVisit, whenBooted } from "./app.svelte";
+import { app, boot, checkIn, editing, redirect, refreshState, reload, resolve, route, syncOnVisit, whenBooted } from "./app.svelte";
+import { currentPage } from "./nav.svelte";
 import type { AppState } from "./types";
 
 const state = (extra: Partial<AppState> = {}): AppState => ({ connected: true, ...extra });
@@ -36,8 +37,7 @@ describe("routing", () => {
     expect(route).toMatchObject({ page: "investments", sub: "" });
     await go("#networth/investments");
     expect(route).toMatchObject({ page: "investments", sub: "" });
-    await go("#networth/equity");
-    expect(route).toMatchObject({ page: "networth", sub: "equity" });
+    expect(location.hash).toBe("#investments");
   });
 
   it("keeps everything after the page as the sub-page, so a holding's page is #investments/holding/<id>", async () => {
@@ -54,9 +54,44 @@ describe("routing", () => {
     expect(route).toMatchObject({ page: "recurring", sub: "" });
   });
 
-  it("opens #networth/retirement as the Retirement tab of Net worth", async () => {
-    await go("#networth/retirement");
-    expect(route).toMatchObject({ page: "networth", sub: "retirement" });
+  // Every old route lands on its new one, with its tab (the sub-path) and query, and lights the right nav item.
+  const MOVED: [old: string, address: string, page: string, sub: string, lit: string][] = [
+    ["#overview", "#dashboard", "dashboard", "", "dashboard"],
+    ["#overview/attention", "#dashboard/attention", "dashboard", "attention", "dashboard"],
+    ["#overview?forecast", "#dashboard?forecast", "dashboard", "", "dashboard"],
+    ["#networth", "#accounts", "accounts", "", "accounts"],
+    ["#networth/equity", "#investments/equity", "investments", "equity", "investments"],
+    ["#networth/retirement", "#plan", "plan", "", "plan"],
+    ["#reports", "#cashflow", "cashflow", "", "cashflow"],
+    ...["cashflow", "breakdown", "merchants", "income", "trends"].map((tab): [string, string, string, string, string] =>
+      [`#reports/${tab}`, `#cashflow/${tab}`, "cashflow", tab, "cashflow"]),
+    ["#reports/breakdown?month=2026-05", "#cashflow/breakdown?month=2026-05", "cashflow", "breakdown", "cashflow"],
+    ["#churning", "#cards", "cards", "", "cards"],
+    ...["cards", "benefits", "bank"].map((tab): [string, string, string, string, string] => [`#churning/${tab}`, `#cards/${tab}`, "cards", tab, "cards"]),
+    ["#review", "#transactions/review", "review", "", "transactions"],
+    ["#review?q=rent", "#transactions/review?q=rent", "review", "", "transactions"],
+  ];
+  it.each(MOVED)("redirects %s to %s, with the right nav item lit", async (old, address, page, sub, lit) => {
+    await go(old);
+    expect(location.hash).toBe(address);
+    expect(route).toMatchObject({ page, sub, query: address.split("?")[1] ?? "" });
+    expect(currentPage()).toBe(lit);
+  });
+
+  it("leaves the new routes and the deep links as they are", async () => {
+    for (const hash of ["#dashboard", "#accounts", "#cashflow", "#plan", "#cards", "#transactions/review", "#setup/connections",
+      "#investments/holding/sec1", "#investments/equity", "#transactions?q=rent"]) {
+      await go(hash);
+      expect(location.hash).toBe(hash);
+    }
+  });
+
+  it("knows the redirects without the address: none for a current route, #dashboard for none at all", () => {
+    expect(redirect("")).toBe("dashboard");
+    expect(redirect("networth/retirement/plan")).toBe("plan/plan");
+    expect(redirect("setup/rules")).toBe("setup/rules");
+    expect(resolve("transactions/review")).toEqual(["review", ""]);
+    expect(resolve("settings/rules")).toEqual(["setup", "rules"]);
   });
 
   it("ignores a query string, which belongs to the page's filters", async () => {
@@ -64,10 +99,11 @@ describe("routing", () => {
     expect(route).toMatchObject({ page: "transactions", sub: "" });
   });
 
-  it("opens Overview when there's no hash, and cancels the old page's reads on every change", async () => {
+  it("opens the Dashboard when there's no hash, and cancels the old page's reads on every change", async () => {
+    await go("#budget");
     vi.mocked(newPage).mockClear();
     await go("");
-    expect(route.page).toBe("overview");
+    expect(route.page).toBe("dashboard");
     expect(newPage).toHaveBeenCalled();
   });
 });

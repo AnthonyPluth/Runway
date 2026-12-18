@@ -44,7 +44,7 @@ describe("Transactions: the review card", () => {
     await waitFor(() => expect(card()).not.toBeNull());
     const c = within(card()!);
     expect(c.getByText("To review · 1 of 2")).toBeInTheDocument();
-    expect(c.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#review");
+    expect(c.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#transactions/review");
     expect(c.getByText("Alpha")).toBeInTheDocument();
     expect(c.getByRole("button", { name: /Coffee/ })).toHaveAttribute("aria-pressed", "true");
     expect(c.getByRole("button", { name: /Groceries/ })).toHaveAttribute("aria-pressed", "false");

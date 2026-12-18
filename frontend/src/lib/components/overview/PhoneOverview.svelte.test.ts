@@ -43,10 +43,11 @@ describe("PhoneOverview", () => {
     expect(screen.queryByRole("button", { name: "What the forecast counts" })).not.toBeInTheDocument();
   });
 
-  it("gives the header the sync text, with one wording", () => {
+  it("leaves the header (title, sync text, what needs attention) to the shell, keeping a heading for screen readers", () => {
     app.state = { ...app.state!, last_sync_ok: new Date().toISOString() } as never;
     show(fc(5000));
-    expect(screen.getByText(/^Synced /)).toBeInTheDocument();
+    expect(screen.queryByText(/^Synced /)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toHaveClass("sr-only");
   });
 
   it("offers a full schedule only past six items, linking to the Scheduled view", () => {

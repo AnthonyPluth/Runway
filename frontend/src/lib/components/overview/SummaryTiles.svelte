@@ -67,7 +67,7 @@
   {#await worth}
     {@render rowWait("Net worth")}
   {:then nw}
-    {@render rowLink("#networth", "Net worth", fmt0(nw.net))}
+    {@render rowLink("#accounts", "Net worth", fmt0(nw.net))}
   {:catch}
     {@render rowFailed("Net worth", "networth", () => (worth = loadWorth()))}
   {/await}
@@ -80,7 +80,7 @@
   {:then nw}
     {@const base = baseOf(nw.history)}
     {@const change = base ? nw.net - base.net : null}
-    <a href="#networth" class={tile}>
+    <a href="#accounts" class={tile}>
       <span class="text-[13px] text-muted-foreground">Net worth</span>
       <span class="mt-1 block text-[24px] leading-tight font-semibold tracking-tight tabular-nums">{fmt0(nw.net)}</span>
       <span class={cn("mt-auto block pt-2 text-[13px] font-medium tabular-nums", gainCls(change) || "text-muted-foreground")}>

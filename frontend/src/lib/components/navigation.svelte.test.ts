@@ -12,6 +12,7 @@ import { api } from "$lib/api";
 import { app, route } from "$lib/app.svelte";
 import type { AppState } from "$lib/types";
 import MobileNav from "./MobileNav.svelte";
+import { resetAttention } from "./shell/shell.svelte";
 import Sidebar from "./Sidebar.svelte";
 
 const state = (extra: Partial<AppState> = {}): AppState => ({ connected: true, last_sync_ok: new Date(Date.now() - 36e5).toISOString(), ...extra });
@@ -23,7 +24,8 @@ const clickBackdrop = async () => {
   await fireEvent.click(overlay);
 };
 // Opening the More sheet reloads the state; here that gives back what the test set.
-beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(api).mockImplementation(async () => app.state); app.state = null; route.page = "overview"; route.sub = ""; });
+// What needs attention (asked for as More opens) never arrives here: shell.svelte.test.ts covers it.
+beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(api).mockImplementation((path: string) => (path.startsWith("/api/overview") ? new Promise(() => {}) : Promise.resolve(app.state)) as never); resetAttention(); app.state = null; route.page = "dashboard"; route.sub = ""; });
 
 describe("Sidebar", () => {
   it("links to every page and marks the current one", () => {
@@ -31,24 +33,34 @@ describe("Sidebar", () => {
     route.page = "budget";
     render(Sidebar);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["Overview", "Transactions", "Budget", "Investments", "Recurring", "Reports", "Net worth", "Churning"])
-      expect(within(nav).getByRole("link", { name })).toHaveAttribute("href", expect.stringMatching(/^#/));
+    for (const [name, href] of [["Dashboard", "#dashboard"], ["Accounts", "#accounts"], ["Transactions", "#transactions"], ["Cash Flow", "#cashflow"],
+      ["Budget", "#budget"], ["Recurring", "#recurring"], ["Investments", "#investments"], ["Plan", "#plan"], ["Cards & rewards", "#cards"], ["Settings", "#setup"]])
+      expect(within(nav).getByRole("link", { name })).toHaveAttribute("href", href);
     expect(within(nav).getByRole("link", { name: "Budget" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "#setup");
+    expect(within(nav).getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
   });
 
-  it("names two groups, Day to day and Wealth, with Investments first in Wealth", () => {
+  it("lists the eight pages in the design's order, then Cards & rewards and Settings under Tools", () => {
     app.state = state();
     render(Sidebar);
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(Array.from(nav.querySelectorAll("a, p")).map((e) => e.textContent!.trim())).toEqual(
-      ["Day to day", "Overview", "Transactions", "Budget", "Recurring", "Reports", "Wealth", "Investments", "Net worth", "Churning"]);
-    const label = within(nav).getByText("Wealth");
-    expect(label).toHaveClass("text-[11px]", "uppercase", "tracking-wide", "text-muted-foreground", "rail:hidden");
+      ["Dashboard", "Accounts", "Transactions", "Cash Flow", "Budget", "Recurring", "Investments", "Plan", "Tools", "Cards & rewards", "Settings"]);
+    const label = within(nav).getByText("Tools");
+    expect(label).toHaveClass("text-xs", "text-ink-3", "rail:hidden");
   });
 
-  it.each([["investments", "", "Investments"], ["investments", "holding/sec1", "Investments"], ["networth", "equity", "Net worth"], ["networth", "retirement", "Net worth"], ["recurring", "", "Recurring"]])(
+  it("lights the current page with the raised surface and a blue icon", () => {
+    app.state = state();
+    route.page = "cashflow";
+    render(Sidebar);
+    const link = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Cash Flow" });
+    expect(link).toHaveClass("bg-card-2", "text-ink");
+    expect(link.querySelector("svg")).toHaveClass("text-link");
+  });
+
+  it.each([["investments", "", "Investments"], ["investments", "holding/sec1", "Investments"], ["investments", "equity", "Investments"], ["plan", "", "Plan"],
+    ["accounts", "", "Accounts"], ["cashflow", "breakdown", "Cash Flow"], ["cards", "benefits", "Cards & rewards"], ["setup", "connections", "Settings"], ["recurring", "", "Recurring"]])(
     "keeps %s/%s lit as %s", (page, sub, label) => {
       app.state = state();
       route.page = page; route.sub = sub;
@@ -71,11 +83,11 @@ describe("Sidebar", () => {
     expect(screen.getByRole("link", { name: /Transactions/ })).toHaveTextContent("7");
   });
 
-  it("shows the version and the sync status", () => {
+  it("shows the sync status at its foot, \"Synced 9:02 AM\" style, and the version on the name", () => {
     app.state = state({ version: "1.4.0" });
     render(Sidebar);
-    expect(screen.getByText("1.4.0")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/^Synced /);
+    expect(screen.getByRole("link", { name: /Runway/ })).toHaveAttribute("title", "Runway 1.4.0");
+    expect(screen.getByRole("status")).toHaveTextContent(/^Synced \d{1,2}:\d{2} [AP]M$/);
     expect(within(screen.getByRole("status")).queryByRole("link")).toBeNull();
   });
 
@@ -123,12 +135,12 @@ describe("Sidebar", () => {
 });
 
 describe("Sidebar as a tablet rail", () => {
-  it("is 72px wide from 768 to 1023 and the full 256px sidebar from 1024", () => {
+  it("is 72px wide from 768 to 1023 and the full 232px sidebar from 1024", () => {
     app.state = state();
     render(Sidebar);
     const aside = screen.getByRole("complementary");
     // The rail: and wide: variants are the tablet and desktop media queries (app.css), so these are the widths at each size.
-    expect(aside).toHaveClass("w-64", "rail:w-[72px]", "desktop:flex", "hidden");
+    expect(aside).toHaveClass("w-[232px]", "rail:w-[72px]", "desktop:flex", "hidden");
     expect(aside.className).not.toMatch(/(^|\s)(md|lg):/);
   });
 
@@ -136,7 +148,7 @@ describe("Sidebar as a tablet rail", () => {
     app.state = state();
     render(Sidebar);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["Overview", "Transactions", "Budget", "Investments", "Net worth", "Churning"]) {
+    for (const name of ["Dashboard", "Accounts", "Transactions", "Cash Flow", "Budget", "Investments", "Plan", "Cards & rewards"]) {
       const link = within(nav).getByRole("link", { name });
       expect(link).toHaveClass("rail:size-11", "group/nav");
       const tip = within(link).getByText(name);
@@ -150,10 +162,13 @@ describe("Sidebar as a tablet rail", () => {
     route.page = "budget";
     render(Sidebar);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "Budget" })).toHaveClass("rail:before:bg-primary", "bg-sidebar-accent");
-    expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveClass("rail:before:bg-primary");
+    expect(within(nav).getByRole("link", { name: "Budget" })).toHaveClass("rail:before:bg-link", "bg-card-2");
+    expect(within(nav).getByRole("link", { name: "Dashboard" })).not.toHaveClass("rail:before:bg-link");
     expect(within(nav).getByRole("link", { name: /Transactions/ })).toHaveTextContent("7");
-    expect(screen.getByText("7")).toHaveClass("rail:absolute");
+    // A quiet count at the row's end in the sidebar, as the design has it; a badge on the icon in the rail.
+    const count = within(nav).getByRole("link", { name: /Transactions/ }).querySelector("span.ml-auto")!;
+    expect(count).toHaveClass("text-ink-3", "rail:absolute", "rail:bg-primary");
+    expect(count.textContent!.replace(/\s+/g, " ").trim()).toBe("7 to review");
   });
 
   it("has a Menu button that opens a sheet with the full labels, the account and sync details and sign-out", async () => {
@@ -165,12 +180,11 @@ describe("Sidebar as a tablet rail", () => {
     await userEvent.click(menu);
     const sheet = screen.getByRole("dialog");
     const pages = within(sheet).getByRole("navigation", { name: "All pages" });
-    expect(within(pages).getAllByRole("link").map((l) => l.textContent!.trim())).toEqual(
-      ["Overview", "Transactions 3", "Budget", "Recurring", "Reports", "Investments", "Net worth", "Churning", "Settings"]);
-    // The sheet keeps the group labels, which the rail itself hides.
-    expect(within(pages).getByText("Day to day")).not.toHaveClass("rail:hidden");
-    expect(within(pages).getByText("Wealth")).not.toHaveClass("rail:hidden");
-    expect(within(sheet).getByRole("link", { name: "Net worth" })).toHaveAttribute("href", "#networth");
+    expect(within(pages).getAllByRole("link").map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(
+      ["Dashboard", "Accounts", "Transactions 3 to review", "Cash Flow", "Budget", "Recurring", "Investments", "Plan", "Cards & rewards", "Settings"]);
+    // The sheet keeps the Tools label, which the rail itself hides.
+    expect(within(pages).getByText("Tools")).not.toHaveClass("rail:hidden");
+    expect(within(sheet).getByRole("link", { name: "Accounts" })).toHaveAttribute("href", "#accounts");
     expect(within(sheet).getByText("Ann Lee")).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Synced · 1 bank needs attention" })).toHaveAttribute("href", "#setup/connections");
     expect(within(sheet).getByText("Chase: log in again")).toBeInTheDocument();
@@ -226,55 +240,49 @@ describe("Sidebar as a tablet rail", () => {
     app.state = state();
     render(Sidebar);
     await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("link", { name: "Reports" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("link", { name: "Cash Flow" }));
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });
 
 describe("MobileNav", () => {
-  it("has the main tabs and a More button, with the rest tucked away", () => {
+  it("has the four tabs, Dashboard, Accounts, Transactions and Cash Flow, and a More button for the rest", () => {
     app.state = state();
     render(MobileNav);
     const bar = screen.getByRole("navigation", { name: "Main" });
-    // The tab shows "Invest"; the rest of its name is read ("Investments"), so the name starts with what is on screen.
-    expect(within(bar).getAllByRole("link").map((l) => l.textContent!.trim())).toEqual(["Overview", "Transactions", "Budget", "Investments"]);
-    expect(within(bar).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["#overview", "#transactions", "#budget", "#investments"]);
+    expect(within(bar).getAllByRole("link").map((l) => l.textContent!.trim())).toEqual(["Dashboard", "Accounts", "Transactions", "Cash Flow"]);
+    expect(within(bar).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["#dashboard", "#accounts", "#transactions", "#cashflow"]);
     expect(within(bar).getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it.each([["investments", ""], ["investments", "holding/sec1"]])("lights the Invest tab on %s/%s", (page, sub) => {
+  it.each([["dashboard", "", "Dashboard"], ["dashboard", "attention", "Dashboard"], ["accounts", "", "Accounts"], ["transactions", "", "Transactions"],
+    ["review", "", "Transactions"], ["cashflow", "merchants", "Cash Flow"]])("lights its tab on %s/%s", (page, sub, label) => {
     app.state = state();
     route.page = page; route.sub = sub;
     render(MobileNav);
     const lit = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").filter((l) => l.hasAttribute("aria-current"));
-    expect(lit.map((l) => l.textContent!.trim())).toEqual(["Investments"]);
+    expect(lit.map((l) => l.textContent!.trim())).toEqual([label]);
+    expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-ink-3");
   });
 
-  it("floats as a glass pill 12px in from the sides and the bottom (and the inset), 56px of tabs", () => {
+  it("is docked to the bottom edge over 96% of the background, a hairline along its top, with 48px tabs", () => {
     app.state = state();
     render(MobileNav);
     const bar = screen.getByRole("navigation", { name: "Main" });
-    expect(bar).toHaveClass("fixed", "inset-x-3", "bottom-[calc(env(safe-area-inset-bottom)+0.75rem)]", "rounded-[22px]");
-    // No outline (the border keeps its width but is transparent), a solid surface where backdrop-filter is missing, and the glass where it is.
-    expect(bar).toHaveClass("border", "border-transparent", "bg-popover", "supports-[backdrop-filter]:bg-popover/60",
-      "supports-[backdrop-filter]:backdrop-blur-[28px]", "supports-[backdrop-filter]:backdrop-saturate-200");
-    expect(bar.className).not.toContain("backdrop-brightness");
-    expect(bar.className).toContain("shadow-[inset_0_1px_0_rgb(255_255_255/0.2)");
-    expect(bar).not.toHaveClass("border-t", "bg-popover/90", "backdrop-blur-xl");
-    // 56px less 4px of padding each side: tabs 48px tall, over the 44px a finger needs.
-    expect(bar.firstElementChild).toHaveClass("h-[56px]", "grid-cols-5", "p-1");
-    expect(bar.firstElementChild).not.toHaveClass("h-[66px]");
+    expect(bar).toHaveClass("fixed", "inset-x-0", "bottom-0", "border-t", "border-border", "bg-background/96", "pb-[max(6px,env(safe-area-inset-bottom))]");
+    expect(bar.firstElementChild).toHaveClass("grid", "grid-cols-5");
+    for (const tab of within(bar).getAllByRole("link")) expect(tab).toHaveClass("min-h-12");
   });
 
-  it("draws the inactive tabs lighter than muted-foreground so the labels stay readable over the glass, and the current one white", () => {
+  it("draws the inactive tabs in ink-3, and the current one white with its icon on a blue tint", () => {
     app.state = state();
     render(MobileNav);
     const bar = screen.getByRole("navigation", { name: "Main" });
-    expect(within(bar).getByRole("link", { name: "Transactions" })).toHaveClass("text-[var(--nav-inactive)]");
-    expect(within(bar).getByRole("button", { name: /More/ })).toHaveClass("text-[var(--nav-inactive)]");
-    expect(within(bar).getByRole("link", { name: "Overview" })).toHaveClass("bg-foreground/12", "text-foreground");
-    // The colour is set once, in app.css: #b9bec7 in the dark theme (the only one the app shows), which measures 4.5:1 or better over the glass.
-    expect(readFileSync(resolve(__dirname, "../../app.css"), "utf8")).toMatch(/\.dark \{[^}]*--nav-inactive: #b9bec7;/s);
+    expect(within(bar).getByRole("link", { name: "Transactions" })).toHaveClass("text-ink-3");
+    expect(within(bar).getByRole("button", { name: /More/ })).toHaveClass("text-ink-3");
+    const here = within(bar).getByRole("link", { name: "Dashboard" });
+    expect(here).toHaveClass("text-ink");
+    expect(here.querySelector("svg")!.parentElement).toHaveClass("bg-link/16", "text-link");
   });
 
   it("starts the page below the status bar with a small gap, and adds nothing where there is no inset", () => {
@@ -287,8 +295,8 @@ describe("MobileNav", () => {
 
   it("is the height app.css calls --tabbar-h, which the page padding and the toasts are measured from", () => {
     const css = readFileSync(resolve(__dirname, "../../app.css"), "utf8");
-    // 1px border twice + 56px of tabs + 12px lifted + the inset: 70px with no inset, 104px with an iPhone's 34px.
-    expect(css).toMatch(/--tabbar-h:\s*calc\(70px \+ env\(safe-area-inset-bottom\)\)/);
+    // 1px edge + 6px + 48px of tabs + the inset, at least 6px: 61px with no inset, 89px with an iPhone's 34px.
+    expect(css).toMatch(/--tabbar-h:\s*calc\(55px \+ max\(6px, env\(safe-area-inset-bottom\)\)\)/);
     const shell = readFileSync(resolve(__dirname, "../../App.svelte"), "utf8");
     expect(shell).toContain("pb-[calc(var(--tabbar-h)+2rem)]");
   });
@@ -314,10 +322,10 @@ describe("MobileNav", () => {
     expect(screen.getByTestId("sync-dot")).toHaveClass("bg-destructive");
   });
 
-  it("caps the review badge at 99+", () => {
+  it("has no review badge on Transactions, as the design has it (the count is on the Dashboard and the sidebar)", () => {
     app.state = state({ review_count: 120 });
     render(MobileNav);
-    expect(screen.getByText("99+")).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Transactions" })).toHaveTextContent(/^Transactions$/);
   });
 
   it("opens a sheet of the other pages, and closes it on Escape", async () => {
@@ -325,8 +333,8 @@ describe("MobileNav", () => {
     render(MobileNav);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const sheet = screen.getByRole("dialog", { name: "More" });
-    for (const name of ["Reports", "Net worth", "Churning", "Settings"]) expect(within(sheet).getByRole("link", { name })).toBeInTheDocument();
-    expect(within(sheet).queryByRole("link", { name: "Investments" })).not.toBeInTheDocument();
+    for (const name of [/^Budget/, /^Investments/, /^Plan/, /^Cards & rewards/, /^Settings/]) expect(within(sheet).getByRole("link", { name })).toBeInTheDocument();
+    expect(within(sheet).queryByRole("link", { name: /^Accounts/ })).not.toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Recurring" })).toHaveAttribute("href", "#recurring");
     expect(sheet).toHaveTextContent("Runway 1.4.0");
     expect(within(sheet).getByRole("link", { name: /Sign out ann@x\.com/ })).toBeInTheDocument();
@@ -343,20 +351,14 @@ describe("MobileNav", () => {
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("lights up More when the current page lives in it", () => {
-    app.state = state();
-    route.page = "networth";
-    render(MobileNav);
-    expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-foreground");
-  });
-
-  it("lights up More on Recurring, which lives in the sheet, with no tab lit", () => {
-    app.state = state();
-    route.page = "recurring"; route.sub = "";
-    render(MobileNav);
-    expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-foreground");
-    expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").some((l) => l.hasAttribute("aria-current"))).toBe(false);
-  });
+  it.each([["budget", ""], ["recurring", ""], ["investments", "holding/sec1"], ["investments", "equity"], ["plan", ""], ["cards", "benefits"], ["setup", "rules"]])(
+    "lights up More on %s/%s, which lives in the sheet, with no tab lit", (page, sub) => {
+      app.state = state();
+      route.page = page; route.sub = sub;
+      render(MobileNav);
+      expect(screen.getByRole("button", { name: "More" })).toHaveClass("text-ink");
+      expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").some((l) => l.hasAttribute("aria-current"))).toBe(false);
+    });
 
   describe("More sheet list", () => {
     const open = async (extra: Partial<AppState> = {}) => {
@@ -366,29 +368,31 @@ describe("MobileNav", () => {
       return screen.getByRole("dialog", { name: "More" });
     };
 
-    it("is titled More, with the five pages as one list in order, each with a hidden chevron", async () => {
+    it("is titled More, with the six pages as one list in order under Needs attention, each with its line and a hidden chevron", async () => {
       const sheet = await open();
       expect(within(sheet).getByRole("heading", { name: "More" })).toHaveClass("text-[17px]", "font-semibold");
       const nav = within(sheet).getByRole("navigation", { name: "More pages" });
       const links = within(nav).getAllByRole("link");
-      expect(links.map((a) => a.textContent!.trim())).toEqual(["Recurring", "Reports", "Net worth", "Churning", "Settings"]);
+      expect(links.map((a) => Array.from(a.querySelectorAll("span > span")).map((x) => x.textContent!.trim()))).toEqual([["Budget"], ["Recurring"],
+        ["Investments"], ["Plan", "Retirement, goals"], ["Cards & rewards", "Churning, best card, tasks"], ["Settings", "Categories, rules, receipts, notifications, data"]]);
+      expect(links.map((a) => a.getAttribute("href"))).toEqual(["#budget", "#recurring", "#investments", "#plan", "#cards", "#setup"]);
       for (const a of links) {
-        expect(a).toHaveClass("min-h-14", "border-t", "border-border");
+        expect(a).toHaveClass("min-h-[60px]", "border-t", "border-border");
         expect(a.querySelector("svg.lucide-chevron-right")).toHaveAttribute("aria-hidden", "true");
       }
     });
 
-    it("marks the current page with a medium label and a brighter icon, and no box", async () => {
-      route.page = "networth";
+    it("marks the current page with a medium label and a blue icon, and no box", async () => {
+      route.page = "plan";
       const sheet = await open();
-      const here = within(sheet).getByRole("link", { name: "Net worth" });
+      const here = within(sheet).getByRole("link", { name: /^Plan/ });
       expect(here).toHaveAttribute("aria-current", "page");
       expect(here).not.toHaveClass("bg-muted", "border");
-      expect(within(here).getByText("Net worth")).toHaveClass("font-medium");
-      expect(here.querySelector("svg")).toHaveClass("text-foreground");
-      const other = within(sheet).getByRole("link", { name: "Reports" });
-      expect(within(other).getByText("Reports")).not.toHaveClass("font-medium");
-      expect(other.querySelector("svg")).toHaveClass("text-muted-foreground");
+      expect(within(here).getByText("Plan")).toHaveClass("font-medium");
+      expect(here.querySelector("svg")!.parentElement).toHaveClass("text-link");
+      const other = within(sheet).getByRole("link", { name: /^Budget/ });
+      expect(within(other).getByText("Budget")).not.toHaveClass("font-medium");
+      expect(other.querySelector("svg")!.parentElement).toHaveClass("text-ink-2");
     });
 
     it("says how many recurring items are overdue on Recurring's row, and nothing when none are", async () => {
@@ -405,7 +409,7 @@ describe("MobileNav", () => {
     it("loads the state again each time it opens, so the count follows what you did on Recurring", async () => {
       await open({ recurring_missed: 3 });
       expect(api).toHaveBeenCalledWith("/api/state", expect.anything());
-      vi.mocked(api).mockImplementation(async () => state({ recurring_missed: 2 }));
+      vi.mocked(api).mockImplementation((path: string) => (path.startsWith("/api/overview") ? new Promise(() => {}) : Promise.resolve(state({ recurring_missed: 2 }))) as never);
       await userEvent.keyboard("{Escape}");
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       await userEvent.click(screen.getByRole("button", { name: "More" }));
@@ -414,7 +418,7 @@ describe("MobileNav", () => {
 
     it("keeps the two columns for a phone on its side and one column upright", async () => {
       const nav = within(await open()).getByRole("navigation", { name: "More pages" });
-      expect(nav).toHaveClass("landscape:grid", "landscape:grid-cols-2", "landscape:gap-x-6");
+      expect(nav).toHaveClass("landscape:grid", "landscape:grid-cols-2");
       expect(nav).not.toHaveClass("grid");
     });
 
@@ -423,7 +427,7 @@ describe("MobileNav", () => {
       const out = within(sheet).getByRole("link", { name: "Sign out ann@x.com" });
       expect(out.parentElement).toHaveTextContent("Sign out ann@x.com Runway 1.4.0");
       expect(out.querySelector("svg")).toBeNull();
-      expect(out.parentElement).toHaveClass("min-h-11", "justify-between", "text-[13px]", "text-muted-foreground");
+      expect(out.parentElement).toHaveClass("min-h-11", "justify-between", "text-[13px]", "text-ink-3");
       await userEvent.keyboard("{Escape}");
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     });
@@ -434,15 +438,19 @@ describe("MobileNav", () => {
       expect(sheet).not.toHaveTextContent("Runway ");
     });
 
-    it("shows the sync line with its dot, status and detail, and a labelled Sync now", async () => {
+    it("ends with the sync line, \"Synced 9:02 AM · Sync now\"", async () => {
+      const sheet = await open();
+      const status = within(sheet).getByRole("status");
+      expect(status).toHaveTextContent(/^Synced \d{1,2}:\d{2} [AP]M · Sync now$/);
+      expect(within(status).getByRole("button", { name: "Sync now" })).toHaveClass("text-link");
+    });
+
+    it("links a sync problem to the connections, with the bank's message under it", async () => {
       const sheet = await open({ sync_warnings: ["Chase: log in again"] });
       const status = within(sheet).getByRole("status");
       expect(within(status).getByRole("link", { name: /Synced/ })).toHaveClass("min-h-11", "underline", "text-warning");
-      expect(status.querySelector(".bg-warning")).toHaveClass("size-2");
-      expect(within(status).getByText("Chase: log in again")).toHaveClass("text-[13px]", "text-muted-foreground");
-      const sync = within(sheet).getByRole("button", { name: "Sync now" });
-      expect(sync).toHaveTextContent("Sync now");
-      expect(sync).toHaveClass("h-11", "rounded-xl", "bg-secondary");
+      expect(within(sheet).getByText("Chase: log in again")).toHaveClass("text-[13px]", "text-ink-3");
+      expect(within(sheet).getByRole("button", { name: "Sync now" })).toHaveTextContent("Sync now");
     });
 
     it("shows the sync text plainly when nothing is wrong, and no Sync now without a bank", async () => {
@@ -531,7 +539,7 @@ describe("MobileNav", () => {
     it("closes on choosing a page without pulling focus back to More", async () => {
       const { more, sheet } = await openMore();
       await vi.waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement));
-      route.page = "reports";
+      route.page = "cashflow";
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       await new Promise((r) => setTimeout(r, 50));
       expect(more).not.toHaveFocus();
