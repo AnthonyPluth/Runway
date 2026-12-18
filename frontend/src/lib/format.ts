@@ -35,6 +35,10 @@ export function parseDate(s: string): Date {
 export const isoDay = (d: Date = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+/** Whole calendar days from `from` to `to` (YYYY-MM-DD each); negative when `to` is earlier. Rounded, so a daylight-saving change's 23 or 25 hours is still one day. */
+export const daysBetween = (from: string, to: string) =>
+  Math.round((parseDate(to).getTime() - parseDate(from).getTime()) / 864e5);
+
 // Dates never break across lines ("Oct" at the end of one line, "30" on the next): spaces become non-breaking.
 export const fmtDate = (s: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) =>
   parseDate(s).toLocaleDateString("en-US", opts).replace(/ /g, " ");
@@ -44,7 +48,7 @@ export const nb = (s: string) => s.replace(/ /g, " ");
 
 /** "today", "tomorrow", "Monday" (within a week) or "Oct 12". */
 export function relDay(s: string, today: string): string {
-  const days = Math.round((parseDate(s).getTime() - parseDate(today).getTime()) / 864e5);
+  const days = daysBetween(today, s);
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
   if (days > 1 && days < 7) return parseDate(s).toLocaleDateString("en-US", { weekday: "long" });
