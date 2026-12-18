@@ -238,6 +238,15 @@ skills = ".claude/skills"
 feature-maps = ["tools/user_feature_map.py"]   # the verify-runway skill's references/feature-map.md (make user-feature-map)
 extra-checks = "tools.app_checks:CHECKS"
 
+# `tools/fleet prepush` (make pre-push), the quick checks before each push: after fleet's checks on the branch's commits
+# and `fleet drift`, these (the Makefile says what each runs), about a minute in all.
+[tool.fleet.prepush]
+commands = [
+  "make --no-print-directory feature-map-check",
+  "make --no-print-directory api-contract-check",
+  "make --no-print-directory test-shared-fixtures",
+]
+
 # The images make verify writes to screenshots/: <page>-<width>.png, <page>-top-<width>.png and the flows' images, the
 # names read from verify.mjs's PAGES and the flows at the branch's head.
 [tool.fleet.screenshots]

@@ -17,14 +17,14 @@ UNITTEST_PARALLEL ?= $(UNITTEST_PARALLEL_BASE) -j 4
 # processes wait on the database more than on the CPU. Its Postgres needs max_connections of at least 30 per process
 # plus 100 (docs/src/content/docs/contributing/development.md).
 PG_JOBS ?= $(shell tools/test_jobs.sh)
-# Runway's own Semgrep rules (.semgrep/runway.yml), at the version the Security scans workflow runs them at (fleet's
-# .github/scripts/security-semgrep.sh, AnthonyPluth/fleet, at the commit .github/workflows/security.yml pins: 1.146.0
-# at v2.1.0). Nothing checks the two match without fetching fleet, so a Dependabot `fleet` update that moves fleet's
-# pin moves this one in the same pull request. Semgrep isn't in the Poetry environment: it pins dependencies of its own
-# and doesn't run on Python 3.14, so it goes through pipx, on pipx's own Python.
+# Runway's own Semgrep rules (.semgrep/runway.yml), at the version the Security scans workflow runs them at: the
+# `semgrep==` in fleet's .github/scripts/security-semgrep.sh (AnthonyPluth/fleet) at the commit
+# .github/workflows/security.yml pins. Nothing checks the two match without fetching fleet, so when a fleet update
+# changes that version, change this one to match. Semgrep isn't in the Poetry environment: it pins dependencies of its
+# own and doesn't run on Python 3.14, so it goes through pipx, on pipx's own Python.
 SEMGREP ?= pipx run semgrep==1.146.0
 
-.PHONY: check lint python-lint frontend-lint semgrep test test-parallel test-pg test-timings fix \
+.PHONY: check lint python-lint frontend-lint semgrep test test-parallel test-pg test-timings test-shared-fixtures fix \
 	frontend-check frontend-typecheck frontend-test frontend-build docs docs-build verify feature-map feature-map-check \
 	fleet-checks fleet-sync api-contract api-contract-check screenshots verify-twice pre-push setup verify-skill verify-skill-print \
 	user-feature-map control-smoke verify-flows
@@ -215,10 +215,16 @@ fleet-sync:
 	echo "fleet-sync: fleet $$version at $$sha"; \
 	uvx --from "git+https://github.com/AnthonyPluth/fleet@$$sha" fleet sync --to "$$version"
 
-# The quick checks for what fails CI most often, a minute or so, to run before each push (it doesn't replace make check,
-# which you run once before the last one): the feature map, API contract and fleet checks, and the tests that read
-# shared fixtures (the demo seed, the golden forecast, the contract's sample data, migrations, backups).
+# The tests that read shared fixtures (the demo seed, the golden forecast, the contract's sample data, migrations,
+# backups), which a change leaks into most often; one of `tools/fleet prepush`'s commands.
 SHARED_FIXTURE_TESTS = test_demo test_api_contract test_forecast_golden test_migrations test_backup test_api_handlers \
 	test_api_queries test_api_validation test_budget_months test_budget_suggest test_churning_api
-pre-push: feature-map-check api-contract-check fleet-checks
-	poetry run unittest-parallel -t . -s tests -j 4 $(foreach m,$(SHARED_FIXTURE_TESTS),-k tests.$(m).)
+test-shared-fixtures:
+	$(UNITTEST_PARALLEL) $(foreach m,$(SHARED_FIXTURE_TESTS),-k tests.$(m).)
+
+# The quick checks for what fails CI most often, a minute or so, to run before each push (it doesn't replace make
+# check): `tools/fleet prepush`, which runs fleet's checks on the branch's commits and `fleet drift`, then the commands
+# in pyproject.toml's [tool.fleet.prepush] (the feature map's and API contract's checks, and test-shared-fixtures). In a
+# cloud session fleet's session-start hook makes it git's pre-push hook.
+pre-push:
+	tools/fleet prepush
