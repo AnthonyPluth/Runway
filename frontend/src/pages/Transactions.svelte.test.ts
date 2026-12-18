@@ -441,6 +441,21 @@ describe("Transactions page", () => {
     expect(await screen.findByText("This transaction isn’t here any more.")).toBeInTheDocument();
   });
 
+  it("reads the open transaction again after a change made in its details, when the list doesn't hold it", async () => {
+    let name = "Zulu";
+    const copy = () => tx({ id: "z|9", payee: name, category: "Coffee" });
+    serve(rows(), 2, (path) => (path === "/api/transactions?limit=1&offset=0&id=z%7C9" ? { items: [copy()], total: 1, sum: 0 } : undefined));
+    history.replaceState(null, "", "/#transactions/z%7C9"); route.sub = "z%7C9";
+    render(Transactions);
+    const panel = await screen.findByRole("region", { name: "Transaction" });
+    expect(await within(panel).findByRole("heading", { name: "Zulu" })).toBeInTheDocument();
+    name = "Zulu Co";   // what the server holds once the change is saved
+    const field = within(panel).getByDisplayValue("Zulu");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Zulu Co{Enter}");
+    expect(await within(panel).findByRole("heading", { name: "Zulu Co" })).toBeInTheDocument();
+  });
+
   it("adds a transaction from the button beside the heading", async () => {
     serve();
     render(Transactions);

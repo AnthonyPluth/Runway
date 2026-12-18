@@ -156,7 +156,7 @@
     } catch { /* the card goes on with what it has; To review has the rest */ }
   }
   // Something changed in the list (a row accepted, a bulk change, an undo): the card follows.
-  const changed = () => { loadQueue(); loadUncategorized(); return txs.load(); };
+  const changed = () => { loadQueue(); loadUncategorized(); refreshDetail(); return txs.load(); };
 
   // The pills over the list (TxPills): All, To review (this page's review list, at its own address), Uncategorized (the
   // category filter's "Uncategorized") and Has receipt. One is on at a time; each keeps the search, account and dates.
@@ -318,6 +318,16 @@
       if (detailId() !== id) return;
       if (r.items[0]) detailTx = r.items[0]; else detailMissing = true;
     } catch (err) { if (detailId() === id) detailError = errMsg(err); }
+  }
+  // Its details after a change made there (a recurring link, a split): the open transaction's own copy is read again, so a
+  // transaction the list doesn't hold (a link's, older than the list's first rows) doesn't keep what it had.
+  async function refreshDetail() {
+    const id = detailId();
+    if (!id) return;
+    try {
+      const r = await apiCall<"GET /api/transactions">(`/api/transactions?${new URLSearchParams({ limit: "1", offset: "0", id })}`);
+      if (detailId() === id && r.items[0]) detailTx = r.items[0];
+    } catch { /* the list's copy, or the one already shown, stays */ }
   }
   function openTx(t: Tx) { detailTx = t; detailMissing = false; detailError = ""; openDetail(t.id); }
   // Opening: the details get the keyboard (and on a phone the page starts at its top); a link to one the list doesn't
