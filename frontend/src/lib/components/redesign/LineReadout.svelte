@@ -7,7 +7,7 @@
   // does the same; dragging up or down still scrolls). To the keyboard and a screen reader it is a slider: it is named by
   // where the line starts and ends, the arrow keys step a point (a tenth of the line with Shift), Home and End go to the
   // ends, Escape puts the readout away, and each step is read out. `values` are evenly spaced; `format` turns one into
-  // text; `points`, when given, names each value's point (a date) for what's read out.
+  // text; `points`, when given, names each value's point (a date): it is read out and shown in the tag beside the value.
   let { values, label, format = fmt0, points, height = 130, class: className }: {
     values: number[]; label: string; format?: (v: number) => string; points?: string[]; height?: number; class?: string;
   } = $props();
@@ -60,6 +60,6 @@
   </svg>
   {#if idx !== null}
     <span class="pointer-events-none absolute -top-1.5 z-10 -translate-x-1/2 rounded-lg bg-popover px-2 py-1 text-xs leading-4 whitespace-nowrap text-ink"
-      style:left={`clamp(2.5rem, ${leftPct}%, calc(100% - 2.5rem))`} data-readout>{format(values[idx])}</span>
+      style:left={`clamp(${points?.[idx] ? 4 : 2.5}rem, ${leftPct}%, calc(100% - ${points?.[idx] ? 4 : 2.5}rem))`} data-readout>{#if points?.[idx]}<span class="text-ink-3" data-readout-date>{points[idx]}</span>{" "}{/if}{format(values[idx])}</span>
   {/if}
 </div>

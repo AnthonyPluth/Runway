@@ -21,6 +21,7 @@
   import type { PlaidStatus } from "$lib/components/settings/types";
   import { Button } from "$lib/components/ui/button";
   import { fmt, fmt0, fmtDate, fmtSigned0, nb } from "$lib/format";
+  import { fullDate } from "$lib/components/churning/churning";
   import { viewport } from "$lib/phone.svelte";
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
@@ -129,7 +130,7 @@
       </p>
     {/if}
     {#if n.history.length >= 2}
-      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} points={pts.map((p) => fmtDate(p.date, { month: "short", day: "numeric", year: "numeric" }))} height={viewport.phone ? 110 : 150} />
+      <LineReadout class="mt-2.5" values={pts.map((p) => p.net)} label="Net worth" format={fmt} points={pts.map((p) => fullDate(p.date, n.today))} height={viewport.phone ? 110 : 150} />
       <div class="mt-1.5 flex justify-between text-[11px] leading-[14px] text-ink-3" aria-hidden="true">
         <span>{axisDate(pts[0].date, n.today)}</span><span>Today</span>
       </div>

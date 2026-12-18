@@ -30,6 +30,22 @@ describe("LineReadout", () => {
     await fireEvent.pointerLeave(el);
     expect(container.querySelector("[data-readout]")).toBeNull();
   });
+  it("shows the selected date beside the value, from the pointer and the keyboard", async () => {
+    const { container } = render(LineReadout, { values, label: "Net worth", points });
+    const el = box(container as HTMLElement, 390);
+    expect(container.querySelector("[data-readout]")).toBeNull();
+    await fireEvent.pointerMove(el, { clientX: 390 * 0.25 });
+    expect(container.querySelector("[data-readout]")).toHaveTextContent("Day 2 $512,400");
+    await fireEvent.pointerLeave(el);
+    screen.getByRole("slider").focus();
+    await userEvent.keyboard("{Home}");
+    expect(container.querySelector("[data-readout-date]")).toHaveTextContent("Day 1");
+  });
+  it("shows only the value when it has no points", async () => {
+    const { container } = render(LineReadout, { values, label: "Net worth" });
+    await fireEvent.pointerMove(box(container as HTMLElement, 390), { clientX: 0 });
+    expect(container.querySelector("[data-readout-date]")).toBeNull();
+  });
   it("tells a screen reader where the line starts and ends", () => {
     render(LineReadout, { values, label: "Net worth" });
     expect(screen.getByRole("slider")).toHaveAccessibleName("Net worth: from $510,000 to $520,253");
