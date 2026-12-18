@@ -20,8 +20,8 @@
   import type { PlaidItem, SettingsAccount } from "./types";
   import { helpCls, linkCls } from "./ui";
 
-  // One bank connection in Accounts › Connections' "Bank connections": the bank's logo in a tile, its name, the accounts it
-  // reads (so two logins at one bank can be told apart) and where it stands, in a pill: "Synced", or what needs you in
+  // One bank connection in Accounts › Connections' "Bank connections": the bank's logo in a tile, its name, its accounts
+  // (so two logins at one bank can be told apart; each account is named on one row only, bankConnections) and where it stands, in a pill: "Synced", or what needs you in
   // the warning tone. It opens to what the connection is and its own actions (Plaid's Sync, Reconnect, Remove and
   // refreshing early; SimpleFIN's bridge and setup token), then its accounts, each with everything it can change
   // (`account`). A link to one of its accounts (#accounts/connections?account=<id>) opens it.
@@ -55,7 +55,7 @@
   let open = $state(openRows.has(c.key) || c.accounts.some((a) => a.id === accountFocus.id) || isFocusedItem());
   // A link to one of its accounts while the page is showing opens it too (the account's row then opens itself); a link
   // to its Plaid connection (?item=<item id>) opens only this row, matched by the connection rather than by the accounts
-  // whose transactions it brings (a card it only brings statements for is listed under SimpleFIN).
+  // whose transactions it brings (a card it only brings statements for is listed, and named, under SimpleFIN).
   $effect.pre(() => {
     if (accountFocus.id && c.accounts.some((a) => a.id === accountFocus.id)) { open = true; openRows.add(c.key); }
     if (isFocusedItem()) { open = true; openRows.add(c.key); accountFocus.item = ""; }
@@ -65,7 +65,13 @@
     if (open) openRows.add(c.key); else openRows.delete(c.key);
   }
   let replacing = $state(false);
-  const line = $derived(c.names.length ? c.names.join(" · ") : "No accounts yet");
+  // A Plaid login whose accounts other rows name has nothing of its own to be told apart by from another login at the
+  // same bank, so its line says when it was made.
+  const made = $derived(c.namesNone && c.item?.created_at
+    && items.some((o) => o.item_id !== c.item!.item_id && (o.institution_name || "") === (c.item!.institution_name || ""))
+    ? serverTime(c.item.created_at) : null);
+  const line = $derived(c.names.length
+    ? [...c.names, ...(made && !isNaN(made.getTime()) ? [`connected ${fmtDateTime(made)}`] : [])].join(" · ") : "No accounts yet");
 </script>
 
 <details class="group" {open} ontoggle={toggled} data-connection={c.key}>

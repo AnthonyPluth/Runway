@@ -11,13 +11,12 @@
   import { openPlaidLink } from "./plaid.svelte";
   import { plaidProblem } from "./plaidErrors";
   import type { PlaidItem, SettingsAccount } from "./types";
-  import { accountName } from "$lib/types";
   import { linkCls, warnText } from "./ui";
   import { act } from "$lib/act";
 
   // What a Plaid connection's row in Accounts › Connections opens to: that it's Plaid's, when it was made and last synced (or
   // what's wrong), Sync/Reconnect and Remove. The row lists its accounts below this. `mine` (your
-  // accounts) names the cards it only brings statements for.
+  // accounts) tells the cards it only brings statements for, which it counts: their own row names them.
   let { it, items, mine = [] }: { it: PlaidItem; items: PlaidItem[]; mine?: SettingsAccount[] } = $props();
 
   const utc = (t: string) => new Date(t.replace(" ", "T") + "Z");
@@ -49,10 +48,10 @@
   // Bank and card accounts wait until matched or left out (ignored); an investment account is left out as account_id "ignore".
   const accounts = $derived(it.bank ? it.accounts.filter((p) => p.type !== "investment") : it.accounts);
   // Cards it reads only the statements of: matched to yours, whose transactions still come through SimpleFIN.
-  const statementsFor = $derived(accounts.flatMap((p) => {
+  const statementsFor = $derived(accounts.filter((p) => {
     const a = p.account_id ? mine.find((m) => m.id === p.account_id) : undefined;
-    return a && !isPlaidStub(a.id) && a.provider !== "plaid" ? [`${accountName(a)}${p.mask ? ` ··${p.mask}` : ""}`] : [];
-  }));
+    return !!a && !isPlaidStub(a.id) && a.provider !== "plaid";
+  }).length);
   const waiting = $derived(accounts.filter((p) => !p.account_id && !p.ignored).length);
   const problem = $derived(it.error ? plaidProblem(it.error) : null);
   // A plain bank connection needs no label; one that only brings in card statements, or investments, says so.
@@ -108,8 +107,8 @@
   {#if duplicate}<p class={cn("text-sm", warnText)}>{duplicate}</p>{/if}
   {#if !accounts.length}<p class="text-sm text-muted-foreground">No accounts yet</p>
   {:else if waiting}<p class="text-sm text-muted-foreground">{waiting} {waiting === 1 ? "account needs" : "accounts need"} a decision under New from Plaid</p>{/if}
-  {#if statementsFor.length}
-    <p class="text-sm text-muted-foreground">Brings in the statements of {statementsFor.join(", ")}; {statementsFor.length === 1 ? "its" : "their"} transactions come through SimpleFIN.</p>
+  {#if statementsFor}
+    <p class="text-sm text-muted-foreground">Brings in the statements of {plural(statementsFor, "account")} whose transactions come through SimpleFIN.</p>
   {/if}
 </div>
 

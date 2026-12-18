@@ -175,10 +175,11 @@ describe("Accounts › Connections: what a Plaid connection's row opens to", () 
     expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
   });
 
-  it("names the cards it only brings statements for, whose transactions come through SimpleFIN", () => {
+  it("counts the cards it only brings statements for, whose transactions come through SimpleFIN, without naming them (their own row does)", () => {
     items(item([matched], { products: ["liabilities"] }), [acct({ provider: "simplefin" })]);
     expect(screen.queryByText(/needs a decision/)).toBeNull();
-    expect(screen.getByText("Brings in the statements of Checking ··1111; its transactions come through SimpleFIN.")).toBeInTheDocument();
+    expect(screen.getByText("Brings in the statements of 1 account whose transactions come through SimpleFIN.")).toBeInTheDocument();
+    expect(screen.queryByText(/Checking/)).toBeNull();
   });
 
   it("has no per-account selects on an investment connection either", () => {
