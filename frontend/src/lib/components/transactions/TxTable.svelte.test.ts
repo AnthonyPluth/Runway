@@ -25,6 +25,8 @@ const setup = (extra: Record<string, unknown> = {}) => {
   render(TxTable, p);
   return p;
 };
+/** The day headings, as read (the dates' non-breaking spaces as spaces). */
+const days = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent!.replace(/\u00a0/g, " "));
 const tick = (name: string) => screen.getByRole("checkbox", { name: `Select ${name}` });
 
 beforeEach(() => {
@@ -35,14 +37,24 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); viewport.phone = false; });
 
 describe("TxTable", () => {
-  it("lists the rows in the order given in one card, each with its own date, under no day headings", () => {
-    setup();
-    expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
-    expect(screen.getAllByRole("list")).toHaveLength(1);
+  it("lists the rows in the order given, a card for each day under the day's heading, which the rows then leave out", () => {
+    setup({ today: "2026-03-10" });
+    expect(days()).toEqual(["Today", "Yesterday", "Dec 31, 2025"]);
+    const lists = screen.getAllByRole("list");
+    expect(lists.map((l) => l.getAttribute("aria-labelledby") && document.getElementById(l.getAttribute("aria-labelledby")!)?.textContent?.replace(/\u00a0/g, " ")))
+      .toEqual(["Today", "Yesterday", "Dec 31, 2025"]);
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => within(r).getByRole("button", { name: /^(Alpha|Bravo|Charlie|Delta)$/ }).textContent)).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
-    expect(within(rows[0]).getByText("Mar 10")).toBeInTheDocument();
-    expect(within(rows[3]).getByText("Dec 31, 2025")).toBeInTheDocument();
+    expect(within(lists[0]).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(rows[0]).queryByText("Mar 10")).not.toBeInTheDocument();
+  });
+
+  it("names a day of this year by month and day, and keeps the shift-click range across days", async () => {
+    setup({ today: "2026-06-01" });
+    expect(days()).toEqual(["Mar 10", "Mar 9", "Dec 31, 2025"]);
+    await userEvent.click(tick("Alpha"));
+    await fireEvent.click(tick("Delta"), { shiftKey: true });
+    for (const name of ["Alpha", "Bravo", "Charlie", "Delta"]) expect(tick(name)).toBeChecked();
   });
 
   // The Transactions page's tab bar and review bar (position: fixed, blurred) were seen scrolling with the page on an iPhone

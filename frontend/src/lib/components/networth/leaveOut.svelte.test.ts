@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
-vi.mock("$lib/app.svelte", () => ({ app: { state: { brands: {}, connected: true }, version: 0 }, refreshState: vi.fn(), reload: vi.fn() }));
+vi.mock("$lib/app.svelte", () => ({ app: { state: { brands: {}, connected: true }, version: 0 }, refreshState: vi.fn(), reload: vi.fn(), syncNow: vi.fn() }));
 
 import { api } from "$lib/api";
-import NetWorth from "../../../pages/NetWorth.svelte";
+import Accounts from "../../../pages/Accounts.svelte";
 
 const calls = (path: string) => vi.mocked(api).mock.calls.filter((c) => c[0] === path);
 
@@ -28,7 +28,7 @@ describe("leaving an account out of net worth", () => {
       if (path.startsWith("/api/accounts/")) { left = opts?.body?.networth_hidden === 1; return { ok: true }; }
       return {};
     }) as never);
-    render(NetWorth);
+    render(Accounts);
     expect(screen.queryByText("Leave out")).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: /^Checking\b/ }));
     const dialog = await screen.findByRole("dialog", { name: "Checking" });
@@ -50,7 +50,7 @@ describe("leaving an account out of net worth", () => {
 describe("the Not counted list", () => {
   it("brings an account back with Count it again", async () => {
     vi.mocked(api).mockImplementation((async (path: string) => (path === "/api/networth" ? nw([{ id: "sav", name: "Savings", org: null, kind: "savings", balance: 900 }]) : {})) as never);
-    render(NetWorth);
+    render(Accounts);
     await userEvent.click(await screen.findByRole("button", { name: "Show" }));
     await userEvent.click(screen.getByRole("button", { name: "Count Savings in net worth again" }));
     await waitFor(() => expect(calls("/api/accounts/sav")).toHaveLength(1));
@@ -62,19 +62,19 @@ describe("the not-counted footnote", () => {
   it("shows a count and total past three accounts, and nothing when there are none", async () => {
     const ex = ["a", "b", "c", "d"].map((id) => ({ id, name: `Acct ${id}`, org: null, kind: "checking", balance: 100 }));
     vi.mocked(api).mockImplementation((async (path: string) => (path === "/api/networth" ? nw(ex) : {})) as never);
-    const { unmount } = render(NetWorth);
+    const { unmount } = render(Accounts);
     expect(await screen.findByText(/Not counted:/)).toHaveTextContent("4 accounts ($400)");
     unmount();
     const mixed = [...ex.slice(0, 3), { id: "cc", name: "Card", org: null, kind: "credit", balance: 50 }];
     vi.mocked(api).mockImplementation((async (path: string) => (path === "/api/networth" ? nw(mixed) : {})) as never);
-    const second = render(NetWorth);
+    const second = render(Accounts);
     const line = await screen.findByText(/Not counted:/);
     expect(line).toHaveTextContent("4 accounts");
     expect(line).not.toHaveTextContent("$");
     second.unmount();
     vi.mocked(api).mockImplementation((async (path: string) => (path === "/api/networth" ? nw([]) : {})) as never);
-    render(NetWorth);
-    await screen.findByText("What makes it up");
+    render(Accounts);
+    await screen.findByTestId("accounts-networth");
     expect(screen.queryByText(/Not counted:/)).not.toBeInTheDocument();
   });
 });

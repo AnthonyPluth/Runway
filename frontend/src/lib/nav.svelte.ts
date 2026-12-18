@@ -2,7 +2,7 @@
 import { api, forgetReplies } from "./api";
 import { route } from "./app.svelte";
 import { isoDay, parseDate, relDay } from "./format";
-import { daysBetween, staleSince } from "./syncAge";
+import { calendarDaysBetween, staleSince } from "./syncAge";
 import type { AppState } from "./types";
 import ChartColumn from "@lucide/svelte/icons/chart-column";
 import ChartPie from "@lucide/svelte/icons/chart-pie";
@@ -84,7 +84,7 @@ export function syncStatus(s: AppState | null, now: Date = new Date()): SyncStat
     if (stale) return { text: stale, tone: "warn", title, detail, href: FIX };
     if (warnings.length)
       return { text: `Synced · ${warnings.length} ${warnings.length === 1 ? "bank needs" : "banks need"} attention`, tone: "warn", title, detail, href: FIX };
-    return { text: "Synced " + (daysBetween(t, now) === 0 ? time(t) : day(t)), tone: "", title: when, detail: "", href: "" };
+    return { text: "Synced " + (calendarDaysBetween(t, now) === 0 ? time(t) : day(t)), tone: "", title: when, detail: "", href: "" };
   }
   return s.connected ? { text: "Not synced yet", tone: "busy", ...none } : { text: "Bank not connected", tone: "bad", ...none, href: FIX };
 }

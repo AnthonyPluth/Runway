@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { barWidth, fmt, fmt0, fmt0Down, fmtSigned, fmtSigned0, fmtDate, fmtDateTime, fmtDow, isoDay, monthLabel, monthShort, nb, parseDate, pct, pctSigned, plural, relDay, relTime, serverTime, shortMoney, thisMonth } from "./format";
+import { barWidth, fmt, fmt0, fmt0Down, fmtSigned, fmtSigned0, daysBetween, fmtDate, fmtDateTime, fmtDow, isoDay, monthLabel, monthShort, nb, parseDate, pct, pctSigned, plural, relDay, relTime, serverTime, shortMoney, thisMonth } from "./format";
 
 const NBSP = " ";
 
@@ -72,6 +72,27 @@ describe("dates", () => {
   });
   it("counts days across a month end", () => {
     expect(relDay("2026-03-01", "2026-02-28")).toBe("tomorrow");
+  });
+});
+
+describe("daysBetween", () => {
+  it("counts whole days, signed", () => {
+    expect(daysBetween("2026-09-28", "2026-09-28")).toBe(0);
+    expect(daysBetween("2026-09-28", "2026-10-01")).toBe(3);
+    expect(daysBetween("2026-10-01", "2026-09-28")).toBe(-3);
+    expect(daysBetween("2026-12-31", "2027-01-01")).toBe(1);
+  });
+  it("ignores a time after the date", () => {
+    expect(daysBetween("2026-09-28T23:30:00Z", "2026-09-30")).toBe(2);
+  });
+  it("stays whole across daylight-saving changes", () => {
+    // 2026: US clocks go forward on Mar 8 and back on Nov 1, so those days are 23 and 25 hours long
+    // (a no-op in a zone without them, which still passes).
+    expect(daysBetween("2026-03-07", "2026-03-09")).toBe(2);
+    expect(daysBetween("2026-03-08", "2026-03-09")).toBe(1);
+    expect(daysBetween("2026-10-31", "2026-11-02")).toBe(2);
+    expect(daysBetween("2026-11-01", "2026-11-02")).toBe(1);
+    expect(daysBetween("2026-11-02", "2026-03-07")).toBe(-240);
   });
 });
 

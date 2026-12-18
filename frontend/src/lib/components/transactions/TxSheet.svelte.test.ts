@@ -11,15 +11,17 @@ import { toast } from "svelte-sonner";
 import { app } from "$lib/app.svelte";
 import { categories } from "$lib/categories.svelte";
 import { category, tx, txOrder } from "../../../test/fixtures";
+import TxPanel from "./TxPanel.svelte";
 import TxSheet from "./TxSheet.svelte";
 import type { Account } from "$lib/types";
 import type { Tx } from "./types";
 import { pickCategory, pickedValue } from "../../../test/pick";
 
 const accounts: Account[] = [{ id: "a1", name: "Checking", kind: "checking" }, { id: "c1", name: "Card", kind: "credit" }, { id: "inv", name: "Brokerage", kind: "investment" }];
+// A transaction's details (TxPanel, as the page shows them beside the list), or the sheet to add one (no transaction).
 const setup = (t: Tx | null, extra: Record<string, unknown> = {}) => {
-  const p = { open: true, t, accounts, recurring: [], onsave: vi.fn().mockResolvedValue(true), onchanged: vi.fn(), ...extra };
-  render(TxSheet, p);
+  const p = { open: true, t, side: true, accounts, recurring: [], onsave: vi.fn().mockResolvedValue(true), onchanged: vi.fn(), onclose: vi.fn(), ...extra };
+  if (t) render(TxPanel, p); else render(TxSheet, p);
   return p;
 };
 const undo = () => (vi.mocked(toast).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => Promise<void> } }).action.onClick();
@@ -38,11 +40,13 @@ beforeEach(() => {
   vi.mocked(toast).mockClear(); vi.mocked(toast.error).mockClear(); vi.mocked(toast.success).mockClear();
 });
 
-describe("transaction sheet", () => {
+describe("transaction details", () => {
   it("shows the transaction, where it came from and the bank's text", () => {
     setup(tx({ source: "simplefin" }));
-    expect(screen.getByRole("dialog", { name: "Blue Bottle" })).toBeInTheDocument();
-    expect(screen.getByText("−$12.50")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Transaction" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Blue Bottle" })).toBeInTheDocument();
+    expect(screen.getByTestId("tx-detail-name").nextElementSibling).toHaveTextContent("Mar 10, 2026");
+    expect(document.querySelector("[data-tx-detail] [data-cents]")?.parentElement).toHaveTextContent("−$12.50");
     expect(screen.getByText("First Bank via SimpleFIN")).toBeInTheDocument();
     expect(screen.getByText("BLUE BOTTLE #123")).toBeInTheDocument();
     expect(field("Name")).toHaveValue("Blue Bottle");
@@ -186,7 +190,41 @@ describe("transaction sheet", () => {
     });
   });
 
-  it("opens the split editor in the sheet", async () => {
+  it("closes with Escape or ✕ (the panel beside the list), but not when something inside took the Escape", async () => {
+    const p = setup(tx());
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(p.onclose).toHaveBeenCalledTimes(1);
+    screen.getByLabelText("Name").focus();
+    await userEvent.keyboard("{Escape}");
+    expect(p.onclose).toHaveBeenCalledTimes(2);
+    const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    taken.preventDefault();
+    screen.getByLabelText("Name").dispatchEvent(taken);
+    expect(p.onclose).toHaveBeenCalledTimes(2);
+  });
+
+  it("as a page (phone) has no close button: the header's back arrow is the way back, and Escape doesn't close it", async () => {
+    const p = setup(tx(), { side: false, phone: true });
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Transaction" })).toBeInTheDocument();
+    screen.getByLabelText("Name").focus();
+    await userEvent.keyboard("{Escape}");
+    expect(p.onclose).not.toHaveBeenCalled();
+  });
+
+  it("says when the transaction isn't there any more, or couldn't be loaded, with a way back or a retry", async () => {
+    const onretry = vi.fn(), onclose = vi.fn();
+    const { rerender } = render(TxPanel, { t: null, missing: true, side: true, recurring: [], onsave: vi.fn(), onchanged: vi.fn(), onclose, onretry });
+    expect(screen.getByText("This transaction isn’t here any more.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to transactions" }));
+    expect(onclose).toHaveBeenCalled();
+    await rerender({ missing: false, error: "Network down" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t load this transaction: Network down");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onretry).toHaveBeenCalled();
+  });
+
+  it("opens the split editor in the details", async () => {
     setup(tx());
     await userEvent.click(screen.getByRole("button", { name: "Split" }));
     expect(screen.getByText("Split $12.50")).toBeInTheDocument();

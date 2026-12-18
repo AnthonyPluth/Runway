@@ -81,9 +81,11 @@ export function redirect(path: string): string {
 }
 
 /** A current route's path as the route: its page and the part after the slash. #transactions/review is the To review
- *  tab, the page Transactions draws as "review"; the old #settings name is Settings (#setup). */
+ *  filter, the page Transactions draws as "review" (#transactions/review/<id> is a transaction's details opened from it,
+ *  as #transactions/<id> is from the list); the old #settings name is Settings (#setup). */
 export function resolve(path: string): [page: string, sub: string] {
   if (path === "transactions/review") return ["review", ""];
+  if (path.startsWith("transactions/review/")) return ["review", path.slice("transactions/review/".length)];
   const [name, ...rest] = path.split("/");
   return [name === "settings" ? "setup" : name, rest.join("/")];   // (more than one part after the page: #investments/holding/<id>)
 }

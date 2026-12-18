@@ -206,12 +206,28 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **What usually breaks:**
   - The confirm dialog is the thing to look at; `Cancel` it, since the flow never confirms the delete.
 
+#### `transactions-detail-phone`
+
+- **Starts at:** `#transactions`.
+- **Widths:** phone.
+- **Touches:** `Receipt: Target in store · 7 items`, `Back to transactions`.
+- **Expects to see:** `Transaction`.
+- **Drive it:** `tools/control flow transactions-detail-phone`; or `make verify PAGES="transactions-detail-phone"`.
+
 #### `transactions-detail-subcategory`
 
 - **Starts at:** `#transactions`.
 - **Widths:** phone, desktop.
 - **Touches:** `Green Grocer Market`.
 - **Drive it:** `tools/control flow transactions-detail-subcategory`; or `make verify PAGES="transactions-detail-subcategory"`.
+
+#### `transactions-detail`
+
+- **Starts at:** `#transactions`.
+- **Widths:** desktop.
+- **Touches:** `Receipt: Target in store · 7 items`.
+- **Expects to see:** `Transaction`.
+- **Drive it:** `tools/control flow transactions-detail`; or `make verify PAGES="transactions-detail"`.
 
 #### `transactions-email-receipt`
 
@@ -227,6 +243,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone.
 - **Touches:** `Filters`.
 - **Drive it:** `tools/control flow transactions-first-screen-phone`; or `make verify PAGES="transactions-first-screen-phone"`.
+
+#### `transactions-pills`
+
+- **Starts at:** `#transactions`.
+- **Widths:** phone, desktop.
+- **Touches:** `Has receipt`, `To review`.
+- **Drive it:** `tools/control flow transactions-pills`; or `make verify PAGES="transactions-pills"`.
 
 #### `transactions-receipt`
 
@@ -346,7 +369,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Accounts (`networth`)
 
-- **What exists:** Everything you own minus what you owe, equity grants, and the retirement planner. Docs: [Net worth](../../../../docs/src/content/docs/using/net-worth.md).
+- **What exists:** Your net worth, every account and asset by type, equity grants, and the retirement planner. Docs: [Accounts](../../../../docs/src/content/docs/using/net-worth.md).
 - **Reach it:** desktop: sidebar > Accounts; phone: the tab bar; URL `#networth`; control `tools/control goto networth`.
 - **Drive it:** `tools/control goto networth`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="networth"`.
 

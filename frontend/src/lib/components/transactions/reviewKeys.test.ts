@@ -36,6 +36,15 @@ describe("reviewAction", () => {
     expect(reviewAction(press("j", inside), true)).toBeNull();
   });
 
+  it("leaves a transaction's details alone: the panel beside the list isn't a dialog, but its keys are its own", () => {
+    const panel = document.createElement("section");
+    panel.setAttribute("data-tx-detail", "");
+    const inside = document.createElement("button");
+    panel.append(inside);
+    expect(reviewAction(press("i", inside), true)).toBeNull();
+    expect(reviewAction(press("j", inside), true)).toBeNull();
+  });
+
   it("lets a focused button keep Enter and the arrows, but not the letters", () => {
     const button = document.createElement("button");
     expect(reviewAction(press("Enter", button), true)).toBeNull();

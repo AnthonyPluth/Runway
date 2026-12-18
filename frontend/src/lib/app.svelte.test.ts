@@ -91,6 +91,8 @@ describe("routing", () => {
     expect(redirect("networth/retirement/plan")).toBe("plan/plan");
     expect(redirect("setup/rules")).toBe("setup/rules");
     expect(resolve("transactions/review")).toEqual(["review", ""]);
+    expect(resolve("transactions/review/a%7C1")).toEqual(["review", "a%7C1"]);   // a transaction's details, from To review
+    expect(resolve("transactions/a%7C1")).toEqual(["transactions", "a%7C1"]);
     expect(resolve("settings/rules")).toEqual(["setup", "rules"]);
   });
 

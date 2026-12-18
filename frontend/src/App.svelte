@@ -13,7 +13,7 @@
   import type { Component } from "svelte";
 
   // Every page in pages/ is picked up here by name: pages/Budget.svelte is #budget. A page gets the route it was opened
-  // at (`page`, e.g. "review" for Transactions' To review tab) and the part after the slash (`sub`). Each page's code
+  // at (`page`, e.g. "review" for Transactions' To review filter) and the part after the slash (`sub`). Each page's code
   // loads the first time you open it, so the app starts quickly; once loaded it's kept.
   type Page = Component<{ page: string; sub: string }>;
   const modules = import.meta.glob<{ default: Page }>("./pages/*.svelte");
@@ -22,11 +22,11 @@
     LOADERS[file.slice("./pages/".length, -".svelte".length).toLowerCase()] = load;
   }
   // Routes that open another page: To review is a tab of Transactions, and #setup is Settings. The redesign's routes open
-  // today's pages until each gets its own (Accounts is Net worth, Cash Flow Reports, Cards & rewards Churning, Plan Net
-  // worth's Retirement, Investments' Equity Net worth's Equity). The old routes (#overview, #networth,
-  // ...) are redirected to these in lib/app.svelte.ts.
+  // today's pages until each gets its own (Cash Flow is Reports, Cards & rewards Churning, Plan Net worth's Retirement,
+  // Investments' Equity Net worth's Equity). The old routes (#overview, #networth, ...) are redirected to these in
+  // lib/app.svelte.ts.
   const ALIASES: Record<string, string> = {
-    review: "transactions", setup: "settings", accounts: "networth", cashflow: "reports", cards: "churning", plan: "networth",
+    review: "transactions", setup: "settings", cashflow: "reports", cards: "churning", plan: "networth",
   };
   /** The page file and the `sub` it's given for a route. */
   function pageFor(page: string, sub: string): [name: string, sub: string] {
@@ -83,8 +83,9 @@
           <Card.Content><Button variant="outline" onclick={() => location.reload()}>Try again</Button></Card.Content>
         </Card.Root>
       {:else if app.state && loaded[current]}
-        <!-- Cards & rewards' tabs (cards, benefits, bank bonuses) are one page's views of the same data, so they aren't redrawn. -->
-        {#key `${route.page}/${route.page === "cards" ? "" : route.sub}/${app.version}`}
+        <!-- Cards & rewards' tabs (cards, benefits, bank bonuses) are one page's views of the same data, so they aren't redrawn;
+             nor is Transactions when a transaction's details open (#transactions/<id>): the list stays as it was under them. -->
+        {#key `${route.page}/${["cards", "transactions", "review"].includes(route.page) ? "" : route.sub}/${app.version}`}
           {@const Page = loaded[current]}
           <Page page={route.page} sub={target[1]} />
         {/key}

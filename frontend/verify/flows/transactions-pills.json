@@ -1,0 +1,34 @@
+{
+  "name": "transactions-pills",
+  "page": "transactions",
+  "inherits_page_baseline": true,
+  "steps": [
+    {
+      "goto": "#transactions"
+    },
+    {
+      "click": "[data-pills] button:has-text('Has receipt')"
+    },
+    {
+      "wait_for": "[data-pills] button[aria-pressed=true]:has-text('Has receipt')"
+    },
+    {
+      "wait_for": "[data-tx] button[aria-label^='Receipt: ']"
+    },
+    {
+      "screenshot": "has-receipt"
+    },
+    {
+      "click": "[data-pills] button:has-text('To review')"
+    },
+    {
+      "wait_for": "[data-pills] button[aria-pressed=true]:has-text('To review')"
+    },
+    {
+      "wait_for": "[data-tx]"
+    },
+    {
+      "screenshot": "to-review"
+    }
+  ]
+}

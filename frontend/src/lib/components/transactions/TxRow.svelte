@@ -27,9 +27,11 @@
   // One transaction, in one quiet style at every width: a rounded tile with the merchant's logo (or its letter), the
   // merchant's name over one muted line of plain text, "Dec 8 · Checking · Household" (date · account · category), and
   // the amount, with "Needs review" under it when it's waiting. No emoji, no bank badge, no chevron. The whole row opens
-  // the details (`onopen`: the sheet, where it can be edited) from the merchant's name; the category in the muted line is
-  // a button that opens the picker and saves as soon as you pick, the repeat icon links it to a recurring item, and under
-  // the row open the split editor and (from its receipt icon) the store order or emailed receipt it was matched to.
+  // the details (`onopen`: their page on a phone, the panel beside the list on a computer, where it can be edited; `current`
+  // while they're this row's, which is then lit) from the merchant's name; the category in the muted line is
+  // a button that opens the picker and saves as soon as you pick, the repeat icon after it links it to a recurring item, and
+  // under the row open the split editor and (from its receipt icon, after the category) the store order or emailed receipt
+  // it was matched to.
   // Pending reads "Pending" first in the muted line (and its amount is dimmed); a transfer between your own accounts has a
   // small ⇄ before its category; a split one says "Split · 3 parts" where the category would be.
   // `family`: under a category filter, that category and its subcategories. A split transaction then shows only its part
@@ -37,11 +39,11 @@
   // `oneAccount`: the list is filtered to one account, so the row leaves it out (the details still name it).
   // `onaccept`: keep the category it has and take it out of Review (a row waiting for review that has one gets a ✓ for
   // it). `focused`: the row the keyboard is on in Review (j/k), ringed. `today`: the host's day, for whether the date needs
-  // its year.
+  // its year. `dated` off: the list says the day above the row (TxTable's day headings), so the row leaves it out.
   // In Select mode (`selecting`, phones) a tap anywhere on the row ticks it.
-  let { t, review, selected, selecting, recurring, family, oneAccount = false, focused = false, today = "", onselect, onsave, onaccept, onchanged, onopen }: {
+  let { t, review, selected, selecting, recurring, family, oneAccount = false, focused = false, current = false, today = "", dated = true, onselect, onsave, onaccept, onchanged, onopen }: {
     t: Tx; review: boolean; selected: boolean; selecting: boolean; recurring: RecurringItem[]; family?: string[]; oneAccount?: boolean;
-    focused?: boolean;
+    focused?: boolean; current?: boolean; dated?: boolean;
     today?: string;
     onselect: (e: MouseEvent, checked: boolean) => void;
     /** Saves the category; false when it couldn't be (the picker then shows the saved one again). */
@@ -111,7 +113,7 @@
 {#snippet sep()}<span aria-hidden="true" class="shrink-0 px-1">·</span>{/snippet}
 {#snippet catText(text: string)}{#if !text}<span class="truncate text-warning">Choose category</span>{:else}<span class="truncate" title={categories.list.find((c) => c.name === text)?.path?.join(" > ") || undefined}>{text}</span>{/if}{/snippet}
 <div role="listitem" data-tx={t.id} data-focused={focused || undefined} onclickcapture={tapToSelect} class={cn("group",
-  selected ? "bg-primary/15" : "hover:bg-white/[0.03]", selecting && "cursor-pointer select-none", focused && "relative z-[1] rounded-md ring-2 ring-ring ring-inset")}>
+  selected ? "bg-primary/15" : current ? "bg-white/[0.05]" : "hover:bg-white/[0.03]", selecting && "cursor-pointer select-none", focused && "relative z-[1] rounded-md ring-2 ring-ring ring-inset")}>
   <!-- `relative`: the name's stretched overlay covers this line only, never an editor or receipt open below it. -->
   <div class="relative flex min-h-[4.5rem] items-center gap-3 py-2.5 pr-4 pl-4">
     <!-- On a phone (Select mode) a 20px box with padding round it; the whole row ticks it too. -->
@@ -137,33 +139,15 @@
     <div class="min-w-0 flex-1">
       <div class="flex min-w-0 items-center gap-1.5">
         <button type="button" class="-my-3 min-w-[6ch] cursor-pointer truncate py-3 text-left font-semibold after:absolute after:inset-0 after:content-[''] hover:underline hover:underline-offset-4 focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          title={name} aria-haspopup="dialog" onclick={() => onopen?.()}>{name}</button>
-        {#if picking}
-          <span class="relative z-[1] inline-flex min-w-0"><RecurringPicker {t} items={recurring} onclose={() => (picking = false)} {onchanged} /></span>
-        {:else}
-          <button type="button" onclick={() => (picking = true)}
-            title={linked ? `Recurring: ${t.recurring_name} (click to change)` : "Link to a recurring item"}
-            aria-label={linked ? `Recurring: ${t.recurring_name} (click to change)` : "Link to a recurring item"}
-            class={cn("relative z-[1] -my-4 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground phone:-mx-2.5 phone:size-11",
-              linked ? "text-primary" : hoverOnly)}>
-            <Repeat class="size-3.5" aria-hidden="true" />
-          </button>
-        {/if}
-        {#if t.retail}
-          <button type="button" aria-expanded={showOrder} aria-controls={`order-${t.id}`} aria-label={receiptLabel(t.retail, name)} onclick={toggleOrder}
-            title={receiptTitle(t.retail, showOrder)}
-            class={cn("relative z-[2] -my-3 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors phone:-mx-2.5 phone:size-11",
-              showOrder ? "bg-primary/18 text-primary" : "text-muted-foreground hover:text-foreground")}>
-            <Receipt class="size-4 shrink-0" aria-hidden="true" /></button>
-        {/if}
+          title={name} data-open aria-current={current || undefined} onclick={() => onopen?.()}>{name}</button>
       </div>
       <!-- One muted line of plain text: date · account · category (and Pending first when it is). The category is the one
            button in it. -->
       <div class="flex min-w-0 items-center text-sm text-muted-foreground">
-        {#if t.pending}<span>Pending</span>{@render sep()}{/if}
-        <span class="shrink-0">{when}</span>
-        {#if !oneAccount && t.account_name}{@render sep()}<span class="min-w-0 shrink-[4] truncate" title={t.account_name}><span class="sr-only">Account: </span>{t.account_name}</span>{/if}
-        {@render sep()}
+        {#if t.pending}<span>Pending</span>{#if dated || (!oneAccount && t.account_name)}{@render sep()}{/if}{/if}
+        {#if dated}<span class="shrink-0">{when}</span>{/if}
+        {#if !oneAccount && t.account_name}{#if dated}{@render sep()}{/if}<span class="min-w-0 shrink-[4] truncate" title={t.account_name}><span class="sr-only">Account: </span>{t.account_name}</span>{/if}
+        {#if dated || t.pending || (!oneAccount && t.account_name)}{@render sep()}{/if}
         {#if part}
           <!-- Only the part in the filter's category: picking another changes just that part. -->
           <CategorySelect bind:value={pickedPart} disabled={saving} label={`Category for the ${part.categories.join(", ")} part of ${name}`} onchange={save}
@@ -183,6 +167,27 @@
           </CategorySelect>
         {/if}
         {#if suggestion}{@render sep()}<span class="shrink-0" title="AI confidence">{Math.round((t.confidence || 0) * 100)}%</span>{/if}
+        <!-- The receipt glyph, after the category: it opens the store order or emailed receipt the charge was matched to. -->
+        {#if t.retail}
+          <button type="button" aria-expanded={showOrder} aria-controls={`order-${t.id}`} aria-label={receiptLabel(t.retail, name)} onclick={toggleOrder}
+            title={receiptTitle(t.retail, showOrder)}
+            class={cn("relative z-[2] ml-1 -my-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors phone:-my-3.5 phone:-mr-2.5 phone:ml-0 phone:size-11",
+              showOrder ? "bg-primary/18 text-primary" : "text-ink-3 hover:text-foreground")}>
+            <Receipt class="size-3.5 shrink-0" aria-hidden="true" /></button>
+        {/if}
+        <!-- The repeat icon links it to a recurring item (lit when it is); beside the receipt's, not above the category, so
+             their phone-sized targets don't overlap. On a phone only a linked one shows it (the details link one). -->
+        {#if picking}
+          <span class="relative z-[1] ml-1 inline-flex min-w-0"><RecurringPicker {t} items={recurring} onclose={() => (picking = false)} {onchanged} /></span>
+        {:else}
+          <button type="button" onclick={() => (picking = true)}
+            title={linked ? `Recurring: ${t.recurring_name} (click to change)` : "Link to a recurring item"}
+            aria-label={linked ? `Recurring: ${t.recurring_name} (click to change)` : "Link to a recurring item"}
+            class={cn("relative z-[1] ml-1 -my-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground phone:-my-3.5 phone:size-11",
+              linked ? "text-primary" : cn(hoverOnly, "phone:hidden"))}>
+            <Repeat class="size-3.5" aria-hidden="true" />
+          </button>
+        {/if}
       </div>
     </div>
 
