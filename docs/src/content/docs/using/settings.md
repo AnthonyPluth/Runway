@@ -43,7 +43,7 @@ A Plaid connection's sync brings in what Plaid has fetched from the bank by then
 
 ## Accounts
 
-Every account from your banks, under the connection that brings it in, with its source, balance and last sync. Accounts no connection brings in any more (a removed Plaid connection's, say) are under **Other accounts**, with the hidden and deleted ones. A link to an account (an alert on Overview's, say) opens its connection and the account.
+Every account from your banks, under the connection that brings it in, with its source, balance and last sync. Accounts no connection brings in any more (a removed Plaid connection's, say) are under **Other accounts**, with the hidden and deleted ones. A link to an account (an alert in Needs attention, say) opens its connection and the account.
 
 - **Rename or hide** an account from its row. A hidden account is left out of lists, totals, the forecast and the investment pages; its transactions are kept.
 - **Use for the forecast** marks the account Overview forecasts.

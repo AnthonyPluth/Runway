@@ -38,4 +38,4 @@ Open `http://localhost:8765`. Your data is in `data/runway.db`. To look around w
 4. **Add your paychecks and bills** on **Recurring**, or accept the ones Runway spots in your history.
 5. Optionally add your Ollama server's address for AI categorization, and Realie, Finnhub or Logo.dev keys, under **Settings → Accounts**.
 
-Next: what each page does, starting with the [Overview](/Runway/using/overview/); every environment variable is in [Configuration](/Runway/reference/configuration/).
+Next: what each page does, starting with the [Dashboard](/Runway/using/overview/); every environment variable is in [Configuration](/Runway/reference/configuration/).

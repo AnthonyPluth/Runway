@@ -6,7 +6,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Dashboard (`overview`)
 
-- **What exists:** The cash-flow forecast, what's coming up, and the setup checklist. Docs: [Overview](../../../../docs/src/content/docs/using/overview.md).
+- **What exists:** Net worth, the cash forecast, what's waiting for review, this month's spending, what's coming up, cash flow and your accounts. Docs: [Dashboard](../../../../docs/src/content/docs/using/overview.md).
 - **Reach it:** desktop: sidebar > Dashboard; phone: the tab bar; URL `#overview`; control `tools/control goto overview`.
 - **Drive it:** `tools/control goto overview`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="overview"`.
 
@@ -18,14 +18,6 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone.
 - **Touches:** `Dismiss `, `Show 1 dismissed`.
 - **Drive it:** `tools/control flow attention-phone`; or `make verify PAGES="attention-phone"`.
-
-#### `card-amount-due`
-
-- **Starts at:** `#overview`.
-- **Widths:** phone, desktop.
-- **Touches:** `/balance\s\$/`.
-- **Expects to see:** `balance`.
-- **Drive it:** `tools/control flow card-amount-due`; or `make verify PAGES="card-amount-due"`.
 
 #### `more-sheet-focus`
 
@@ -42,13 +34,6 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Touches:** `What the forecast counts`.
 - **Drive it:** `tools/control flow overview-chart-keyboard`; or `make verify PAGES="overview-chart-keyboard"`.
-
-#### `overview-dismiss`
-
-- **Starts at:** `#overview`.
-- **Widths:** desktop.
-- **Touches:** `Dismiss `, `Show dismissed`, `Show again `.
-- **Drive it:** `tools/control flow overview-dismiss`; or `make verify PAGES="overview-dismiss"`.
 
 #### `overview-forecast-counts`
 

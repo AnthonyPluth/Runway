@@ -22,18 +22,18 @@
     LOADERS[file.slice("./pages/".length, -".svelte".length).toLowerCase()] = load;
   }
   // Routes that open another page: To review is a tab of Transactions, and #setup is Settings. The redesign's routes open
-  // today's pages until each gets its own (Dashboard is Overview, Accounts Net worth, Cash Flow Reports, Cards & rewards
-  // Churning, Plan Net worth's Retirement, Investments' Equity Net worth's Equity). The old routes (#overview, #networth,
+  // today's pages until each gets its own (Accounts is Net worth, Cash Flow Reports, Cards & rewards Churning, Plan Net
+  // worth's Retirement, Investments' Equity Net worth's Equity). The old routes (#overview, #networth,
   // ...) are redirected to these in lib/app.svelte.ts.
   const ALIASES: Record<string, string> = {
-    review: "transactions", setup: "settings", dashboard: "overview", accounts: "networth", cashflow: "reports", cards: "churning", plan: "networth",
+    review: "transactions", setup: "settings", accounts: "networth", cashflow: "reports", cards: "churning", plan: "networth",
   };
   /** The page file and the `sub` it's given for a route. */
   function pageFor(page: string, sub: string): [name: string, sub: string] {
     if (page === "plan") return ["networth", "retirement"];
     if (page === "investments" && sub.split("/")[0] === "equity") return ["networth", "equity"];
     const name = ALIASES[page] ?? page;
-    return LOADERS[name] ? [name, sub] : ["overview", ""];   // anything else (a typo) opens the Dashboard
+    return LOADERS[name] ? [name, sub] : ["dashboard", ""];   // anything else (a typo) opens the Dashboard
   }
   const loaded: Record<string, Page> = $state({});
   let loadError = $state("");

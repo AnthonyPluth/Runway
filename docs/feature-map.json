@@ -924,6 +924,7 @@
       "path": "/api/reports/income",
       "handler": "runway/server/api/reports.py:api_report_income",
       "web": [
+        "frontend/src/lib/components/dashboard/CashFlowCard.svelte",
         "frontend/src/lib/components/reports/Income.svelte"
       ],
       "tests": [
@@ -1497,7 +1498,7 @@
       "path": "/api/networth",
       "handler": "runway/server/api/networth.py:api_networth",
       "web": [
-        "frontend/src/lib/components/overview/SummaryTiles.svelte",
+        "frontend/src/lib/components/dashboard/worth.svelte.ts",
         "frontend/src/pages/NetWorth.svelte"
       ],
       "tests": [

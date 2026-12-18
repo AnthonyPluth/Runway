@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Overview's first draw uses the forecast asked for while the state was loading (lib/prefetch.ts), and asks again only
+// The Dashboard's first draw uses the forecast asked for while the state was loading (lib/prefetch.ts), and asks again only
 // when the horizon the state names isn't the one that forecast used. Its own file so the page's module state starts fresh.
 import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
 import { prefetchOverview } from "$lib/prefetch";
 import type { Overview as OverviewData } from "$lib/types";
-import Overview from "./Overview.svelte";
+import Dashboard from "./Dashboard.svelte";
 
 Object.assign(SVGElement.prototype, { getBBox: () => ({ x: 0, y: 0, width: 0, height: 0 }) });
 
@@ -32,12 +32,12 @@ const serve = (stored: number) => vi.mocked(api).mockImplementation((async (path
 beforeEach(() => { vi.mocked(api).mockReset(); });
 afterEach(() => cleanup());
 
-describe("Overview with an early forecast", () => {
+describe("Dashboard with an early forecast", () => {
   it("draws it with no second request when the state's horizon matches", async () => {
     serve(90);
     prefetchOverview();   // main.ts does this before the state is asked for
     app.state = { connected: true, primary_account: "chk", horizon_days: 90, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: true } };
-    render(Overview);
+    render(Dashboard);
     expect((await screen.findAllByText(/Everyday Checking/)).length).toBeGreaterThan(0);
     expect(overviewCalls()).toEqual(["/api/overview"]);
   });
@@ -46,7 +46,7 @@ describe("Overview with an early forecast", () => {
     serve(90);
     prefetchOverview();
     app.state = { connected: true, primary_account: "chk", horizon_days: 180, setup: { bank: true, primary: true, recurring: true, budgets: true, dismissed: true } };
-    render(Overview);
+    render(Dashboard);
     await waitFor(() => expect(overviewCalls()).toEqual(["/api/overview", "/api/overview?days=180"]));
   });
 });

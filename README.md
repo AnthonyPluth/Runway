@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="screenshots/overview-top-desktop.png" alt="Runway's Overview page: an “On track” status for the forecast account, its balance, the projected balance chart over the next 90 days and what's coming up" width="900">
+  <img src="screenshots/overview-top-desktop.png" alt="Runway's Dashboard: net worth with its chart and the cash forecast with its status, balance and projected balance chart" width="900">
 </p>
 
 <p align="center">
@@ -77,7 +77,7 @@ The image is `ghcr.io/anthonypluth/runway:latest` (Intel/AMD and ARM). Beyond `l
 **[anthonypluth.github.io/Runway](https://anthonypluth.github.io/Runway/)**
 
 - **Start here:** [Quick start](https://anthonypluth.github.io/Runway/start/quick-start/), [Install with Docker](https://anthonypluth.github.io/Runway/start/docker/) and [Phone, backups and Postgres](https://anthonypluth.github.io/Runway/start/deployment/).
-- **Using Runway:** a page for each part of the app, from the [Overview](https://anthonypluth.github.io/Runway/using/overview/) to [Settings](https://anthonypluth.github.io/Runway/using/settings/), plus [store orders](https://anthonypluth.github.io/Runway/using/store-imports/) and [AI assistants (MCP)](https://anthonypluth.github.io/Runway/using/mcp/).
+- **Using Runway:** a page for each part of the app, from the [Dashboard](https://anthonypluth.github.io/Runway/using/overview/) to [Settings](https://anthonypluth.github.io/Runway/using/settings/), plus [store orders](https://anthonypluth.github.io/Runway/using/store-imports/) and [AI assistants (MCP)](https://anthonypluth.github.io/Runway/using/mcp/).
 - **Reference:** [Configuration](https://anthonypluth.github.io/Runway/reference/configuration/) (every environment variable) and [Architecture](https://anthonypluth.github.io/Runway/reference/architecture/) (data sources, how the forecast works, the stack and the security model).
 - **Contributing:** [Development](https://anthonypluth.github.io/Runway/contributing/development/).
 
