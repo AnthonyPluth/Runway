@@ -1,4 +1,4 @@
-"""The pages that list things (Accounts, Recurring, the app's state) ask the database a fixed number of questions, not
+"""The pages that list things (Accounts, Recurring, the app’s state, Investments) ask the database a fixed number of questions, not
 a few more for every account or item; and they answer just as they did when they asked row by row (the reference
 versions below are those pages as they were, built from the per-row functions, which are still there)."""
 import json
@@ -8,13 +8,13 @@ from unittest import mock
 
 from sqlalchemy import event, func, insert, select
 
-from runway.domain import brands, categorize, demo, forecast, loans, merchants, recurring, statements
+from runway.domain import brands, categorize, demo, forecast, loans, merchants, portfolio, recurring, statements
 from runway.storage import db
 from runway.providers import plaid, plaidbank, realie
 from runway.providers.banks import bank_configured
 from runway.storage import settings_keys as sk
-from runway.storage.models import (Account, Budget, CardStatement, Override, PlaidAccount, PlaidItem, Recurring,
-                                   RecurringDismissed, SyncLog, Transaction)
+from runway.storage.models import (Account, Budget, CardStatement, Holding, InvAccount, Override, PlaidAccount, PlaidItem,
+                                   Price, Recurring, RecurringDismissed, Security, SyncLog, Transaction)
 from runway.server import routes
 from runway.server.api import accounts, recurring as api_recurring, state
 from tests.shared import TODAY, DbCase, freeze_today
@@ -270,6 +270,81 @@ class ListPageTests(DbCase):
         few = {name: q.of(fn) for name, fn in pages.items()}
         self.add(6)
         many = {name: q.of(fn) for name, fn in pages.items()}
+        self.assertEqual(many, few)
+
+
+def old_day_change(conn, h):
+    """A holding's day change the way it was asked, one query per ticker."""
+    if h["is_cash"] or not h["ticker"] or ":" in h["ticker"] or " " in h["ticker"] or len(h["ticker"]) > 12:
+        return None
+    rows = conn.execute(select(Price.close).where(Price.ticker == h["ticker"]).order_by(Price.date.desc()).limit(2)).fetchall()
+    if len(rows) < 2 or not rows[1]["close"]:
+        return None
+    return round(h["quantity"] * (rows[0]["close"] - rows[1]["close"]), 2)
+
+
+def old_account_sums(conn):
+    """Allocation's per-account totals the way they were asked, one SUM per account."""
+    out = {}
+    for a in portfolio._accounts(conn):
+        if not a["hidden"]:
+            v = conn.execute(select(func.sum(Holding.value)).where(Holding.account_id == a["id"])).fetchone()[0]
+            out[f"{a['institution_name'] or ''} {a['name'] or ''}".strip()] = v if v is not None else (a["balance"] or 0)
+    return out
+
+
+class InvestmentQueriesTests(DbCase):
+    """The Investments page and the Overview card read the accounts once, every ticker's last two closes in one query
+    and every account's holdings total in one more, so those parts don't ask again for each account or holding."""
+
+    def setUp(self):
+        super().setUp()
+        freeze_today(self)
+        demo.seed(self.c, TODAY)
+        demo.seed_investments(self.c, TODAY)
+        self.accounts = 0
+        self.add(2)
+
+    def add(self, n: int) -> None:
+        """n more brokerage accounts, each with a fund that has two closes, one with a single close, one whose previous
+        close is zero, and an account with a balance and no holdings."""
+        c = self.c
+        for _ in range(n):
+            i = self.accounts = self.accounts + 1
+            c.execute(insert(InvAccount).values(id=f"inv-{i}", item_id=f"inv-item-{i}", name=f"Brokerage {i}", type="investment",
+                                                source="plaid", balance=1000.0 * i))
+            c.execute(insert(InvAccount).values(id=f"inv-empty-{i}", item_id=f"inv-item-{i}", name=f"Cash {i}", type="investment",
+                                                source="plaid", balance=50.0 * i))
+            for k, closes in enumerate(([10.0 + i, 9.5 + i], [20.0 + i], [0.0, 30.0 + i])):
+                ticker = f"FND{i}X{k}"
+                c.execute(insert(Security).values(id=f"sec-{i}-{k}", ticker=ticker, name=f"Fund {i}-{k}", type="etf", is_cash=0))
+                c.execute(insert(Holding).values(account_id=f"inv-{i}", security_id=f"sec-{i}-{k}", quantity=3 + k, price=11.0,
+                                                 value=(3 + k) * 11.0, cost_basis=(3 + k) * 10.0))
+                c.execute(insert(Price), [{"ticker": ticker, "date": (TODAY - timedelta(days=j)).isoformat(), "close": v, "adjclose": v}
+                                          for j, v in enumerate(reversed(closes))])
+
+    def test_day_changes_and_account_totals_answer_as_before(self):
+        hold = portfolio.holdings(self.c)
+        self.assertEqual({h["ticker"]: h["day_change"] for h in hold}, {h["ticker"]: old_day_change(self.c, h) for h in hold})
+        self.assertIsNotNone(next(h for h in hold if h["ticker"] == "FND1X0")["day_change"])
+        self.assertIsNone(next(h for h in hold if h["ticker"] == "FND1X1")["day_change"])
+        self.assertIsNone(next(h for h in hold if h["ticker"] == "FND1X2")["day_change"])
+        by_account = {a["name"]: a["value"] for a in portfolio.allocation(self.c, hold)["account"]}
+        self.assertEqual(by_account, {k: round(v, 2) for k, v in old_account_sums(self.c).items()})
+
+    def test_overview_and_summary_read_the_accounts_once(self):
+        for fn in (lambda: portfolio.overview(self.c, "1Y", TODAY), lambda: portfolio.summary(self.c, TODAY)):
+            with mock.patch.object(portfolio, "_accounts", wraps=portfolio._accounts) as read:
+                fn()
+            self.assertEqual(read.call_count, 1)
+
+    def test_the_number_of_queries_doesnt_grow_with_the_holdings(self):
+        q = Queries(self.c)
+        parts = {"summary": lambda: portfolio.summary(self.c, TODAY),
+                 "holdings and allocation": lambda: portfolio.allocation(self.c, portfolio.holdings(self.c))}
+        few = {name: q.of(fn) for name, fn in parts.items()}
+        self.add(4)
+        many = {name: q.of(fn) for name, fn in parts.items()}
         self.assertEqual(many, few)
 
 
