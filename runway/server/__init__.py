@@ -67,7 +67,7 @@ from .api.retail import (
     ext_target_order, ext_costco_history
 )
 from .api.state import (
-    api_override_delete, api_override_set, api_overview, api_settings, api_state, owner_choices, setup_steps
+    api_override_delete, api_override_set, api_overview, api_settings, api_state, setup_steps
 )
 from .api.transactions import (
     api_ai_apply, api_ai_log, api_ai_suggest, api_recategorize, api_transactions, api_tx_accept, api_tx_bulk,

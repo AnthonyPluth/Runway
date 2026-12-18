@@ -6,7 +6,7 @@ from datetime import date
 
 from sqlalchemy import insert
 
-from runway.domain import churning, notify
+from runway.domain import churning, notify, owners
 from runway.domain.churning import ChurnError
 from runway.storage.models import Account, Category, Transaction, User
 from tests.shared import DbCase
@@ -263,7 +263,7 @@ class ChurnDbTests(DbCase):
         cid = churning.save_card(self.c, {"owner": "sam", "issuer": "chase", "product": "Freedom", "opened_on": "2026-01-01"})
         self.assertEqual(self.out()["cards"][0]["owner"], "Sam")
         churning.save_card(self.c, {"owner": "Robin"}, cid)
-        self.assertEqual(churning.known_owners(self.c), ["Alex", "Sam", "Robin"])
+        self.assertEqual(owners.owner_names(self.c, churning=True), ["Alex", "Sam", "Robin"])
         out = churning.overview(self.c, TODAY, ["Alex", "Sam"])
         self.assertEqual(out["owners"], ["Alex", "Sam", "Robin"])
         with self.assertRaisesRegex(ChurnError, "one person"):

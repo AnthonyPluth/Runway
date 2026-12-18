@@ -1,10 +1,9 @@
-"""The people an owner picker offers: the account Owner menus (api.state.owner_choices) and the churning owner columns
-(churning.known_owners) give the same names in the same order, the churning one adding its own columns' owners."""
+"""The people an owner picker offers (domain/owners.py): signed-in first names, then the accounts' owners, never "Joint";
+with churning, also the owners in the churning tables, in that order."""
 from sqlalchemy import insert
 
-from runway.domain import churning
-from runway.server.api import state
-from runway.storage.models import Account, ChurnBankBonus, ChurnCard, ChurnScore, ChurnWish, User
+from runway.domain import churning, owners
+from runway.storage.models import Account, ChurnBankBonus, ChurnScore, ChurnWish, User
 from tests.shared import DbCase
 
 
@@ -22,8 +21,8 @@ class OwnerNamesTests(DbCase):
 
     def test_both_callers_without_churning_owners(self):
         self.seed()
-        self.assertEqual(state.owner_choices(self.c), ["Adam", "Zoe", "Lee", "Pat"])
-        self.assertEqual(churning.known_owners(self.c), ["Adam", "Zoe", "Lee", "Pat"])
+        self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Lee", "Pat"])
+        self.assertEqual(owners.owner_names(self.c, churning=True), ["Adam", "Zoe", "Lee", "Pat"])
 
     def test_churning_adds_its_columns_in_order(self):
         self.seed()
@@ -32,6 +31,6 @@ class OwnerNamesTests(DbCase):
         self.c.execute(insert(ChurnBankBonus).values(owner="Quinn", bank="x", opened_on="2026-01-01", bonus=100))
         self.c.execute(insert(ChurnWish).values(owner="Blake"))
         self.c.execute(insert(ChurnScore).values(owner="Avery", as_of="2026-01-01", score=700))
-        self.assertEqual(state.owner_choices(self.c), ["Adam", "Zoe", "Lee", "Pat"])
-        self.assertEqual(churning.known_owners(self.c),
+        self.assertEqual(owners.owner_names(self.c), ["Adam", "Zoe", "Lee", "Pat"])
+        self.assertEqual(owners.owner_names(self.c, churning=True),
                          ["Adam", "Zoe", "Lee", "Pat", "Casey", "Robin", "Quinn", "Blake", "Avery"])

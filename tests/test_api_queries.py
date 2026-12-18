@@ -8,7 +8,7 @@ from unittest import mock
 
 from sqlalchemy import event, func, insert, select
 
-from runway.domain import brands, categorize, demo, forecast, loans, merchants, recurring, statements
+from runway.domain import brands, categorize, demo, forecast, loans, merchants, owners, recurring, statements
 from runway.storage import db
 from runway.providers import plaid, plaidbank, realie
 from runway.providers.banks import bank_configured
@@ -159,7 +159,7 @@ def old_api_state(conn):
         "logodev_configured": merchants.configured(conn),
         "database": "postgres" if db.using_postgres() else "sqlite",
         "version": os.environ.get("RUNWAY_VERSION") or "dev",
-        "owners": state.owner_choices(conn),
+        "owners": owners.owner_names(conn),
         "user": None,
         "setup": old_setup_steps(conn),
     }

@@ -35,12 +35,13 @@ from dateutil.relativedelta import relativedelta
 from sqlalchemy import delete, func, insert, select, update
 
 from . import bank_bonuses, churn_benefits, churn_wishlist, reports, splits
+from .owners import owner_names
 from ..storage import db
 from .. import validate
 from ..dates import add_months, clamp_day
 from ..money import CENT
-from ..storage.models import (Account, Category, ChurnBalance, ChurnBankBonus, ChurnCard, ChurnCurrency, ChurnRate,
-                              ChurnTask, ChurnScore, ChurnWish, User)
+from ..storage.models import (Account, Category, ChurnBalance, ChurnCard, ChurnCurrency, ChurnRate,
+                              ChurnTask, ChurnWish)
 
 # Each issuer's bonus rule, as commonly reported by the churning community (Doctor of Credit, r/churning data
 # points). They are not published policy, they change, and offers carry their own terms: the page shows them as a
@@ -740,15 +741,6 @@ def _int(v, label: str, low: int, high: int) -> int | None:
     return _v.integer(v, label, low, high)
 
 
-def known_owners(conn) -> list[str]:
-    """Everyone a card or bonus could belong to: who signed in, the accounts' owners (a partner who never signs in
-    included), and whoever already has a card, a bank bonus, a plan or a score here. Never "Joint"."""
-    names = [r[0] for r in conn.execute(select(User.first_name).where(User.first_name.is_not(None)).order_by(User.last_seen))]
-    for col in (Account.owner, ChurnCard.owner, ChurnBankBonus.owner, ChurnWish.owner, ChurnScore.owner):
-        names += [r[0] for r in conn.execute(select(col).distinct().where(col.is_not(None), col != "").order_by(col))]
-    return [n for n in dict.fromkeys(names) if n and n.lower() != "joint"]
-
-
 def _owner(v, conn=None) -> str:
     """A person's name, spelled the way it's already known (as an account's owner or a signed-in first name), so
     "alex" and "Alex" are one person."""
@@ -757,7 +749,7 @@ def _owner(v, conn=None) -> str:
     if owner.lower() == "joint":
         raise ChurnError("A card belongs to one person (the one whose credit it's on)")
     if conn is not None:
-        owner = next((n for n in known_owners(conn) if n.lower() == owner.lower()), owner)
+        owner = next((n for n in owner_names(conn, churning=True) if n.lower() == owner.lower()), owner)
     return owner
 
 
