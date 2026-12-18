@@ -7,11 +7,11 @@ description: Run, drive, screenshot or verify Runway's web app in a real browser
 
 `tools/control` drives the real app on made-up demo data: a demo server under make verify's frozen clock and a Chromium on it, kept alive between commands. Every command prints JSON (`--text` for a readable form); a failure is `{"ok": false, "error": {code, message, hint}}`, and the hint says what to do next.
 
-Use it while you work, to see what you changed. `make verify` is still the batch check (every page and flow, both widths) and the only source of `screenshots/`.
+Use it while you work, to see what you changed. `make verify` is still the batch check (every page and flow at both widths, the accessibility audit) and the only source of `screenshots/`.
 
 ## The loop
 
-1. **Launch.** `tools/control doctor --text`, then `tools/control start`. It refuses a busy machine; it never takes make verify's lock, so it can run beside one. Rebuild first (`cd frontend && npm run build`) after a change under `frontend/src`, or you see the old app.
+1. **Launch.** `tools/control doctor --text`, then `tools/control start`. It refuses a busy machine (`--anyway` overrides); it never takes make verify's lock, so it can run beside one. Rebuild first (`cd frontend && npm run build`) after a change under `frontend/src`, or you see the old app; a page the session opened before the build keeps running the old app until `goto <route> --reload` or `reset`.
 2. **Drive.** `goto <route>`, `snapshot --text` (the roles and names to target), `click button Save`, `type textbox Search coffee`, `press Escape`, `viewport desktop`, `flow <name>`.
 3. **Prove.** `screenshot` at `viewport phone` and at `viewport desktop`, then open each image and look at it. Read `console` and `network`: make verify fails a page on a console error or a 5xx, so treat them as failures too.
 4. **Clean up.** `tools/control stop`. After a crash: `tools/control cleanup`.
@@ -24,8 +24,9 @@ Use it while you work, to see what you changed. `make verify` is still the batch
 
 ## Safety
 
-- Demo data only, on the session's own loopback server. It refuses other URLs, blocks any request elsewhere (another port on the machine included) before it's sent, and never touches a real instance.
+- Demo data only, on the session's own loopback server. It refuses other URLs, blocks any request elsewhere (another port on the machine included) before it's sent, and never touches a real instance. Its processes get only the environment variables `runway/verify.py`'s `KEPT_ENV` lists, so no API key or token in your shell reaches them.
 - The repository is public: put no real data in commands, flows, screenshots or PR text.
+- What it reports is scrubbed: requests as paths with ids as `:id` and never a query string, console text without amounts, email addresses or long tokens.
 - Everything it writes is under `artifacts/control/`, ignored by git. Never commit it, and never copy an image into `screenshots/` by hand.
 - `eval` is read-only unless you pass `--write`: a write it sets off, even on a timer, is blocked (`not_read_only`, or a warning on the next command). `reset`, `stop` and `cleanup` take `--dry-run`.
 
