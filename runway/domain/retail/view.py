@@ -27,8 +27,7 @@ def for_transactions(conn, tx_ids: list[str]) -> dict[str, dict]:
         return {}
     c, o = RetailCharge, RetailOrder
     out = {}
-    for i in range(0, len(tx_ids), 500):
-        chunk = tx_ids[i:i + 500]
+    for chunk in db.chunks(tx_ids):
         for r in conn.execute(
                 select(c.tx_id, c.id.label("charge_id"), o.id, o.retailer, o.order_number, o.channel,
                        _item_count().label("items"))

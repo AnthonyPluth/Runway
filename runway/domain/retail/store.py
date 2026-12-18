@@ -116,8 +116,8 @@ def orders_of(conn, tx_ids: list[str], refunds: bool = True) -> dict[str, list[s
     order paid in several charges shows up under each of their transactions."""
     c = RetailCharge
     out: dict[str, list[str]] = {}
-    for i in range(0, len(tx_ids), 500):
-        q = select(c.tx_id, c.order_id).where(c.tx_id.in_(tx_ids[i:i + 500]))
+    for part in db.chunks(tx_ids):
+        q = select(c.tx_id, c.order_id).where(c.tx_id.in_(part))
         if not refunds:
             q = q.where(c.amount <= 0)
         for r in conn.execute(q.order_by(c.id)):

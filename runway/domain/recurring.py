@@ -127,15 +127,10 @@ def auto_match(conn, recurring_ids: list[int] | None = None) -> int:
                                        .values(recurring_id=item["id"], recurring_linked_by="auto")).rowcount
         if item["category"]:
             now = set(conn.execute(select(t.id).where(t.recurring_id == item["id"])).scalars()) - before
-            for chunk in _chunks(sorted(now)):
+            for chunk in db.chunks(sorted(now)):
                 conn.execute(update(t).where(t.id.in_(chunk), func.coalesce(t.category, "") == "", func.coalesce(t.is_split, 0) == 0)
                              .values(category=item["category"], category_source="recurring", confidence=1, needs_review=0))
     return linked
-
-
-def _chunks(ids: list[str], size: int = 500):
-    for i in range(0, len(ids), size):
-        yield ids[i:i + size]
 
 
 def link(conn, tx_id: str, recurring_id: int | None) -> str | None:

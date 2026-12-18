@@ -367,8 +367,7 @@ def brand_logos(conn, names) -> set[str]:
         return set()
     ids = [BRAND + k for k in names]
     have: dict[str, bool] = {}
-    for i in range(0, len(ids), 500):
-        chunk = ids[i:i + 500]
+    for chunk in db.chunks(ids):
         have.update({r["id"]: r["logo"] is not None
                      for r in conn.execute(select(Merchant.id, Merchant.logo).where(Merchant.id.in_(chunk)))})
     for k, name in names.items():
