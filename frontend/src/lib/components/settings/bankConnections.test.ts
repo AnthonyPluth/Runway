@@ -70,14 +70,28 @@ describe("bank connections", () => {
     expect(by["simplefin:Sample Bank"].names).toEqual(["Example Card ··4092", "Brokerage", "statements from Plaid for 1", "holdings from Plaid for 1"]);
     expect(by["simplefin:Sample Bank"].plaidNotes).toEqual(["Statements for 1 of these accounts come from Plaid.", "Holdings for 1 of these accounts come from Plaid."]);
     expect(by["simplefin:Sample Bank"].accounts.map((a) => a.id)).toEqual(["sf-card", "sf-inv"]);
+    // A duplicate login's checking account is not "statements": it brings that account's transactions in full.
     expect(by["plaid:a"].names).toEqual(["Joint Checking ··1111", "Statements for 1 more account"]);
-    expect(by["plaid:b"].names).toEqual(["Cash Visa ··7731", "Statements for 1 more account"]);
+    expect(by["plaid:b"].names).toEqual(["Cash Visa ··7731"]);
     // A login that owns none of what it reads still has its row (Sync, Reconnect, Remove), and says what it brings.
     expect(by["plaid:cards"].names).toEqual(["Statements for 1 account"]);
     expect(by["plaid:cards"].namesNone).toBe(true);
     expect(by["plaid:a"].namesNone).toBe(false);
+    expect(by["plaid:b"].namesNone).toBe(false);
     expect(by["plaid:cards"].accounts).toEqual([]);
     expect(by["plaid:inv"].names).toEqual(["Holdings for 1 account"]);
+  });
+
+  it("does not call a duplicate login's account \"statements\"; a login that reads only owned accounts names none and shows when it was made", () => {
+    const accounts = [acct("pl:a1", { name: "Joint Checking", provider: "plaid" })];
+    const st = status([
+      item("a", [{ id: "a1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }], { created_at: "2026-02-01 10:00:00" }),
+      item("dup", [{ id: "d1", name: "Checking", type: "depository", mask: "1111", account_id: "pl:a1" }], { created_at: "2026-05-01 10:00:00" }),
+    ]);
+    const by = Object.fromEntries(bankConnections(accounts, st, false).connections.map((c) => [c.key, c]));
+    expect(by["plaid:a"].names).toEqual(["Joint Checking ··1111"]);
+    expect(by["plaid:dup"].names).toEqual([]);
+    expect(by["plaid:dup"].namesNone).toBe(true);
   });
 
   it("names a hidden account only in the Hidden list, not on its connection's line, and counts them on a row that has nothing else", () => {

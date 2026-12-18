@@ -108,7 +108,7 @@
   {#if !accounts.length}<p class="text-sm text-muted-foreground">No accounts yet</p>
   {:else if waiting}<p class="text-sm text-muted-foreground">{waiting} {waiting === 1 ? "account needs" : "accounts need"} a decision under New from Plaid</p>{/if}
   {#if statementsFor}
-    <p class="text-sm text-muted-foreground">Brings in the statements of {plural(statementsFor, "account")} whose transactions come through SimpleFIN.</p>
+    <p class="text-sm text-muted-foreground">Brings in the {it.bank ? "statements" : "holdings"} of {plural(statementsFor, "account")} whose transactions come through SimpleFIN.</p>
   {/if}
 </div>
 

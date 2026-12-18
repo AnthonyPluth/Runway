@@ -85,14 +85,16 @@ export function bankConnections(accounts: SettingsAccount[], plaid: PlaidStatus 
     const own: SettingsAccount[] = [];
     const names: string[] = [];
     let lent = 0;
+    let shared = 0;
     for (const p of reads) {
       const a = p.account_id ? mine.get(p.account_id) : undefined;
       if (a && ownsIt(a)) { own.push(a); if (!a.hidden) names.push(plaidName(p, mine)); }
-      else if (a) { lent++; if (!isPlaidStub(a.id) && a.provider !== "plaid") fromPlaid.set(a.id, it.bank ? "statements" : "holdings"); }
+      else if (a && !isPlaidStub(a.id) && a.provider !== "plaid") { lent++; fromPlaid.set(a.id, it.bank ? "statements" : "holdings"); }
+      else if (a) shared++; // another Plaid login owns it: the "Counted twice" note says so, not a count here
       else names.push(plaidName(p, mine));
     }
     for (const a of own) owned.add(a.id);
-    const namesNone = !names.length && lent > 0;
+    const namesNone = !names.length && lent + shared > 0;
     if (lent) names.push(`${it.bank ? "Statements" : "Holdings"} for ${names.length ? `${lent} more` : lent} ${lent === 1 ? "account" : "accounts"}`);
     const hidden = own.filter((a) => a.hidden).length;
     if (!names.length && hidden) names.push(hiddenCount(hidden));

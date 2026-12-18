@@ -70,7 +70,7 @@
   const made = $derived(c.namesNone && c.item?.created_at
     && items.some((o) => o.item_id !== c.item!.item_id && (o.institution_name || "") === (c.item!.institution_name || ""))
     ? serverTime(c.item.created_at) : null);
-  const line = $derived(c.names.length
+  const line = $derived(c.names.length || (made && !isNaN(made.getTime()))
     ? [...c.names, ...(made && !isNaN(made.getTime()) ? [`connected ${fmtDateTime(made)}`] : [])].join(" · ") : "No accounts yet");
 </script>
 

@@ -25,11 +25,11 @@ sidebar:
 
 ### Bank connections
 
-The **Bank connections** card has a row per connection: the bank's logo, its name, the accounts it brings in (with their last digits when the bank gives them) and a pill saying where it stands: **Synced**, or what needs you in the warning colour (**Reconnect**, **Sync failed**, **Needs attention**, **Counted twice**, **Needs a decision**). Two logins at the same bank (two people's, say) are two rows, told apart by their accounts. Each Plaid connection is a row of its own; SimpleFIN brings in every bank you added at SimpleFIN Bridge with one setup token, and each of those banks is a row.
+The **Bank connections** card has a row per connection: the bank's logo, its name, the accounts it brings in (with their last digits when the bank gives them) and a pill saying where it stands: **Synced**, or what needs you in the warning colour (**Reconnect**, **Sync failed**, **Needs attention**, **Counted twice**, **Needs a decision**). Two logins at the same bank (two people's, say) are two rows, told apart by their accounts, or by when each was connected when a login has none of its own to name. Each Plaid connection is a row of its own; SimpleFIN brings in every bank you added at SimpleFIN Bridge with one setup token, and each of those banks is a row.
 
 A row opens to the connection itself, then its accounts, each with everything below under [Your accounts](#your-accounts):
 
-- A Plaid connection says when it was connected and last synced, or what's wrong in a sentence, with **Sync** (or **Reconnect** when the bank wants you to sign in again) and **Remove**. A card it only brings statements for (its transactions come through SimpleFIN) is named there.
+- A Plaid connection says when it was connected and last synced, or what's wrong in a sentence, with **Sync** (or **Reconnect** when the bank wants you to sign in again) and **Remove**. A card it only brings statements for (its transactions come through SimpleFIN) is named on its SimpleFIN row, with a note that its statements come from Plaid (holdings, for an investment account); the Plaid row only counts it. A login that names none of its own accounts shows "connected" and the date. Accounts you've hidden are named only under "hidden accounts" (a count on a row that has nothing else).
 - A SimpleFIN bank says when SimpleFIN last synced and what SimpleFIN said about that bank, with a link to SimpleFIN Bridge (where banks are added and removed) and **Replace the setup token**.
 
 An error shows only on the connection it belongs to: a Plaid connection's problem is on its row, never under SimpleFIN. What SimpleFIN says that names no bank is shown under the rows.
