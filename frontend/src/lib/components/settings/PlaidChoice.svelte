@@ -24,7 +24,7 @@
   const candidates = $derived((it?.candidates ?? []).filter((a) => !a.linked_to || a.linked_to === p.id));
 </script>
 
-<select class={cn(selectCls, "w-full sm:w-60", sel && sel !== "ignore" && "border-transparent shadow-none dark:bg-transparent hover:border-input", cls)}
+<select class={cn(selectCls, "w-full phone:h-11 sm:w-60", sel && sel !== "ignore" && "border-transparent shadow-none dark:bg-transparent hover:border-input", cls)}
   aria-label="Which of your accounts this is" value={inv && own ? "new" : sel} onchange={(e) => matchPlaidAccount(p.id, e.currentTarget.value, !inv)}>
   {#if !preselect}<option value="">Choose…</option>{/if}
   {#if inv}

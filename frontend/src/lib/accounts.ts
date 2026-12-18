@@ -16,7 +16,7 @@ const CASH_KINDS: readonly AccountKind[] = ["checking", "savings"];
 const BANK_KINDS: readonly AccountKind[] = ["checking", "savings", "credit", "loan"];
 /** Accounts a category's spending can be put on. */
 const PAYING_KINDS: readonly AccountKind[] = ["credit", "checking", "savings"];
-/** Settings → Accounts' groups, in order. */
+/** Accounts › Connections' groups, in order. */
 export const KIND_GROUPS: readonly (readonly [string, readonly AccountKind[]])[] = [
   ["Cash", CASH_KINDS], ["Credit cards", ["credit"]], ["Loans", ["loan"]], ["Investments", ["investment"]],
 ];

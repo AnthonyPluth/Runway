@@ -115,14 +115,14 @@ describe("Sidebar", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Last sync failed");
     expect(screen.getByRole("status")).toHaveAttribute("title", "Bank said no");
     expect(screen.getByText("Bank said no")).toBeInTheDocument();
-    expect(within(screen.getByRole("status")).getByRole("link", { name: "Last sync failed" })).toHaveAttribute("href", "#setup/connections");
+    expect(within(screen.getByRole("status")).getByRole("link", { name: "Last sync failed" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   it("warns, in view, when a bank needs attention after a sync that worked", () => {
     app.state = state({ sync_warnings: ["Chase: log in again"] });
     render(Sidebar);
     const link = within(screen.getByRole("status")).getByRole("link", { name: "Synced · 1 bank needs attention" });
-    expect(link).toHaveAttribute("href", "#setup/connections");
+    expect(link).toHaveAttribute("href", "#accounts/connections");
     expect(link).toHaveClass("text-warning");
     expect(screen.getByText("Chase: log in again")).toHaveClass("truncate");
   });
@@ -186,7 +186,7 @@ describe("Sidebar as a tablet rail", () => {
     expect(within(pages).getByText("Tools")).not.toHaveClass("rail:hidden");
     expect(within(sheet).getByRole("link", { name: "Accounts" })).toHaveAttribute("href", "#accounts");
     expect(within(sheet).getByText("Ann Lee")).toBeInTheDocument();
-    expect(within(sheet).getByRole("link", { name: "Synced · 1 bank needs attention" })).toHaveAttribute("href", "#setup/connections");
+    expect(within(sheet).getByRole("link", { name: "Synced · 1 bank needs attention" })).toHaveAttribute("href", "#accounts/connections");
     expect(within(sheet).getByText("Chase: log in again")).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Sign out" })).toHaveAttribute("href", "/auth/logout");
   });
@@ -312,7 +312,7 @@ describe("MobileNav", () => {
     const more = screen.getByRole("button", { name: "More, Synced · 1 bank needs attention" });
     await userEvent.click(more);
     const sheet = screen.getByRole("dialog", { name: "More" });
-    expect(within(sheet).getByRole("link", { name: "Synced · 1 bank needs attention" })).toHaveAttribute("href", "#setup/connections");
+    expect(within(sheet).getByRole("link", { name: "Synced · 1 bank needs attention" })).toHaveAttribute("href", "#accounts/connections");
     expect(within(sheet).getByText("Chase: log in again")).toBeInTheDocument();
   });
 

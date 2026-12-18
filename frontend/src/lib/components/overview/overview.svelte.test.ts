@@ -28,7 +28,7 @@ describe("SetupChecklist", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByRole("progressbar", { name: "Setup progress" })).toHaveAttribute("aria-valuenow", "0");
     expect(screen.getByText("0 of 4 done")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   it("ticks off finished steps and stops describing them", () => {
@@ -52,7 +52,7 @@ describe("SetupChecklist", () => {
   it("greys out every step after the first until a bank is connected, on the welcome screen", () => {
     setup();
     render(SetupChecklist, { welcome: true });
-    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#accounts/connections");
     for (const name of ["Choose", "Add", "Budget"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toBeDisabled();
@@ -71,19 +71,19 @@ describe("SetupChecklist", () => {
     expect(screen.getByText("Connect a bank")).not.toHaveAttribute("title");
   });
 
-  it("points at Settings → Accounts while accounts from Plaid wait for a decision", () => {
+  it("points at Accounts › Connections while accounts from Plaid wait for a decision", () => {
     app.state = { connected: true, plaid_undecided: 2, setup: { bank: true, primary: false, recurring: false, budgets: false, dismissed: false } };
     render(SetupChecklist);
-    expect(screen.getByText("Choose your forecast account").nextElementSibling).toHaveTextContent("First add the 2 new accounts from Plaid in Settings → Accounts");
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "#setup/accounts");
+    expect(screen.getByText("Choose your forecast account").nextElementSibling).toHaveTextContent("First add the 2 new accounts from Plaid in Accounts › Connections");
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.queryByRole("button", { name: "Choose" })).toBeNull();
   });
 
   it("points the first step at them too when Plaid is connected but nothing is added yet", () => {
     app.state = { connected: true, plaid_undecided: 1, setup: { bank: false, primary: false, recurring: false, budgets: false, dismissed: false } };
     render(SetupChecklist);
-    expect(screen.getByText("Connect a bank").nextElementSibling).toHaveTextContent("Add the 1 account Plaid found in Settings → Accounts");
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "#setup/accounts");
+    expect(screen.getByText("Connect a bank").nextElementSibling).toHaveTextContent("Add the 1 account Plaid found in Accounts › Connections");
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.getByRole("button", { name: "Add" })).toHaveAccessibleDescription("after you add an account");
   });
 
@@ -186,7 +186,7 @@ describe("SetupChecklist final review", () => {
     expect(screen.getByText(/1 budget in the forecast, \$450\.00 a month/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Edit income" })).toHaveAttribute("href", "#recurring");
     expect(screen.getByRole("link", { name: "Edit bills" })).toHaveAttribute("href", "#recurring");
-    expect(screen.getByRole("link", { name: "Edit card payments" })).toHaveAttribute("href", "#setup/accounts");
+    expect(screen.getByRole("link", { name: "Edit card payments" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.getByRole("link", { name: "Edit budgets" })).toHaveAttribute("href", "#budget");
     await userEvent.click(screen.getByRole("button", { name: "Edit forecast account" }));
     expect(forecastSheet.open).toBe(true);
@@ -201,7 +201,7 @@ describe("SetupChecklist final review", () => {
   });
 
   it("says specifically what is missing", async () => {
-    await finishing({ fc: forecast({ accounts: [], events: [], budget: null, warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#setup/accounts" }] }) });
+    await finishing({ fc: forecast({ accounts: [], events: [], budget: null, warning_links: [{ text: "Visa: choose which account pays it in Settings.", href: "#accounts/connections" }] }) });
     expect(screen.getByText("No forecast account chosen")).toBeInTheDocument();
     expect(screen.getByText("No income scheduled")).toBeInTheDocument();
     expect(screen.getByText("No bills scheduled")).toBeInTheDocument();
@@ -261,7 +261,7 @@ describe("SetupChecklist final review", () => {
     const apr = "Visa: the forecast carries part of its statements to the next one, but doesn’t count the interest on it: enter the card’s APR in Settings.";
     const away = "Amex: choose which account pays it in Settings.";
     await finishing({ fc: forecast({ dismissed_warnings: [away], warning_links: [
-      { text: apr, href: "#setup/accounts" }, { text: away, href: "#setup/accounts" }] }) });
+      { text: apr, href: "#accounts/connections" }, { text: away, href: "#accounts/connections" }] }) });
     expect(screen.getByText("No card payments need attention")).toBeInTheDocument();
   });
 
@@ -293,7 +293,7 @@ describe("SetupChecklist final review", () => {
   });
 
   it("counts a card with a statement but no paying account as needing attention", async () => {
-    await finishing({ fc: forecast({ warning_links: [{ text: "Amex: choose which account pays it in Settings.", href: "#setup/accounts" }] }) });
+    await finishing({ fc: forecast({ warning_links: [{ text: "Amex: choose which account pays it in Settings.", href: "#accounts/connections" }] }) });
     expect(screen.getByText("1 card payment to look at")).toBeInTheDocument();
     expect(screen.getByText("Amex: choose which account pays it in Settings.")).toBeInTheDocument();
     expect(screen.queryByText("No card payments need attention")).toBeNull();
@@ -319,7 +319,7 @@ describe("CardsTable", () => {
   it("explains how to enter cards' statements when there are none", () => {
     render(CardsTable, { onchanged: vi.fn(), cards: [] });
     expect(screen.getByText(/Enter each card’s latest statement/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Settings → Accounts" })).toHaveAttribute("href", "#setup/accounts");
+    expect(screen.getByRole("link", { name: "Accounts › Connections" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   it("leaves out cards with a $0 balance and nothing left to pay", () => {

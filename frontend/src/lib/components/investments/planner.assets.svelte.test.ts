@@ -164,7 +164,7 @@ describe("RetirementPlanner", () => {
 
     it("asks for the rate when there's a payment but no rate", () => {
       setup(data({ assets: [repaying({ rate: null, note: "no_rate", payoff_year: null })] }));
-      expect(screen.getByText("Its $1,500/month loan payment is already in your spending, and stays in it. Add the loan’s interest rate in Settings → Accounts to see when it ends."))
+      expect(screen.getByText("Its $1,500/month loan payment is already in your spending, and stays in it. Add the loan’s interest rate in Accounts › Connections to see when it ends."))
         .toBeInTheDocument();
       expect(screen.queryByText(/pay the loan down/)).not.toBeInTheDocument();
     });

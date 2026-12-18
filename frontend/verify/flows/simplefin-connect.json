@@ -4,7 +4,7 @@
   "inherits_page_baseline": true,
   "viewports": ["desktop"],
   "steps": [
-    {"goto": "#setup/connections"},
+    {"goto": "#accounts/connections"},
     {"click": "button[aria-expanded=false]:text-is('Connect a bank')"},
     {"click": "details[data-group=banks] summary:has-text('SimpleFIN')"},
     {"click": "details[data-group=banks] button:has-text('Replace the setup token')"},

@@ -175,7 +175,7 @@ describe("the cards by type", () => {
     serve(nw([], none));
     render(Accounts);
     const link = await screen.findByRole("link", { name: "Reconnect Rewards Visa" });
-    expect(link).toHaveAttribute("href", "#setup/connections");
+    expect(link).toHaveAttribute("href", "#accounts/connections?bank=cc");   // opens that bank's row in Connections
     expect(link.closest("li")).toHaveTextContent("Needs reconnecting");
     expect(screen.queryByRole("link", { name: "Reconnect Checking" })).toBeNull();
   });
@@ -209,7 +209,7 @@ describe("the actions", () => {
     const bar = await screen.findByTestId("accounts-actions");
     await userEvent.click(within(bar).getByRole("button", { name: "Sync now" }));
     expect(syncNow).toHaveBeenCalledOnce();
-    expect(within(bar).getByRole("link", { name: "Connections" })).toHaveAttribute("href", "#setup/connections");
+    expect(within(bar).getByRole("link", { name: "Connections" })).toHaveAttribute("href", "#accounts/connections");
     await userEvent.click(within(bar).getByRole("button", { name: "Add an asset" }));
     expect(await screen.findByRole("dialog", { name: "Add a home" })).toBeInTheDocument();
   });
@@ -229,7 +229,7 @@ describe("before a bank is connected", () => {
     serve({ ...nw([], none), groups: [] });
     render(Accounts);
     expect(await screen.findByText("Connect a bank to track your net worth")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.queryByTestId("accounts-networth")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add an asset by hand" }));
     expect(await screen.findByText("Add a home")).toBeInTheDocument();
@@ -272,5 +272,67 @@ describe("a load that fails", () => {
     fail = false;
     await fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.queryByTestId("refresh-failed")).toBeNull());
+  });
+});
+
+// Accounts › Connections (#accounts/connections): the bank connections that were Settings → Accounts.
+const connections = (fail: string[] = [], hold: string[] = []) => vi.mocked(api).mockImplementation((async (path: string) => {
+  if (hold.includes(path)) return new Promise(() => {});
+  if (fail.includes(path)) throw new Error(`${path} broke`);
+  if (path === "/api/accounts") return [{ id: "chk", name: "Checking", kind: "checking", balance: 100 }];
+  if (path === "/api/accounts/deleted") return [];
+  if (path === "/api/plaid/status") return { configured: false, env: "production", client_id: "", items: [] };
+  if (path === "/api/networth") throw new Error("the Connections tab doesn't need net worth");
+  return {};
+}) as never);
+
+describe("the Accounts and Connections tabs", () => {
+  it("switches between Accounts and Connections, each a route of its own", async () => {
+    serve(nw([], none));
+    const { unmount } = render(Accounts);
+    const tabs = screen.getByRole("navigation", { name: "Accounts" });
+    expect(within(tabs).getByRole("link", { name: "Accounts" })).toHaveAttribute("href", "#accounts");
+    expect(within(tabs).getByRole("link", { name: "Accounts" })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs).getByRole("link", { name: "Connections" })).toHaveAttribute("href", "#accounts/connections");
+    expect(await screen.findByTestId("accounts-networth")).toBeInTheDocument();
+    expect(screen.queryByText("Bank connections")).toBeNull();
+    unmount();
+    vi.mocked(api).mockClear();
+    connections();
+    render(Accounts, { sub: "connections" });
+    expect(screen.getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText("Checking")).toBeInTheDocument();
+    expect(screen.getByText("Bank connections")).toBeInTheDocument();
+    expect(screen.queryByTestId("accounts-networth")).toBeNull();
+    expect(vi.mocked(api).mock.calls.map(([p]) => p)).not.toContain("/api/networth");
+  });
+
+  it("shows the ways to connect a bank on Connections without waiting for the accounts, and keeps them if those fail", async () => {
+    connections([], ["/api/accounts"]);
+    const { unmount } = render(Accounts, { sub: "connections" });
+    expect(await screen.findByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
+    expect(screen.getAllByText("Loading…").length).toBeGreaterThan(0);
+    unmount();
+    connections(["/api/accounts"]);
+    render(Accounts, { sub: "connections" });
+    expect(await screen.findByText(/Your accounts didn’t load/)).toBeInTheDocument();
+    expect(screen.getByText("/api/accounts broke")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("asks for the accounts once", async () => {
+    connections();
+    render(Accounts, { sub: "connections" });
+    await screen.findByText("Checking");
+    expect(vi.mocked(api).mock.calls.map(([p]) => p).filter((p) => p === "/api/accounts")).toHaveLength(1);
+  });
+
+  it("waits with a skeleton shaped like a list of rows", async () => {
+    connections([], ["/api/accounts"]);
+    render(Accounts, { sub: "connections" });
+    const waiting = (await screen.findByText("Loading…")).closest("[role=status]")!;
+    expect(waiting.querySelectorAll(".group-list > .cell")).toHaveLength(5);
+    expect(screen.queryByText("Checking")).toBeNull();
   });
 });

@@ -41,14 +41,14 @@ describe("attentionRows", () => {
   it("says the last sync failed, with its message, put away by that message", () => {
     const [row] = attentionRows(fc(), state({ last_log: { ok: false, message: "The bridge didn’t answer" } }), [], NOW);
     expect(row).toMatchObject({ section: "Connections", title: "Last sync failed", sub: "The bridge didn’t answer",
-      href: "#setup/connections", dismiss: "The bridge didn’t answer" });
+      href: "#accounts/connections", dismiss: "The bridge didn’t answer" });
   });
 
   it("says the bank data is out of date past the header pill's limit, as the pill does", () => {
     expect(attentionRows(fc(), state({ last_sync_ok: "2026-06-16T09:00:00" }), [], NOW)).toEqual([]);
     const [row] = attentionRows(fc(), state({ last_sync_ok: "2026-06-14T07:00:00" }), [], NOW);
     expect(row).toMatchObject({ section: "Connections", title: "Bank data is out of date", sub: "Updated 3 days ago",
-      href: "#setup/connections", dismiss: "Updated 3 days ago" });
+      href: "#accounts/connections", dismiss: "Updated 3 days ago" });
   });
 
   it("splits a bank's message into the bank and what it said, and keeps one without a bank whole", () => {

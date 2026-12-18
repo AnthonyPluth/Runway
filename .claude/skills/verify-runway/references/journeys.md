@@ -88,23 +88,23 @@ tools/control snapshot --root '[data-tx-list]' --text --max-lines 40   # Taco Pl
 tools/control bank 403                             # the bridge now refuses: access revoked
 tools/control click button 'Sync now'
 tools/control network --text | grep 502            # POST /api/sync 502: expected here, a bug anywhere else
-tools/control goto '#setup/accounts'
+tools/control goto '#accounts/connections'
 tools/control click 'details[data-connection="simplefin:Sample Bank"] > summary'   # its pill says Sync failed
 tools/control snapshot --text | grep -A3 'Sync failed'   # "The last sync didn’t finish…"; Details has "Reconnect in Settings."
 tools/control screenshot
 tools/control bank ok                              # put it back before anything else
 ```
 
-To connect with a setup token, open Connect a bank → SimpleFIN under Settings → Accounts, choose "Replace the setup token" and paste this one (it is the same every time, and brings one more account, Vacation Savings, under Sample Credit Union):
+To connect with a setup token, open Connect a bank → SimpleFIN under Accounts › Connections, choose "Replace the setup token" and paste this one (it is the same every time, and brings one more account, Vacation Savings, under Sample Credit Union):
 
 ```sh
-tools/control goto '#setup/accounts'
+tools/control goto '#accounts/connections'
 tools/control click button 'Connect a bank'
 tools/control click 'details[data-group=banks] summary:has-text("SimpleFIN")'
 tools/control click 'details[data-group=banks] button:has-text("Replace the setup token")'
 tools/control type textbox 'SimpleFIN setup token' 'aHR0cHM6Ly9zYW1wbGUtYmFuay5pbnZhbGlkL2NsYWltL2RlbW8tc2V0dXAtdG9rZW4='
 tools/control click button 'Connect and sync'
-tools/control goto '#setup/accounts' --reload
+tools/control goto '#accounts/connections' --reload
 tools/control snapshot --text | grep 'Vacation Savings'
 ```
 

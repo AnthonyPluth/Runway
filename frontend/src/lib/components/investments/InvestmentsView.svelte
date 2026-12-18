@@ -148,18 +148,18 @@
       <Card.Description>Its holdings, returns and allocation show up here. For one that only sends a balance, you can enter its holdings by hand.</Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col items-center gap-3">
-      <Button href="#setup/connections">Connect an investment account</Button>
+      <Button href="#accounts/connections">Connect an investment account</Button>
     </Card.Content>
   </Card.Root>
 {:else}
   {#if error}<RefreshFailed {error} onretry={() => load(shownPeriod)} />{/if}
 
-  <!-- Only what the investment sync found wrong: a bank connection's error is shown on that connection, in Settings. -->
+  <!-- Only what the investment sync found wrong: a bank connection's error is shown on that connection, in Accounts › Connections. -->
   {#each status.items.filter((i) => i.sides?.investments?.error) as i (i.item_id)}
     {@const problem = plaidProblem(i.sides!.investments!.error!)}
     <Alert.Root variant="destructive" class="mb-3">
       <TriangleAlert />
-      <Alert.Description><p>{i.institution_name || "A connection"}: {problem.text}. <a class="font-medium underline underline-offset-4" href="#setup/accounts">{problem.reconnect ? "Reconnect in Settings" : "See Settings"}</a></p></Alert.Description>
+      <Alert.Description><p>{i.institution_name || "A connection"}: {problem.text}. <a class="font-medium underline underline-offset-4" href="#accounts/connections">{problem.reconnect ? "Reconnect in Connections" : "See Connections"}</a></p></Alert.Description>
     </Alert.Root>
   {/each}
 

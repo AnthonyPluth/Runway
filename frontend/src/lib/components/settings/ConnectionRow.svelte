@@ -20,11 +20,11 @@
   import type { PlaidItem, SettingsAccount } from "./types";
   import { helpCls, linkCls } from "./ui";
 
-  // One bank connection in Settings → Accounts' "Bank connections": the bank's logo in a tile, its name, the accounts it
+  // One bank connection in Accounts › Connections' "Bank connections": the bank's logo in a tile, its name, the accounts it
   // reads (so two logins at one bank can be told apart) and where it stands, in a pill: "Synced", or what needs you in
   // the warning tone. It opens to what the connection is and its own actions (Plaid's Sync, Reconnect, Remove and
   // refreshing early; SimpleFIN's bridge and setup token), then its accounts, each with everything it can change
-  // (`account`). A link to one of its accounts (#setup/accounts?account=<id>) opens it.
+  // (`account`). A link to one of its accounts (#accounts/connections?account=<id>) opens it.
   let { c, items = [], mine = [], warnings = [], account }: {
     c: BankConnection; items?: PlaidItem[]; mine?: SettingsAccount[];
     /** SimpleFIN's messages about this bank. */
@@ -51,9 +51,13 @@
 
   const when = $derived(log?.at ? fmtDateTime(serverTime(log.at)) : "");
   // svelte-ignore state_referenced_locally
-  let open = $state(openRows.has(c.key) || c.accounts.some((a) => a.id === accountFocus.id));
-  // A link to one of its accounts while the page is showing opens it too (the account's row then opens itself).
-  $effect.pre(() => { if (accountFocus.id && c.accounts.some((a) => a.id === accountFocus.id)) { open = true; openRows.add(c.key); } });
+  let open = $state(openRows.has(c.key) || c.accounts.some((a) => a.id === accountFocus.id || a.id === accountFocus.bank));
+  // A link to one of its accounts while the page is showing opens it too (the account's row then opens itself); a link
+  // to its bank (?bank=<account id>) opens only this row.
+  $effect.pre(() => {
+    if (accountFocus.id && c.accounts.some((a) => a.id === accountFocus.id)) { open = true; openRows.add(c.key); }
+    if (accountFocus.bank && c.accounts.some((a) => a.id === accountFocus.bank)) { open = true; openRows.add(c.key); accountFocus.bank = ""; }
+  });
   function toggled(e: Event) {
     open = (e.currentTarget as HTMLDetailsElement).open;
     if (open) openRows.add(c.key); else openRows.delete(c.key);

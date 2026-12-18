@@ -18,7 +18,7 @@ sidebar:
 | [Logo.dev](https://logo.dev) | Merchant and bank logos Plaid doesn't have | Optional |
 | [Gmail](https://mail.google.com) (Google), read-only | Email receipts: Gmail mailboxes connected with your own Google OAuth client, so the receipt a shop emailed for an online purchase can be found (only with Ollama set up) | Optional |
 
-SimpleFIN, Plaid and the optional services are all configured under [Settings → Accounts](/Runway/using/settings/#bank-connections).
+SimpleFIN and Plaid are configured under [Accounts › Connections](/Runway/using/net-worth/#connections), the optional services under [Settings → Services](/Runway/using/settings/#services).
 
 ## How it works
 

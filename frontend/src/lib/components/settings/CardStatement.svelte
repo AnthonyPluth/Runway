@@ -10,7 +10,7 @@
   import { fieldCls, inputCls, rowCls, warnText } from "./ui";
   import { act } from "$lib/act";
 
-  // A card's statement, in its row in Settings → Accounts: Plaid's, read only, when the bank sends it; otherwise the
+  // A card's statement, in its row in Accounts › Connections: Plaid's, read only, when the bank sends it; otherwise the
   // latest one you entered and a form to enter the next (closing date, balance, due date, minimum), with the earlier ones.
   // The forecast uses it to put the card's payment on its due date (runway/domain/statements.py).
   let { a, note = "" }: { a: SettingsAccount; note?: string } = $props();
@@ -63,7 +63,7 @@
 {:else}
   {#if st}
     <p class="flex flex-wrap items-center gap-x-2 text-sm tabular-nums">{line(st)}
-      <Button variant="link" size="sm" class="h-fit p-0 text-xs" aria-label={`Delete the statement that closed ${fmtDate(st.closed)}`}
+      <Button variant="link" size="sm" class="h-fit p-0 text-xs phone:min-h-11 phone:min-w-11" aria-label={`Delete the statement that closed ${fmtDate(st.closed)}`}
         onclick={() => remove(st.closed)}>Delete</Button></p>
     {#if st.stale}
       <p class={`text-xs ${warnText}`}>Entered by you · the next one closed around {nb(fmtDate(st.next_close ?? st.closed))}: enter it so the card’s payment stays in the forecast</p>
@@ -76,13 +76,13 @@
   {#if showForm}
     <form class={rowCls} aria-label="Enter a statement" onsubmit={save}>
       <label class={fieldCls}>Closing date
-        <input class={`${inputCls} w-40`} type="date" max={today} required bind:value={close} /></label>
+        <input class={`${inputCls} phone:h-11 w-40`} type="date" max={today} required bind:value={close} /></label>
       <label class={fieldCls}>Statement balance
-        <input class={`${inputCls} w-32`} type="number" step="0.01" min="0" inputmode="decimal" required bind:value={balance} {@attach commas} /></label>
+        <input class={`${inputCls} phone:h-11 w-32`} type="number" step="0.01" min="0" inputmode="decimal" required bind:value={balance} {@attach commas} /></label>
       <label class={fieldCls}>Due date
-        <input class={`${inputCls} w-40`} type="date" min={close || undefined} required bind:value={due} /></label>
+        <input class={`${inputCls} phone:h-11 w-40`} type="date" min={close || undefined} required bind:value={due} /></label>
       <label class={fieldCls}>Minimum (optional)
-        <input class={`${inputCls} w-28`} type="number" step="0.01" min="0" inputmode="decimal" bind:value={minimum} {@attach commas} /></label>
+        <input class={`${inputCls} phone:h-11 w-28`} type="number" step="0.01" min="0" inputmode="decimal" bind:value={minimum} {@attach commas} /></label>
       <span class="flex gap-2">
         <Button type="submit" size="sm" disabled={saving}>{saving ? "Saving…" : "Save statement"}</Button>
         {#if st}<Button type="button" variant="ghost" size="sm" onclick={() => (adding = false)}>Cancel</Button>{/if}
@@ -98,7 +98,7 @@
         {#each earlier.slice(0, SHOWN) as s (s.statement_date)}
           <li class="flex flex-wrap items-center gap-x-2 tabular-nums text-muted-foreground">
             {line({ balance: s.balance, closed: s.statement_date, due: s.due_date, minimum: s.minimum_payment })}
-            <Button variant="link" size="sm" class="h-fit p-0 text-xs" aria-label={`Delete the statement that closed ${fmtDate(s.statement_date)}`}
+            <Button variant="link" size="sm" class="h-fit p-0 text-xs phone:min-h-11 phone:min-w-11" aria-label={`Delete the statement that closed ${fmtDate(s.statement_date)}`}
               onclick={() => remove(s.statement_date)}>Delete</Button>
           </li>
         {/each}

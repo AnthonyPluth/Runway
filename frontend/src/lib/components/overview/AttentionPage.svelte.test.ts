@@ -64,7 +64,7 @@ describe("Needs attention (#dashboard/attention)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Needs attention" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "4 things need attention" })).toHaveTextContent("4");
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Connections", "Cards", "Recurring"]);
-    expect(screen.getByRole("link", { name: /Sample Bank\s*the login expired/ })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: /Sample Bank\s*the login expired/ })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.getByRole("link", { name: /Rewards Visa\s*No paying account · choose one/ })).toHaveAttribute("href", "#setup/accounts");
     expect(screen.getByRole("link", { name: /Travel Amex/ })).toHaveAttribute("href", "#setup/accounts?account=amex");
     expect(screen.getByRole("link", { name: /Gym\s*5 days late · expected Jun\s12/ })).toHaveAttribute("href", "#recurring?item=7");

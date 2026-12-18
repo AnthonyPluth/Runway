@@ -5,7 +5,7 @@
 
   // Why a linked card has no statement from Plaid (Plaid's error code, if it gave one); you can enter it yourself meanwhile.
   const STATEMENT_NOTES: Record<string, string> = {
-    ADDITIONAL_CONSENT_REQUIRED: "Plaid needs your consent to share card statements: reconnect this bank under Settings → Accounts.",
+    ADDITIONAL_CONSENT_REQUIRED: "Plaid needs your consent to share card statements: reconnect this bank under Accounts › Connections.",
     PRODUCTS_NOT_SUPPORTED: "This bank doesn't share card statements through Plaid.", INSTITUTION_NOT_SUPPORTED: "This bank doesn't share card statements through Plaid.",
     INVALID_PRODUCT: "Card statements (Liabilities) aren't enabled for your Plaid account.", PRODUCTS_NOT_ENABLED: "Card statements (Liabilities) aren't enabled for your Plaid account.",
     PRODUCT_NOT_READY: "Plaid is still gathering the statement; it usually arrives with the next sync.",
@@ -153,7 +153,7 @@
 
   let kindSelect = $state<HTMLSelectElement | null>(null);
 
-  // "Enter…" on the line, or a link to #setup/accounts?account=<id> (Overview's "Enter Visa's latest statement"), opens
+  // "Enter…" on the line, or a link to #accounts/connections?account=<id> (Overview's "Enter Visa's latest statement"), opens
   // the row at its Statement section.
   let statementBox = $state<HTMLElement | null>(null);
   async function openStatement(e?: Event) {
@@ -281,7 +281,7 @@
       <span class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         {a.kind} account ·
         {#if changingType}
-          <select class={`${selectCls} w-36`} aria-label="Account type" bind:this={kindSelect} bind:value={kind} onchange={() => save(true)}>
+          <select class={`${selectCls} phone:h-11 w-36`} aria-label="Account type" bind:this={kindSelect} bind:value={kind} onchange={() => save(true)}>
             {#each ACCOUNT_KINDS as k (k)}<option>{k}</option>{/each}
           </select>
         {:else}

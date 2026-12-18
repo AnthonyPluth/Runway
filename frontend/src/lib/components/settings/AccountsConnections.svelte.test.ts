@@ -35,7 +35,7 @@ const serve = (st: PlaidStatus | Error) => vi.mocked(api).mockImplementation(asy
 });
 const acct = (id: string, org: string | null, provider = "simplefin"): SettingsAccount => ({ id, name: id, kind: "checking", org, provider });
 const state = app.state as unknown as Record<string, unknown>;
-// Settings → Accounts with the ways to connect a bank open (they start closed once a bank is connected).
+// Accounts › Connections with the ways to connect a bank open (they start closed once a bank is connected).
 async function renderPage(props: { accounts?: SettingsAccount[] } = {}) {
   const r = render(AccountsSection, { accounts: props.accounts ?? [] });
   render(OptionalServices);
@@ -55,7 +55,7 @@ beforeEach(() => {
     "last_llm_error"]) delete state[k];
 });
 
-describe("Settings → Accounts, connecting a bank", () => {
+describe("Accounts › Connections, connecting a bank", () => {
   it("has a row per service, banks first: before a bank, SimpleFIN and Plaid side by side, collapsed, SimpleFIN recommended", async () => {
     serve(status([], { configured: false, client_id: "" }));
     await renderPage();
@@ -144,7 +144,7 @@ describe("Settings → Accounts, connecting a bank", () => {
   });
 
   it("connects through SimpleFIN with a setup token, then shows the accounts it brought in", async () => {
-    location.hash = "#setup/connections";
+    location.hash = "#accounts/connections";
     serve(status());
     await renderPage();
     const sf = card("SimpleFIN");
@@ -157,7 +157,7 @@ describe("Settings → Accounts, connecting a bank", () => {
   });
 
   it("stays where it is when the setup token is replaced", async () => {
-    location.hash = "#setup/accounts";
+    location.hash = "#accounts/connections";
     state.connected = true; state.simplefin = true;
     serve(status());
     await renderPage();
@@ -166,7 +166,7 @@ describe("Settings → Accounts, connecting a bank", () => {
     await userEvent.type(within(sf).getByLabelText("SimpleFIN setup token"), "tok456");
     await userEvent.click(within(sf).getByRole("button", { name: "Connect and sync" }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(location.hash).toBe("#setup/accounts");
+    expect(location.hash).toBe("#accounts/connections");
   });
 
   it("lists each Plaid connection as a row of Bank connections, with Sync, Remove and Reconnect, its problem on its own row", async () => {
@@ -317,7 +317,7 @@ describe("Settings → Accounts, connecting a bank", () => {
   });
 });
 
-describe("Settings → Accounts, bank connections", () => {
+describe("Accounts › Connections, bank connections", () => {
   const row = (key: string) => document.querySelector(`details[data-connection='${key}']`) as HTMLDetailsElement;
   const pill = (key: string) => row(key).querySelector("summary [data-status]")!;
 
@@ -355,7 +355,7 @@ describe("Settings → Accounts, bank connections", () => {
     expect(within(row("simplefin:Discover")).getByLabelText("SimpleFIN setup token")).toBeInTheDocument();
   });
 
-  it("opens the connection an account link points at (#setup/accounts?account=<id>), and only that one", async () => {
+  it("opens the connection an account link points at (#accounts/connections?account=<id>), and only that one", async () => {
     const { accountFocus } = await import("./accountFocus.svelte");
     state.connected = true; state.simplefin = true;
     serve(status());
@@ -365,6 +365,20 @@ describe("Settings → Accounts, bank connections", () => {
     expect(row("simplefin:Discover").open).toBe(false);
     await waitFor(() => expect(accountFocus.id).toBe(""));
     expect(row("simplefin:Ally Bank").open).toBe(true);
+  });
+
+  it("opens only the bank's row from an account's Reconnect (#accounts/connections?bank=<id>), not the account's own", async () => {
+    const { accountFocus } = await import("./accountFocus.svelte");
+    state.connected = true; state.simplefin = true;
+    serve(status());
+    accountFocus.bank = "sf3";
+    await renderPage({ accounts: [acct("sf1", "Discover"), acct("sf3", "Ally Bank")] });
+    expect(row("simplefin:Ally Bank").open).toBe(true);
+    expect(row("simplefin:Discover").open).toBe(false);
+    await waitFor(() => expect(accountFocus.bank).toBe(""));
+    const inner = [...row("simplefin:Ally Bank").querySelectorAll("details")];
+    expect(inner.length).toBeGreaterThan(0);
+    expect(inner.every((d) => !d.open)).toBe(true);   // the account's own row stays shut
   });
 
   it("keeps a link to a Plaid account until Plaid's connections have loaded, then opens its connection", async () => {
@@ -424,7 +438,7 @@ describe("Settings → Accounts, bank connections", () => {
   });
 });
 
-describe("Settings → Accounts, the optional services", () => {
+describe("Settings → Services, the optional services", () => {
   it("are collapsed, and say On or Not set for each", async () => {
     state.connected = true; state.ai_configured = true; state.finnhub_configured = true;
     serve(status());

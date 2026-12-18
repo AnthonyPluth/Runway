@@ -146,14 +146,15 @@ describe("a card's statement, from Settings", () => {
     expect(screen.getByRole("button", { name: "Enter…" })).toBeInTheDocument();
   });
 
-  it("opens at its Statement from a link to #setup/accounts?account=<id>", async () => {
-    show(cc({ id: "pl:a|b", statement: null, statements: [] }));
+  it.each(["#accounts/connections", "#setup/accounts"])("opens at its Statement from a link to %s?account=<id>", async (path) => {
+    const id = `pl:${path}|b`;   // one row per link: a row you opened stays open
+    show(cc({ id, statement: null, statements: [] }));
     const details = document.querySelector("details")!;
     expect(details.open).toBe(false);
-    location.hash = "#setup/accounts?account=" + encodeURIComponent("pl:a|b");
+    location.hash = `${path}?account=` + encodeURIComponent(id);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     await waitFor(() => expect(details.open).toBe(true));
-    expect(location.hash).toBe("#setup/accounts");
+    expect(location.hash).toBe("#accounts/connections");
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Closing date")));
   });
 });

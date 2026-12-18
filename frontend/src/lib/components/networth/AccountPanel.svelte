@@ -32,7 +32,7 @@
             <span class="block size-5 rounded-full bg-background shadow transition-transform {acct.counted ? 'translate-x-5' : 'translate-x-0'}"></span>
           </button>
         </div>
-        <a href="#setup/accounts" class="font-medium underline underline-offset-4">More account settings →</a>
+        <a href="#accounts/connections" class="font-medium underline underline-offset-4">More account settings →</a>
       </div>
     {/if}
   </Sheet.Content>

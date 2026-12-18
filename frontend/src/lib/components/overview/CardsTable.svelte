@@ -47,7 +47,7 @@
 
 <!-- One row per card, for a grouped list. -->
 {#if !cards.length}
-  <p class="cell text-sm text-muted-foreground">Enter each card’s latest statement in <a class="font-medium text-foreground underline underline-offset-4" href="#setup/accounts">Settings → Accounts</a> (or link it through Plaid) to see what’s due and when.</p>
+  <p class="cell text-sm text-muted-foreground">Enter each card’s latest statement in <a class="font-medium text-foreground underline underline-offset-4" href="#accounts/connections">Accounts › Connections</a> (or link it through Plaid) to see what’s due and when.</p>
 {:else if !shown.length}
   <p class="cell text-sm text-muted-foreground">None of your cards owe anything right now.</p>
 {:else if phone}

@@ -113,7 +113,7 @@ describe("Transactions page", () => {
     serve();
     render(Transactions);
     expect(screen.getByText("Connect a bank to see your transactions")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Transactions");
     expect(screen.queryByRole("group", { name: "Show" })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();

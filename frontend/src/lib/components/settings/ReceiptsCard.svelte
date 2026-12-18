@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // How a return from Google went: /api/mailboxes/callback comes back to Settings → Accounts with ?gmail=<one of these>.
+  // How a return from Google went: /api/mailboxes/callback comes back to #setup/accounts with ?gmail=<one of these>, which the router sends to Settings → Services.
   const OUTCOMES: Record<string, { ok: boolean; text: string }> = {
     connected: { ok: true, text: "Gmail connected." },
     denied: { ok: false, text: "Google didn’t connect it: access wasn’t allowed." },

@@ -17,7 +17,7 @@
   // own (`welcome`) before a bank is connected; at the top of the Overview after that, until every step is done or you
   // put it away (with Undo). Until there's an account the later steps can't be done, so they wait, greyed. The forecast
   // account is chosen in the forecast settings on the Overview itself, so its step opens them there. Accounts Plaid found
-  // that wait for a decision come first: those steps point at Settings → Accounts, where they're added.
+  // that wait for a decision come first: those steps point at Accounts › Connections, where they're added.
   // Once all four are done (or when it's brought back from the forecast settings) it ends with a review of what the
   // forecast uses, from `fc` (the Overview's own figures: loading until it arrives, or its error), and Finish setup puts
   // the checklist away like Dismiss does, then `onfinish` brings the forecast into view. With every step done the card
@@ -29,15 +29,15 @@
   const s = $derived(app.state?.setup);
   const undecided = $derived(app.state?.plaid_undecided ?? 0);
   const locked = $derived(!s?.bank);
-  const review = (title: string, text: string) => ({ done: false, title, text, action: "Review", href: "#setup/accounts" });
+  const review = (title: string, text: string) => ({ done: false, title, text, action: "Review", href: "#accounts/connections" });
   type Step = { done: boolean; title: string; text: string; action: string; href?: string; onclick?: () => void; waits?: boolean };
   const steps: Step[] = $derived([
     !s?.bank && undecided && !welcome
-      ? review("Connect a bank", `Add the ${plural(undecided, "account")} Plaid found in Settings → Accounts`)
+      ? review("Connect a bank", `Add the ${plural(undecided, "account")} Plaid found in Accounts › Connections`)
       : { done: !!s?.bank, title: "Connect a bank", text: "SimpleFIN or Plaid, with months of history",
-        href: "#setup/connections", action: "Connect" },
+        href: "#accounts/connections", action: "Connect" },
     s?.bank && undecided && !s?.primary
-      ? review("Choose your forecast account", `First add the ${plural(undecided, "new account")} from Plaid in Settings → Accounts`)
+      ? review("Choose your forecast account", `First add the ${plural(undecided, "new account")} from Plaid in Accounts › Connections`)
       : { done: !!s?.primary, title: "Choose your forecast account", text: "Where your pay lands and bills come out",
         action: "Choose", ...(locked ? { waits: true } : { onclick: openForecastSettings }) },
     { done: !!s?.recurring, title: "Add paychecks and bills", text: "Or accept the ones Runway spots",

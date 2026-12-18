@@ -23,8 +23,10 @@ describe("routing", () => {
   const go = async (hash: string) => { location.hash = hash; window.dispatchEvent(new HashChangeEvent("hashchange")); };
 
   it("reads the page and sub-page from the hash", async () => {
-    await go("#setup/connections");
-    expect(route).toMatchObject({ page: "setup", sub: "connections" });
+    await go("#setup/rules");
+    expect(route).toMatchObject({ page: "setup", sub: "rules" });
+    await go("#accounts/connections");
+    expect(route).toMatchObject({ page: "accounts", sub: "connections" });
   });
 
   it("treats the old #settings name as the setup page", async () => {
@@ -70,6 +72,12 @@ describe("routing", () => {
     ...["cards", "benefits", "bank"].map((tab): [string, string, string, string, string] => [`#churning/${tab}`, `#cards/${tab}`, "cards", tab, "cards"]),
     ["#review", "#transactions/review", "review", "", "transactions"],
     ["#review?q=rent", "#transactions/review?q=rent", "review", "", "transactions"],
+    // Settings → Accounts (the bank connections) is Accounts › Connections now; a link to an account keeps its ?account=.
+    ["#setup/connections", "#accounts/connections", "accounts", "connections", "accounts"],
+    ["#setup/accounts", "#accounts/connections", "accounts", "connections", "accounts"],
+    ["#setup/accounts?account=pl%3Aa%7Cb", "#accounts/connections?account=pl%3Aa%7Cb", "accounts", "connections", "accounts"],
+    ["#settings/accounts?account=cc", "#accounts/connections?account=cc", "accounts", "connections", "accounts"],
+    ["#settings/connections", "#accounts/connections", "accounts", "connections", "accounts"],
   ];
   it.each(MOVED)("redirects %s to %s, with the right nav item lit", async (old, address, page, sub, lit) => {
     await go(old);
@@ -79,7 +87,8 @@ describe("routing", () => {
   });
 
   it("leaves the new routes and the deep links as they are", async () => {
-    for (const hash of ["#dashboard", "#accounts", "#cashflow", "#plan", "#cards", "#transactions/review", "#setup/connections",
+    for (const hash of ["#dashboard", "#accounts", "#accounts/connections", "#cashflow", "#plan", "#cards", "#transactions/review",
+      "#setup/categories", "#setup/services", "#setup/data",
       "#investments/holding/sec1", "#investments/equity", "#transactions?q=rent"]) {
       await go(hash);
       expect(location.hash).toBe(hash);
@@ -94,6 +103,18 @@ describe("routing", () => {
     expect(resolve("transactions/review/a%7C1")).toEqual(["review", "a%7C1"]);   // a transaction's details, from To review
     expect(resolve("transactions/a%7C1")).toEqual(["transactions", "a%7C1"]);
     expect(resolve("settings/rules")).toEqual(["setup", "rules"]);
+  });
+
+  it("brings the return from connecting Gmail (/?gmail=…#setup/accounts) to Settings → Services, where Email receipts is", async () => {
+    history.replaceState(null, "", "/?gmail=connected#setup/accounts");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(location.hash).toBe("#setup/services");
+    expect(location.search).toBe("?gmail=connected");
+    expect(route).toMatchObject({ page: "setup", sub: "services" });
+    history.replaceState(null, "", "/");
+    expect(redirect("setup/accounts", "?gmail=refused")).toBe("setup/services");
+    expect(redirect("setup/accounts", "?other=1")).toBe("accounts/connections");
+    expect(redirect("setup/accounts/x")).toBe("setup/accounts/x");
   });
 
   it("ignores a query string, which belongs to the page's filters", async () => {

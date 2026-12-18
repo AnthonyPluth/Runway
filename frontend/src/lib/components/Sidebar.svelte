@@ -59,7 +59,7 @@
   {/if}
   <div class="flex min-w-0 flex-1 flex-col">
     {#if user}<span class="truncate text-sm font-medium" title={user.email ?? ""}>{userName}</span>{/if}
-    <!-- A problem links to Settings › Connections, with the bank's message on a line of its own (not only on hover). -->
+    <!-- A problem links to Accounts › Connections, with the bank's message on a line of its own (not only on hover). -->
     <div class="flex min-w-0 flex-col text-[13px] text-ink-3" title={sync.title} role="status">
       {#if sync.href}
         <a href={sync.href} onclick={() => (menu = false)} class={cn("flex items-center gap-1.5 underline-offset-4 hover:underline", sync.tone === "warn" ? "text-warning" : "text-destructive")}>

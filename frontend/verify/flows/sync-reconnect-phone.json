@@ -1,12 +1,12 @@
 {
   "name": "sync-reconnect-phone",
-  "page": "setup",
+  "page": "networth",
   "inherits_page_baseline": true,
   "viewports": ["phone"],
   "expected_errors": ["POST /api/sync 502"],
   "steps": [
     {"bank": "403"},
-    {"goto": "#setup/accounts"},
+    {"goto": "#accounts/connections"},
     {"click": "nav[aria-label=Main]:has(button[aria-haspopup=dialog]) button:has-text('More')"},
     {"wait_for": "[role=dialog][data-state=open]"},
     {"click": "[role=dialog] button[aria-label='Sync now']", "timeout": 30000},
@@ -22,6 +22,6 @@
     {"scroll_to": "details[data-connection='simplefin:Sample Bank'][open] details[open]"},
     {"screenshot": "reconnect"},
     {"bank": "ok"},
-    {"goto": "#setup/accounts"}
+    {"goto": "#accounts/connections"}
   ]
 }

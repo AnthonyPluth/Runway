@@ -33,7 +33,7 @@ describe("leaving an account out of net worth", () => {
     await userEvent.click(await screen.findByRole("button", { name: /^Checking\b/ }));
     const dialog = await screen.findByRole("dialog", { name: "Checking" });
     expect(within(dialog).getByRole("switch", { name: "Count in net worth" })).toBeChecked();
-    expect(within(dialog).getByRole("link", { name: "More account settings →" })).toHaveAttribute("href", "#setup/accounts");
+    expect(within(dialog).getByRole("link", { name: "More account settings →" })).toHaveAttribute("href", "#accounts/connections");
     await userEvent.click(within(dialog).getByRole("switch", { name: "Count in net worth" }));
     await waitFor(() => expect(calls("/api/accounts/chk")).toHaveLength(1));
     expect((calls("/api/accounts/chk")[0][1] as { body: unknown }).body).toEqual({ networth_hidden: 1 });

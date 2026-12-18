@@ -25,10 +25,10 @@ const serve = (fail: string[] = [], hold: string[] = []) => vi.mocked(api).mockI
 beforeEach(() => { vi.mocked(api).mockReset(); app.state = { connected: true, brands: {} } as never; });
 
 describe("Settings, tab by tab", () => {
-  it("still shows Accounts and Advanced when the rules don't load", async () => {
+  it("still shows Services and Data when the rules don't load", async () => {
     serve(["/api/rules"]);
-    const { unmount } = render(Settings, { sub: "accounts" });
-    expect(await screen.findByText("Checking")).toBeInTheDocument();
+    const { unmount } = render(Settings, { sub: "services" });
+    expect(await screen.findByRole("heading", { name: "Optional" })).toBeInTheDocument();
     expect(screen.queryByText(/didn’t load/)).toBeNull();
     unmount();
     render(Settings, { sub: "advanced" });
@@ -44,46 +44,23 @@ describe("Settings, tab by tab", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("opens Accounts, with the bank connections and the optional services, from an old Connections link", async () => {
+  it("has no Accounts tab and no bank connections (they're in Accounts › Connections), and lists Services first", async () => {
     serve();
-    render(Settings, { sub: "connections" });
-    await screen.findByText("Checking");
-    expect(screen.getByText("Bank connections")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Accounts" })).toHaveAttribute("aria-current", "page");
+    render(Settings, { sub: "categories" });
+    const tabs = screen.getAllByRole("link").map((l) => l.textContent?.trim());
+    expect(tabs.slice(0, 5)).toEqual(["Services", "Categories", "Rules", "Notifications", "Data"]);
+    expect(screen.getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "Accounts" })).toBeNull();
+    expect(screen.queryByText("Bank connections")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect a bank" })).toBeNull();
   });
 
-  it("shows the ways to connect a bank and the optional services on Accounts without waiting for the accounts, and keeps them if those fail", async () => {
-    serve([], ["/api/accounts"]);
-    const { unmount } = render(Settings, { sub: "accounts" });
-    expect(await screen.findByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
-    expect(screen.getAllByText("Loading…").length).toBeGreaterThan(0);
-    unmount();
-    serve(["/api/accounts"]);
-    render(Settings, { sub: "accounts" });
-    expect(await screen.findByText(/Your accounts didn’t load/)).toBeInTheDocument();
-    expect(screen.getByText("/api/accounts broke")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Connect a bank" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Optional" })).toBeInTheDocument();
-    expect(screen.queryByText("This tab didn’t load. The others still work.")).toBeNull();
-  });
-
-  it("asks only for what the tab shows", async () => {
+  it("opens Services, with the optional services and no bank connections, from an old Extension link", async () => {
     serve();
-    render(Settings, { sub: "accounts" });
-    await screen.findByText("Checking");
-    const asked = vi.mocked(api).mock.calls.map(([p]) => p);
-    expect(asked.filter((p) => p === "/api/accounts")).toHaveLength(1);
-  });
-
-  it("waits with a skeleton shaped like a list of rows", async () => {
-    serve([], ["/api/accounts"]);
-    render(Settings, { sub: "accounts" });
-    const waiting = (await screen.findByText("Loading…")).closest("[role=status]")!;
-    expect(waiting.querySelectorAll(".group-list > .cell")).toHaveLength(5);
-    expect(screen.queryByText("Checking")).toBeNull();
+    render(Settings, { sub: "extension" });
+    expect(await screen.findByRole("heading", { name: "Optional" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByText("Bank connections")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect a bank" })).toBeNull();
   });
 });

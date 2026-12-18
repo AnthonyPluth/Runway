@@ -1,4 +1,4 @@
-// Settings → Accounts' "Bank connections": one row per connection, each with the accounts it brings in. A Plaid
+// Accounts › Connections' "Bank connections": one row per connection, each with the accounts it brings in. A Plaid
 // connection is one login at one bank (GET /api/plaid/status's items), so two people's logins at the same bank are two
 // rows, told apart by their accounts. SimpleFIN is one link to SimpleFIN Bridge that brings in many banks: each bank
 // (an account's `org`) is a row of its own. An account belongs to the connection its transactions come from: Plaid's

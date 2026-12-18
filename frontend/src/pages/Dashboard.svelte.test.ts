@@ -79,7 +79,7 @@ describe("Dashboard", () => {
     serve(() => fc());
     render(Dashboard);
     expect(screen.getByText("Welcome to Runway")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.queryByTestId("networth-card")).not.toBeInTheDocument();
   });
 
@@ -157,7 +157,7 @@ describe("Dashboard", () => {
     expect(row(/^Balance on Oct\s9$/)).toHaveTextContent("$2,550.00");
     expect(row(/^Lowest on the way/)).toHaveTextContent("$900.00");
     expect(within(sheet).getByText(/Amex: not in the forecast until it has a statement\./)).toBeInTheDocument();
-    expect(within(sheet).getByRole("link", { name: "Enter one" })).toHaveAttribute("href", "#setup/accounts?account=amex");
+    expect(within(sheet).getByRole("link", { name: "Enter one" })).toHaveAttribute("href", "#accounts/connections?account=amex");
     expect(within(sheet).queryByText(/paying account/)).not.toBeInTheDocument();
     // every scheduled item, behind a disclosure
     await userEvent.click(within(sheet).getByText("See each scheduled item"));
@@ -170,7 +170,7 @@ describe("Dashboard", () => {
     await openCounts();
     let sheet = await screen.findByRole("dialog", { name: "What the forecast counts" });
     expect(within(sheet).getByText(/Visa: not in the forecast until it has a paying account\./)).toBeInTheDocument();
-    expect(within(sheet).getByRole("link", { name: "Choose one" })).toHaveAttribute("href", "#setup/accounts");
+    expect(within(sheet).getByRole("link", { name: "Choose one" })).toHaveAttribute("href", "#accounts/connections");
     expect(within(sheet).queryByText(/a statement/)).not.toBeInTheDocument();
     cleanup();
     serve(() => fc({
@@ -181,7 +181,7 @@ describe("Dashboard", () => {
     await openCounts();
     sheet = await screen.findByRole("dialog", { name: "What the forecast counts" });
     expect(within(sheet).getByText(/Amex, Discover: not in the forecast until each has a statement\./)).toBeInTheDocument();
-    expect(within(sheet).getByRole("link", { name: "Enter one" })).toHaveAttribute("href", "#setup/accounts");
+    expect(within(sheet).getByRole("link", { name: "Enter one" })).toHaveAttribute("href", "#accounts/connections");
     expect(within(sheet).getByText(/Visa, Mastercard: not in the forecast until each has a paying account\./)).toBeInTheDocument();
   });
 
@@ -360,7 +360,7 @@ describe("Dashboard on a phone", () => {
     serve(() => fc());
     render(Dashboard);
     expect(screen.getByText("Welcome to Runway")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   it("keeps a reopened setup review when it's left for Needs attention, and drops it for any other page", async () => {

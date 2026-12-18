@@ -54,7 +54,7 @@
     catch (err) { coErr = errMsg(err); }
     finally { coBusy = false; }
   }
-  // Carta's last errors, as a plain first line and the reason (Settings → Accounts is where it's fixed).
+  // Carta's last errors, as a plain first line and the reason (Settings → Services, its store imports, is where it's fixed).
   const cartaProblems = $derived([
     c?.last_error ? { title: "Couldn’t sync from Carta", detail: c.last_error } : null,
     c?.web_error ? { title: "Couldn’t read Carta through Runway for iPhone", detail: c.web_error } : null,
@@ -110,7 +110,7 @@
   {#if lastRead}<p class="mb-6 text-sm text-muted-foreground">From Carta, last read {fmtDate(lastRead)}.</p>{/if}
   {#each cartaProblems as p (p.title)}
     <Alert.Root variant="destructive" class="mb-6" data-testid="carta-problem"><TriangleAlert /><Alert.Description>
-      <p><span class="font-medium text-foreground">{p.title}</span> · <a class="font-medium underline underline-offset-4" href="#setup/connections">Fix in Settings</a></p>
+      <p><span class="font-medium text-foreground">{p.title}</span> · <a class="font-medium underline underline-offset-4" href="#setup/services">Fix in Settings</a></p>
       <p class="text-xs">{p.detail}</p>
     </Alert.Description></Alert.Root>
   {/each}

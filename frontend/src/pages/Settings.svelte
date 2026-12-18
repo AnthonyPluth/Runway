@@ -10,7 +10,6 @@
   import { loadCategories } from "$lib/categories.svelte";
   import SubTabs from "$lib/components/SubTabs.svelte";
   import RowsSkeleton from "$lib/components/settings/RowsSkeleton.svelte";
-  import AccountsSection from "$lib/components/settings/AccountsSection.svelte";
   import AdvancedSection from "$lib/components/settings/AdvancedSection.svelte";
   import CategoriesSection from "$lib/components/settings/CategoriesSection.svelte";
   import NotificationsSection from "$lib/components/settings/NotificationsSection.svelte";
@@ -29,8 +28,8 @@
   const section = $derived(resolveSection(lastSection));
 
   // Each tab waits only for what it shows, so one request that fails (the rules, say) doesn't take the other tabs with
-  // it: Rules the rules with the accounts and categories, Categories the categories. Accounts, Notifications and Data
-  // show straight away, and load their own (Accounts with the request here, so it's made once). Each request is made once per visit, however many tabs use it.
+  // it: Rules the rules with the accounts and categories, Categories the categories. Services, Notifications and Data
+  // show straight away, and load their own. Each request is made once per visit, however many tabs use it.
   const once = <T,>(load: () => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= load()); };
   const accountsReq = once(() => loadAccounts());
   const rulesReq = once(() => api<Rule[]>("/api/rules"));
@@ -57,9 +56,7 @@
 
 {#if !data}
   <div class="flex flex-col gap-6">
-    <!-- Accounts waits for nothing as a whole: connecting a bank and the optional services work even while (or if) the
-         accounts don't load; its rows wait for them themselves. -->
-    {#if section === "accounts"}<AccountsSection load={accountsReq} /><OptionalServices />
+    {#if section === "services"}<OptionalServices />
     {:else if section === "notifications"}<NotificationsSection />
     {:else}<AdvancedSection />{/if}
   </div>

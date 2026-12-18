@@ -10,7 +10,7 @@ describe("NotConnected", () => {
     render(NotConnected, { title: "Connect a bank to see your transactions" });
     expect(screen.getByText("Connect a bank to see your transactions")).toBeInTheDocument();
     expect(screen.queryByText(/months of history/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   it("takes its own sentence", () => {

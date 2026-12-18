@@ -15,7 +15,7 @@
   import { linkCls, warnText } from "./ui";
   import { act } from "$lib/act";
 
-  // What a Plaid connection's row in Settings → Accounts opens to: that it's Plaid's, when it was made and last synced (or
+  // What a Plaid connection's row in Accounts › Connections opens to: that it's Plaid's, when it was made and last synced (or
   // what's wrong), Sync/Reconnect and Remove. The row lists its accounts below this. `mine` (your
   // accounts) names the cards it only brings statements for.
   let { it, items, mine = [] }: { it: PlaidItem; items: PlaidItem[]; mine?: SettingsAccount[] } = $props();
@@ -102,7 +102,7 @@
     <span class="flex items-center gap-1 whitespace-nowrap">
       {#if problem?.reconnect}<Button size="sm" onclick={reconnect}>Reconnect</Button>
       {:else}<Button variant="outline" size="sm" disabled={syncing} onclick={sync}>{syncing ? "Syncing…" : "Sync"}</Button>{/if}
-      <Button variant="link" size="sm" onclick={() => (removing = true)}>Remove</Button>
+      <Button variant="link" size="sm" class="phone:min-h-11" onclick={() => (removing = true)}>Remove</Button>
     </span>
   </div>
   {#if duplicate}<p class={cn("text-sm", warnText)}>{duplicate}</p>{/if}

@@ -341,7 +341,7 @@ export function paymentLine(a: PlanAsset, sellYear: number | null, spendingOwn: 
   const ends = paymentEnds(a, sellYear);
   const when = ends == null ? null : l.payoff_year == null || ends <= l.payoff_year ? `until it’s sold in ${ends}` : `until it’s paid off in ${l.payoff_year}`;
   const why = l.note === "payment_below_interest" ? " It doesn’t cover the interest, so it never pays the loan down."
-    : l.note === "no_rate" ? " Add the loan’s interest rate in Settings → Accounts to see when it ends." : "";
+    : l.note === "no_rate" ? " Add the loan’s interest rate in Accounts › Connections to see when it ends." : "";
   if (spendingOwn) {
     return `Its ${pay} loan payment goes on ${when ?? "past the end of the plan"}.${why}`;
   }

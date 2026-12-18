@@ -20,7 +20,7 @@ import { acct, card, ignored, item, matchCall, matched, serve, status, unmatched
 
 beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(reload).mockClear(); vi.mocked(toast.success).mockClear(); });
 
-describe("Settings → Accounts: hidden accounts", () => {
+describe("Accounts › Connections: hidden accounts", () => {
   it("collapses them into a counted line that expands, leaving the others shown", async () => {
     serve(status([]));
     render(AccountsSection, { accounts: [acct(), acct({ id: "old1", name: "Old checking", hidden: true }), acct({ id: "old2", name: "Old savings", kind: "savings", hidden: true })] });
@@ -60,7 +60,7 @@ describe("Settings → Accounts: hidden accounts", () => {
   });
 });
 
-describe("Settings → Accounts: deleted accounts", () => {
+describe("Accounts › Connections: deleted accounts", () => {
   it("counts them, and restores one, saying the next sync brings it back", async () => {
     vi.mocked(api).mockImplementation(async (path: string) => {
       if (path === "/api/accounts/deleted") return [{ id: "A1", name: "Old Visa" }, { id: "A2", name: "Old Savings" }];
@@ -90,7 +90,7 @@ describe("Settings → Accounts: deleted accounts", () => {
   });
 });
 
-describe("Settings → Accounts: New from Plaid", () => {
+describe("Accounts › Connections: New from Plaid", () => {
   it("lists Plaid accounts nobody has decided about at the top, with the three choices", async () => {
     serve(status([item([unmatched, matched])]));
     render(AccountsSection, { accounts: [acct({ plaid_account_id: "pa2" }), card] });
@@ -162,7 +162,7 @@ describe("Settings → Accounts: New from Plaid", () => {
   });
 });
 
-describe("Settings → Accounts: what a Plaid connection's row opens to", () => {
+describe("Accounts › Connections: what a Plaid connection's row opens to", () => {
   const items = (it: PlaidItem, mine: SettingsAccount[] = []) => render(PlaidItemRow, { it, items: [it], mine });
 
   it("has no per-account selects, and says how many wait for a decision under New from Plaid", () => {

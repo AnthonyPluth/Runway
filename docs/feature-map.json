@@ -212,10 +212,10 @@
       "path": "/api/accounts/{id}",
       "handler": "runway/server/api/accounts.py:api_account_update",
       "web": [
+        "frontend/src/lib/components/networth/AccountsSummary.svelte",
         "frontend/src/lib/components/settings/AccountRow.svelte",
         "frontend/src/lib/components/settings/LoanTerms.svelte",
-        "frontend/src/lib/components/settings/PlaidLink.svelte",
-        "frontend/src/pages/Accounts.svelte"
+        "frontend/src/lib/components/settings/PlaidLink.svelte"
       ],
       "tests": [
         "tests/test_api_handlers.py",
@@ -1343,9 +1343,9 @@
       "handler": "runway/server/api/connections.py:api_plaid_status",
       "web": [
         "frontend/src/lib/components/investments/InvestmentsView.svelte",
+        "frontend/src/lib/components/networth/AccountsSummary.svelte",
         "frontend/src/lib/components/settings/AccountsSection.svelte",
-        "frontend/src/lib/components/settings/PlaidCard.svelte",
-        "frontend/src/pages/Accounts.svelte"
+        "frontend/src/lib/components/settings/PlaidCard.svelte"
       ],
       "tests": [
         "tests/test_plaidbank.py"
@@ -1500,7 +1500,7 @@
       "handler": "runway/server/api/networth.py:api_networth",
       "web": [
         "frontend/src/lib/components/dashboard/worth.svelte.ts",
-        "frontend/src/pages/Accounts.svelte"
+        "frontend/src/lib/components/networth/AccountsSummary.svelte"
       ],
       "tests": [
         "tests/test_networth.py"

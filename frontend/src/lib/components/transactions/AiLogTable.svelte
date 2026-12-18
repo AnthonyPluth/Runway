@@ -4,7 +4,7 @@
   import type { AiLogRow } from "./types";
 
   // Every request Runway made to the AI (the Suggest button, automatic runs during sync, order items), newest first:
-  // the diagnostics under Settings → Connections → AI categorization. Nothing is shown until there's a request.
+  // the diagnostics under Settings → Services → AI categorization. Nothing is shown until there's a request.
   let rows = $state<AiLogRow[]>([]);
   api<AiLogRow[]>("/api/ai/log", { keep: true }).then((r) => (rows = r), () => {});
 

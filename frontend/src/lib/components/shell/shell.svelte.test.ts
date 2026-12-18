@@ -276,7 +276,7 @@ describe("the headers", () => {
     route.page = "dashboard";
     app.state = { ...STATE, last_log: { ok: false, message: "Down" } };
     render(PhoneHeader);
-    expect(screen.getByRole("link", { name: "Last sync failed" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Last sync failed" })).toHaveAttribute("href", "#accounts/connections");
   });
 
   it("opens Which card? with today's best-card finder, one tap from either header", async () => {

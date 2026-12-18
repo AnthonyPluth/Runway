@@ -168,7 +168,7 @@ export interface CardSummary {
   paid_since_close?: number;
   credits_since_close?: number;
   minimum_payment?: number | null;
-  /** How the forecast pays the statement (Settings → Accounts): what it pays on the due date out of what's left
+  /** How the forecast pays the statement (Accounts › Connections): what it pays on the due date out of what's left
    *  (remaining), and what that leaves to carry into the next statement (below zero when a payment you edited is more
    *  than what's left: the extra comes off the next one). */
   pay_mode?: "full" | "minimum" | "fixed";

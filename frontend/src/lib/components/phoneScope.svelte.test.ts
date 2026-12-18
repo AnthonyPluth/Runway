@@ -25,11 +25,11 @@ beforeEach(() => { vi.mocked(api).mockReset(); vi.mocked(api).mockImplementation
 afterEach(() => { cleanup(); viewport.phone = false; });
 
 describe("NotConnected", () => {
-  it("links a phone to Settings → Connections, and keeps the secondary action", () => {
+  it("links a phone to Accounts › Connections, and keeps the secondary action", () => {
     viewport.phone = true;
     const onclick = vi.fn();
     render(NotConnected, { title: "T", secondary: { label: "Add an asset by hand", onclick } });
-    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#setup/connections");
+    expect(screen.getByRole("link", { name: "Connect a bank" })).toHaveAttribute("href", "#accounts/connections");
     expect(screen.getByRole("button", { name: "Add an asset by hand" })).toBeInTheDocument();
     expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
   });

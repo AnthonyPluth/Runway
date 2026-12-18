@@ -1,9 +1,9 @@
 {
-  "name": "setup-account-delete",
-  "page": "setup",
+  "name": "connections-account-delete",
+  "page": "networth",
   "inherits_page_baseline": true,
   "steps": [
-    { "goto": "#setup/accounts" },
+    { "goto": "#accounts/connections" },
     { "wait_for": "details[data-connection='simplefin:Sample Bank'] > summary" },
     { "click": "details[data-connection='simplefin:Sample Bank'] > summary" },
     { "click": "details[data-connection='simplefin:Sample Bank'] [role=group] summary:has-text('Everyday Checking')" },
