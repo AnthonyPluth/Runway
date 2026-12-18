@@ -27,8 +27,9 @@ export const TOAST_CLASSES = {
   description: "text-xs text-muted-foreground",
   actionButton: buttonVariants({ variant: "default", size: "sm" }),
   cancelButton: buttonVariants({ variant: "outline", size: "sm" }),
-  // Always there (not on hover) and 44px square, the size a finger can hit, in the toast's top right corner.
-  closeButton: "absolute top-1 right-1 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-5",
+  // Always there (not on hover) and 44px square, the size a finger can hit, in the toast's top right corner. A toast
+  // stacked behind the front one hides its close button until the stack opens, so it isn't a target under the front toast.
+  closeButton: "absolute top-1 right-1 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-5 [[data-expanded=false][data-front=false]>&]:invisible",
   success: "[&_[data-icon]]:text-good",
   error: "[&_[data-icon]]:text-destructive",
   warning: "[&_[data-icon]]:text-warning",

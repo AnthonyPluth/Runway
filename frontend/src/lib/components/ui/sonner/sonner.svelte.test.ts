@@ -47,6 +47,8 @@ describe("toasterProps", () => {
     expect(TOAST_CLASSES.actionButton).toContain("phone:min-h-11");
     expect(TOAST_CLASSES.cancelButton).toContain("bg-background");
     expect(TOAST_CLASSES.closeButton).toContain("size-11");
+    // A toast stacked behind the front one keeps its close button out of reach until the stack opens.
+    expect(TOAST_CLASSES.closeButton).toContain("[[data-expanded=false][data-front=false]>&]:invisible");
     // Text on one row, buttons wrapping onto the next, so a long label (Always for a merchant) never squeezes the text.
     expect(TOAST_CLASSES.toast).toContain("flex-wrap");
     expect(TOAST_CLASSES.content).toContain("flex-[1_1_calc(100%-2rem)]");
