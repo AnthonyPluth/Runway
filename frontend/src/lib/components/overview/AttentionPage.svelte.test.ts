@@ -10,7 +10,7 @@ import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
 import type { AppState, Overview as OverviewData } from "$lib/types";
 import { toast } from "svelte-sonner";
-import Overview from "../../../pages/Overview.svelte";
+import Dashboard from "../../../pages/Dashboard.svelte";
 import { resetAttention } from "$lib/components/shell/shell.svelte";
 import { forecastSheet, setupReview } from "./forecastSheet.svelte";
 
@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); forecastSheet.open = false; setupReview.open = false; history.replaceState(null, "", "#dashboard"); });
 
-const open = () => render(Overview, { sub: "attention" });
+const open = () => render(Dashboard, { sub: "attention" });
 const lastUndo = () => (vi.mocked(toast).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => Promise<void> } }).action.onClick();
 
 describe("Needs attention (#dashboard/attention)", () => {
@@ -69,7 +69,7 @@ describe("Needs attention (#dashboard/attention)", () => {
     expect(screen.getByRole("link", { name: /Travel Amex/ })).toHaveAttribute("href", "#setup/accounts?account=amex");
     expect(screen.getByRole("link", { name: /Gym\s*5 days late · expected Jun\s12/ })).toHaveAttribute("href", "#recurring?item=7");
     expect(screen.getByRole("link", { name: "Close" })).toHaveAttribute("href", "#dashboard");
-    expect(screen.queryByRole("heading", { name: "Overview" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dashboard" })).not.toBeInTheDocument();
   });
 
   it("asks for the forecast at the length last chosen, and nothing else the Overview loads", async () => {

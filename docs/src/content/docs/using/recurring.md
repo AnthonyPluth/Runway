@@ -35,4 +35,4 @@ Payments for one date are added up, so a paycheck in two deposits is one payment
 
 ## Missed payments
 
-A payment that didn't come is listed at the top of Recurring and on Overview under Needs attention, with how late it is. **Link a transaction** lists the unlinked payments on its account around that date; **Skip this one** says it isn't coming, with Undo. An item that missed several is one row ("4 missed since …") with **Skip all** and **Show each**, and once it has missed three or more in a row, **Mark as ended** gives it an end date so the forecast stops expecting it.
+A payment that didn't come is listed at the top of Recurring and under Needs attention, with how late it is. **Link a transaction** lists the unlinked payments on its account around that date; **Skip this one** says it isn't coming, with Undo. An item that missed several is one row ("4 missed since …") with **Skip all** and **Show each**, and once it has missed three or more in a row, **Mark as ended** gives it an end date so the forecast stops expecting it.

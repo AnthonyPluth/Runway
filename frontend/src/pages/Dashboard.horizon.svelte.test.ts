@@ -12,7 +12,7 @@ import { api } from "$lib/api";
 import { app, overviewMemory } from "$lib/app.svelte";
 import type { Overview as OverviewData } from "$lib/types";
 import { toast } from "svelte-sonner";
-import Overview from "./Overview.svelte";
+import Dashboard from "./Dashboard.svelte";
 
 Object.assign(SVGElement.prototype, { getBBox: () => ({ x: 0, y: 0, width: 0, height: 0 }) });
 
@@ -37,7 +37,10 @@ describe("forecast length", () => {
   let asked: Record<string, Pending[]>;
   const horizonFc = (days: number, balance: number) => ({ ...forecast(days, balance), dates: forecast(days + 1, balance).dates, total: forecast(days + 1, balance).total });
   const chart = () => screen.getByRole("slider", { name: /Projected balance/ });
-  const radio = (name: string) => screen.getByRole("radio", { name });
+  // The card's range picker: the length on screen, or the one on its way.
+  const range = () => screen.getByRole("combobox", { name: "Forecast range" });
+  const DAYS: Record<string, string> = { "1M": "30", "2M": "60", "3M": "90", "6M": "180" };
+  const pick = (name: string) => userEvent.selectOptions(range(), DAYS[name]);
   const defer = () => {
     asked = {};
     vi.mocked(api).mockImplementation((async (path: string) => {
@@ -50,36 +53,36 @@ describe("forecast length", () => {
   const fresh = async (opening = 90) => {
     app.state!.horizon_days = opening;
     defer();
-    render(Overview);
+    render(Dashboard);
     await waitFor(() => expect(asked[`/api/overview?days=${opening}`]).toBeTruthy());
   };
 
   it("keeps the previous forecast and selection when a longer one fails, then retries it", async () => {
     await fresh(90);
     last("/api/overview?days=90").ok(horizonFc(90, 1000));
-    expect(await screen.findByText(/stays above \$1,000 for 90\sdays/)).toBeInTheDocument();
+    expect(await screen.findByText(/stays above \$1,000 for 3\smonths/)).toBeInTheDocument();
     expect(chart()).toHaveAccessibleName(expect.stringContaining("Projected balance over the next 90 days"));
 
-    await userEvent.click(radio("6M"));
+    await pick("6M");
     expect(await screen.findByRole("status")).toHaveTextContent(/Updating to 6 months/);
-    expect(radio("3M")).toBeChecked();
+    expect(range()).toHaveValue("180");
     last("/api/overview?days=180").fail("Service unavailable");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load 6 months. Showing the previous 90 days forecast.");
     expect(screen.queryByRole("status")).toBeNull();
-    expect(radio("3M")).toBeChecked();
-    expect(screen.getByText(/stays above \$1,000 for 90\sdays/)).toBeInTheDocument();
+    expect(range()).toHaveValue("90");
+    expect(screen.getByText(/stays above \$1,000 for 3\smonths/)).toBeInTheDocument();
     expect(chart()).toHaveAccessibleName(expect.stringContaining("Projected balance over the next 90 days"));
     expect(toast.error).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(asked["/api/overview?days=180"]).toHaveLength(2);
     expect(screen.getByRole("alert")).toBeInTheDocument();   // still up until a replacement arrives
-    expect(radio("3M")).toBeChecked();
+    expect(range()).toHaveValue("180");
     last("/api/overview?days=180").ok(horizonFc(180, 2000));
 
     expect(await screen.findByText(/stays above \$2,000 for 6\smonths/)).toBeInTheDocument();
-    expect(radio("6M")).toBeChecked();
+    expect(range()).toHaveValue("180");
     expect(chart()).toHaveAccessibleName(expect.stringContaining("Projected balance over the next 180 days"));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
@@ -88,11 +91,11 @@ describe("forecast length", () => {
   it("clears the alert when another length is chosen", async () => {
     await fresh(90);
     last("/api/overview?days=90").ok(horizonFc(90, 1000));
-    await screen.findByText(/stays above \$1,000 for 90\sdays/);
-    await userEvent.click(radio("1M"));
+    await screen.findByText(/stays above \$1,000 for 3\smonths/);
+    await pick("1M");
     last("/api/overview?days=30").fail("down");
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load 30 days.");
-    await userEvent.click(radio("2M"));
+    await pick("2M");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent(/Updating to 60 days/);
   });
@@ -105,14 +108,14 @@ describe("forecast length", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(asked["/api/overview?days=90"]).toHaveLength(2);
     last("/api/overview?days=90").ok(horizonFc(90, 1500));
-    expect(await screen.findByText(/stays above \$1,500 for 90\sdays/)).toBeInTheDocument();
+    expect(await screen.findByText(/stays above \$1,500 for 3\smonths/)).toBeInTheDocument();
     expect(chart()).toHaveAccessibleName(expect.stringContaining("Projected balance over the next 90 days"));
   });
 
   it("keeps the forecast and offers a retry when a refresh of the same length fails", async () => {
     await fresh(90);
     last("/api/overview?days=90").ok(horizonFc(90, 1000));
-    await screen.findByText(/stays above \$1,000 for 90\sdays/);
+    await screen.findByText(/stays above \$1,000 for 3\smonths/);
     // Changing the primary account makes the page load its figures again, at the same length.
     vi.mocked(api).mockImplementation((async (path: string) => {
       if (path === "/api/accounts") return [{ id: "chk", name: "Everyday Checking", kind: "checking", hidden: 0, balance: 1000 }, { id: "sav", name: "Savings", kind: "checking", hidden: 0, balance: 5 }];
@@ -129,8 +132,8 @@ describe("forecast length", () => {
     last("/api/overview?days=90").fail("Service unavailable");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t refresh the 90 days forecast. Showing the previous data.");
-    expect(radio("3M")).toBeChecked();
-    expect(screen.getByText(/stays above \$1,000 for 90\sdays/)).toBeInTheDocument();
+    expect(range()).toHaveValue("90");
+    expect(screen.getByText(/stays above \$1,000 for 3\smonths/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(asked["/api/overview?days=90"]).toHaveLength(3);
     last("/api/overview?days=90").ok(horizonFc(90, 5));
@@ -141,39 +144,39 @@ describe("forecast length", () => {
   it("lets the newest choice win when replies arrive in reverse order", async () => {
     await fresh(90);
     last("/api/overview?days=90").ok(horizonFc(90, 1000));
-    await screen.findByText(/stays above \$1,000 for 90\sdays/);
-    await userEvent.click(radio("1M"));
-    await userEvent.click(radio("2M"));
+    await screen.findByText(/stays above \$1,000 for 3\smonths/);
+    await pick("1M");
+    await pick("2M");
     expect(screen.getByText(/Updating to 60 days/)).toBeInTheDocument();
     last("/api/overview?days=60").ok(horizonFc(60, 3000));
-    expect(await screen.findByText(/stays above \$3,000 for 60\sdays/)).toBeInTheDocument();
+    expect(await screen.findByText(/stays above \$3,000 for 2\smonths/)).toBeInTheDocument();
     last("/api/overview?days=30").ok(horizonFc(30, 4000));   // the older one answers late
     await settle();
-    expect(screen.getByText(/stays above \$3,000 for 60\sdays/)).toBeInTheDocument();
-    expect(radio("2M")).toBeChecked();
+    expect(screen.getByText(/stays above \$3,000 for 2\smonths/)).toBeInTheDocument();
+    expect(range()).toHaveValue("60");
     expect(chart()).toHaveAccessibleName(expect.stringContaining("Projected balance over the next 60 days"));
 
     // a late failure of an older request neither raises an alert nor undoes the newer forecast
-    await userEvent.click(radio("6M"));
-    await userEvent.click(radio("1M"));
+    await pick("6M");
+    await pick("1M");
     last("/api/overview?days=30").ok(horizonFc(30, 5000));
-    expect(await screen.findByText(/stays above \$5,000 for 30\sdays/)).toBeInTheDocument();
+    expect(await screen.findByText(/stays above \$5,000 for 1\smonth/)).toBeInTheDocument();
     last("/api/overview?days=180").fail("late");
     await settle();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(radio("1M")).toBeChecked();
+    expect(range()).toHaveValue("30");
   });
 
   it("remembers the length that arrived, not one that failed", async () => {
     await fresh(90);
     last("/api/overview?days=90").ok(horizonFc(90, 1000));
-    await screen.findByText(/stays above \$1,000 for 90\sdays/);
-    await userEvent.click(radio("6M"));
+    await screen.findByText(/stays above \$1,000 for 3\smonths/);
+    await pick("6M");
     last("/api/overview?days=180").fail("down");
     await screen.findByRole("alert");
     cleanup();
     defer();
-    render(Overview);   // reopened: it asks for the length last shown, not 6M
+    render(Dashboard);   // reopened: it asks for the length last shown, not 6M
     await waitFor(() => expect(asked["/api/overview?days=90"]).toBeTruthy());
     expect(asked["/api/overview?days=180"]).toBeUndefined();
   });

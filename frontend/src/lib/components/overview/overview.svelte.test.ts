@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,9 +13,6 @@ import { toast } from "svelte-sonner";
 import CardsTable from "./CardsTable.svelte";
 import { forecastSheet, setupReview } from "./forecastSheet.svelte";
 import SetupChecklist from "./SetupChecklist.svelte";
-import Budgets from "./Budgets.svelte";
-import { monthSpend } from "./monthSpend.svelte";
-import SpendTile from "./SpendTile.svelte";
 
 beforeEach(() => { vi.mocked(api).mockClear(); vi.mocked(toast.error).mockClear(); });
 afterEach(() => { app.state = null; forecastSheet.open = false; setupReview.open = false; vi.useRealTimers(); });
@@ -309,85 +306,6 @@ describe("SetupChecklist final review", () => {
     app.state = { connected: false, setup: { ...done, bank: false } };
     render(SetupChecklist, { welcome: true });
     expect(screen.queryByRole("heading", { name: "Review your forecast" })).toBeNull();
-  });
-});
-
-describe("This month's spending", () => {
-  const mcat = (name: string, budget: number, spent: number) => ({ name, parent: null, path: [name], depth: 0, top: name, has_children: false,
-    budget, pay_with: null, usual_account: null, available: budget, spent, own_spent: spent, left: budget - spent });
-  const paceData = { month: "2026-03", prev_month: "2026-02", this: [10], last: [12], spent: 640, last_same_point: 500, last_total: 1200 };
-  const budgetData = (day = 15, categories = [mcat("Dining", 400, 300), mcat("Travel", 600, 340)]) =>
-    ({ month: "2026-03", days_in_month: 30, day, categories, income: 0, uncategorized: 0, pay_accounts: [] });
-  const monthData = (day: number, cats?: ReturnType<typeof mcat>[]) =>
-    vi.mocked(api).mockResolvedValueOnce(paceData).mockResolvedValueOnce(budgetData(day, cats));
-  const tile = () => render(SpendTile, { spend: monthSpend() });
-
-  it("asks for the pace and the month's budgets, and for no transactions", () => {
-    for (let i = 0; i < 2; i++) vi.mocked(api).mockReturnValueOnce(new Promise(() => {}));
-    tile();
-    expect(vi.mocked(api).mock.calls.map((c) => String(c[0]).split("?")[0])).toEqual(["/api/month_pace", "/api/budget"]);
-  });
-
-  it("is a link to Budget, with the pace bar, its marker and its wording", async () => {
-    // $640 of $1,000 budgeted, half way through: $140 ahead of an even pace
-    monthData(15);
-    const { container } = tile();
-    expect(await screen.findByRole("link", { name: /^Spent in Mar \$640/ })).toHaveAttribute("href", "#budget");
-    expect(screen.getByText("Spent in Mar")).toBeInTheDocument();
-    expect(screen.getByText("$140 over pace")).toBeInTheDocument();
-    expect(container.querySelector("[data-pace-marker]")).toHaveStyle({ left: "50%" });
-    expect(screen.getByRole("img", { name: "$640 of $1,000 budgeted, 50% through the month" })).toBeInTheDocument();
-    expect(screen.queryByText(/this point in Feb/)).not.toBeInTheDocument();   // one line: the pace, while there are budgets
-  });
-
-  it("says under pace later in the month, and compares with last month when nothing is budgeted", async () => {
-    monthData(24);
-    tile();
-    expect(await screen.findByText("$160 under pace")).toBeInTheDocument();
-    cleanup();
-    monthData(15, []);
-    const { container } = tile();   // the last month drawn is on screen until this one arrives
-    await waitFor(() => expect(container.querySelector("[data-pace-marker]")).toBeNull());
-    expect(screen.getByText("$140 more than this point in Feb")).toBeInTheDocument();
-  });
-
-  it("says the spending couldn't load, and loads it on Try again", async () => {
-    vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(budgetData());
-    const { container } = tile();
-    expect(await screen.findByText("Couldn’t load spending")).toBeInTheDocument();
-    expect(container.querySelector("[data-pace-marker]")).toBeNull();
-    vi.mocked(api).mockResolvedValueOnce(paceData).mockResolvedValueOnce(budgetData());
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("$140 over pace")).toBeInTheDocument();
-    expect(screen.queryByText("Couldn’t load spending")).not.toBeInTheDocument();
-    expect(api).toHaveBeenCalledTimes(4);   // each of the two requests once more
-  });
-
-  it("doesn't leave the last month's spending on screen when a reload fails", async () => {
-    monthData(15);
-    tile();
-    expect(await screen.findByText("$140 over pace")).toBeInTheDocument();
-    cleanup();   // Overview is drawn afresh after a change
-    vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(budgetData());
-    tile();
-    expect(await screen.findByText("Couldn’t load spending")).toBeInTheDocument();
-    expect(screen.queryByText("$140 over pace")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Spent in/ })).not.toBeInTheDocument();
-  });
-
-  it("lists the budgets closest to their limit with what's left or over, and nothing when the month can't load", async () => {
-    monthData(10, [mcat("Dining", 200, 50), mcat("Travel", 500, 0), mcat("Fuel", 100, 130)]);
-    const { unmount } = render(Budgets, { spend: monthSpend() });
-    expect(await screen.findByText("$150 left")).toBeInTheDocument();
-    expect(screen.getByText("$500 left")).toBeInTheDocument();
-    expect(screen.getByText("$30 over")).toHaveClass("text-destructive");
-    expect(screen.getAllByRole("button").map((b) => b.textContent!.match(/Fuel|Dining|Travel/)![0])).toEqual(["Fuel", "Dining", "Travel"]);
-    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "#budget");
-    unmount();
-    vi.mocked(api).mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(budgetData());
-    const { container } = render(Budgets, { spend: monthSpend() });
-    await waitFor(() => expect(api).toHaveBeenCalledTimes(4));
-    await waitFor(() => expect(container.querySelector("button")).toBeNull());
   });
 });
 

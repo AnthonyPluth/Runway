@@ -69,7 +69,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `GET /api/cashflow` | `reports.py:api_cashflow` | `lib/components/reports/Cashflow.svelte` | `test_categorize.py`, `test_http_server.py`, `test_routes.py`, `test_splits.py` | [using/overview](/Runway/using/overview/) |
 | `GET /api/month_pace` | `reports.py:api_month_pace` | `lib/components/overview/monthSpend.svelte.ts` | none (allowed) | [using/overview](/Runway/using/overview/) |
 | `GET /api/reports/spending` | `reports.py:api_report_spending` | `lib/components/reports/Trends.svelte` | `test_routes.py` | [using/reports](/Runway/using/reports/) |
-| `GET /api/reports/income` | `reports.py:api_report_income` | `lib/components/reports/Income.svelte` | `test_api_validation.py` | [using/reports](/Runway/using/reports/) |
+| `GET /api/reports/income` | `reports.py:api_report_income` | `lib/components/dashboard/CashFlowCard.svelte`, `lib/components/reports/Income.svelte` | `test_api_validation.py` | [using/reports](/Runway/using/reports/) |
 | `GET /api/reports/merchants` | `reports.py:api_report_merchants` | `lib/components/reports/Merchants.svelte` | `test_reports.py` | [using/reports](/Runway/using/reports/) |
 | `GET /api/reports/merchant` | `reports.py:api_report_merchant` | `lib/components/reports/MerchantDetail.svelte` | `test_routes.py` | [using/reports](/Runway/using/reports/) |
 | `GET /api/reports/breakdown` | `reports.py:api_report_breakdown` | `lib/components/reports/Breakdown.svelte` | `test_api_validation.py` | [using/reports](/Runway/using/reports/) |
@@ -108,7 +108,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `GET /api/investments` | `investments.py:api_investments` | `lib/components/investments/InvestmentsView.svelte`, `lib/components/networth/RetirementView.svelte` | none (allowed) | [using/investments](/Runway/using/investments/) |
 | `GET /api/investments/summary` | `investments.py:api_investments_summary` | `lib/components/overview/InvestmentsCard.svelte` | `test_api_contract.py`, `test_investments.py` | [using/investments](/Runway/using/investments/) |
 | `GET /api/investments/holding/{id}` | `investments.py:api_investments_holding` | `lib/components/investments/HoldingDetail.svelte` | `test_api_contract.py`, `test_investments.py` | [using/investments](/Runway/using/investments/) |
-| `GET /api/networth` | `networth.py:api_networth` | `lib/components/overview/SummaryTiles.svelte`, `pages/NetWorth.svelte` | `test_networth.py` | [using/net-worth](/Runway/using/net-worth/) |
+| `GET /api/networth` | `networth.py:api_networth` | `lib/components/dashboard/worth.svelte.ts`, `pages/NetWorth.svelte` | `test_networth.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/assets` | `networth.py:api_asset_add` | `lib/components/networth/AssetForm.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/assets/{id}` | `networth.py:api_asset_update` | `lib/components/networth/AssetCard.svelte`, `lib/components/networth/AssetForm.svelte` | `test_networth.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/assets/{id}/remove` | `networth.py:api_asset_remove` | `lib/components/networth/AssetCard.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
