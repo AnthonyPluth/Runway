@@ -290,8 +290,43 @@ def add_database(case, path) -> str:
             POOL.acquire(path)
             later(release_database, path)
         else:
-            db.init(path)
+            copy_template(path)
     return path
+
+
+_TEMPLATE: list[str] = []   # this process's template SQLite database, made on first use
+_TEMPLATE_LOCK = threading.Lock()
+
+
+def sqlite_template() -> str:
+    """A SQLite database that db.init made, once for this process (its categories seeded, its WAL folded into the file so
+    it is one file), removed when the process exits."""
+    import atexit
+    import shutil
+
+    from runway.storage import db
+    with _TEMPLATE_LOCK:
+        if not _TEMPLATE:
+            folder = tempfile.mkdtemp(prefix="runway-template-")
+            atexit.register(shutil.rmtree, folder, True)
+            path = os.path.join(folder, "template.db")
+            db.init(path)
+            with db.engine(path).connect() as conn:
+                conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+            db.engine(path).dispose()
+            _TEMPLATE.append(path)
+        return _TEMPLATE[0]
+
+
+def copy_template(path) -> None:
+    """db.init(path) for a database that doesn't exist yet, as a copy of the process's template: the same tables and
+    seed, a file of its own (a test's database is never shared). A test of migrations or db.init itself calls those."""
+    import shutil
+
+    from runway.storage import db
+    assert not os.path.exists(path), path
+    shutil.copyfile(sqlite_template(), path)
+    db.private_files(path)
 
 
 def scratch_dir(case) -> str:
