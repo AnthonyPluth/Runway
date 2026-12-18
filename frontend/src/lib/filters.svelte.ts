@@ -4,15 +4,16 @@
 import { isoDay, monthLabel, parseDate, fmtDate } from "./format";
 
 /** `from`/`to`: YYYY-MM-DD, both included. `min`/`max`: the amount either way, as typed. `scope` "budget": only the
- *  accounts the Budget page counts (qualifies a range opened from Budget). */
-export interface TxFilters { q: string; account: string; category: string; from: string; to: string; min: string; max: string; kind: Kind; scope: string }
+ *  accounts the Budget page counts (qualifies a range opened from Budget). `receipt` "1": only charges matched to a store
+ *  order or an emailed receipt (the Has receipt pill). */
+export interface TxFilters { q: string; account: string; category: string; from: string; to: string; min: string; max: string; kind: Kind; scope: string; receipt: string }
 export type Kind = "" | "in" | "out" | "transfer";
 export const KINDS: { value: Kind; label: string }[] = [
   { value: "", label: "All" }, { value: "out", label: "Money out" }, { value: "in", label: "Money in" }, { value: "transfer", label: "Transfers" },
 ];
-const KEYS = ["q", "account", "category", "from", "to", "min", "max", "kind", "scope"] as const;
+const KEYS = ["q", "account", "category", "from", "to", "min", "max", "kind", "scope", "receipt"] as const;
 
-const blank = (): TxFilters => ({ q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "", scope: "" });
+const blank = (): TxFilters => ({ q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "", scope: "", receipt: "" });
 export const txFilters = $state({ transactions: blank(), review: blank() });
 
 // Whether All lists what's categorized Ignore (hidden unless you ask). Not a filter: Clear filters leaves it alone.
@@ -36,7 +37,7 @@ export function showTransactions({ month, ...f }: ShowFilters): void {
 }
 
 /** Whether any filter is narrowing the list (the scope only qualifies a range). */
-export const isFiltered = (f: TxFilters): boolean => !!(f.q || f.account || f.category || f.from || f.to || f.min || f.max || f.kind);
+export const isFiltered = (f: TxFilters): boolean => !!(f.q || f.account || f.category || f.from || f.to || f.min || f.max || f.kind || f.receipt);
 
 /** Back to every transaction: every filter cleared. */
 export function clearAll(f: TxFilters): void {
@@ -67,6 +68,7 @@ export function fromQuery(query: string): TxFilters {
   if (okAmount(get("max"))) f.max = get("max");
   if (KINDS.some((k) => k.value && k.value === get("kind"))) f.kind = get("kind") as Kind;
   if (get("scope") === "budget") f.scope = "budget";
+  if (get("receipt") === "1") f.receipt = "1";
   if (!qs.has("month") || f.from || f.to) return f;
   // An older link's month (?month=2026-03).
   if (/^\d{4}-\d{2}$/.test(get("month"))) Object.assign(f, monthRange(get("month")));

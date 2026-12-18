@@ -12,7 +12,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { toast } from "svelte-sonner";
   import { ruleOffer } from "./remember.svelte";
-  import { fmtSigned, plural } from "$lib/format";
+  import { fmtDate, fmtSigned, isoDay, parseDate, plural } from "$lib/format";
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
   import type { RecurringItem } from "$lib/components/recurring/types";
@@ -32,15 +32,34 @@
   // `every`: the list's filters (as GET /api/transactions takes them), so a change can reach every transaction they match,
   // not just the ones loaded ("Select all 212").
   // `focused`: the row the keyboard is on (Review). `onaccept`: keep a row's category and take it out of Review.
-  let { items, total, review, recurring, only = "", family, oneAccount = false, every, selecting = $bindable(false), focused = "", today = "", onsave, onaccept, onchanged, onmore, onopen }: {
+  let { items, total, review, recurring, only = "", family, oneAccount = false, every, selecting = $bindable(false), focused = "", open = "", today = "", onsave, onaccept, onchanged, onmore, onopen }: {
     items: Tx[]; total: number; review: boolean; recurring: RecurringItem[]; only?: string; family?: string[]; oneAccount?: boolean;
     every?: Record<string, string>; selecting?: boolean; focused?: string;
     /** The host's day (YYYY-MM-DD), for whether a row's date needs its year; the browser's until it's known. */
     today?: string;
     onsave: (t: Tx, category: string) => Promise<boolean | void>; onaccept?: (t: Tx) => void; onchanged: () => void; onmore?: () => Promise<void>;
-    /** Open a transaction's details (the sheet). */
-    onopen?: (t: Tx) => void;
+    /** Open a transaction's details (their page, or the panel beside the list). `open`: whose are open. */
+    onopen?: (t: Tx) => void; open?: string;
   } = $props();
+
+  // The rows by day, newest first, each day under its own heading ("Today", "Yesterday", "Dec 14", with the year when it
+  // isn't this year's) in a card of its own; the rows keep their place in `items` (`i`), for shift-click ranges.
+  const days = $derived.by(() => {
+    const out: { day: string; rows: { t: Tx; i: number }[] }[] = [];
+    items.forEach((t, i) => {
+      const day = t.posted.slice(0, 10), last = out.at(-1);
+      if (last?.day === day) last.rows.push({ t, i }); else out.push({ day, rows: [{ t, i }] });
+    });
+    return out;
+  });
+  function dayLabel(day: string): string {
+    const now = today || isoDay(new Date());
+    const before = parseDate(now);
+    before.setDate(before.getDate() - 1);
+    if (day === now) return "Today";
+    if (day === isoDay(before)) return "Yesterday";
+    return fmtDate(day, day.slice(0, 4) === now.slice(0, 4) ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  }
 
   // Load more when the end of the list comes into view (the button does the same by hand). One that fails says so, with
   // a Retry, and isn't tried again on its own until you do.
@@ -194,12 +213,19 @@
     <button type="button" class="ml-auto cursor-pointer text-[15px] text-primary md:hidden"
       onclick={() => { selecting = !selecting; if (!selecting) all(false); }}>{selecting ? "Done" : "Select"}</button>
   </div>
-  <!-- One card of rows with hairlines between them (.group-list). The date is on each row: no day headings, which on a long
-       list were hundreds of sticky blurred bars. -->
-  <div data-tx-list role="list" class="group-list [--inset:4.5rem] md:[--inset:6.25rem]">
-    {#each items as t, i (t.id)}
-      <TxRow {t} {review} {recurring} {family} {oneAccount} {selecting} {today} selected={!!picked[t.id]} onselect={(e, c) => select(e, i, c)}
-        focused={focused === t.id} onsave={(c) => onsave(t, c)} onaccept={onaccept && (() => onaccept(t))} {onchanged} onopen={onopen && (() => onopen(t))} />
+  <!-- A card of rows with hairlines between them (.group-list) for each day, under the day's heading. Nothing here is
+       sticky or blurred: a sticky blurred bar per day, hundreds on a long list, once made the phone's fixed bars scroll away. -->
+  <div data-tx-list class="flex flex-col">
+    {#each days as g (g.day)}
+      <section aria-labelledby={`tx-day-${g.day}`}>
+        <h2 id={`tx-day-${g.day}`} class="px-4 pt-3.5 pb-1.5 text-xs font-medium text-ink-3">{dayLabel(g.day)}</h2>
+        <div role="list" aria-labelledby={`tx-day-${g.day}`} class="group-list [--inset:4.5rem] md:[--inset:6.25rem]">
+          {#each g.rows as { t, i } (t.id)}
+            <TxRow {t} {review} {recurring} {family} {oneAccount} {selecting} {today} dated={false} selected={!!picked[t.id]} onselect={(e, c) => select(e, i, c)}
+              focused={focused === t.id} current={open === t.id} onsave={(c) => onsave(t, c)} onaccept={onaccept && (() => onaccept(t))} {onchanged} onopen={onopen && (() => onopen(t))} />
+          {/each}
+        </div>
+      </section>
     {/each}
   </div>
   {#if total > items.length}

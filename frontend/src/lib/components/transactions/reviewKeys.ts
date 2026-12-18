@@ -1,6 +1,7 @@
 // The keys of To review: j / k (or ↓ / ↑) move between rows, Enter accepts the row's category (or opens the picker when
 // it has none), c opens the picker, i marks it Ignore, t Transfer, s opens the split editor, Escape lets go of the row.
-// Nothing happens while you're typing (a search box, the picker's own search), with a modifier held, or in a dialog.
+// Nothing happens while you're typing (a search box, the picker's own search), with a modifier held, in a dialog, or in a
+// transaction's details (the panel beside the list: its keys are its own).
 
 export type ReviewAction = "next" | "prev" | "enter" | "pick" | "ignore" | "transfer" | "split" | "clear";
 
@@ -19,7 +20,7 @@ export function reviewAction(e: Pick<KeyboardEvent, "key" | "target" | "ctrlKey"
   const action = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (!action) return null;
   const el = e.target instanceof Element ? e.target : null;
-  if (el && (typing(el) || el.closest("[role=dialog], [role=alertdialog], [role=listbox], [data-sonner-toaster], [data-editor]"))) return null;
+  if (el && (typing(el) || el.closest("[role=dialog], [role=alertdialog], [role=listbox], [data-sonner-toaster], [data-editor], [data-tx-detail]"))) return null;
   // On a button or link, Enter and the arrows are its own (unless it's the row that has the keyboard).
   const control = el?.closest("button, a, [role=combobox], [role=checkbox], input");
   if (control && (action === "enter" || e.key.startsWith("Arrow"))) return null;

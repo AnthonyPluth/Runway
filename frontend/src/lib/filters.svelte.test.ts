@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { amountLabel, fromQuery, isFiltered, monthRange, presets, rangeLabel as label, showTransactions, toQuery, txFilters, type TxFilters } from "./filters.svelte";
 
-const none: TxFilters = { q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "", scope: "" };
+const none: TxFilters = { q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "", scope: "", receipt: "" };
 beforeEach(() => { showTransactions({}); location.hash = ""; });
 
 describe("showTransactions", () => {
@@ -40,7 +40,7 @@ describe("showTransactions", () => {
 describe("the address's query", () => {
   it("round-trips every filter, awkward text included", () => {
     const f: TxFilters = { q: "Café & “co” 50%", account: "a|1", category: "Food > Dining", from: "2026-02-01", to: "2026-02-28",
-      min: "10.5", max: "200", kind: "transfer", scope: "budget" };
+      min: "10.5", max: "200", kind: "transfer", scope: "budget", receipt: "1" };
     expect(fromQuery(toQuery(f))).toEqual(f);
   });
 
@@ -50,7 +50,7 @@ describe("the address's query", () => {
   });
 
   it("drops what's malformed rather than failing", () => {
-    expect(fromQuery("from=2026-02-30&to=soon&min=lots&max=-5&kind=sideways&scope=other&q=ok")).toEqual({ ...none, q: "ok" });
+    expect(fromQuery("from=2026-02-30&to=soon&min=lots&max=-5&kind=sideways&scope=other&receipt=yes&q=ok")).toEqual({ ...none, q: "ok" });
   });
 
   it("reads an older link's month as its days", () => {
@@ -63,7 +63,7 @@ describe("isFiltered", () => {
   it("counts every filter but the scope", () => {
     expect(isFiltered(none)).toBe(false);
     expect(isFiltered({ ...none, scope: "budget" })).toBe(false);
-    for (const k of ["q", "account", "category", "from", "to", "min", "max", "kind"] as const)
+    for (const k of ["q", "account", "category", "from", "to", "min", "max", "kind", "receipt"] as const)
       expect(isFiltered({ ...none, [k]: k === "kind" ? "in" : "x" })).toBe(true);
   });
 });

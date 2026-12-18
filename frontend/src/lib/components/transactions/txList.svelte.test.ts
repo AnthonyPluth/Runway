@@ -11,7 +11,7 @@ import { category, tx } from "../../../test/fixtures";
 import { TxListing } from "./txList.svelte";
 import type { Tx, TxList } from "./types";
 
-const none = () => ({ q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "" as const, scope: "" });
+const none = () => ({ q: "", account: "", category: "", from: "", to: "", min: "", max: "", kind: "" as const, scope: "", receipt: "" });
 const page = (items: Tx[], total = items.length): TxList => ({ items, total, sum: 0 }) as TxList;
 const paths = () => vi.mocked(api).mock.calls.map((c) => c[0] as string).filter((p) => !p.includes("ignored=only"));
 const flush = () => vi.advanceTimersByTimeAsync(0);

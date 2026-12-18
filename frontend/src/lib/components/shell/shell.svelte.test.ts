@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("$lib/api", async (orig) => ({ ...(await orig()), api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -252,6 +252,16 @@ describe("the headers", () => {
     expect(screen.getAllByTestId("page-title").map((t) => t.textContent)).toEqual([title, title]);
   });
 
+  it("titles a transaction's details \"Transaction\" on a phone, with a back arrow to the list and its filters", async () => {
+    route.page = "transactions"; route.sub = "a%7C1"; route.query = "q=rent";
+    try {
+      render(PhoneHeader); render(TopBar);
+      expect(screen.getAllByTestId("page-title").map((t) => t.textContent)).toEqual(["Transaction", "Transactions"]);
+      await userEvent.click(screen.getByRole("button", { name: "Back to transactions" }));
+      expect(location.hash).toBe("#transactions?q=rent");   // opened from a link, not a step this page added: to the list
+    } finally { route.sub = ""; route.query = ""; }
+  });
+
   it("shows the sync line on the phone's Dashboard header only", () => {
     route.page = "dashboard";
     const { unmount } = render(PhoneHeader);
@@ -296,5 +306,35 @@ describe("the headers", () => {
     document.body.append(main);
     await vi.waitFor(() => expect(main.querySelector("input")).toHaveFocus());
     main.remove();
+  });
+
+  it("closes a transaction's details first when they're a page (under 1200 px), so Search reaches the list's field", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((q) => ({ matches: q === "(max-width: 1199px)", media: q,
+      addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    history.replaceState(null, "", "/#transactions/a?q=blue");
+    route.page = "transactions"; route.sub = "a"; route.query = "q=blue";
+    const main = document.createElement("main");
+    main.innerHTML = `<input type="search" aria-label="Search transactions">`;
+    document.body.append(main);
+    onTestFinished(() => main.remove());
+    render(TopBar);
+    await userEvent.click(screen.getByRole("button", { name: "Search transactions" }));
+    await vi.waitFor(() => expect(location.hash).toBe("#transactions?q=blue"));
+    await vi.waitFor(() => expect(main.querySelector("input")).toHaveFocus());
+  });
+
+  it("leaves the details beside the list open on a computer (1200 px and up), where the list's field is in view", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((q) => ({ matches: false, media: q,
+      addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    history.replaceState(null, "", "/#transactions/a");
+    route.page = "transactions"; route.sub = "a"; route.query = "";
+    const main = document.createElement("main");
+    main.innerHTML = `<input type="search" aria-label="Search transactions">`;
+    document.body.append(main);
+    onTestFinished(() => main.remove());
+    render(TopBar);
+    await userEvent.click(screen.getByRole("button", { name: "Search transactions" }));
+    await vi.waitFor(() => expect(main.querySelector("input")).toHaveFocus());
+    expect(location.hash).toBe("#transactions/a");
   });
 });
