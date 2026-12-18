@@ -363,8 +363,8 @@ def _to_categorize(conn, tx_ids: list[str] | None) -> list[dict]:
     if tx_ids is None:
         return db.rows(conn.execute(q.where(t.category.is_(None))))
     todo = []
-    for i in range(0, len(tx_ids), 500):
-        todo += db.rows(conn.execute(q.where(t.id.in_(tx_ids[i : i + 500]))))
+    for part in db.chunks(tx_ids):
+        todo += db.rows(conn.execute(q.where(t.id.in_(part))))
     return todo
 
 
@@ -672,8 +672,8 @@ def bulk_update(conn, tx_ids: list[str], category: str | None = None, payee: str
         raise ValueError("Choose what to change")
     found = 0
     t = Transaction
-    for i in range(0, len(ids), 500):
-        chunk = t.id.in_(ids[i:i + 500])
+    for part in db.chunks(ids):
+        chunk = t.id.in_(part)
         found += conn.execute(select(func.count()).select_from(t).where(chunk)).scalar()
         if category:
             for tid in conn.execute(select(t.id).where(chunk, t.is_split == 1)).scalars():

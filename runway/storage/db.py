@@ -38,6 +38,16 @@ from .models import Account, Category, Setting, Transaction
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository: runway/storage/db.py is two folders down
 BASELINE = "0001"   # the first migration: the schema as it was before Runway used migrations
 
+CHUNK = 500   # ids in one IN (...) query
+
+
+def chunks(seq, size: int = CHUNK):
+    """The sequence in slices of at most `size` (an empty one gives none), for a query that names many ids: SQLite and
+    Postgres both cap how many parameters one statement takes."""
+    for i in range(0, len(seq), size):
+        yield seq[i:i + size]
+
+
 DEFAULT_CATEGORIES = [
     # name, is_transfer, is_income
     ("Groceries", 0, 0),

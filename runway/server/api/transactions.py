@@ -264,8 +264,8 @@ def snapshot(conn, ids: list[str], orders: bool = False) -> list[dict]:
     if orders:
         ids = [str(x) for x in ids]
         ids += retail.order_mates(conn, ids)
-    for i in range(0, len(ids), 500):
-        chunk = [str(x) for x in ids[i:i + 500]]
+    for part in db.chunks(ids):
+        chunk = [str(x) for x in part]
         rows = db.rows(conn.execute(select(*(getattr(t, c) for c in _WAS), t.is_split).where(t.id.in_(chunk))))
         parts = splits.of(conn, [r["id"] for r in rows if r["is_split"]])
         for r in rows:
@@ -594,9 +594,6 @@ def api_tx_import(conn, _q, body):
     return {"ok": True, "added": len(new), "skipped": len(rows) - len(new), "rows": sorted(out, key=lambda r: r["i"])}
 
 
-_CHUNK = 500
-
-
 def remove(conn, ids: list[str], today: date) -> int:
     """Delete these transactions (the ones there are), the way one is deleted: their parts go, the order charges that
     matched them let go, and the transactions themselves. A posted charge on a card is kept for the forecast, which goes
@@ -604,8 +601,8 @@ def remove(conn, ids: list[str], today: date) -> int:
     part-way leaves every one in place. Returns how many there were."""
     found = 0
     with conn.sa.begin_nested():   # a savepoint, so a failure part-way undoes the chunks already done even if the caller commits
-        for i in range(0, len(ids), _CHUNK):
-            chunk = Transaction.id.in_(ids[i:i + _CHUNK])
+        for part in db.chunks(ids):
+            chunk = Transaction.id.in_(part)
             there = list(conn.execute(select(Transaction.id).where(chunk)).scalars())
             if not there:
                 continue
