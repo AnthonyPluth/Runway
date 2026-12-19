@@ -533,13 +533,45 @@ describe("the store lookup", () => {
     await vi.advanceTimersByTimeAsync(6000);
     expect(screen.getByText("No store found nearby.")).toBeInTheDocument();
     expect(document.querySelector(SCRIPT)).toBeNull();
-    expect((window as unknown as Record<string, unknown>)[READY_HOOK]).toBeUndefined();
+    expect(Object.keys(window).filter((k) => k.startsWith(READY_HOOK))).toEqual([]);
     install();   // Apple answers this time
     screen.getByRole("button", { name: "Try again" }).click();
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.getByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
     expect(fake.searches).toHaveLength(1);
+  });
+
+  it("when the token's request never answers, gives up, and the next Try again makes a new token request and works", async () => {
+    vi.useFakeTimers();
+    install();
+    const stuck: ((r: { token: string }) => void)[] = [];
+    vi.mocked(api).mockImplementation((async (path: string) => {
+      if (path === "/api/churning/maptoken") {
+        if (stuck.length === 0) return new Promise((resolve) => stuck.push(resolve as (r: { token: string }) => void));   // the first request hangs
+        return { token: "made-up-token", expires_in: 300 };
+      }
+      const category = new URLSearchParams(path.split("?")[1]).get("category") ?? "";
+      return { cards: [rank(CARD[category] ?? "Everyday Card")] };
+    }) as never);
+    render(BestCard, { person: "", version: 0, lookup: true });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(screen.getByText("No store found nearby.")).toBeInTheDocument();
+    expect(calls(/maptoken/)).toHaveLength(1);
+    expect(document.querySelector(SCRIPT)).toBeNull();
+    screen.getByRole("button", { name: "Try again" }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls(/maptoken/)).toHaveLength(2);
+    expect(screen.getByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
+    stuck[0]({ token: "late-token" });   // the abandoned request answers at last: nothing changes
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelectorAll(SCRIPT)).toHaveLength(1);
+    expect(fake.searches).toHaveLength(1);
+    expect(fake.tokens).toEqual(["made-up-token"]);
+    expect(screen.getByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
   });
 
   it("doesn't count the time the browser's prompt is up against those 6 seconds", async () => {

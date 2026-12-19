@@ -85,57 +85,75 @@ interface MapKit {
     search(callback: (error: unknown, result: unknown) => void): unknown;
   };
 }
-const READY = "__runwayMapKitReady";   // the script's data-callback: a function on window, as MapKit JS calls it
+const READY = "__runwayMapKitReady";   // the script's data-callback is this plus a number: a function on window, as MapKit JS calls it
 let loading: Promise<MapKit> | null = null;
+let attempts = 0;
 
 const token = () => api<{ token: string }>("/api/churning/maptoken", { keep: true }).then((r) => r.token, (e: unknown) => {
   throw (e as { status?: unknown } | null)?.status === 429 ? new TooMany("this hour's lookups are used up") : e;   // api()'s ApiError
 });
 
 /** Apple's script, added once (with only its services library: a search draws no map), and MapKit JS set up with the
- *  token. A failed try is forgotten, so the next lookup tries again. */
+ *  token. A failed try is forgotten, so the next lookup tries again. One limit covers the whole try, the token's request
+ *  included: a request or a script that neither answers nor fails would leave this pending for good, and every Try again
+ *  with it, so after LOOKUP_MS the try is abandoned (its script and hook taken out, `loading` forgotten) and whatever it
+ *  hears afterwards is ignored, so a late answer can't touch a newer try. */
 function mapKit(): Promise<MapKit> {
-  loading ??= (async () => {
-    const first = await token();   // first, so a lookup that's off (404) or over its limit (429) never loads Apple's script
-    const mk = await new Promise<MapKit>((resolve, reject) => {
-      const w = window as unknown as Record<string, unknown>;
-      const script = document.createElement("script");
-      // Apple's script that neither calls back nor errors would leave this pending for good, and every Try again with it:
-      // after LOOKUP_MS it is taken out and forgotten, so the next lookup starts clean.
-      const stalled = setTimeout(() => {
-        delete w[READY];
-        script.remove();
-        loading = null;
-        reject(new LookupFailed("MapKit JS took too long to load"));
-      }, LOOKUP_MS);
-      w[READY] = () => {
-        clearTimeout(stalled);
-        delete w[READY];
-        const loaded = w.mapkit as MapKit | undefined;
-        if (typeof loaded?.PointsOfInterestSearch === "function") resolve(loaded);
-        else reject(new LookupFailed("MapKit JS didn't load its search"));   // (version 6 calls back on a failure too)
-      };
-      script.src = MAPKIT_URL;
-      script.async = true;
-      script.crossOrigin = "anonymous";
-      script.dataset.callback = READY;
-      script.dataset.libraries = "services";
-      // Apple asks for the page's nonce on its script ('strict-dynamic' already trusts it, as Plaid Link's)
-      const nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
-      if (nonce) script.nonce = nonce;
-      script.onerror = () => { clearTimeout(stalled); delete w[READY]; script.remove(); reject(new LookupFailed("MapKit JS didn't load")); };
-      document.head.append(script);
-    });
-    // MapKit JS asks again when the token runs out (it lasts 5 minutes): a fresh one each time after the first.
-    let handed = false;
-    mk.init({ authorizationCallback: (done) => {
-      if (!handed) { handed = true; done(first); return; }
-      token().then(done, () => { /* no token: the search in progress fails on its own limit, and Try again asks anew */ });
-    } });
-    return mk;
-  })();
-  loading.catch(() => { loading = null; });
-  return loading;
+  if (loading) return loading;
+  const w = window as unknown as Record<string, unknown>;
+  const hook = `${READY}${++attempts}`;
+  let over = false;
+  let script: HTMLScriptElement | undefined;
+  let stalled: ReturnType<typeof setTimeout> | undefined;
+  let fail: (e: unknown) => void = () => {};
+  const attempt: Promise<MapKit> = new Promise<MapKit>((resolve, reject) => {
+    fail = (e) => {
+      if (over) return;
+      over = true;
+      clearTimeout(stalled);
+      delete w[hook];
+      script?.remove();
+      if (loading === attempt) loading = null;
+      reject(e);
+    };
+    stalled = setTimeout(() => fail(new LookupFailed("MapKit JS took too long to load")), LOOKUP_MS);
+    (async () => {
+      const first = await token();   // first, so a lookup that's off (404) or over its limit (429) never loads Apple's script
+      if (over) return;
+      const mk = await new Promise<MapKit>((loaded, failed) => {
+        w[hook] = () => {
+          delete w[hook];
+          const found = w.mapkit as MapKit | undefined;
+          if (typeof found?.PointsOfInterestSearch === "function") loaded(found);
+          else failed(new LookupFailed("MapKit JS didn't load its search"));   // (version 6 calls back on a failure too)
+        };
+        script = document.createElement("script");
+        script.src = MAPKIT_URL;
+        script.async = true;
+        script.crossOrigin = "anonymous";
+        script.dataset.callback = hook;
+        script.dataset.libraries = "services";
+        // Apple asks for the page's nonce on its script ('strict-dynamic' already trusts it, as Plaid Link's)
+        const nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
+        if (nonce) script.nonce = nonce;
+        script.onerror = () => failed(new LookupFailed("MapKit JS didn't load"));
+        document.head.append(script);
+      });
+      if (over) return;
+      // MapKit JS asks again when the token runs out (it lasts 5 minutes): a fresh one each time after the first.
+      let handed = false;
+      mk.init({ authorizationCallback: (done) => {
+        if (!handed) { handed = true; done(first); return; }
+        token().then(done, () => { /* no token: the search in progress fails on its own limit, and Try again asks anew */ });
+      } });
+      clearTimeout(stalled);
+      over = true;   // done: nothing later is this try's to undo
+      resolve(mk);
+    })().catch(fail);
+  });
+  loading = attempt;
+  attempt.catch(() => { if (loading === attempt) loading = null; });
+  return attempt;
 }
 
 /** The location, once (no watching): high accuracy, so one store can be told from the next, and nothing older than
