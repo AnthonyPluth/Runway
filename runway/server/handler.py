@@ -86,9 +86,14 @@ def permissions_policy(location: bool = False) -> str:
 
 
 AUTH_PATHS = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/signed-out", "/auth/app-session"}
-# GETs that use something up, so they take the same-site check every change does (_same_site): a page on another site
-# could otherwise spend the store lookup's hourly tokens (one count for everyone with sign-in off) without reading them.
-SAME_SITE_GETS = {"/api/churning/maptoken"}
+
+
+def _same_site_get(path: str) -> bool:
+    """A GET that uses something up (common.same_site: the store lookup's hourly tokens, one count for everyone with
+    sign-in off), so it takes the same-site check every change does. Read from the route the router matches, so no way
+    of writing its address that the router answers (a trailing slash, extra slashes) skips the check."""
+    hit = routes.match("GET", path)
+    return hit is not None and hit.route.same_site
 
 
 def trace_name(path: str) -> str:
@@ -499,7 +504,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._mcp_rpc(method)
         if url.path.startswith(("/.well-known/", "/oauth/")) and url.path != "/oauth/authorize":
             return oauth_http.app_calls(self, method, url)   # OAuth an app calls itself: no sign-in, no same-site checks (see OAUTH_PUBLIC)
-        if ((method != "GET" or url.path in SAME_SITE_GETS) and url.path != "/oauth/authorize"   # (the consent form checks its own)
+        if ((method != "GET" or _same_site_get(url.path)) and url.path != "/oauth/authorize"   # (the consent form checks its own)
                 and not self._same_site()):
             return self._json(403, {"error": NOT_SAME_SITE})
         if url.path.startswith("/auth/") and method == "GET" and self._auth_routes(url):

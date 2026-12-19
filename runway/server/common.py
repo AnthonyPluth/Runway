@@ -103,6 +103,14 @@ def own_session(fn):
     return fn
 
 
+def same_site(fn):
+    """A GET that uses something up (the store lookup's hourly tokens), so it takes the same-site check every change
+    does (Handler._same_site): a page on another site could otherwise spend it without reading the answer. Marked on
+    the route, so every address the router answers as it (a trailing slash, extra slashes) takes the check."""
+    fn.same_site = True
+    return fn
+
+
 # ------------------------------------------------------------------------------------------ reading a request
 
 _ID = re.compile(r"[0-9]{1,18}")   # a row's number: digits only (no sign, spaces or other scripts' digits), fits 64 bits

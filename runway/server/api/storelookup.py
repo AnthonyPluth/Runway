@@ -10,7 +10,7 @@ from collections import deque
 from ...domain import storelookup
 from ... import oidc
 from ... import validate
-from ..common import ApiError, _current, host_allowed, text
+from ..common import ApiError, _current, host_allowed, same_site, text
 
 TOKENS_PER_HOUR = 30   # for each signed-in session, and for everyone together when sign-in is off
 HOUR = 3600
@@ -83,6 +83,7 @@ def forget_issued() -> None:
         _issued.clear()
 
 
+@same_site
 def api_maptoken(conn, _q, _b):
     """A MapKit JS token for this page (storelookup.token: 5 minutes, this Runway's origin), for a signed-in session.
     404 while the lookup is off or a credential is missing; 429 past TOKENS_PER_HOUR in an hour for the session (one

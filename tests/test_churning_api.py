@@ -1,9 +1,11 @@
 """The Churning page's API handlers (runway/server/api/churning.py), on the sample data plus a few cards, and Which card?'s
 store lookup token (runway/server/api/storelookup.py), on its own and through a signed-in server."""
+import http.client
 import json
 import os
 import time
 import unittest
+import urllib.parse
 from datetime import date, timedelta
 from unittest import mock
 
@@ -464,11 +466,27 @@ class MapTokenCrossSiteTests(ServerCase):
         with db.session() as conn:
             storelookup.save(conn, on=False, team_id="", key_id="", clear_key=True)
 
+    def raw_get(self, target, headers):
+        """A GET's status, its request target sent exactly as written (an absolute address too)."""
+        host = urllib.parse.urlsplit(self.base).netloc
+        conn = http.client.HTTPConnection(host, timeout=20)
+        try:
+            conn.request("GET", target, headers=headers)
+            return conn.getresponse().status
+        finally:
+            conn.close()
+
     def test_another_sites_page_is_refused_and_uses_up_nothing(self):
         for headers in ({"Sec-Fetch-Site": "cross-site"}, {"Origin": "https://evil.example"}, {"Origin": "null"}):
             with self.subTest(headers=headers):
                 for _ in range(31):
                     self.assertEqual(self.req("GET", "/api/churning/maptoken", headers=headers)[0], 403)
+        # Every other way of writing the address that the router still answers as this route.
+        for path in ("/api/churning/maptoken/", "/api/churning/maptoken//", "///api/churning/maptoken/",
+                     "/api/churning/maptoken/?x=1", self.base + "/api/churning/maptoken/"):
+            with self.subTest(path=path):
+                for _ in range(31):
+                    self.assertEqual(self.raw_get(path, {"Sec-Fetch-Site": "cross-site"}), 403)
         for _ in range(30):   # Runway's own page still has the whole hour's count
             self.assertEqual(self.req("GET", "/api/churning/maptoken", headers={"Sec-Fetch-Site": "same-origin"})[0], 200)
         self.assertEqual(self.req("GET", "/api/churning/maptoken", headers={"Sec-Fetch-Site": "same-origin"})[0], 429)

@@ -273,6 +273,7 @@ class Route:
     parts: tuple[str | None, ...]   # the pattern's segments, None for an {id}
     upload: int | None = None       # the body is a file of up to this many bytes, as it is (common.upload); else JSON
     own_session: bool = False       # the handler opens its own database sessions (common.own_session)
+    same_site: bool = False         # a GET that takes the same-site check a change does (common.same_site)
 
 
 @dataclass(frozen=True)
@@ -292,7 +293,8 @@ class Table:
 
     def __init__(self, routes):
         self.routes = [Route(m, pattern, fn, tuple(None if s == "{id}" else s for s in _segments(pattern)),
-                             getattr(fn, "upload", None), getattr(fn, "own_session", False))
+                             getattr(fn, "upload", None), getattr(fn, "own_session", False),
+                             getattr(fn, "same_site", False))
                        for m, pattern, fn in routes]
         self._by_shape: dict[tuple[str | None, int], list[Route]] = {}
         for r in self.routes:

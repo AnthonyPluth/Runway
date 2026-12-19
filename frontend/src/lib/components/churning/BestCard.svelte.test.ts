@@ -243,6 +243,7 @@ describe("the store lookup", () => {
   let fake: {
     status: EventTarget & { state: PermissionState }; locate: ReturnType<typeof vi.fn>; query: ReturnType<typeof vi.fn>;
     searches: { center: { latitude: number; longitude: number }; radius: number }[]; tokens: string[]; release: () => void; reply: Reply;
+    expired: boolean; authorize: (done: (t: string) => void) => void;
   };
   let observer: MutationObserver;
 
@@ -254,7 +255,7 @@ describe("the store lookup", () => {
     observer?.disconnect();
     const status = Object.assign(new EventTarget(), { state: permission });
     const query = vi.fn(async () => status);
-    fake = { status, query, searches: [], tokens: [], release: () => {}, locate: vi.fn(), reply };
+    fake = { status, query, searches: [], tokens: [], release: () => {}, locate: vi.fn(), reply, expired: false, authorize: () => {} };
     fake.locate.mockImplementation((ok: PositionCallback, fail: PositionErrorCallback) => {
       const answer = () => {
         if (error) { fail({ code: error } as GeolocationPositionError); return; }
@@ -266,13 +267,21 @@ describe("the store lookup", () => {
     Object.defineProperty(navigator, "permissions", { configurable: true, value: { query } });
     Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: fake.locate, watchPosition: vi.fn() } });
     const mapkit = {
-      init: vi.fn((o: { authorizationCallback: (done: (t: string) => void) => void }) => o.authorizationCallback((t) => fake.tokens.push(t))),
+      init: vi.fn((o: { authorizationCallback: (done: (t: string) => void) => void }) => {
+        fake.authorize = o.authorizationCallback;
+        o.authorizationCallback((t) => fake.tokens.push(t));
+      }),
       Coordinate: class { constructor(readonly latitude: number, readonly longitude: number) {} },
       PointsOfInterestSearch: class {
         constructor(o: { center: { latitude: number; longitude: number }; radius: number }) { fake.searches.push(o); }
         search(done: (error: unknown, result?: unknown) => void) {
-          if (fake.reply === "never") return;
-          if (fake.reply instanceof Error) done(fake.reply); else done(null, fake.reply);
+          const answer = () => {
+            if (fake.reply === "never") return;
+            if (fake.reply instanceof Error) done(fake.reply); else done(null, fake.reply);
+          };
+          if (!fake.expired) { answer(); return; }
+          fake.expired = false;   // the token ran out: MapKit JS asks for a fresh one, and searches once it has it
+          fake.authorize((t) => { fake.tokens.push(t); answer(); });
         }
       },
     };
@@ -506,6 +515,35 @@ describe("the store lookup", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByLabelText("Category of the purchase")).toBeInTheDocument();   // today's picker, still usable
     expect(document.querySelector(SCRIPT)).toBeNull();
+  });
+
+  it("when a token MapKit JS asks for after loading gets a 429, the search gives up on its 6 seconds with No store found nearby.", async () => {
+    vi.useFakeTimers();
+    install({ reply: { places: [] } });
+    render(BestCard, { person: "", version: 0, lookup: true });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText("No store found nearby.")).toBeInTheDocument();
+    expect(fake.tokens).toEqual(["made-up-token"]);
+    vi.mocked(api).mockImplementation((async (path: string) => {   // this hour's lookups used up since
+      if (path === "/api/churning/maptoken") throw Object.assign(new Error("Too many store lookups this hour."), { status: 429 });
+      return { cards: [rank("Everyday Card")] };
+    }) as never);
+    fake.expired = true;
+    fake.reply = AROUND;
+    screen.getByRole("button", { name: "Try again" }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls(/maptoken/)).toHaveLength(2);
+    expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(6000);
+    // The 429 from MapKit's own request isn't passed on: this reads as nothing nearby, with a Try again that can't work.
+    expect(screen.getByText("No store found nearby.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByText("Too many lookups this hour. Try again later.")).toBeNull();
+    expect(fake.tokens).toEqual(["made-up-token"]);
+    expect(document.querySelectorAll(SCRIPT)).toHaveLength(1);
+    expect(screen.getByLabelText("Category of the purchase")).toBeInTheDocument();
   });
 
   it("gives up 6 seconds after it starts when the search never answers", async () => {

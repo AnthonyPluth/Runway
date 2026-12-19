@@ -84,6 +84,20 @@ describe("Settings › Services, Store lookup", () => {
     expect(refreshState).toHaveBeenCalled();   // Which card? learns of it from Runway's state
   });
 
+  it("switched on with the private key missing, the row stays Not set", async () => {
+    saved = { on: false, team_id: "A1B2C3D4E5", key_id: "F6G7H8I9J0", key_saved: false, ready: false };
+    const card = await open();
+    expect(card.querySelector("summary [data-status]")).toHaveTextContent("Not set");
+    await userEvent.click(screen.getByRole("switch"));
+    expect(posts()).toContainEqual({ on: true });
+    await waitFor(() => expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true"));
+    expect(saved.ready).toBe(false);
+    expect(card.querySelector("summary [data-status]")).toHaveTextContent("Not set");
+    // The sub-line follows the switch, not whether the lookup is usable: it reads On here (its wording is the owner's call).
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription("On. Which card? offers to find the store.");
+    expect(screen.getByLabelText("Private key")).toHaveAttribute("placeholder", "paste the .p8 file");
+  });
+
   it("keeps a Key ID being typed when the Team ID saves, and shows the Team ID as the server saved it", async () => {
     await open();
     const teamInput = screen.getByLabelText("Team ID");
