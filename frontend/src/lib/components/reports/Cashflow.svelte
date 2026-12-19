@@ -36,10 +36,12 @@
   const monthFirst = (m: string) => `${m}-01`;
   const report = new Report(() => api<Cashflow>(`/api/cashflow?month=${st.month}`));
   const months = new Report(() => api<IncomeReport>(`/api/reports/income?end=${st.month}&months=6`));
-  const merchants = new Report(() => api<MerchantsReport>(`/api/reports/merchants?start=${monthFirst(st.month!)}&end=${monthFirst(shiftMonth(st.month!, 1))}`));
+  // Each load keeps the month it was asked for (`dataKey`), so a drill-down from the merchants opens the month those
+  // totals describe even when the cash flow already moved on, and an older answer never lands after a newer one.
+  const merchants = new Report(() => api<MerchantsReport>(`/api/reports/merchants?start=${monthFirst(st.month!)}&end=${monthFirst(shiftMonth(st.month!, 1))}`), () => st.month);
   const loadAll = () => { report.load(); months.load(); merchants.load(); };
   $effect(() => {
-    const check = () => { if (follow()) loadAll(); };
+    const check = () => { now = thisMonth(); if (follow()) loadAll(); };
     const timer = setInterval(check, 60_000);
     document.addEventListener("visibilitychange", check);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
@@ -52,14 +54,14 @@
   const shift = (n: number) => pick(shiftMonth(st.month!, n));
   const share = (v: number, t: number) => (t > 0 ? pct(v / t) : "");
   const signed = (n: number) => fmtSigned0(n).replace(/^\+/, "");
-  const now = thisMonth();
+  let now = $state(thisMonth());   // the calendar's month, kept current by the timer below
   const monthName = (m: string) => monthLabel(m).split(" ")[0];
   const cf = $derived(report.data);
   const asking = $derived(st.month! >= now);   // the month asked for is still under way
 </script>
 
-<div aria-busy={report.loading} class={cn("flex flex-col gap-3 transition-opacity", report.loading && "opacity-60")}>
-  <section class={CARD} data-testid="cashflow-summary">
+<div aria-busy={report.loading || months.loading || merchants.loading} class="flex flex-col gap-3">
+  <section class={cn(CARD, "transition-opacity", report.loading && "opacity-60")} aria-busy={report.loading} data-testid="cashflow-summary">
     <div class="mb-1.5 flex min-h-8 flex-wrap items-center justify-between gap-2">
       <h2 class="min-w-0 truncate text-[15px] font-semibold text-ink">{asking ? `${monthName(st.month!)} so far` : "Summary"}</h2>
       <MonthPicker class="bg-card-2" labelClass="min-w-28 bg-transparent shadow-none dark:bg-transparent" month={st.month!} onchange={pick} />
@@ -88,7 +90,7 @@
       </dl>
       <p class={cn("mt-2 text-[13px] leading-[18px]", bad ? "font-semibold text-destructive" : "text-ink-2")} data-verdict>{verdict}{#if tin > 0}<span class="font-normal text-ink-2">{" · "}Savings rate {pct(left / tin)}</span>{/if}</p>
       <p class="text-[13px] leading-[18px] text-ink-3">Spending leaves out card payments and transfers.</p>
-      <div class="mt-3">
+      <div class={cn("mt-3 transition-opacity", months.loading && "opacity-60")} aria-busy={months.loading}>
         {#if months.error}
           <Status compact error={months.error} retry={() => months.load()} what="the six months" />
         {:else if !months.data}
@@ -117,7 +119,7 @@
     {@const cats = cf.spending.slice().sort((a, b) => b.value - a.value).slice(0, 6)}
     {@const mx = Math.max(1, ...cats.map((c) => c.value))}
     <div class="grid gap-3 desktop:grid-cols-2">
-      <section class={CARD} data-testid="where-it-went">
+      <section class={cn(CARD, "transition-opacity", report.loading && "opacity-60")} data-testid="where-it-went">
         <CardHeader title="Where it went" link="Breakdown" href="#cashflow/breakdown" />
         {#if cats.length}
           <ul>
@@ -137,7 +139,7 @@
         {/if}
       </section>
 
-      <section class={CARD} data-testid="top-merchants">
+      <section class={cn(CARD, "transition-opacity", merchants.loading && "opacity-60")} aria-busy={merchants.loading} data-testid="top-merchants">
         <CardHeader title="Top merchants" link="Merchants" href="#cashflow/merchants" />
         {#if merchants.error}
           <Status compact error={merchants.error} retry={() => merchants.load()} what="the top merchants" />
@@ -146,16 +148,16 @@
         {:else if merchants.data.merchants.length}
           <div class="divide-y divide-[var(--edge)]">
             {#each merchants.data.merchants.slice(0, 4) as x (x.name)}
-              <Row title={x.name} sub={plural(x.count, "transaction")} amount={x.total} plain onclick={() => showTransactions(drill({ q: x.name, month: cf.month }))} />
+              <Row title={x.name} sub={plural(x.count, "transaction")} amount={x.total} plain onclick={() => showTransactions(drill({ q: x.name, month: merchants.dataKey ?? cf.month }))} />
             {/each}
           </div>
         {:else}
-          <p class="py-4 text-center text-sm text-ink-2">No merchants in {monthLabel(cf.month)}.</p>
+          <p class="py-4 text-center text-sm text-ink-2">No merchants in {monthLabel(merchants.dataKey ?? cf.month)}.</p>
         {/if}
       </section>
     </div>
 
-    <section class={CARD}>
+    <section class={cn(CARD, "transition-opacity", report.loading && "opacity-60")}>
       <CardHeader title={`${short} cash flow`} />
       <Sankey {cf} monthName={short} />
       <details class="group mt-2" open={isPhone()}>

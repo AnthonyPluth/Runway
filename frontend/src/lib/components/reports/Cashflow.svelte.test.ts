@@ -229,13 +229,67 @@ describe("Cashflow report", () => {
     let done!: (v: Flow) => void;
     serve(() => new Promise<Flow>((r) => { done = r; }));
     await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
-    const busy = fig("Income").closest("[aria-busy]")!;
+    const busy = screen.getByTestId("cashflow-summary");
     expect(busy).toHaveAttribute("aria-busy", "true");
     expect(busy).toHaveClass("opacity-60");
     expect(screen.getByRole("button", { name: "Previous month" })).toBeEnabled();
     done(flow({ month: "2026-02" }));
     expect(await screen.findByText("February 2026", { selector: "span" })).toBeInTheDocument();
     await vi.waitFor(() => expect(fig("Income").closest("[aria-busy]")).toHaveAttribute("aria-busy", "false"));
+  });
+
+  it("dims and drills each section by its own load: old merchants never pass for the new month's", async () => {
+    serve();
+    render(Cashflow);
+    const card = await screen.findByTestId("top-merchants");
+    await within(card).findByRole("button", { name: /Keystone Home Loans/ });
+    let done!: (v: MerchantsReport) => void;
+    serve(flow(), { merchants: () => new Promise<MerchantsReport>((r) => { done = r; }) });
+    await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await screen.findByText("February 2026", { selector: "span" });
+    await vi.waitFor(() => expect(screen.getByTestId("cashflow-summary")).toHaveAttribute("aria-busy", "false"));
+    expect(card).toHaveAttribute("aria-busy", "true");
+    expect(card).toHaveClass("opacity-60");
+    await userEvent.click(within(card).getByRole("button", { name: /Keystone Home Loans/ }));
+    expect(txFilters.transactions.from).toBe("2026-03-01");
+    done({ ...merchants(), start: "2026-02-01", end: "2026-03-01" });
+    await vi.waitFor(() => expect(card).toHaveAttribute("aria-busy", "false"));
+    expect(card).not.toHaveClass("opacity-60");
+    await userEvent.click(within(card).getByRole("button", { name: /Keystone Home Loans/ }));
+    expect(txFilters.transactions.from).toBe("2026-02-01");
+  });
+
+  it("ignores an older merchants answer that lands after a newer one", async () => {
+    serve();
+    render(Cashflow);
+    const card = await screen.findByTestId("top-merchants");
+    await within(card).findByRole("button", { name: /Keystone Home Loans/ });
+    const late: Array<(v: MerchantsReport) => void> = [];
+    serve(flow(), { merchants: () => new Promise<MerchantsReport>((r) => { late.push(r); }) });
+    await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await vi.waitFor(() => expect(late).toHaveLength(2));
+    late[1]({ ...merchants(), merchants: [{ ...merchants().merchants[1], name: "Newer Cafe" }] });
+    await within(card).findByRole("button", { name: /Newer Cafe/ });
+    late[0](merchants());
+    await Promise.resolve();
+    expect(within(card).queryByRole("button", { name: /Keystone Home Loans/ })).not.toBeInTheDocument();
+  });
+
+  it("knows the month has rolled over: the new month is partial, the one just ended is not", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-09-30T23:59:00"));
+    reportState.month = "2026-09"; reportState.monthPicked = false;
+    serve(flow({ month: "2026-09", total_in: 1000, total_out: 1500, net: -500 }));
+    render(Cashflow);
+    expect(await screen.findByText("September so far")).toBeInTheDocument();
+    vi.setSystemTime(new Date("2026-10-01T00:01:00"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await screen.findByText("October so far")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(await screen.findByRole("heading", { name: "Summary" })).toBeInTheDocument();
+    expect(screen.getByText("Spent more than came in", { exact: false, selector: "[data-verdict]" })).toHaveClass("text-destructive");
+    expect(fig("Saved")).toHaveClass("text-destructive");
   });
 
   it("moves on to the new month when the calendar does, unless a month was picked", async () => {
