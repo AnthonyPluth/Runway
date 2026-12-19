@@ -71,9 +71,12 @@
   // At this browser's midnight everything is asked for again; the server's day can still be behind (it's the server's
   // clock), so it asks again every minute, and when the page comes back to the foreground, until the server's day catches up.
   let today = $state(isoDay());
+  // Counts the midnights passed: the effect reads it, so each one schedules the next (a page open for days keeps refreshing).
+  let midnights = $state(0);
   $effect(() => {
+    void midnights;
     const now = new Date(), wait = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 1000;
-    const timer = setTimeout(() => { today = isoDay(); refresh(); }, wait);
+    const timer = setTimeout(() => { today = isoDay(); midnights += 1; refresh(); }, wait);
     return () => clearTimeout(timer);
   });
   const behind = $derived(!!d?.today && d.today < today);

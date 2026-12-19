@@ -484,6 +484,22 @@ describe("the Cards & rewards page", () => {
       await vi.advanceTimersByTimeAsync(180_000);
       expect(calls("/api/churning")).toHaveLength(4);
     });
+
+    it("asks again at every midnight, not only the first, when the server keeps up", async () => {
+      vi.useFakeTimers({ now: new Date(2026, 8, 30, 23, 59, 30), toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "Date"] });
+      let day = "2026-10-01";
+      vi.mocked(api).mockImplementation((async (path: string) => (path.startsWith("/api/churning/found") ? { drafts: [], dismissed: [] } : churning({ today: day, cards: [card()] }))) as never);
+      render(Cards, { sub: "cards" });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(calls("/api/churning")).toHaveLength(2);
+      day = "2026-10-02";
+      await vi.advanceTimersByTimeAsync(24 * 3600_000);
+      expect(calls("/api/churning")).toHaveLength(3);
+      day = "2026-10-03";
+      await vi.advanceTimersByTimeAsync(24 * 3600_000);
+      expect(calls("/api/churning")).toHaveLength(4);
+    });
   });
 
   describe("the person switcher", () => {
