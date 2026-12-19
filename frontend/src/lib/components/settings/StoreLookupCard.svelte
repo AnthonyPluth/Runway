@@ -24,13 +24,18 @@
   load();
 
   // Each field saves on its own, checked first (a mistyped ID or a key that isn't Apple's shows its error under it).
-  async function save(body: Record<string, unknown>) {
-    shown(await api<Status>("/api/storelookup/settings", { method: "POST", body }));
+  // A save updates the saved state, and the one field it saved (as the server normalized it) only if it's unchanged since
+  // it was sent: the other field, perhaps being typed, is left alone.
+  async function save(body: Record<string, unknown>, sent?: { field: "team" | "keyId"; value: string }) {
+    const r = await api<Status>("/api/storelookup/settings", { method: "POST", body });
+    st = r;
+    if (sent?.field === "team" && team === sent.value) team = r.team_id ?? "";
+    if (sent?.field === "keyId" && keyId === sent.value) keyId = r.key_id ?? "";
     await refreshState();
   }
   type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-  const saveTeam = (f: Field) => save({ team_id: f.value });
-  const saveKeyId = (f: Field) => save({ key_id: f.value });
+  const saveTeam = (f: Field) => save({ team_id: f.value }, { field: "team", value: f.value });
+  const saveKeyId = (f: Field) => save({ key_id: f.value }, { field: "keyId", value: f.value });
   async function saveKey(f: Field) {
     if (!f.value.trim()) return;
     await save({ private_key: f.value });

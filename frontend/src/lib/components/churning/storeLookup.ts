@@ -94,7 +94,16 @@ function mapKit(): Promise<MapKit> {
     const mk = await new Promise<MapKit>((resolve, reject) => {
       const w = window as unknown as Record<string, unknown>;
       const script = document.createElement("script");
+      // Apple's script that neither calls back nor errors would leave this pending for good, and every Try again with it:
+      // after LOOKUP_MS it is taken out and forgotten, so the next lookup starts clean.
+      const stalled = setTimeout(() => {
+        delete w[READY];
+        script.remove();
+        loading = null;
+        reject(new LookupFailed("MapKit JS took too long to load"));
+      }, LOOKUP_MS);
       w[READY] = () => {
+        clearTimeout(stalled);
         delete w[READY];
         const loaded = w.mapkit as MapKit | undefined;
         if (typeof loaded?.PointsOfInterestSearch === "function") resolve(loaded);
@@ -108,7 +117,7 @@ function mapKit(): Promise<MapKit> {
       // Apple asks for the page's nonce on its script ('strict-dynamic' already trusts it, as Plaid Link's)
       const nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
       if (nonce) script.nonce = nonce;
-      script.onerror = () => { delete w[READY]; script.remove(); reject(new LookupFailed("MapKit JS didn't load")); };
+      script.onerror = () => { clearTimeout(stalled); delete w[READY]; script.remove(); reject(new LookupFailed("MapKit JS didn't load")); };
       document.head.append(script);
     });
     // MapKit JS asks again when the token runs out (it lasts 5 minutes): a fresh one each time after the first.

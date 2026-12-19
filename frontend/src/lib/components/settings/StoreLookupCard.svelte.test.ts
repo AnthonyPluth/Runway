@@ -26,7 +26,7 @@ beforeEach(() => {
       const b = o!.body!;
       if (typeof b.private_key === "string" && !b.private_key.includes("PRIVATE KEY")) throw new Error("That isn't a Maps private key.");
       if ("on" in b) saved.on = !!b.on;
-      if ("team_id" in b) saved.team_id = String(b.team_id) || null;
+      if ("team_id" in b) saved.team_id = String(b.team_id).trim().toUpperCase() || null;
       if ("key_id" in b) saved.key_id = String(b.key_id) || null;
       if ("private_key" in b) saved.key_saved = true;
       if (b.clear_key) saved.key_saved = false;
@@ -82,6 +82,36 @@ describe("Settings › Services, Store lookup", () => {
     expect(screen.getByRole("switch")).toHaveAccessibleDescription("On. Which card? offers to find the store.");
     expect(card.querySelector("summary [data-status]")).toHaveTextContent("On");
     expect(refreshState).toHaveBeenCalled();   // Which card? learns of it from Runway's state
+  });
+
+  it("keeps a Key ID being typed when the Team ID saves, and shows the Team ID as the server saved it", async () => {
+    await open();
+    const teamInput = screen.getByLabelText("Team ID");
+    await userEvent.type(teamInput, " a1b2c3d4e5 ");
+    await fireEvent.input(screen.getByLabelText("Key ID"), { target: { value: "F6G7" } });   // typed, not saved yet
+    await userEvent.type(teamInput, "{Enter}");
+    await waitFor(() => expect(posts()).toContainEqual({ team_id: " a1b2c3d4e5 " }));
+    await waitFor(() => expect(teamInput).toHaveValue("A1B2C3D4E5"));
+    expect(screen.getByLabelText("Key ID")).toHaveValue("F6G7");
+    expect(posts()).not.toContainEqual(expect.objectContaining({ key_id: expect.anything() }));
+  });
+
+  it("leaves a Team ID changed while its save was in flight as typed", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const answer = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation((async (path: string, o?: unknown) => {
+      if (path === "/api/storelookup/settings") await gate;
+      return answer(path, o as never);
+    }) as never);
+    await open();
+    const teamInput = screen.getByLabelText("Team ID");
+    await userEvent.type(teamInput, "a1b2{Enter}");
+    await userEvent.type(teamInput, "c3");   // more typed while the first save is out
+    release();
+    await waitFor(() => expect(posts()).toContainEqual({ team_id: "a1b2" }));
+    await waitFor(() => expect(refreshState).toHaveBeenCalled());
+    expect(teamInput).toHaveValue("a1b2c3");
   });
 
   it("shows what's wrong with a key that isn't Apple's, keeping nothing", async () => {

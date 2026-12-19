@@ -237,6 +237,7 @@ describe("the store lookup", () => {
     value: null, bonus: null, needs_portal: false, portal_name: null, portal_option: null, note: null });
   const CARD: Record<string, string> = { Groceries: "Grocery Card", Dining: "Dining Card", Hotels: "Hotel Card", Travel: "Travel Card" };
   const SCRIPT = `script[src="${MAPKIT_URL}"]`;
+  const READY_HOOK = "__runwayMapKitReady";
 
   type Reply = unknown;
   let fake: {
@@ -248,7 +249,7 @@ describe("the store lookup", () => {
   /** The browser and Apple, as each test needs them. `permission`: the location's permission as the page opens.
    *  `error`: the location's error code (1: refused). `hold`: the location waits for fake.release(). `script`: Apple's
    *  script loads, fails to load, or never answers. `reply`: what the search answers ("never": nothing; an Error: fails). */
-  function install({ permission = "granted" as PermissionState, accuracy = 10, error = 0, hold = false, script = "load" as "load" | "fail",
+  function install({ permission = "granted" as PermissionState, accuracy = 10, error = 0, hold = false, script = "load" as "load" | "fail" | "stall",
     reply = AROUND as Reply } = {}) {
     observer?.disconnect();
     const status = Object.assign(new EventTarget(), { state: permission });
@@ -278,6 +279,7 @@ describe("the store lookup", () => {
     observer = new MutationObserver((records) => {
       for (const r of records) for (const n of r.addedNodes) {
         if (!(n instanceof HTMLScriptElement) || n.src !== MAPKIT_URL) continue;
+        if (script === "stall") continue;   // no callback and no error, as when the connection hangs
         if (script === "fail") { n.dispatchEvent(new Event("error")); continue; }
         const w = window as unknown as Record<string, unknown>;
         w.mapkit = mapkit;
@@ -505,6 +507,25 @@ describe("the store lookup", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(screen.getByText("No store found nearby.")).toBeInTheDocument();
     expect(screen.queryByText("Finding where you are…")).toBeNull();
+  });
+
+  it("when Apple's script stalls (no callback, no error), gives up, takes the script out, and the next Try again loads it afresh", async () => {
+    vi.useFakeTimers();
+    install({ script: "stall" });
+    render(BestCard, { person: "", version: 0, lookup: true });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelectorAll(SCRIPT)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(screen.getByText("No store found nearby.")).toBeInTheDocument();
+    expect(document.querySelector(SCRIPT)).toBeNull();
+    expect((window as unknown as Record<string, unknown>)[READY_HOOK]).toBeUndefined();
+    install();   // Apple answers this time
+    screen.getByRole("button", { name: "Try again" }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
+    expect(fake.searches).toHaveLength(1);
   });
 
   it("doesn't count the time the browser's prompt is up against those 6 seconds", async () => {
