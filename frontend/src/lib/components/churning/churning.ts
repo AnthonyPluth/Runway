@@ -23,9 +23,10 @@ export const fullDate = (d: string, today?: string) => {
 
 export type UrgencyTone = "bad" | "warn" | "muted";
 export interface Urgency { tone: UrgencyTone; label: string; days: number; cls: string }
-/** The text color for each urgency tone (tokens, so a red here is the same red as a loss elsewhere). */
-export const URGENCY_CLASS: Record<UrgencyTone, string> = { bad: "text-loss", warn: "text-warning", muted: "text-muted-foreground" };
-/** How soon a deadline is, said the same way everywhere on the page: red within 7 days or once overdue, amber within 30,
+/** The text color for each urgency tone (tokens). Amber is the one colour for what needs you, so a deadline within a week or
+ * overdue and one within a month share it: the label and the heavier weight (callers) tell them apart. */
+export const URGENCY_CLASS: Record<UrgencyTone, string> = { bad: "text-warning", warn: "text-warning", muted: "text-ink-2" };
+/** How soon a deadline is, said the same way everywhere on the page: amber within 30 days or once overdue (heavier within 7),
  * muted otherwise, and "in 12 days" / "3 days overdue" for a label. */
 export function urgency(date: string, today: string): Urgency {
   const days = daysUntil(date, today);
@@ -49,10 +50,10 @@ export type ChipTone = "good" | "warn" | "bad" | "neutral";
 /** The colors of a status chip. A status (where something stands: received, missed, plan due) is filled with its tone; an
  * attribute (Business, AU, Card) is the same neutral outline on every row, so the two never look alike. */
 export const CHIP_CLASS: Record<ChipTone, string> = {
-  good: "border-transparent bg-good/15 text-good",
+  good: "border-transparent bg-primary/15 text-link",
   warn: "border-transparent bg-warning/15 text-warning",
   bad: "border-transparent bg-loss/15 text-loss",
-  neutral: "border-transparent bg-muted text-muted-foreground",
+  neutral: "border-transparent bg-card-2 text-ink-2",
 };
 /** The tone of each card and bank bonus status, by what it means for you. */
 export const CARD_STATUS_TONE: Record<ChurnCard["status"], ChipTone> = { open: "good", closed: "neutral", product_changed: "neutral" };

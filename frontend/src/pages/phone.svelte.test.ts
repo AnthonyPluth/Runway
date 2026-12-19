@@ -12,7 +12,7 @@ import { benefit, card, churning } from "$lib/components/churning/fixtures";
 import { viewport } from "$lib/phone.svelte";
 import Accounts from "./Accounts.svelte";
 import CashFlow from "./CashFlow.svelte";
-import Churning from "./Churning.svelte";
+import Cards from "./Cards.svelte";
 import Investments from "./Investments.svelte";
 import Plan from "./Plan.svelte";
 import Settings from "./Settings.svelte";
@@ -71,12 +71,12 @@ describe("Churning", () => {
   it("has cards, bank bonuses, plans and to-dos on a phone", async () => {
     viewport.phone = true;
     data();
-    const { rerender } = render(Churning, { sub: "" });
+    const { rerender } = render(Cards, { sub: "" });
     expect(await screen.findByRole("button", { name: "Add a to-do" })).toBeInTheDocument();
     expect(screen.getByText("Planned")).toBeInTheDocument();
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
     expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Churning sections" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Cards & rewards sections" })).toBeInTheDocument();
     await rerender({ sub: "bank" });
     expect(await screen.findByRole("button", { name: "Add a bank bonus" })).toBeInTheDocument();
   });
@@ -84,15 +84,15 @@ describe("Churning", () => {
   it("shows the cards tab on a phone", async () => {
     viewport.phone = true;
     data();
-    render(Churning, { sub: "cards" });
+    render(Cards, { sub: "cards" });
     expect(await screen.findByRole("button", { name: "Add a card" })).toBeInTheDocument();
   });
 
   it("has its cards and tabs on a computer", async () => {
     data();
-    render(Churning, { sub: "cards" });
+    render(Cards, { sub: "cards" });
     expect(await screen.findByRole("button", { name: "Add a card" })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Churning sections" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Cards & rewards sections" })).toBeInTheDocument();
   });
 });
 

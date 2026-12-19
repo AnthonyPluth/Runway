@@ -21,10 +21,9 @@
   for (const [file, load] of Object.entries(modules)) {
     LOADERS[file.slice("./pages/".length, -".svelte".length).toLowerCase()] = load;
   }
-  // Routes that open another page: To review is a tab of Transactions, #setup is Settings, and Cards & rewards is Churning
-  // until it gets a page of its own. The old routes (#overview, #networth, ...) are redirected to the current ones in
-  // lib/app.svelte.ts.
-  const ALIASES: Record<string, string> = { review: "transactions", setup: "settings", cards: "churning" };
+  // Routes that open another page: To review is a tab of Transactions, and #setup is Settings. The old routes (#overview,
+  // #networth, ...) are redirected to the current ones in lib/app.svelte.ts.
+  const ALIASES: Record<string, string> = { review: "transactions", setup: "settings" };
   /** The page file and the `sub` it's given for a route. */
   function pageFor(page: string, sub: string): [name: string, sub: string] {
     const name = ALIASES[page] ?? page;

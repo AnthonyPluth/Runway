@@ -76,23 +76,23 @@ describe("upcoming", () => {
     expect(onchanged).not.toHaveBeenCalled();
   });
 
-  it("colors a deadline's date red within 7 days or late, amber within 30, and muted after", () => {
+  it("colors a deadline's date amber within 30 days or late (heavier within 7), and plain after", () => {
     setup([
       item({ title: "Late", date: "2026-09-27", card_id: 1 }), item({ title: "Soon", date: "2026-10-07", card_id: 2 }),
       item({ title: "Month", date: "2026-10-30", card_id: 3 }), item({ title: "Later", date: "2026-12-20", card_id: 4 }),
     ]);
     const date = (title: string) => screen.getByText(title).closest("li")!.firstElementChild as HTMLElement;
     expect(date("Late")).toHaveTextContent("3 days overdue");
-    expect(date("Late")).toHaveClass("text-loss");
-    expect(date("Soon")).toHaveClass("text-loss");
+    expect(date("Late")).toHaveClass("text-warning", "font-medium");
+    expect(date("Soon")).toHaveClass("text-warning", "font-medium");
     expect(date("Month")).toHaveClass("text-warning");
-    expect(date("Later")).toHaveClass("text-muted-foreground");
+    expect(date("Later")).toHaveClass("text-ink-2");
     expect(date("Soon")).toHaveAttribute("title", "in 7 days");
   });
 
   it("doesn't color a chance to apply, which is good news and not a deadline", () => {
     setup([item({ kind: "apply", card_id: null, title: "You can apply for Gold", date: "2026-10-01" })]);
-    expect(screen.getByText("You can apply for Gold").closest("li")!.firstElementChild).toHaveClass("text-muted-foreground");
+    expect(screen.getByText("You can apply for Gold").closest("li")!.firstElementChild).toHaveClass("text-ink-2");
   });
 
   it("marks a credit used from Upcoming", async () => {
@@ -115,7 +115,7 @@ describe("empty sections", () => {
   it("Upcoming is one line with an inline Add a to-do that opens the form", async () => {
     render(Upcoming, { items: [], cards: [card()], today: "2026-09-30", showOwner: false, onchanged: vi.fn() });
     expect(screen.getByText("nothing in the next six months")).toBeInTheDocument();
-    expect(document.querySelector("[data-slot=card-title]")).toBeNull();
+    expect(document.querySelector("section h3")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add a to-do" }));
     expect(screen.getByLabelText("What to do")).toBeInTheDocument();
   });

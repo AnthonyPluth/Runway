@@ -20,8 +20,8 @@
 </script>
 
 <form class="flex items-end gap-2" onsubmit={submit}>
-  <label class="flex flex-col gap-1 text-xs text-muted-foreground">Amount used
-    <Input bind:ref={box} type="number" min="0" step="0.01" class="h-8 w-28 text-foreground" bind:value={amount} {@attach commas} aria-label={`Amount of ${name} used`} />
+  <label class="flex flex-col gap-1 text-xs text-ink-2">Amount used
+    <Input bind:ref={box} type="number" min="0" step="0.01" class="h-8 w-28 text-ink" bind:value={amount} {@attach commas} aria-label={`Amount of ${name} used`} />
   </label>
   <Button type="submit" size="sm">Mark used</Button>
 </form>

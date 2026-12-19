@@ -1876,7 +1876,7 @@
       "path": "/api/churning",
       "handler": "runway/server/api/churning.py:api_churning",
       "web": [
-        "frontend/src/pages/Churning.svelte"
+        "frontend/src/pages/Cards.svelte"
       ],
       "tests": [
         "tests/test_churning_api.py",
@@ -1903,7 +1903,7 @@
       "path": "/api/churning/found",
       "handler": "runway/server/api/churning.py:api_churning_found",
       "web": [
-        "frontend/src/pages/Churning.svelte"
+        "frontend/src/pages/Cards.svelte"
       ],
       "tests": [
         "tests/test_churn_found.py"

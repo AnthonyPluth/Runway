@@ -136,9 +136,9 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/equity/companies/{id}/grants` | `equity.py:api_equity_grant_add` | `lib/components/networth/EquityView.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/equity/grants/{id}` | `equity.py:api_equity_grant_update` | `lib/components/networth/EquityView.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/equity/grants/{id}/remove` | `equity.py:api_equity_grant_remove` | - | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
-| `GET /api/churning` | `churning.py:api_churning` | `pages/Churning.svelte` | `test_churning_api.py`, `test_mcp.py` | [using/churning](/Runway/using/churning/) |
+| `GET /api/churning` | `churning.py:api_churning` | `pages/Cards.svelte` | `test_churning_api.py`, `test_mcp.py` | [using/churning](/Runway/using/churning/) |
 | `GET /api/churning/best` | `churning.py:api_churning_best` | - | `test_churning_api.py` | [using/churning](/Runway/using/churning/) |
-| `GET /api/churning/found` | `churning.py:api_churning_found` | `pages/Churning.svelte` | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
+| `GET /api/churning/found` | `churning.py:api_churning_found` | `pages/Cards.svelte` | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/churning/found/{id}/dismiss` | `churning.py:api_churn_found_dismiss` | - | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/churning/found/{id}/undismiss` | `churning.py:api_churn_found_undismiss` | - | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/churning/suggest` | `churning.py:api_churn_suggest` | `lib/components/churning/cardSuggest.svelte.ts` | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |

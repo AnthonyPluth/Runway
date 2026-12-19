@@ -73,7 +73,7 @@
 
 {#snippet star()}<span aria-hidden="true" class="text-destructive"> *</span>{/snippet}
 
-<div bind:this={box} class="mb-4 rounded-lg bg-muted/40 p-4" data-editor>
+<div bind:this={box} class="mb-4 rounded-2xl bg-card-2 p-4" data-editor>
   <h3 class="font-semibold">{b ? `Edit ${b.bank}` : "Add a bank bonus"}</h3>
 
   <div class="mt-3 flex flex-wrap items-end gap-3">
@@ -112,7 +112,7 @@
   </div>
   <div class="mt-3 flex flex-wrap items-end gap-3">
     <label class={lbl}>Days to meet them<Input type="number" min="1" step="1" class="w-24" bind:value={v.deadline_days} {@attach edit("deadline_days")} /></label>
-    <label class={lbl}><span>Deadline <span class="text-muted-foreground">(if different)</span></span><Input type="date" class="w-40" bind:value={v.deadline} {@attach edit("deadline")} /></label>
+    <label class={lbl}><span>Deadline <span class="text-ink-2">(if different)</span></span><Input type="date" class="w-40" bind:value={v.deadline} {@attach edit("deadline")} /></label>
     <label class={lbl}>Posts within (days)<Input type="number" min="0" step="1" class="w-24" bind:value={v.post_days} {@attach edit("post_days")} /></label>
     <label class={`${lbl} min-w-52 flex-1`}>Anything else<Input bind:value={v.other_reqs} {@attach edit("other_reqs")} placeholder="e.g. enroll in the offer with a coupon code" /></label>
   </div>
@@ -142,11 +142,11 @@
   <Section id="received" title="Bonus received & again" bind:open={form.open.received} flagged={form.flagged === "received"} error={form.error} summary={bankReceivedSummary(v, d.today)}>
   <div class="flex flex-wrap items-end gap-3">
     <label class={lbl}>Posted on<Input type="date" class="w-40" bind:value={v.received_on} {@attach edit("received_on")} /></label>
-    <label class={lbl}><span>Amount <span class="text-muted-foreground">(if not the bonus)</span></span><Input type="number" min="0" step="1" class="w-28" bind:value={v.received_amount} {@attach edit("received_amount")} {@attach commas} placeholder="$" /></label>
+    <label class={lbl}><span>Amount <span class="text-ink-2">(if not the bonus)</span></span><Input type="number" min="0" step="1" class="w-28" bind:value={v.received_amount} {@attach edit("received_amount")} {@attach commas} placeholder="$" /></label>
     <label class={lbl}>Closed on<Input type="date" class="w-40" bind:value={v.closed_on} {@attach edit("closed_on")} /></label>
     <label class={lbl}>Again after (months)<Input type="number" min="0" step="1" class="w-28" bind:value={v.repeat_months} {@attach edit("repeat_months")} placeholder="from the terms" /></label>
     <label class="inline-flex items-center gap-2 pb-2 text-sm"><input type="checkbox" class="size-4" bind:checked={v.once_per_lifetime} {@attach edit("once_per_lifetime")} />Once per lifetime</label>
-    <label class={lbl}><span>Eligible again <span class="text-muted-foreground">(your date)</span></span><Input type="date" class="w-40" bind:value={v.eligible_on} {@attach edit("eligible_on")} /></label>
+    <label class={lbl}><span>Eligible again <span class="text-ink-2">(your date)</span></span><Input type="date" class="w-40" bind:value={v.eligible_on} {@attach edit("eligible_on")} /></label>
   </div>
   </Section>
   <label class={`${lbl} mt-3`}>Notes<Input bind:value={v.notes} {@attach edit("notes")} /></label>

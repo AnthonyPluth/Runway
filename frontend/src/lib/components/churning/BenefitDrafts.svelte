@@ -37,7 +37,7 @@
           {/if}
           <NativeSelect class="w-32" bind:value={b.period} aria-label={`How often ${b.name || "benefit"} resets`}>{#each d.benefit_periods as p (p.key)}<option value={p.key}>{p.name}</option>{/each}</NativeSelect>
           {#if b.ai}<Chip tone="warn">Suggested by AI, check before saving</Chip>{/if}
-          <button type="button" class="cursor-pointer px-1 text-muted-foreground hover:text-foreground" aria-label={`Remove ${b.name || "the benefit"}`} onclick={() => (rows = rows.filter((_, n) => n !== i))}>×</button>
+          <button type="button" class="cursor-pointer px-1 text-ink-2 hover:text-ink" aria-label={`Remove ${b.name || "the benefit"}`} onclick={() => (rows = rows.filter((_, n) => n !== i))}>×</button>
         </li>
       {/each}
     </ul>

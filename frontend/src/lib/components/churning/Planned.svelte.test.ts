@@ -23,9 +23,9 @@ const menu = (name: string) => userEvent.click(screen.getByRole("button", { name
 describe("empty sections", () => {
   it("Planned is one line with an inline action that opens the form", async () => {
     render(Planned, { d: churning({ wishlist: [] }), person: "", showOwner: false, onchanged: vi.fn(), onapplied: vi.fn() });
-    expect(document.querySelector("[data-slot=card-title]")).toBeNull();
+    expect(document.querySelector("section h3")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Plan a card or bonus" }));
-    expect(screen.getByText("Planned", { selector: "[data-slot=card-title]" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Planned" })).toBeInTheDocument();
   });
 });
 
