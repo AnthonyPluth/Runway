@@ -34,7 +34,7 @@ AREA_DOCS = {
     "plaid": "using/settings", "sync": "using/settings", "push": "using/settings", "transactions": "using/transactions",
     "categories": "using/transactions", "rules": "using/transactions", "ai": "using/transactions",
     "recategorize": "using/transactions", "merchants": "using/transactions", "logodev": "using/transactions",
-    "recurring": "using/recurring", "budget": "using/budget", "reports": "using/reports", "investments": "using/investments",
+    "recurring": "using/recurring", "budget": "using/budget", "reports": "using/cashflow", "investments": "using/investments",
     "tracked": "using/investments", "finnhub": "using/investments", "networth": "using/net-worth", "assets": "using/net-worth",
     "realie": "using/net-worth", "equity": "using/net-worth", "carta": "using/net-worth", "churning": "using/churning",
     "retail": "using/store-imports", "mcp-settings": "using/mcp", "mailboxes": "using/settings",

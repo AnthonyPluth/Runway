@@ -19,7 +19,11 @@ export const reportState = $state({
 // Date ranges for Merchants and Breakdown: [start, end) as YYYY-MM-DD.
 export const RANGES: Record<RangeKey, string> = { "1m": "This month", "3m": "3 months", "12m": "12 months", ytd: "This year" };
 export const rangeOptions = Object.entries(RANGES).map(([value, label]) => ({ value, label }));
+export const rangeLabels = Object.values(RANGES);
+/** The key of the range a RangeSelector button's label names. */
+export const rangeKey = (label: string): RangeKey => (Object.entries(RANGES).find(([, l]) => l === label)?.[0] ?? "3m") as RangeKey;
 export const monthsOptions = [6, 12, 24].map((n) => ({ value: String(n), label: `${n} months` }));
+export const monthsLabels = monthsOptions.map((o) => o.label);
 
 export function rangeDates(key: RangeKey): { start: string; end: string } {
   const now = new Date(), next = new Date(now.getFullYear(), now.getMonth() + 1, 1);

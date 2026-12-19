@@ -11,9 +11,9 @@ import { app } from "$lib/app.svelte";
 import { benefit, card, churning } from "$lib/components/churning/fixtures";
 import { viewport } from "$lib/phone.svelte";
 import Accounts from "./Accounts.svelte";
+import CashFlow from "./CashFlow.svelte";
 import Churning from "./Churning.svelte";
 import NetWorth from "./NetWorth.svelte";
-import Reports from "./Reports.svelte";
 import Settings from "./Settings.svelte";
 
 const NOTE = /Open Runway on a computer to/;
@@ -44,22 +44,22 @@ describe("Settings", () => {
   });
 });
 
-describe("Reports", () => {
+describe("Cash Flow", () => {
   beforeEach(() => { vi.mocked(api).mockResolvedValue({ month: "2026-03", income: [], spending: [], total_in: 0, total_out: 0, net: 0 } as never); });
 
   it("has all five reports on a phone, and the one the link names", async () => {
     viewport.phone = true;
     vi.mocked(api).mockImplementation((async (p: string) => (String(p).includes("merchant") ? { merchants: [] } : {})) as never);
-    render(Reports, { sub: "merchants" });
-    expect(within(await screen.findByRole("navigation", { name: "Reports" })).getAllByRole("link")).toHaveLength(5);
+    render(CashFlow, { sub: "merchants" });
+    expect(within(await screen.findByRole("navigation", { name: "Cash Flow" })).getAllByRole("link")).toHaveLength(5);
     expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
     await vi.waitFor(() => expect(vi.mocked(api).mock.calls.some(([p]) => String(p).startsWith("/api/merchants") || String(p).includes("merchant"))).toBe(true));
   });
 
   it("has all five reports on a computer", async () => {
-    render(Reports);
+    render(CashFlow);
     expect(await screen.findByText(/Nothing in/)).toBeInTheDocument();
-    expect(within(screen.getByRole("navigation", { name: "Reports" })).getAllByRole("link")).toHaveLength(5);
+    expect(within(screen.getByRole("navigation", { name: "Cash Flow" })).getAllByRole("link")).toHaveLength(5);
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
 });

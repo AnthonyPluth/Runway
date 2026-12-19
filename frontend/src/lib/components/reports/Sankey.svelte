@@ -2,13 +2,13 @@
   import { Button } from "$lib/components/ui/button";
   import { showTransactions, type ShowFilters } from "$lib/filters.svelte";
   import { fmt0, pct } from "$lib/format";
-  import { catFill, catFilter, drill } from "./look";
+  import { catFilter, drill } from "./look";
   import Tip from "./Tip.svelte";
   import type { Cashflow, CashflowNode } from "./types";
 
   // The month as a Sankey: money in on the left flows into the month, and out to spending on the right (then to
-  // subcategories). Small spending (under 2%) is gathered into "Everything else". Spending wears its categories'
-  // colors, as in Breakdown. Hover a band or a bar for its amount and share; click it for its transactions. On a touch
+  // subcategories). Small spending (under 2%) is gathered into "Everything else". Spending is the spending orange (income
+  // is the income blue), and "Everything else" the reserved gray. Hover a band or a bar for its amount and share; click it for its transactions. On a touch
   // screen the first tap selects it (its line shows under the chart) and a second opens it; from the keyboard, focus
   // selects and Enter opens. From 560px up it's laid out at least 620px wide and scaled down to fit. Narrower (a phone)
   // it's laid out at its own width: no subcategory column, names shortened with amounts under them; the table has
@@ -34,14 +34,14 @@
     const node = (n: CashflowNode & Partial<Node>, role: Role, color: string, col: number): Node =>
       ({ ...n, role, color, x: 0, y: 0, h: 0, out: 0, in: 0, key: `${col}:${n.name}` });
     // ---- nodes, by column
-    const inNodes = cf.income.map((n) => node(n, "in", "var(--flow-in)", 0));
+    const inNodes = cf.income.map((n) => node(n, "in", "var(--income)", 0));
     if (cf.total_out > cf.total_in) inNodes.push(node({ name: "From your balance", value: +(cf.total_out - cf.total_in).toFixed(2) }, "neutral", "var(--muted-foreground)", 0));
     const hub = node({ name: monthName, value: total }, "hub", "color-mix(in oklab, var(--foreground) 70%, transparent)", 1);
     const small = cf.spending.filter((n) => n.value < cf.total_out * 0.02);
-    const outNodes = cf.spending.filter((n) => n.value >= cf.total_out * 0.02).map((n) => node(n, "out", catFill(n.name), 2));
-    if (small.length === 1) outNodes.push(node(small[0], "out", catFill(small[0].name), 2));
+    const outNodes = cf.spending.filter((n) => n.value >= cf.total_out * 0.02).map((n) => node(n, "out", "var(--spending)", 2));
+    if (small.length === 1) outNodes.push(node(small[0], "out", "var(--spending)", 2));
     else if (small.length) outNodes.push(node({ name: `Everything else (${small.length})`, value: +small.reduce((s, n) => s + n.value, 0).toFixed(2),
-      children: [], members: small, other: true }, "out", catFill("", true), 2));
+      children: [], members: small, other: true }, "out", "var(--cat-other)", 2));
     if (cf.total_in > cf.total_out) outNodes.push(node({ name: "Left over", value: +(cf.total_in - cf.total_out).toFixed(2) }, "neutral", "var(--muted-foreground)", 2));
     const subNodes: Node[] = [];
     if (!narrow) for (const n of outNodes) for (const k of n.children || []) subNodes.push({ ...node(k, "out", n.color, 3), parent: n, key: `3:${n.name}>${k.name}` });

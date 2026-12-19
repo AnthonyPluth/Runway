@@ -153,7 +153,7 @@
   {#if hi <= 0}
     <p class="py-4 text-center text-sm text-muted-foreground">Nothing to show for these months.</p>
   {:else}
-    <svg bind:this={svgEl} viewBox={`0 0 ${W} ${H}`} class="block w-full select-none overflow-visible" role="img" aria-label={label}>
+    <svg bind:this={svgEl} viewBox={`0 0 ${W} ${H}`} class="block w-full select-none overflow-visible" role="group" aria-label={label}>
       <YAxis {ticks} {y} left={m.left} right={W - m.right} fontSize="11.5" textClass="tabular-nums" crisp />
       {#if hover != null}<rect x={m.left + bw * hover} y={m.top} width={bw} height={ih} fill="var(--foreground)" opacity="0.05" />{/if}
       {#each shapes as s, k (k)}<path d={s.d} style:fill={s.color} fill-opacity={s.faint ? 0.4 : undefined} data-partial={s.faint || undefined} />{/each}

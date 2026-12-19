@@ -1,8 +1,8 @@
 <script lang="ts">
   import { api } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
-  import * as Card from "$lib/components/ui/card";
-  import { Segmented } from "$lib/components/ui/toggle-group";
+  import { CARD } from "$lib/components/dashboard/cards";
+  import RangeSelector from "$lib/components/redesign/RangeSelector.svelte";
   import { showTransactions } from "$lib/filters.svelte";
   import { fmt, fmt0, fmtDate, pct } from "$lib/format";
   import { isPhone } from "$lib/phone.svelte";
@@ -10,7 +10,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { Report } from "./chart.svelte";
   import { catFill, catFilter, dayBefore, drill } from "./look";
-  import { rangeDates, rangeOptions, reportState as st, type RangeKey } from "./state.svelte";
+  import { rangeDates, rangeKey, rangeLabels, RANGES, reportState as st } from "./state.svelte";
   import Status from "./Status.svelte";
   import Swatch from "./Swatch.svelte";
   import Treemap from "./Treemap.svelte";
@@ -71,27 +71,29 @@
   const span = $derived(report.data ? { from: report.data.start, to: dayBefore(report.data.end) } : null);
 </script>
 
-<div class="mb-4 flex flex-wrap items-center gap-2">
-  <Segmented label="Period" value={st.range} options={rangeOptions} onchange={(v) => { st.range = v as RangeKey; report.load(); }} />
-</div>
+{#snippet period()}
+  <RangeSelector label="Period" class="mb-2 flex-wrap" options={rangeLabels} value={RANGES[st.range]} onchange={(v) => { st.range = rangeKey(v); report.load(); }} />
+{/snippet}
 
 {#if !report.data || report.error || !node}
+  <section class={CARD}>{@render period()}</section>
   <Status error={report.error} retry={() => report.load()} />
 {:else}
   {@const d = report.data}
-  <Card.Root aria-busy={report.loading} class={cn("transition-opacity", report.loading && "opacity-60")}>
-    <Card.Header class="flex flex-wrap items-baseline justify-between gap-2">
+  <section aria-busy={report.loading} class={cn(CARD, "transition-opacity", report.loading && "opacity-60")}>
+    {@render period()}
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
       <nav aria-label="Where you are in the breakdown" class="flex flex-wrap items-baseline gap-1.5 text-sm">
         {#snippet crumb(label: string, depth: number)}
-          <button class="cursor-pointer font-medium text-(--flow-out) hover:underline phone:min-h-11" onclick={() => go(st.path.slice(0, depth))}>{label}</button>
-          <span class="text-muted-foreground" aria-hidden="true">›</span>
+          <button class="cursor-pointer font-medium text-link hover:underline phone:min-h-11" onclick={() => go(st.path.slice(0, depth))}>{label}</button>
+          <span class="text-ink-2" aria-hidden="true">›</span>
         {/snippet}
         {#if trail.length}
           {@render crumb("All spending", 0)}
           {#each trail.slice(0, -1) as t, i (i)}{@render crumb(t.name, i + 1)}{/each}
           <b class="font-semibold" aria-current="page">{trail[trail.length - 1].name}</b>
         {:else}
-          <button class="cursor-pointer font-medium text-(--flow-out) hover:underline phone:min-h-11" aria-current="page" onclick={() => go([])}>All spending</button>
+          <button class="cursor-pointer font-medium text-link hover:underline phone:min-h-11" aria-current="page" onclick={() => go([])}>All spending</button>
         {/if}
       </nav>
       <span class="flex items-baseline gap-3">
@@ -100,12 +102,12 @@
             onclick={() => showTransactions(drill({ ...span, q: where.merchant ?? "",
               category: where.cat ? catFilter(where.cat.endsWith(" (general)") ? trail[0].name : where.cat) : "" }))}>Transactions</Button>
         {/if}
-        <span class="text-muted-foreground tabular-nums">{fmt0(node.value || 0)}</span>
+        <span class="text-ink-2 tabular-nums">{fmt0(node.value || 0)}</span>
       </span>
-    </Card.Header>
-    <Card.Content>
+    </div>
+    <div>
       {#if !d.tree.children.length}
-        <p class="py-6 text-center text-sm text-muted-foreground">No spending in this period.</p>
+        <p class="py-6 text-center text-sm text-ink-2">No spending in this period.</p>
       {:else if leaf}
         {#await txs}
           <div class="h-24 animate-pulse motion-reduce:animate-none rounded-lg bg-muted" role="status"><span class="sr-only">Loading…</span></div>
@@ -115,21 +117,21 @@
               <tbody>
                 {#each list as t, i (i)}
                   <tr class="relative border-t first:border-t-0 hover:bg-muted/50 [&>td]:py-2.5 [&>td]:pr-2">
-                    <td class="whitespace-nowrap text-muted-foreground">{fmtDate(t.posted)}</td>
+                    <td class="whitespace-nowrap text-ink-2">{fmtDate(t.posted)}</td>
                     <td class="w-full max-w-0">
                       <button class="flex max-w-full cursor-pointer items-center text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
                         title={`See it in Transactions: ${t.payee}`} onclick={() => open(t)}>
-                        <span class="truncate">{t.payee}</span>{#if t.part}<span class="ml-1.5 shrink-0 rounded-md bg-muted px-1.5 py-px text-[11px] font-semibold text-muted-foreground">part of a split</span>{/if}
+                        <span class="truncate">{t.payee}</span>{#if t.part}<span class="ml-1.5 shrink-0 rounded-md bg-muted px-1.5 py-px text-[11px] font-semibold text-ink-2">part of a split</span>{/if}
                       </button>
                     </td>
-                    <td class="max-w-40 truncate text-muted-foreground max-md:hidden" title={t.account_name}>{t.account_name}</td>
+                    <td class="max-w-40 truncate text-ink-2 max-md:hidden" title={t.account_name}>{t.account_name}</td>
                     <td class="text-right whitespace-nowrap tabular-nums">{fmt(t.amount)}</td>
                   </tr>
                 {/each}
               </tbody>
             </table>
           {:else}
-            <p class="py-4 text-center text-sm text-muted-foreground">No transactions.</p>
+            <p class="py-4 text-center text-sm text-ink-2">No transactions.</p>
           {/if}
         {:catch err}
           <Status compact error={err} retry={() => attempt++} what="these transactions" />
@@ -139,7 +141,7 @@
         <Treemap items={kids.map((c) => ({ ...c, color: color || colorOf[c.name] }))} total={node.value}
           onpick={(c) => go([...st.path, c.name])} />
         <details class="group mt-2" open={isPhone()}>
-          <summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground phone:min-h-11 [&::-webkit-details-marker]:hidden">
+          <summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm text-ink-2 select-none hover:text-foreground phone:min-h-11 [&::-webkit-details-marker]:hidden">
             <ChevronRight class="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />Show as table
           </summary>
           <table class="mt-2 w-full text-sm">
@@ -151,13 +153,13 @@
                       title={c.name} onclick={() => go([...st.path, c.name])}><Swatch color={color || colorOf[c.name]} /><span class="truncate">{c.name}</span></button>
                   </td>
                   <td class="pl-3 text-right whitespace-nowrap tabular-nums">{fmt0(c.value)}</td>
-                  <td class="pl-3 text-right text-muted-foreground tabular-nums">{pct(c.value / node.value)}</td>
+                  <td class="pl-3 text-right text-ink-2 tabular-nums">{pct(c.value / node.value)}</td>
                 </tr>
               {/each}
             </tbody>
           </table>
         </details>
       {/if}
-    </Card.Content>
-  </Card.Root>
+    </div>
+  </section>
 {/if}

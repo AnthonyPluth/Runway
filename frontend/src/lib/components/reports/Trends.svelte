@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from "$lib/api";
-  import * as Card from "$lib/components/ui/card";
-  import { Segmented } from "$lib/components/ui/toggle-group";
+  import { CARD } from "$lib/components/dashboard/cards";
+  import RangeSelector from "$lib/components/redesign/RangeSelector.svelte";
   import { catColor } from "$lib/categories.svelte";
   import { showTransactions } from "$lib/filters.svelte";
   import { fmt0, monthLabel, pctSigned, plural, thisMonth } from "$lib/format";
@@ -12,7 +12,7 @@
   import Bars from "./Bars.svelte";
   import { monthTick, Report } from "./chart.svelte";
   import { catFill, catFilter, drill } from "./look";
-  import { monthsOptions, reportState as st } from "./state.svelte";
+  import { monthsLabels, reportState as st } from "./state.svelte";
   import Status from "./Status.svelte";
   import Swatch from "./Swatch.svelte";
   import type { SpendingReport } from "./types";
@@ -48,20 +48,23 @@
   }
 </script>
 
-<div class="mb-4 flex flex-wrap items-center gap-2">
-  <Segmented label="Group by" value={st.group} options={Object.entries(GROUPS).map(([value, label]) => ({ value, label }))}
-    onchange={(v) => { st.group = v as typeof st.group; st.focus = null; report.load(); }} />
-  <Segmented label="Months" value={String(st.months)} options={monthsOptions} onchange={(v) => { st.months = Number(v); report.load(); }} />
+{#snippet controls()}
+<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+  <RangeSelector label="Group by" class="flex-wrap" options={Object.values(GROUPS)} value={GROUPS[st.group]}
+    onchange={(v) => { st.group = (Object.entries(GROUPS).find(([, l]) => l === v)?.[0] ?? "category") as typeof st.group; st.focus = null; report.load(); }} />
+  <RangeSelector label="Months" class="flex-wrap" options={monthsLabels} value={`${st.months} months`} onchange={(v) => { st.months = parseInt(v); report.load(); }} />
   {#if focus}
     <span class="inline-flex h-8 max-w-full items-center gap-1 rounded-full border bg-muted pl-3 pr-1 text-sm">
       <span class="truncate" title={focus.name}>{focus.name}</span>
-      <button class="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground phone:size-11 phone:-my-2"
+      <button class="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-accent hover:text-foreground phone:size-11 phone:-my-2"
         aria-label="Show everything" onclick={() => (st.focus = null)}><X class="size-3.5" /></button>
     </span>
   {/if}
 </div>
+{/snippet}
 
 {#if !report.data || report.error}
+  <section class={CARD}>{@render controls()}</section>
   <Status error={report.error} retry={() => report.load()} />
 {:else}
   {@const d = report.data}
@@ -76,17 +79,18 @@
   {@const vsLabel = (m: string) => `vs ${monthTick(m, m.slice(0, 4) !== d.months[cur].slice(0, 4))}${partial ? ` 1${day > 1 ? `–${day}` : ""}` : ""}`}
   {@const title = (i: number) => `${monthLabel(d.months[i])}${partial && i === cur ? " (so far)" : ""}`}
   <div aria-busy={report.loading} class={cn("transition-opacity", report.loading && "opacity-60")}>
-    <Card.Root class="mb-6">
-      <Card.Header class="flex flex-wrap items-baseline justify-between gap-2">
-        <Card.Title class="min-w-0 truncate">{focus ? focus.name : "Spending"} by month</Card.Title>
+    <section class={cn(CARD, "mb-3")}>
+      {@render controls()}
+      <div class="mb-1.5 flex min-h-8 flex-wrap items-baseline justify-between gap-2">
+        <h3 class="min-w-0 truncate text-[15px] font-semibold text-ink">{focus ? focus.name : "Spending"} by month</h3>
         {#if n > 1}
-          <span class="text-sm text-muted-foreground" title={`Average of the ${plural(n - 1, "full month")} before this one`}>{fmt0(avg(sums))} a month on average</span>
+          <span class="text-sm text-ink-2" title={`Average of the ${plural(n - 1, "full month")} before this one`}>{fmt0(avg(sums))} a month on average</span>
         {/if}
-      </Card.Header>
-      <Card.Content>
+      </div>
+      <div>
         {#if d.series.length}
           {#if shown.length > 1}
-            <div class="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <div class="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">
               {#each shown as s (s.name)}<span class="inline-flex max-w-full items-center"><Swatch color={s.color} /><span class="truncate">{s.name}</span></span>{/each}
             </div>
           {/if}
@@ -96,13 +100,13 @@
             onpick={(i, name) => showTransactions(filtersFor(d.months[i], name))}
             pickTitle={(i, name) => `See transactions: ${name ?? focus?.name ?? "spending"}, ${title(i)}`} />
           <details class="group mt-2">
-            <summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground phone:min-h-11 [&::-webkit-details-marker]:hidden">
+            <summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm text-ink-2 select-none hover:text-foreground phone:min-h-11 [&::-webkit-details-marker]:hidden">
               <ChevronRight class="size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />Show as table
             </summary>
             <div class="overflow-x-auto">
               <table class="mt-2 w-full text-sm" aria-label={`${focus ? focus.name : "Spending"} by month`}>
                 <thead>
-                  <tr class="text-left text-xs text-muted-foreground [&>th]:pb-2 [&>th]:font-medium [&>th+th]:pl-4">
+                  <tr class="text-left text-xs text-ink-2 [&>th]:pb-2 [&>th]:font-medium [&>th+th]:pl-4">
                     <th class="sticky left-0 bg-card">Month</th>
                     {#each shown as s (s.name)}<th class="max-w-32 truncate text-right" title={s.name}>{s.name}</th>{/each}
                     {#if shown.length > 1}<th class="text-right">Total</th>{/if}
@@ -121,17 +125,17 @@
             </div>
           </details>
         {:else}
-          <p class="py-6 text-center text-sm text-muted-foreground">No spending in these months.</p>
+          <p class="py-6 text-center text-sm text-ink-2">No spending in these months.</p>
         {/if}
-      </Card.Content>
-    </Card.Root>
+      </div>
+    </section>
 
     {#if d.series.length}
-      <Card.Root>
-        <Card.Content>
+      <section class={CARD}>
+        <div>
           <table class="w-full text-sm">
             <thead>
-              <tr class="text-left text-xs text-muted-foreground [&>th]:pb-2 [&>th]:font-medium [&>th+th]:pl-4 [&>th+th]:whitespace-nowrap">
+              <tr class="text-left text-xs text-ink-2 [&>th]:pb-2 [&>th]:font-medium [&>th+th]:pl-4 [&>th+th]:whitespace-nowrap">
                 <th>{GROUPS[d.group]}</th><th class="text-right whitespace-nowrap">{curLabel}</th>
                 {#if n > 1}<th class="text-right max-[480px]:hidden">{vsLabel(d.months[cur - 1])}</th>{/if}
                 {#if lastYear != null}<th class="text-right max-lg:hidden">{vsLabel(d.months[lastYear])}</th>{/if}
@@ -147,34 +151,34 @@
                 <tr class={cn("relative border-t hover:bg-muted/50 [&>td]:py-2.5 [&>td+td]:pl-4 [&>td+td]:whitespace-nowrap", on && "bg-muted/50")}>
                   <td class="w-full max-w-0 min-w-28">
                     {#if s.other}
-                      <button class="flex max-w-full cursor-pointer items-center text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                      <button class="flex max-w-full cursor-pointer items-center rounded-sm text-left outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-link phone:min-h-11"
                         aria-expanded={others} onclick={() => (others = !others)}>
                         <Swatch color={s.color} /><span class="truncate">{s.name}</span>
-                        <ChevronRight class={cn("ml-1 size-3.5 shrink-0 text-muted-foreground transition-transform", others && "rotate-90")} aria-hidden="true" />
+                        <ChevronRight class={cn("ml-1 size-3.5 shrink-0 text-ink-2 transition-transform", others && "rotate-90")} aria-hidden="true" />
                       </button>
                     {:else}
-                      <button class="flex max-w-full cursor-pointer items-center text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                      <button class="flex max-w-full cursor-pointer items-center rounded-sm text-left outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-link phone:min-h-11"
                         title={s.name} aria-label={`${s.name}: show only this`} aria-pressed={on} onclick={() => toggle(s.name)}>
                         <Swatch color={s.color} /><span class="truncate">{s.name}</span>
-                        <Focus class={cn("ml-1.5 size-3.5 shrink-0", on ? "text-foreground" : "text-muted-foreground/70")} aria-hidden="true" />
+                        <Focus class={cn("ml-1.5 size-3.5 shrink-0", on ? "text-foreground" : "text-ink-2/70")} aria-hidden="true" />
                       </button>
                     {/if}
                   </td>
                   <td class="text-right tabular-nums">{fmt0(s.values[cur])}</td>
-                  {#if n > 1}<td class={cn("text-right tabular-nums max-[480px]:hidden", typeof c === "number" && c > 0.1 ? "text-(--low)" : "text-muted-foreground")}
+                  {#if n > 1}<td class={cn("text-right tabular-nums max-[480px]:hidden", typeof c === "number" && c > 0.1 ? "text-(--low)" : "text-ink-2")}
                     title={partial ? `${fmt0(prev)} by the same day` : undefined}>{changeTxt(c)}</td>{/if}
-                  {#if lastYear != null}<td class="text-right text-muted-foreground tabular-nums max-lg:hidden">{changeTxt(change(s.values[cur], ago))}</td>{/if}
-                  {#if n > 1}<td class="text-right text-muted-foreground tabular-nums max-lg:hidden">{fmt0(avg(s.values))}</td>{/if}
+                  {#if lastYear != null}<td class="text-right text-ink-2 tabular-nums max-lg:hidden">{changeTxt(change(s.values[cur], ago))}</td>{/if}
+                  {#if n > 1}<td class="text-right text-ink-2 tabular-nums max-lg:hidden">{fmt0(avg(s.values))}</td>{/if}
                   <td class="text-right tabular-nums">{fmt0(s.total)}</td>
                 </tr>
                 {#if s.other && others && s.members?.length}
-                  <tr><td colspan="6" class="pb-2.5 pl-[17px] text-xs text-muted-foreground">{s.members.join(" · ")}</td></tr>
+                  <tr><td colspan="6" class="pb-2.5 pl-[17px] text-xs text-ink-2">{s.members.join(" · ")}</td></tr>
                 {/if}
               {/each}
             </tbody>
           </table>
-        </Card.Content>
-      </Card.Root>
+        </div>
+      </section>
     {/if}
   </div>
 {/if}
