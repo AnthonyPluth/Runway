@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditVisit, inheritedWhere, inheritProblems, readBaseline, visitProblems } from "./a11y.mjs";
 import { BANK_MODES, readFakes, setBankMode } from "./fakes.mjs";
+import { installFakeMaps } from "./fake-maps.mjs";
 import { installFakeStores } from "./fake-stores.mjs";
 import { runPool, startServer } from "./jobs.mjs";
 
@@ -88,9 +89,10 @@ export async function settle(keepScroll = false) {
 
 /** Toasts come and go on timers and stack with whatever else the run did, so what's on screen depends on timing: left out of the images. */
 export const HIDE_TOASTS = "[data-sonner-toaster] { visibility: hidden !important; } .just-saved::after, [style*=saved-fade] { display: none !important; }";
-/** Infinite animations (pulsing dots, skeletons, spinners) stopped for the capture. Not every animation (`animations: "disabled"`
- *  cancels them all, which closed a confirm dialog that was still waiting for its own): only these, which never end. */
-export const STILL = ".animate-pulse, .animate-spin, .live-dot { animation: none !important; }";
+/** Infinite animations (pulsing dots, skeletons, spinners, Which card?'s "Finding where you are…") stopped for the capture.
+ *  Not every animation (`animations: "disabled"` cancels them all, which closed a confirm dialog that was still waiting for
+ *  its own): only these, which never end. */
+export const STILL = ".animate-pulse, .animate-spin, .live-dot, .lookup-pulse { animation: none !important; }";
 
 /** In every page from the start: no smooth scrolling, no caret, and the transitions and the opening animations of
  *  dialogs, sheets and popovers (`[data-state=open]`) over at once, so a step after one sees where it ends and a capture
@@ -208,7 +210,7 @@ export const signedInItem = (item) => !!item.flow?.signed_in;
 const CHECKS = ["expect_text", "expect_focus"];
 const ACTS = ["goto", "click", "fill", "press", "tab", "reload", "scroll_to"];
 
-/** A flow is { name, page?, inherits_page_baseline?, viewports?, signed_in?, expected_errors?, steps: [ { goto | click | fill | press | wait_for | scroll_to | expect_text | expect_above | tab | expect_focus | expect_inert | screenshot | reload | bank } ] }:
+/** A flow is { name, page?, inherits_page_baseline?, viewports?, signed_in?, fake_stores?, fake_maps?, expected_errors?, steps: [ { goto | click | fill | press | wait_for | scroll_to | expect_text | expect_above | tab | expect_focus | expect_inert | screenshot | reload | bank } ] }:
  *  see frontend/verify/flows/README.md. Returns the problems with it, [] when it's well formed. */
 const ACTIONS = { goto: "string", click: "string", fill: "object", press: "object", wait_for: "string", scroll_to: "string", expect_text: "object", expect_above: "object", screenshot: "string", tab: "object", expect_focus: "string", expect_inert: "string",
   reload: "boolean", bank: "string" };
@@ -256,6 +258,7 @@ export function flowProblems(flow) {
     if (listed.length !== expectedErrors(flow).length) out.push('expected_errors is a list of "<METHOD> <path> <status>", the status 500 or more ("POST /api/sync 502")');
   }
   if (flow?.fake_stores !== undefined && typeof flow.fake_stores !== "boolean") out.push("fake_stores is true or false");
+  if (flow?.fake_maps !== undefined && typeof flow.fake_maps !== "boolean") out.push("fake_maps is true or false");
   if (flow?.signed_in !== undefined && typeof flow.signed_in !== "boolean") out.push("signed_in is true or false");
   if (flow?.page !== undefined && !PAGES.includes(flow.page)) out.push(`unknown page ${flow.page}`);
   out.push(...inheritProblems(flow, PAGES, DEFAULT_VIEWPORTS));
@@ -393,7 +396,7 @@ export async function signIn(ctx, url, token) {
 
 /** A new browser context made ready the way every visit is (control.mjs's session too): the browser's clock fixed at the
  *  frozen `day`, the app's minute timers off, PAGE_STYLE in every page from the start and holdLayout. */
-export async function prepareContext(ctx, { day, fakeStores = false } = {}) {
+export async function prepareContext(ctx, { day, fakeStores = false, fakeMaps = false } = {}) {
   // The clock is fixed, so a time of day ("as of 12:00:18 PM") doesn't change from one run to the next.
   if (day) await ctx.clock.setFixedTime(frozenTime(day));
   // PAGE_STYLE in the page from the start (the capture also stops the endless animations, STILL).
@@ -412,6 +415,8 @@ export async function prepareContext(ctx, { day, fakeStores = false } = {}) {
   await ctx.addInitScript(holdLayout);
   // A flow with "fake_stores": the iPhone app's native bridge, answering with one canned status (fake-stores.mjs).
   if (fakeStores) await ctx.addInitScript(installFakeStores);
+  // A flow with "fake_maps": the browser's location and Apple's MapKit JS, for Which card?'s store lookup (fake-maps.mjs).
+  if (fakeMaps) await installFakeMaps(ctx);
 }
 
 /** The flows in `dir` (each file's JSON, checked with flowProblems), sorted by file name: { flows } or { error }. */
@@ -476,9 +481,9 @@ async function main() {
   const save = () => writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
   save();
 
-  async function visit(browser, urls, result, label, viewport, work, signedIn = false, inheritFrom = undefined, expected = [], fakeStores = false) {
+  async function visit(browser, urls, result, label, viewport, work, signedIn = false, inheritFrom = undefined, expected = [], fakeStores = false, fakeMaps = false) {
     const ctx = await browser.newContext(viewport in LANDSCAPE ? { viewport: LANDSCAPE[viewport], hasTouch: true } : { viewport: VIEWPORTS[viewport] });
-    await prepareContext(ctx, { day, fakeStores });
+    await prepareContext(ctx, { day, fakeStores, fakeMaps });
     const page = await ctx.newPage();
     // Every limit stretched by the load (each wait still ends as soon as what it waits for is there).
     const scale = timeScale(baseScale, attempt);
@@ -569,7 +574,7 @@ async function main() {
           page.checks = [];
           for (const step of flow.steps) await runStep(page, step, (n) => shot(`flow-${flow.name}-${n}`));
           await shot(`flow-${flow.name}`);
-        }, !!flow.signed_in, inheritedWhere(flow, viewport, PAGES, DEFAULT_VIEWPORTS), expectedErrors(flow), !!flow.fake_stores);
+        }, !!flow.signed_in, inheritedWhere(flow, viewport, PAGES, DEFAULT_VIEWPORTS), expectedErrors(flow), !!flow.fake_stores, !!flow.fake_maps);
       }
     }
   }

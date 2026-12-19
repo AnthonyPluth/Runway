@@ -33,6 +33,8 @@ if __name__ == "__main__":
     p.add_argument("--subcategories", action="store_true", help="demo: also add subcategories with transactions in them (make verify's)")
     p.add_argument("--receipt", action="store_true", help="demo: also add a store purchase with its receipt (make verify's)")
     p.add_argument("--mailbox", action="store_true", help="demo: also add a connected Gmail mailbox for Email receipts (make verify's)")
+    p.add_argument("--store-lookup", action="store_true",
+                   help="demo: also save made-up store lookup credentials, switched off (make verify's)")
     p.add_argument("--signed-in", action="store_true",
                    help="demo: also add a signed-in browser, its token in RUNWAY_VERIFY_SESSION (make verify's)")
     p.add_argument("--yes", action="store_true", help="restore without asking")
@@ -65,6 +67,8 @@ if __name__ == "__main__":
                     demo.seed_investments(conn, date.today())
                 if a.mailbox:
                     demo.seed_mailbox(conn, date.today())
+                if a.store_lookup:
+                    demo.seed_store_lookup(conn)
                 if a.signed_in:
                     from runway import verify
                     verify.seed_session(conn, os.environ[verify.SESSION_ENV])

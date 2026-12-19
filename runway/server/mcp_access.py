@@ -69,10 +69,11 @@ SWITCHES = {**{scope: key for scope, (_paths, key) in CHANGES.items()}, ANYTHING
 # assistant settings (an assistant must never widen its own access or end a connection), API keys and other settings,
 # bank connections and third-party credentials or tokens, Gmail mailboxes (connecting, listing and disconnecting them),
 # notifications and devices, logos (they fetch from Logo.dev with its key), backups and restoring one (a backup holds the
-# bank access and keys), syncing and the live-prices stream.
+# bank access and keys), syncing and the live-prices stream, and the store lookup's settings and Maps tokens.
 BLOCKED = (
     "/api/mcp-settings", "/api/settings", "/api/state", "/api/connect", "/api/plaid", "/api/carta", "/api/finnhub",
-    "/api/logodev", "/api/realie", "/api/retail/settings", "/api/push", "/api/mailboxes",
+    "/api/logodev", "/api/realie", "/api/retail/settings", "/api/push", "/api/mailboxes", "/api/storelookup",
+    "/api/churning/maptoken",
     "/api/accounts/{id}/logo", "/api/accounts/{id}/logo-options", "/api/merchants/logo", "/api/merchants/logo-options",
     "/api/investments/logo", "/api/investments/logo-options",
     "/api/backup", "/api/restore", "/api/sync", "/api/investments/sync", "/api/investments/stream",

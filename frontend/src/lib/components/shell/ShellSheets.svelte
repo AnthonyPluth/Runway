@@ -51,9 +51,11 @@
       <Sheet.Title class={title}>Which card?</Sheet.Title>
     </div>
     <!-- BestCard's controls get a finger's 44px here on a phone. It ranks everyone's cards, so it names each card's owner once
-         they belong to more than one person, and reads the date from the server's day (the forecast the shell loads). -->
+         they belong to more than one person, and reads the date from the server's day (the forecast the shell loads). It
+         offers to find the store you're in only while Settings has the store lookup on, with its key saved, and this page
+         was served with it on (the page's Content-Security-Policy is what lets Apple's script in). -->
     <div class="px-4 pt-2 phone:[&_button]:min-h-11 phone:[&_input]:min-h-11">
-      <BestCard person={BOTH} version={app.version} today={attention.fc?.today} />
+      <BestCard person={BOTH} version={app.version} today={attention.fc?.today} lookup={!!app.state?.store_lookup && !!app.lookupServed} />
     </div>
   </Sheet.Content>
 </Sheet.Root>

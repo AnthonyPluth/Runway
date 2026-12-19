@@ -113,6 +113,22 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **What usually breaks:**
   - Open More first: the Sync button and the sync status are in that sheet. Close it before looking at Transactions.
 
+#### `which-card-store-phone`
+
+- **Starts at:** `#overview`; goes to: `#setup/services`, `#dashboard`.
+- **Widths:** phone.
+- **Touches:** `Store lookup`, `Which card to use`, `Use my location`, `Which card?`, `Try again`, `Corner Cafe · Restaurants`, `Pick a category instead`.
+- **Expects to see:** `Runway doesn’t see or save it.`, `Find the store I’m in`, `Wrong store?`, `Fresh Fields Market · Groceries`, `Anything (base rates)`, `Where are you?`.
+- **Drive it:** `tools/control flow which-card-store-phone`; or `make verify PAGES="which-card-store-phone"`.
+
+#### `which-card-store`
+
+- **Starts at:** `#overview`; goes to: `#setup/services`, `#dashboard`.
+- **Widths:** desktop.
+- **Touches:** `Store lookup`, `Which card?`, `Use my location`, `Try again`, `Corner Cafe · Restaurants`, `Pick a category instead`.
+- **Expects to see:** `Runway doesn’t see or save it.`, `Find the store I’m in`, `Wrong store?`, `Fresh Fields Market · Groceries`, `Anything (base rates)`, `Where are you?`.
+- **Drive it:** `tools/control flow which-card-store`; or `make verify PAGES="which-card-store"`.
+
 ## Transactions (`transactions`)
 
 - **What exists:** The transaction list, review, categories, rules, splits and receipts. Docs: [Transactions](../../../../docs/src/content/docs/using/transactions.md).

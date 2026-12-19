@@ -49,6 +49,8 @@ export interface AppState {
   realie_configured?: boolean;
   finnhub_configured?: boolean;
   logodev_configured?: boolean;
+  /** Which card? may look up the store you're in: switched on in Settings, with its Apple Maps key saved. */
+  store_lookup?: boolean;
   database?: "sqlite" | "postgres";
   version?: string;
   owners?: string[];
