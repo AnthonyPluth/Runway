@@ -56,7 +56,7 @@
 
 {#snippet star()}<span aria-hidden="true" class="text-destructive"> *</span>{/snippet}
 
-<div bind:this={box} class="my-2 rounded-lg border bg-background p-3" data-editor>
+<div bind:this={box} class="my-2 rounded-xl bg-card-2 p-3" data-editor>
   <h5 class="text-sm font-semibold">{b ? `Edit ${b.name}` : `Add a benefit to ${card.product}`}</h5>
   <div class="mt-2 flex flex-wrap items-end gap-3">
     <div class="flex min-w-48 flex-1 flex-col gap-1">
@@ -67,7 +67,7 @@
       <NativeSelect bind:value={v.kind} {@attach edit("kind")}>{#each d.benefit_kinds as k (k.key)}<option value={k.key}>{k.name}</option>{/each}</NativeSelect>
     </label>
     {#if v.kind === "access"}
-      <label class={lbl}><span>Guests free <span class="text-muted-foreground">(0: just you)</span></span>
+      <label class={lbl}><span>Guests free <span class="text-ink-2">(0: just you)</span></span>
         <Input type="number" min="0" max="20" step="1" class="w-24" bind:value={v.guests} {@attach edit("guests")} placeholder="—" />
       </label>
     {/if}
@@ -86,7 +86,7 @@
     {/if}
   </div>
   <div class="mt-3 flex flex-wrap items-end gap-3">
-    <label class={lbl}><span>{v.kind === "credit" ? "Worth to me a year" : "Worth a year"} <span class="text-muted-foreground">{v.kind === "credit" ? "(if not the credit's full amount)" : "(your own figure)"}</span></span>
+    <label class={lbl}><span>{v.kind === "credit" ? "Worth to me a year" : "Worth a year"} <span class="text-ink-2">{v.kind === "credit" ? "(if not the credit's full amount)" : "(your own figure)"}</span></span>
       <Input type="number" min="0" step="10" class="w-28" bind:value={v.annual_value} {@attach edit("annual_value")} {@attach commas} placeholder="$" />
     </label>
     <label class="inline-flex items-center gap-2 pb-2 text-sm"><input type="checkbox" class="size-4" bind:checked={v.counts} {@attach edit("counts")} />Counts toward its annual fee (I'll use it)</label>

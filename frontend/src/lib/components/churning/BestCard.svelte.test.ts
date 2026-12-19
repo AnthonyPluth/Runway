@@ -180,3 +180,46 @@ describe("asking for the ranking", () => {
     expect(row).toHaveTextContent("$1.50");
   });
 });
+
+describe("the answer", () => {
+  const rank = (product: string, over = {}) => ({ id: 1, owner: "Alex", product, issuer: "chase", multiplier: 4, currency: "Amex Membership Rewards", cents: 1.5, return_pct: 6,
+    value: null, bonus: null, needs_portal: false, portal_name: null, portal_option: null, note: null, ...over });
+
+  it("opens on Anything (base rates), asked for everyone's cards, with no store or place to choose", async () => {
+    vi.mocked(api).mockResolvedValue({ cards: [rank("Gold")] } as never);
+    render(BestCard, { person: "", version: 0 });
+    await screen.findByText("Gold");
+    expect(screen.getByLabelText(/^Category of the purchase(:|$)/)).toHaveTextContent("Anything (base rates)");
+    expect(calls(/best\?/)).toHaveLength(1);
+    expect(calls(/best\?/)[0][0]).toBe("/api/churning/best?category=&owner=&amount=");
+    expect(screen.queryByText(/Wrong store/)).toBeNull();
+    expect(screen.queryByText(/store|last used/i)).toBeNull();
+  });
+
+  it("puts the best card first on its own panel, says how it earns, and lists the rest under Next best", async () => {
+    vi.mocked(api).mockResolvedValue({ cards: [rank("Gold", { value: 15 }), rank("Sapphire", { id: 2, multiplier: 1, return_pct: 1.5, value: 3.75 }), rank("Freedom", { id: 3, multiplier: 1, return_pct: 1 })] } as never);
+    render(BestCard, { person: "", version: 0, showOwner: false });
+    await screen.findByText("Gold");
+    const rows = screen.getByRole("list").querySelectorAll("li");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveAttribute("data-best");
+    expect(rows[0]).toHaveTextContent("Use");
+    expect(rows[0]).toHaveTextContent("4x Amex Membership Rewards at 1.5¢");
+    expect(rows[0]).toHaveTextContent("6.0%");
+    expect(rows[0]).toHaveTextContent("$15.00");
+    expect(rows[1]).toHaveTextContent("Next best");
+    expect(rows[1]).toHaveTextContent("Sapphire");
+    expect(rows[1]).toHaveTextContent("1.5%");
+    expect(rows[2]).not.toHaveTextContent("Next best");
+    expect(rows[2]).toHaveTextContent("Freedom");
+    expect(rows[1]).not.toHaveAttribute("data-best");
+  });
+
+  it("shows a sign-up bonus to hit in amber, with its date read against the day it was given", async () => {
+    vi.mocked(api).mockResolvedValue({ cards: [rank("Gold", { bonus: { remaining: 1180, deadline: "2027-01-05", amount: 60000, currency: "mr" } })] } as never);
+    render(BestCard, { person: "", version: 0, showOwner: false, today: "2026-12-30" });
+    const note = await screen.findByText(/to hit its bonus/);
+    expect(note).toHaveClass("bg-warning/10");
+    expect(note).toHaveTextContent("$1,180.00 to go by Jan 5, 2027");
+  });
+});

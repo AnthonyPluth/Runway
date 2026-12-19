@@ -474,7 +474,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Cards & rewards (`churning`)
 
-- **What exists:** Sign-up bonuses, 5/24, annual fees, card benefits, bank bonuses and the cards you want next. Docs: [Churning](../../../../docs/src/content/docs/using/churning.md).
+- **What exists:** Sign-up bonuses, 5/24, annual fees, card benefits, bank bonuses and the cards you want next. Docs: [Cards & rewards](../../../../docs/src/content/docs/using/churning.md).
 - **Reach it:** desktop: sidebar > Tools > Cards & rewards; phone: tab bar > More; URL `#churning`; control `tools/control goto churning`.
 - **Drive it:** `tools/control goto churning`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="churning"`.
 
@@ -482,7 +482,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 #### `ai-card-fill`
 
-- **Starts at:** `#churning`; goes to: `#churning/cards`.
+- **Starts at:** `#churning`; goes to: `#cards/cards`.
 - **Widths:** phone, desktop.
 - **Touches:** `Add a card`.
 - **Drive it:** `tools/control flow ai-card-fill`; or `make verify PAGES="ai-card-fill"`.

@@ -70,6 +70,12 @@ describe("routing", () => {
     ["#reports/breakdown?month=2026-05", "#cashflow/breakdown?month=2026-05", "cashflow", "breakdown", "cashflow"],
     ["#churning", "#cards", "cards", "", "cards"],
     ...["cards", "benefits", "bank"].map((tab): [string, string, string, string, string] => [`#churning/${tab}`, `#cards/${tab}`, "cards", tab, "cards"]),
+    // The old Churning's deeper paths come along: one card, one benefit, one bank bonus, the 5/24 figures, and a query.
+    ["#churning/cards/12", "#cards/cards/12", "cards", "cards/12", "cards"],
+    ["#churning/benefits/7", "#cards/benefits/7", "cards", "benefits/7", "cards"],
+    ["#churning/bank/3", "#cards/bank/3", "cards", "bank/3", "cards"],
+    ["#churning/five24", "#cards/five24", "cards", "five24", "cards"],
+    ["#churning/cards?person=Alex", "#cards/cards?person=Alex", "cards", "cards", "cards"],
     ["#review", "#transactions/review", "review", "", "transactions"],
     ["#review?q=rent", "#transactions/review?q=rent", "review", "", "transactions"],
     // Settings → Accounts (the bank connections) is Accounts › Connections now; a link to an account keeps its ?account=.

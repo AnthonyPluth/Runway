@@ -133,6 +133,12 @@ describe("the nav", () => {
     expect(sidebar).toEqual(["accounts", "budget", "cards", "cashflow", "dashboard", "investments", "plan", "recurring", "setup", "transactions"]);
   });
 
+  it("opens Cards & rewards from a page file of its own, with no alias to the old Churning page", () => {
+    const files = Object.keys(import.meta.glob("../pages/*.svelte")).map((f) => f.split("/").pop());
+    expect(files).toContain("Cards.svelte");
+    expect(files).not.toContain("Churning.svelte");
+  });
+
   it("titles each page, To review as Transactions", () => {
     expect(pageTitle("cashflow")).toBe("Cash Flow");
     expect(pageTitle("cards")).toBe("Cards & rewards");

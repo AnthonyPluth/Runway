@@ -13,8 +13,8 @@ const setup = (over: Partial<BankBonus> = {}, d = churning()) => render(BankList
 const bar = () => screen.getByRole("progressbar").firstElementChild as HTMLElement;
 
 describe("the bank bonus list", () => {
-  it("colors the due date red within 7 days, amber within 30, muted after, and says how far in its tooltip", () => {
-    for (const [due, cls, label] of [["2026-10-04", "text-loss", "in 4 days"], ["2026-10-20", "text-warning", "in 20 days"], ["2026-12-05", "text-foreground", "in 66 days"]] as const) {
+  it("colors the due date amber within 30 days, plain after, and says how far in its tooltip", () => {
+    for (const [due, cls, label] of [["2026-10-04", "text-warning", "in 4 days"], ["2026-10-20", "text-warning", "in 20 days"], ["2026-12-05", "text-ink", "in 66 days"]] as const) {
       const { unmount } = setup({ due });
       expect(screen.getByText(/^Due/).querySelector("span")).toHaveClass(cls);
       expect(screen.getByText(/^Due/)).toHaveAttribute("title", label);
@@ -24,7 +24,7 @@ describe("the bank bonus list", () => {
 
   it("takes the due date's tone on the deposits bar", () => {
     const { unmount } = setup({ due: "2026-10-04" });
-    expect(bar()).toHaveClass("bg-loss");
+    expect(bar()).toHaveClass("bg-warning");
     unmount();
     setup({ due: "2026-10-20" });
     expect(bar()).toHaveClass("bg-warning");

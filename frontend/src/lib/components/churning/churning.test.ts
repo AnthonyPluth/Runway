@@ -220,16 +220,16 @@ describe("dates and form summaries", () => {
 });
 
 describe("urgency", () => {
-  it("is red within 7 days or once overdue, amber within 30, muted after, and words how far", () => {
+  it("is amber within 30 days or once overdue (heavier within 7), plain after, and words how far", () => {
     const at = (n: number) => urgency(new Date(2026, 8, 29 + n).toISOString().slice(0, 10), TODAY);
-    expect(at(-3)).toMatchObject({ tone: "bad", label: "3 days overdue", days: -3, cls: "text-loss" });
+    expect(at(-3)).toMatchObject({ tone: "bad", label: "3 days overdue", days: -3, cls: "text-warning" });
     expect(at(-1).label).toBe("1 day overdue");
     expect(at(0)).toMatchObject({ tone: "bad", label: "today" });
     expect(at(1).label).toBe("tomorrow");
     expect(at(7)).toMatchObject({ tone: "bad", label: "in 7 days" });
     expect(at(8)).toMatchObject({ tone: "warn", label: "in 8 days", cls: "text-warning" });
     expect(at(30)).toMatchObject({ tone: "warn", label: "in 30 days" });
-    expect(at(31)).toMatchObject({ tone: "muted", label: "in 31 days", cls: "text-muted-foreground" });
+    expect(at(31)).toMatchObject({ tone: "muted", label: "in 31 days", cls: "text-ink-2" });
     expect(at(120).label).toBe("in 120 days");
   });
 
@@ -288,7 +288,7 @@ describe("small helpers", () => {
 
   it("gives a status a tone and an attribute none", () => {
     expect(CARD_STATUS_TONE).toEqual({ open: "good", closed: "neutral", product_changed: "neutral" });
-    expect(CHIP_CLASS.good).toContain("bg-good/15");
+    expect(CHIP_CLASS.good).toContain("bg-primary/15");
     expect(CHIP_CLASS.bad).toContain("text-loss");
   });
 });

@@ -12,14 +12,14 @@
   } = $props();
 </script>
 
-<details bind:open class="group mt-3 rounded-xl border bg-background" data-testid={`section-${id}`}>
+<details bind:open class="group mt-3 rounded-xl bg-card-2" data-testid={`section-${id}`}>
   <summary class="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-2 select-none [&::-webkit-details-marker]:hidden">
-    <span class="text-sm font-medium">{title}</span>
-    <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground" data-testid={`summary-${id}`}>{open ? "" : summary}</span>
+    <span class="text-[15px] text-ink">{title}</span>
+    <span class="min-w-0 flex-1 truncate text-xs text-ink-2" data-testid={`summary-${id}`}>{open ? "" : summary}</span>
     {#if flagged}<Chip tone="warn" data-testid={`flagged-${id}`}>Check this</Chip>{/if}
-    <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+    <ChevronRight class="size-4 shrink-0 text-ink-2 transition-transform group-open:rotate-90" aria-hidden="true" />
   </summary>
-  <div class="border-t px-3 py-3">
+  <div class="border-t border-border px-3 py-3">
     {#if flagged && error}<p class="mb-3 text-sm text-destructive" data-testid={`error-${id}`}>{error}</p>{/if}
     {@render children()}
   </div>

@@ -1,13 +1,12 @@
 <script lang="ts">
   import { api } from "$lib/api";
   import { Button } from "$lib/components/ui/button";
-  import * as Card from "$lib/components/ui/card";
-  import { ConfirmDialog } from "$lib/components/ui/confirm-dialog";
+    import { ConfirmDialog } from "$lib/components/ui/confirm-dialog";
   import EmptyLine from "$lib/components/EmptyLine.svelte";
   import { Input } from "$lib/components/ui/input";
   import { fmt0 } from "$lib/format";
-  import { cn } from "$lib/utils";
   import FoldedLine from "./FoldedLine.svelte";
+  import Panel from "./Panel.svelte";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
@@ -25,8 +24,8 @@
   // Cards and bank bonuses you mean to get, everyone's in one list in the order you'd go: what each is expected to cost and pay,
   // what's in the way of applying now (5/24, the bank's bonus rules, an account still open, a credit score, a day you
   // set) and, when nothing is, "Ready to apply". "I applied" turns it into the real card or bonus.
-  let { d, person, showOwner, onchanged, onapplied }: {
-    d: Churning; person: string; showOwner: boolean; onchanged: () => void; onapplied: (kind: Wish["kind"], id: number) => void;
+  let { d, person, showOwner, busy = false, onchanged, onapplied }: {
+    d: Churning; person: string; showOwner: boolean; busy?: boolean; onchanged: () => void; onapplied: (kind: Wish["kind"], id: number) => void;
   } = $props();
 
   const wishes = $derived(mine(d.wishlist, person));
@@ -101,7 +100,7 @@
     <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-x-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-1.5 font-medium">
-          {#if open}<span class="text-xs font-normal text-muted-foreground tabular-nums" title="Priority">#{n + 1}</span>{/if}
+          {#if open}<span class="text-xs font-normal text-ink-2 tabular-nums" title="Priority">#{n + 1}</span>{/if}
           {wishName(w)}
           <Chip>{w.kind === "card" ? "Card" : "Bank bonus"}</Chip>
           {#if w.business}<Chip>Business</Chip>{/if}
@@ -109,7 +108,7 @@
           {:else if w.status === "dropped"}<Chip tone="neutral">Dropped</Chip>{/if}
           {#if w.ready}<Chip tone="good"><CircleCheck aria-hidden="true" />Ready to apply</Chip>{/if}
         </div>
-        <div class="text-xs text-muted-foreground">
+        <div class="text-xs text-ink-2">
           {#if showOwner}{w.owner} · {/if}{#if w.kind === "card" && w.issuer}{d.issuers.find((i) => i.key === w.issuer)?.name ?? w.issuer} · {/if}{expect(w) || "No details yet"}
         </div>
       </div>
@@ -147,11 +146,11 @@
             <li class="flex flex-wrap gap-x-1.5"><span class="text-xs font-medium text-warning">{BLOCKER_LABEL[b.kind]}</span><span>{b.text}{b.date ? ` (${fullDate(b.date, d.today)})` : ""}</span></li>
           {/each}
         </ul>
-        {#if w.earliest_apply}<p class="mt-1 text-xs text-muted-foreground">Earliest you can apply: {fullDate(w.earliest_apply, d.today)}</p>{/if}
+        {#if w.earliest_apply}<p class="mt-1 text-xs text-ink-2">Earliest you can apply: {fullDate(w.earliest_apply, d.today)}</p>{/if}
       {/if}
       {#if sc && !w.blockers.some((b) => b.text.includes(sc))}<p class="mt-1 text-xs font-medium">{sc}</p>{/if}
-      {#each w.hints as h (h)}<p class="mt-1 text-xs text-muted-foreground italic">{h}</p>{/each}
-      {#if w.offer_expires_on}<p class="mt-1 text-xs text-muted-foreground">Offer ends {fullDate(w.offer_expires_on, d.today)}</p>{/if}
+      {#each w.hints as h (h)}<p class="mt-1 text-xs text-ink-2 italic">{h}</p>{/each}
+      {#if w.offer_expires_on}<p class="mt-1 text-xs text-ink-2">Offer ends {fullDate(w.offer_expires_on, d.today)}</p>{/if}
     {/if}
   </li>
 {/snippet}
@@ -159,27 +158,23 @@
 {#if !parts.open.length && !parts.closed.length && !form && !scoring}
   <EmptyLine id="churning-planned" label="Planned" message="no cards or bank bonuses you’re eyeing" action="Plan a card or bonus" onaction={() => (form = "new")} />
 {:else}
-<Card.Root class="mb-6" id="churning-planned">
-  <Card.Header>
-    <Card.Title>Planned</Card.Title>
-    <Card.Action><Button size="sm" variant="outline" onclick={() => (form = "new")}>Plan a card or bonus</Button></Card.Action>
-  </Card.Header>
-  <Card.Content>
+<Panel title="Planned" id="churning-planned" {busy}>
+  {#snippet action()}<Button size="sm" variant="outline" onclick={() => (form = "new")}>Plan a card or bonus</Button>{/snippet}
     {#if wantsScore}
       <div class="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" aria-label="Credit scores">
         {#each people as p (p)}
           {@const s = d.scores[p]}
           <span class="inline-flex flex-wrap items-center gap-x-2">
-            <span class="text-muted-foreground">{p}'s credit score</span>
+            <span class="text-ink-2">{p}'s credit score</span>
             <b class="font-medium tabular-nums">{s ? s.score : "not entered"}</b>
-            {#if s}<span class="text-xs text-muted-foreground">as of {fullDate(s.as_of, d.today)}{s.source ? ` · ${s.source}` : ""}</span>{/if}
+            {#if s}<span class="text-xs text-ink-2">as of {fullDate(s.as_of, d.today)}{s.source ? ` · ${s.source}` : ""}</span>{/if}
             <Button variant="link" size="sm" class="h-auto px-0" aria-label={`Update ${p}'s credit score`} onclick={() => openScore(p)}>{s ? "Update" : "Add"}</Button>
           </span>
         {/each}
       </div>
     {/if}
     {#if scoring}
-      <div class="mb-4 flex flex-wrap items-end gap-3 rounded-lg bg-muted/40 p-3">
+      <div class="mb-4 flex flex-wrap items-end gap-3 rounded-xl bg-card-2 p-3">
         <label class="flex flex-col gap-1 text-sm">{scoring}'s score<Input type="number" min="300" max="900" class="w-24" bind:value={score} placeholder="e.g. 720" /></label>
         <label class="flex flex-col gap-1 text-sm">As of<Input type="date" class="w-40" bind:value={scoreDay} /></label>
         <label class="flex flex-col gap-1 text-sm">Source<Input class="w-40" bind:value={scoreSource} placeholder="e.g. Credit Karma" /></label>
@@ -188,16 +183,15 @@
     {/if}
     {#if form}{#key form}<WishForm w={form === "new" ? null : form} {d} {person} onclose={closeForm} />{/key}{/if}
     {#if parts.open.length}
-      <ul class="divide-y">
+      <ul class="divide-y divide-border">
         {#each parts.open as w, i (w.id)}{@render item(w, i, parts.open.length)}{/each}
       </ul>
     {/if}
     {#if parts.closed.length}
       <FoldedLine class="mt-1" count={parts.closed.length} noun="applied or dropped" bind:open={showDone} />
-      {#if showDone}<ul class={cn("divide-y text-muted-foreground")}>{#each parts.closed as w (w.id)}{@render item(w, 0, 0)}{/each}</ul>{/if}
+      {#if showDone}<ul class="divide-y divide-border opacity-80">{#each parts.closed as w (w.id)}{@render item(w, 0, 0)}{/each}</ul>{/if}
     {/if}
-  </Card.Content>
-</Card.Root>
+</Panel>
 {/if}
 
 {#if deleting}

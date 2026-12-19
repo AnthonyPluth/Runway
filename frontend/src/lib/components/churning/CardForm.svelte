@@ -119,9 +119,9 @@
 
 {#snippet star()}<span aria-hidden="true" class="text-destructive"> *</span>{/snippet}
 
-<div bind:this={box} class="mb-4 rounded-lg bg-muted/40 p-4" data-editor>
+<div bind:this={box} class="mb-4 rounded-2xl bg-card-2 p-4" data-editor>
   <h3 class="font-semibold">{c ? `Edit ${c.product}` : draft ? `Add ${draft.account_name}` : "Add a card"}</h3>
-  {#if draft && !c}<p class="mt-1 text-xs text-muted-foreground">Filled in from the account Runway already has. Check each field before you add it.</p>{/if}
+  {#if draft && !c}<p class="mt-1 text-xs text-ink-2">Filled in from the account Runway already has. Check each field before you add it.</p>{/if}
 
   <div class="mt-3 flex flex-wrap items-end gap-3">
     <label class={lbl}>Whose card
@@ -139,7 +139,7 @@
     {#if canSuggest}
       <AiButton busy={ai.suggesting} busyLabel="Filling in…" label="Fill in the rest" disabled={!v.product.trim()} onclick={ai.suggest}
         title="Asks an AI model about this card. Only the bank and the card’s name are sent." />
-      <span class="self-center text-xs text-muted-foreground" data-testid="ai-consent">Sends only the bank and card name.</span>
+      <span class="self-center text-xs text-ink-2" data-testid="ai-consent">Sends only the bank and card name.</span>
     {/if}
   </div>
   <div class="mt-3 flex flex-wrap items-end gap-3">
@@ -168,10 +168,10 @@
   {/if}
   {#if ai.marked}
     <div class="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm" role="status" data-testid="ai-marked">
-      <span class="text-muted-foreground">Suggested by AI, check before saving. The fields it filled are below; change anything that’s wrong.</span>
+      <span class="text-ink-2">Suggested by AI, check before saving. The fields it filled are below; change anything that’s wrong.</span>
       {#if c}<Button size="sm" onclick={ai.save}>Save these</Button>{/if}
       <Button size="sm" variant="ghost" onclick={ai.discard}>Discard</Button>
-      <p class="w-full text-xs text-muted-foreground" data-testid="ai-memory">From the model’s memory, without a web search: it may be out of date.</p>
+      <p class="w-full text-xs text-ink-2" data-testid="ai-memory">From the model’s memory, without a web search: it may be out of date.</p>
     </div>
   {/if}
 
@@ -190,7 +190,7 @@
       <label class={lbl}>Bonus ({v.currency === "cash" ? "dollars" : "points"})<Input type="number" min="0" step="1000" class="w-32" bind:value={v.bonus} {@attach edit("bonus")} {@attach commas} /></label>
       <div class="flex flex-col gap-1"><label class={lbl}>Spend<Input type="number" min="0" step="100" class="w-28" bind:value={v.bonus_spend} {@attach edit("bonus_spend")} {@attach commas} placeholder="$" {...fp("bonus_spend")} /></label><FieldNote {uid} name="bonus_spend" errors={form.errors} /></div>
       <label class={lbl}>Within (months)<Input type="number" min="1" max="24" class="w-24" bind:value={v.bonus_months} {@attach edit("bonus_months")} /></label>
-      <label class={lbl}><span>Deadline <span class="text-muted-foreground">(if different)</span></span><Input type="date" class="w-40" bind:value={v.bonus_deadline} {@attach edit("bonus_deadline")} /></label>
+      <label class={lbl}><span>Deadline <span class="text-ink-2">(if different)</span></span><Input type="date" class="w-40" bind:value={v.bonus_deadline} {@attach edit("bonus_deadline")} /></label>
       <label class={lbl}>Bonus posted on<Input type="date" class="w-40" bind:value={v.bonus_earned_on} {@attach edit("bonus_earned_on")} /></label>
     </div>
     <div class="mt-3 flex flex-wrap items-end gap-3">
@@ -232,7 +232,7 @@
       <label class="inline-flex items-center gap-2 pb-2 text-sm"><input type="checkbox" class="size-4" bind:checked={v.hide_upcoming} {@attach edit("hide_upcoming")} />Don't show this card in Upcoming</label>
     </div>
     {#if PLAN_ACTS.includes(v.plan)}
-      <p class="mt-1 text-xs text-muted-foreground">Left blank: the day before the next annual fee{c?.plan_due && !v.plan_date ? ` (${fullDate(c.plan_due, d.today)})` : ""}.</p>
+      <p class="mt-1 text-xs text-ink-2">Left blank: the day before the next annual fee{c?.plan_due && !v.plan_date ? ` (${fullDate(c.plan_due, d.today)})` : ""}.</p>
     {/if}
     {#if c && c.plan_done_on}
       <p class="mt-2 flex items-center gap-2 text-sm">Done {fullDate(c.plan_done_on, d.today)}<Button variant="link" size="sm" class="h-auto px-0" onclick={async () => { await planUndo(c.id, onchanged); changed = true; }}>Undo</Button></p>
@@ -243,7 +243,7 @@
 
   <Section id="more" title="More details" bind:open={form.open.more} flagged={form.flagged === "more"} error={form.error} summary={moreSummary}>
     <div class="flex flex-wrap items-end gap-3">
-      <label class={lbl}><span>Family <span class="text-muted-foreground">(optional)</span></span>
+      <label class={lbl}><span>Family <span class="text-ink-2">(optional)</span></span>
         <Input class="w-40" bind:value={v.family} {@attach edit("family")} placeholder="e.g. Sapphire" title="Cards whose bonuses the bank counts as one" />
       </label>
       <label class={lbl}>A product change of
@@ -252,7 +252,7 @@
           {#each sameOwner as x (x.id)}<option value={String(x.id)}>{x.product} ({x.opened_on.slice(0, 4)})</option>{/each}
         </NativeSelect>
       </label>
-      <label class={lbl}><span>Bonus again from <span class="text-muted-foreground">(if you know better)</span></span>
+      <label class={lbl}><span>Bonus again from <span class="text-ink-2">(if you know better)</span></span>
         <Input type="date" class="w-40" bind:value={v.eligible_on} {@attach edit("eligible_on")} />
       </label>
       <label class={`${lbl} min-w-60 flex-1`}>Notes<Input bind:value={v.notes} {@attach edit("notes")} /></label>
