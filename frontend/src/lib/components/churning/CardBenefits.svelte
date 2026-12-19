@@ -47,9 +47,9 @@
 </script>
 
 <div class="mt-2" role="group" aria-label={`Benefits of ${card.product}`}>
-  {#if summary}<p class="mb-2 text-sm text-muted-foreground">{summary}</p>{/if}
+  {#if summary}<p class="mb-2 text-sm text-ink-2">{summary}</p>{/if}
   {#if card.benefits.length}
-    <ul class="divide-y rounded-lg border bg-background">
+    <ul class="divide-y divide-border rounded-xl bg-card-2">
       {#each benefits as b (b.id)}
         <li class="p-3">
           {#if editing === b.id}
@@ -59,14 +59,14 @@
               <div class="flex flex-wrap items-center gap-1.5 text-sm font-medium">
                 {b.name}
                 <Chip>{kindName(b.kind)}</Chip>
-                {#if !isPerk(b)}<span class="text-xs font-normal text-muted-foreground">{periodName(b.period)}</span>{/if}
+                {#if !isPerk(b)}<span class="text-xs font-normal text-ink-2">{periodName(b.period)}</span>{/if}
                 {#if !b.counts}<Chip tone="neutral">Not counted</Chip>{/if}
               </div>
-              <span class="text-xs text-muted-foreground tabular-nums">{b.value_per_year ? `${fmt0(b.value_per_year)}/yr` : "no value set"}</span>
+              <span class="text-xs text-ink-2 tabular-nums">{b.value_per_year ? `${fmt0(b.value_per_year)}/yr` : "no value set"}</span>
             </div>
-            <div class={cn("mt-1 text-xs", b.expiring ? "font-medium text-warning" : "text-muted-foreground")}>{benefitState(b)}{b.expiring && b.days_left != null ? ` · ${b.days_left} day${b.days_left === 1 ? "" : "s"} left` : ""}</div>
+            <div class={cn("mt-1 text-xs", b.expiring ? "font-medium text-warning" : "text-ink-2")}>{benefitState(b)}{b.expiring && b.days_left != null ? ` · ${b.days_left} day${b.days_left === 1 ? "" : "s"} left` : ""}</div>
             {#if b.kind === "credit" && b.amount}
-              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${b.name} used this period`}
+              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-background" role="progressbar" aria-label={`${b.name} used this period`}
                 aria-valuemin={0} aria-valuemax={b.amount} aria-valuenow={b.used ?? 0}>
                 <div class="h-full rounded-full bg-[var(--nw-1)]" style:width={barWidth((b.used ?? 0) / b.amount)}></div>
               </div>
@@ -83,7 +83,7 @@
             {#if b.uses.length}
               <FoldedLine class="mt-1 text-xs" count={b.uses.length} noun={b.uses.length === 1 ? "use" : "uses"} bind:open={() => history[b.id] ?? false, (v) => (history[b.id] = v)} />
               {#if history[b.id]}
-                <ul class="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                <ul class="mt-1 space-y-0.5 text-xs text-ink-2">
                   {#each b.uses as u (u.id)}
                     <li class="flex items-center gap-2">
                       <span class="tabular-nums">{fmtDate(u.used_on, { month: "short", day: "numeric", year: "numeric" })}</span>
@@ -98,7 +98,7 @@
         </li>
       {/each}
     </ul>
-  {:else}<p class="text-sm text-muted-foreground">No benefits yet. Add the ones you use to see what the card really costs.</p>{/if}
+  {:else}<p class="text-sm text-ink-2">No benefits yet. Add the ones you use to see what the card really costs.</p>{/if}
 
   {#if editing === "new"}
     {#key "new"}<BenefitForm {card} {d} b={null} onclose={closeForm} />{/key}

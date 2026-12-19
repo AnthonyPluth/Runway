@@ -8,10 +8,10 @@
   import AttentionPage from "$lib/components/overview/AttentionPage.svelte";
   import TxAdd from "$lib/components/transactions/TxAdd.svelte";
   import * as Sheet from "$lib/components/ui/sheet";
-  import { closeSheet, currentCount, returnFocus, shell, type ShellSheet } from "./shell.svelte";
+  import { attention, closeSheet, currentCount, returnFocus, shell, type ShellSheet } from "./shell.svelte";
 
   // The shell's sheets, opened from the header (lib/components/shell/TopBar.svelte, PhoneHeader.svelte) or More: Needs
-  // attention, Which card? (today's best-card finder, as Cards & rewards has it) and Add a transaction. Each is a bottom sheet
+  // attention, Which card? (the best-card finder, which Cards & rewards points to) and Add a transaction. Each is a bottom sheet
   // on a phone and a drawer on the right on a computer (the shared Sheet), traps focus, closes on Escape, and gives focus
   // back to the control that opened it. Going to a page closes it; focus then follows the page.
   let leaving = false;
@@ -50,10 +50,10 @@
     <div class={head}>
       <Sheet.Title class={title}>Which card?</Sheet.Title>
     </div>
-    <!-- BestCard is today's, unchanged (its redesign is its own change); its controls get a finger's 44px here on a phone. It ranks
-         everyone's cards, so it names each card's owner once they belong to more than one person. -->
+    <!-- BestCard's controls get a finger's 44px here on a phone. It ranks everyone's cards, so it names each card's owner once
+         they belong to more than one person, and reads the date from the server's day (the forecast the shell loads). -->
     <div class="px-4 pt-2 phone:[&_button]:min-h-11 phone:[&_input]:min-h-11">
-      <BestCard person={BOTH} version={app.version} />
+      <BestCard person={BOTH} version={app.version} today={attention.fc?.today} />
     </div>
   </Sheet.Content>
 </Sheet.Root>

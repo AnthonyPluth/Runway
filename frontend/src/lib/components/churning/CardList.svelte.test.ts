@@ -30,7 +30,7 @@ describe("the card list", () => {
   const bar = () => screen.getByRole("progressbar").firstElementChild as HTMLElement;
 
   it("colors the annual fee's due date by how soon it is, with the distance as its tooltip", () => {
-    for (const [due, cls, label] of [["2026-10-05", "text-loss", "in 5 days"], ["2026-10-25", "text-warning", "in 25 days"], ["2027-03-14", "text-muted-foreground", "in 165 days"]] as const) {
+    for (const [due, cls, label] of [["2026-10-05", "text-warning", "in 5 days"], ["2026-10-25", "text-warning", "in 25 days"], ["2027-03-14", "text-ink-2", "in 165 days"]] as const) {
       const { unmount } = render(CardList, { cards: [card({ fee_due: due })], d: churning(), showOwner: false, onedit: vi.fn(), onchanged: vi.fn() });
       const el = screen.getByText(/^due /);
       expect(el).toHaveClass(cls);
@@ -41,13 +41,13 @@ describe("the card list", () => {
 
   it("doesn't color a closed card's fee date", () => {
     setup({ status: "closed", fee_due: "2026-10-05" });
-    expect(screen.getByText(/^due /)).toHaveClass("text-muted-foreground");
+    expect(screen.getByText(/^due /)).toHaveClass("text-ink-2");
   });
 
   it("takes the bonus deadline's tone on the date and the spending bar, and says the daily need in the tooltip only", () => {
     setup(active("2026-10-07"));
-    expect(screen.getByText(/^by Oct/)).toHaveClass("text-loss");
-    expect(bar()).toHaveClass("bg-loss");
+    expect(screen.getByText(/^by Oct/)).toHaveClass("text-warning", "font-medium");
+    expect(bar()).toHaveClass("bg-warning");
     const tip = screen.getByText(/of \$4,000/).closest("div[title]")!;
     expect(tip).toHaveAttribute("title", "in 7 days · $429/day needed");
     expect(screen.queryByText(/\/day needed/)).toBeNull();
@@ -59,22 +59,22 @@ describe("the card list", () => {
     expect(screen.getByText(/^by Oct/)).toHaveClass("text-warning");
     unmount();
     render(CardList, { cards: [card(active("2026-12-25"))], d: churning(), showOwner: false, onedit: vi.fn(), onchanged: vi.fn() });
-    expect(bar().className).toContain("--nw-1");
-    expect(screen.getByText(/^by Dec/)).toHaveClass("text-muted-foreground");
+    expect(bar()).toHaveClass("bg-primary");
+    expect(screen.getByText(/^by Dec/)).toHaveClass("text-ink-2");
   });
 
-  it("shows a finished spend as green whatever the date, and a missed bonus as a loss", () => {
+  it("shows a finished spend in the usual blue whatever the date, and a missed bonus as a loss", () => {
     const { unmount } = render(CardList, { cards: [card(active("2026-10-05", { spent: 4000 }))], d: churning(), showOwner: false, onedit: vi.fn(), onchanged: vi.fn() });
-    expect(bar()).toHaveClass("bg-good");
+    expect(bar()).toHaveClass("bg-primary");
     unmount();
     setup(active("2026-09-01", { bonus_state: "missed" }));
-    expect(bar()).toHaveClass("bg-loss/70");
+    expect(bar()).toHaveClass("bg-ink-3");
     expect(screen.getByText("Missed")).toHaveClass("text-loss");
   });
 
   it("puts the net fee in the row, as one muted figure, and not in the details", async () => {
     setup({ annual_fee: 395, benefits: [benefit()], benefits_value: 450, net_fee: -55 });
-    expect(screen.getByText("net −$55 after credits")).toHaveClass("text-muted-foreground");
+    expect(screen.getByText("net −$55 after credits")).toHaveClass("text-ink-2");
     await userEvent.click(screen.getByRole("button", { name: "Venture X details" }));
     expect(screen.getByTestId("card-details-1")).not.toHaveTextContent(/net fee|Benefits \$/);
   });

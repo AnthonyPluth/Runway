@@ -82,7 +82,7 @@
 
 {#snippet star()}<span aria-hidden="true" class="text-destructive"> *</span>{/snippet}
 
-<div bind:this={box} class="mb-4 rounded-lg bg-muted/40 p-4" data-editor>
+<div bind:this={box} class="mb-4 rounded-2xl bg-card-2 p-4" data-editor>
   <h3 class="font-semibold">{w ? `Edit ${wishName(w)}` : "Plan a card or bank bonus"}</h3>
 
   <div class="mt-3 flex flex-wrap items-end gap-3">
@@ -102,7 +102,7 @@
         <label class={lbl}><span>Card{@render star()}</span><Input bind:ref={first} bind:value={v.product} {@attach edit("product")} placeholder="e.g. Sapphire Preferred" {...fp("product", true)} /></label>
         <FieldNote {uid} name="product" errors={form.errors} />
       </div>
-      <label class={lbl}><span>Family <span class="text-muted-foreground">(optional)</span></span><Input class="w-40" bind:value={v.family} {@attach edit("family")} placeholder="e.g. Sapphire" /></label>
+      <label class={lbl}><span>Family <span class="text-ink-2">(optional)</span></span><Input class="w-40" bind:value={v.family} {@attach edit("family")} placeholder="e.g. Sapphire" /></label>
     {:else}
       <div class="flex min-w-40 flex-1 flex-col gap-1">
         <label class={lbl}><span>Bank{@render star()}</span><Input bind:ref={first} bind:value={v.bank} {@attach edit("bank")} placeholder="e.g. Chase" {...fp("bank", true)} /></label>
@@ -111,7 +111,7 @@
       <label class={lbl}>Account
         <NativeSelect bind:value={v.account_type} {@attach edit("account_type")}>{#each Object.entries(BANK_TYPE_LABEL) as [k, l] (k)}<option value={k}>{l}</option>{/each}</NativeSelect>
       </label>
-      <label class={lbl}><span>Offer <span class="text-muted-foreground">(optional)</span></span><Input class="w-44" bind:value={v.product} {@attach edit("product")} placeholder="e.g. Total Checking" /></label>
+      <label class={lbl}><span>Offer <span class="text-ink-2">(optional)</span></span><Input class="w-44" bind:value={v.product} {@attach edit("product")} placeholder="e.g. Total Checking" /></label>
     {/if}
   </div>
 
@@ -136,9 +136,9 @@
 
   <Section id="timing" title="Timing" bind:open={form.open.timing} flagged={form.flagged === "timing"} error={form.error} summary={wishTimingSummary(v, d.today)}>
   <div class="flex flex-wrap items-end gap-3">
-    <label class={lbl}><span>Offer ends <span class="text-muted-foreground">(optional)</span></span><Input type="date" class="w-40" bind:value={v.offer_expires_on} {@attach edit("offer_expires_on")} /></label>
-    <label class={lbl}><span>Don't apply before <span class="text-muted-foreground">(optional)</span></span><Input type="date" class="w-40" bind:value={v.wait_until} {@attach edit("wait_until")} /></label>
-    <label class={lbl}><span>Credit score wanted <span class="text-muted-foreground">(optional)</span></span><Input type="number" min="300" max="900" step="1" class="w-28" bind:value={v.min_score} {@attach edit("min_score")} placeholder="e.g. 740" /></label>
+    <label class={lbl}><span>Offer ends <span class="text-ink-2">(optional)</span></span><Input type="date" class="w-40" bind:value={v.offer_expires_on} {@attach edit("offer_expires_on")} /></label>
+    <label class={lbl}><span>Don't apply before <span class="text-ink-2">(optional)</span></span><Input type="date" class="w-40" bind:value={v.wait_until} {@attach edit("wait_until")} /></label>
+    <label class={lbl}><span>Credit score wanted <span class="text-ink-2">(optional)</span></span><Input type="number" min="300" max="900" step="1" class="w-28" bind:value={v.min_score} {@attach edit("min_score")} placeholder="e.g. 740" /></label>
     {#if v.kind === "card"}
       <label class="inline-flex items-center gap-2 pb-2 text-sm"><input type="checkbox" class="size-4" bind:checked={v.assume_prior_planned} {@attach edit("assume_prior_planned")} />Count my planned cards ahead of it as opened</label>
     {/if}
@@ -149,7 +149,7 @@
     {/if}
   </div>
   </Section>
-  <label class={`${lbl} mt-3`}><span>Application link <span class="text-muted-foreground">(optional)</span></span><Input type="url" bind:value={v.apply_url} {@attach edit("apply_url")} placeholder="https://…" /></label>
+  <label class={`${lbl} mt-3`}><span>Application link <span class="text-ink-2">(optional)</span></span><Input type="url" bind:value={v.apply_url} {@attach edit("apply_url")} placeholder="https://…" /></label>
   <label class={`${lbl} mt-3`}>Notes<Input bind:value={v.notes} {@attach edit("notes")} /></label>
 
   <FormFooter error={form.error} sticky={!w}>

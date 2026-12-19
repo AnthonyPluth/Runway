@@ -35,12 +35,12 @@
 </script>
 
 <div class="mt-3" role="group" aria-label="Earning rates">
-  <div class="text-sm">Earning rates <span class="text-muted-foreground">(a category's rate covers its subcategories)</span></div>
+  <div class="text-sm">Earning rates <span class="text-ink-2">(a category's rate covers its subcategories)</span></div>
   <ul class="mt-2 space-y-2">
     <li class="flex flex-wrap items-center gap-2">
       <label class="flex items-center gap-2 text-sm"><span class="w-40">Everywhere else</span>
         <Input type="number" min="0" step="0.25" class="w-20" bind:value={base} aria-label="Points per dollar everywhere else" {@attach save ? auto : undefined} />
-        <span class="text-muted-foreground">x</span>
+        <span class="text-ink-2">x</span>
       </label>
     </li>
     {#each rows as r, i (rowKey(r))}
@@ -50,11 +50,11 @@
           {#each d.categories as c (c.name)}<option value={c.name}>{label(c)}</option>{/each}
         </NativeSelect>
         <Input type="number" min="0" step="0.25" class="w-20" bind:value={r.multiplier} aria-label={`Points per dollar on ${r.category || "the category"}`} placeholder="3" {@attach save ? auto : undefined} />
-        <span class="text-muted-foreground">x</span>
+        <span class="text-ink-2">x</span>
         {#if portalable(r)}
           <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" class="size-4" bind:checked={r.portal_only} {@attach save ? auto : undefined} />Only through the issuer's travel portal</label>
         {/if}
-        <button type="button" class="cursor-pointer px-1 text-muted-foreground hover:text-foreground" aria-label={`Remove the ${r.category || "new"} rate`} onclick={() => drop(i)}>×</button>
+        <button type="button" class="cursor-pointer px-1 text-ink-2 hover:text-ink" aria-label={`Remove the ${r.category || "new"} rate`} onclick={() => drop(i)}>×</button>
       </li>
     {/each}
   </ul>

@@ -1,13 +1,13 @@
 ---
-title: Churning
+title: Cards & rewards
 description: Sign-up bonuses, 5/24, annual fees, card benefits, bank bonuses and the cards you want next.
 sidebar:
   order: 8
 ---
 
-Credit cards and bank accounts opened for their sign-up bonuses, for you and your partner. Tiles for 5/24, annual fees and bonuses sit over four tabs: **Overview** (Upcoming, Planned, Best card for… and Rewards), **Cards**, **Benefits** and **Bank bonuses**.
+Cards & rewards (the old Churning) is for credit cards and bank accounts opened for their sign-up bonuses, for you and your partner, at `#cards` in the sidebar's Tools and in More on a phone; `#churning/…` addresses still open it. The figures for 5/24, annual fees and bonuses sit over four tabs: **Overview** (Upcoming, Planned, Which card? and Rewards), **Cards**, **Benefits** and **Bank bonuses**. With more than one person's cards, a switch above them picks whose to show.
 
-![Runway's Churning page on a desktop: the 5/24, annual fee and bonus tiles over the Overview tab](../../../../../screenshots/churning-desktop.png)
+![Runway's Cards & rewards page on a desktop: the 5/24, annual fee and bonus figures over the Overview tab](../../../../../screenshots/churning-desktop.png)
 
 ## Cards
 
@@ -22,9 +22,9 @@ Credit cards and bank accounts opened for their sign-up bonuses, for you and you
 
 - **Benefits and credits:** what's left this period, **Mark used** (asking how much of a credit), and reminders before a credit resets.
 - **Bank bonuses:** direct deposits followed from the linked account, due dates, safe-to-close days and fee-waiver reminders, and bonus money per year. Paid or closed bonuses fold into a collapsed group.
-- **Best card for…** answers which card to use for a purchase by category, including rates earned only through an issuer's travel portal, and **Rewards** estimates your points by program at values you can change.
+- **Which card?** answers which card to use for a purchase by category and an amount if you like, including rates earned only through an issuer's travel portal: the best card first, then the next best, each with what it earns and the return. It is the **Which card?** button in the header (one tap from any page; on a phone, the card icon beside the page's title), and the Overview's Which card? section opens that same sheet. It starts on "Anything (base rates)"; it doesn't know where you are or remember the last category you asked about. **Rewards** estimates your points by program at values you can change.
 - **Planned:** the cards and bank bonuses you want next, with what's in the way (5/24, bonus rules) and the earliest day to apply, plus your own to-dos.
 
-Deadlines are red within 7 days or once overdue and amber within 30. What can be put back offers Undo in a toast; what can't (deleting a card with its benefits) asks first.
+Deadlines are amber, the one colour for what needs you: within 30 days or once overdue, and bolder within 7. A card that is closed, or a bank bonus that is paid, is shown at a lighter strength. What can be put back offers Undo in a toast; what can't (deleting a card with its benefits) asks first.
 
 AI assistants connected over [MCP](/Runway/using/mcp/) can read all of this, and change it once you allow it.

@@ -294,6 +294,25 @@ describe("the headers", () => {
     expect(await screen.findByRole("dialog", { name: "Which card?" })).toBeInTheDocument();
   });
 
+  it("opens Which card? on the best card for anything, naming each card's owner when they belong to more than one person, with no store to pick", async () => {
+    const row = (id: number, owner: string, product: string) => ({ id, owner, product, issuer: "chase", multiplier: 3, currency: "points", cents: 1.5, return_pct: 4.5,
+      value: null, bonus: null, needs_portal: false, portal_name: null, portal_option: null, note: null });
+    const base = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation((async (path: string, opts?: { method?: string; body?: unknown }) =>
+      path.startsWith("/api/churning/best") ? { cards: [row(1, "Alex", "Sapphire Preferred"), row(2, "Sam", "Freedom Flex")] } : base(path, opts as never)) as never);
+    render(TopBar); render(ShellSheets);
+    await userEvent.click(screen.getByRole("button", { name: "Which card?" }));
+    const dialog = await screen.findByRole("dialog", { name: "Which card?" });
+    await within(dialog).findByText("Sapphire Preferred");
+    expect(within(dialog).getByLabelText(/^Category of the purchase(:|$)/)).toHaveTextContent("Anything (base rates)");
+    const rows = within(dialog).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("· Alex");
+    expect(rows[1]).toHaveTextContent("· Sam");
+    expect(within(dialog).queryByText(/Wrong store/)).toBeNull();
+    const asked = vi.mocked(api).mock.calls.map((c) => c[0]).filter((p) => p.startsWith("/api/churning/best"));
+    expect(asked).toEqual(["/api/churning/best?category=&owner=&amount="]);
+  });
+
   it("opens Add a transaction from the top bar", async () => {
     render(TopBar); render(ShellSheets);
     await userEvent.click(screen.getByRole("button", { name: "Add" }));

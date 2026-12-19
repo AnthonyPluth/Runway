@@ -22,11 +22,11 @@
     LOADERS[file.slice("./pages/".length, -".svelte".length).toLowerCase()] = load;
   }
   // Routes that open another page: To review is a tab of Transactions, and #setup is Settings. The redesign's routes open
-  // today's pages until each gets its own (Cards & rewards is Churning, Plan Net worth's Retirement,
+  // today's pages until each gets its own (Plan Net worth's Retirement,
   // Investments' Equity Net worth's Equity). The old routes (#overview, #networth, ...) are redirected to these in
   // lib/app.svelte.ts.
   const ALIASES: Record<string, string> = {
-    review: "transactions", setup: "settings", cards: "churning", plan: "networth",
+    review: "transactions", setup: "settings", plan: "networth",
   };
   /** The page file and the `sub` it's given for a route. */
   function pageFor(page: string, sub: string): [name: string, sub: string] {

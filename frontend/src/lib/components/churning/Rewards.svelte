@@ -2,8 +2,7 @@
   import { api } from "$lib/api";
   import { autosave } from "$lib/autosave";
   import { Button } from "$lib/components/ui/button";
-  import * as Card from "$lib/components/ui/card";
-  import { ConfirmDialog } from "$lib/components/ui/confirm-dialog";
+    import { ConfirmDialog } from "$lib/components/ui/confirm-dialog";
   import { Input } from "$lib/components/ui/input";
   import { Segmented } from "$lib/components/ui/toggle-group";
   import { fmt0 } from "$lib/format";
@@ -13,6 +12,7 @@
   import { balanceRemove } from "./actions";
   import { balanceText, balanceValue, currencyGroups, fullDate, points, valueSource } from "./churning";
   import CurrencySelect from "./CurrencySelect.svelte";
+  import Panel from "./Panel.svelte";
   import Section from "./Section.svelte";
   import type { Churning, Currency } from "./types";
   import { act } from "$lib/act";
@@ -21,7 +21,7 @@
   // with an estimate of the balance today: yours plus what the cards earned since its day). Earned this year: what each
   // person's linked cards earned (estimated) and the bonuses, and what that's worth at the same values. They're kept apart
   // because points get spent: the year's earnings aren't a balance, so they never count toward what your balances are worth.
-  let { d, people, onchanged }: { d: Churning; people: string[]; onchanged: () => void } = $props();
+  let { d, people, busy = false, onchanged }: { d: Churning; people: string[]; busy?: boolean; onchanged: () => void } = $props();
   let values = $state(false);
   let rowOpen = $state<string | null>(null);
   let view = $state<"balances" | "earned">("balances");
@@ -75,24 +75,20 @@
   let addFor = $state<Record<string, string>>({});
 </script>
 
-<Card.Root class="mb-6">
-  <Card.Header>
-    <Card.Title>Rewards</Card.Title>
-    <Card.Action class="flex flex-wrap items-center gap-2">
-      <Segmented label="Rewards view" bind:value={view} options={[{ value: "balances", label: "Balances" }, { value: "earned", label: "Earned this year" }]} />
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
+<Panel title="Rewards" {busy}>
+  {#snippet action()}
+    <Segmented label="Rewards view" bind:value={view} options={[{ value: "balances", label: "Balances" }, { value: "earned", label: "Earned this year" }]} />
+  {/snippet}
     <Section id="values" title="Point values" summary="What a point is worth to you, in cents" bind:open={values}>
       <div>
         {#each groups as g (g.kind)}
           <!-- Set once and rarely touched: one dense line a currency, where it came from in small print beside the name. -->
-          <h4 class="mt-2 mb-0.5 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase first:mt-0">{g.label}</h4>
+          <h4 class="mt-2 mb-0.5 text-xs text-ink-2 first:mt-0">{g.label}</h4>
           <div class="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
             {#each g.currencies as c (c.key)}
               <div class="flex min-h-8 items-center gap-1.5 text-sm phone:min-h-11">
                 <label class="flex min-w-0 flex-1 items-center gap-1.5"><span class="min-w-0 truncate" title={c.name}>{c.name}</span>
-                  <span class="shrink-0 text-[11px] text-muted-foreground" title={c.source_note}>{valueSource(c, d.values_as_of)}</span>
+                  <span class="shrink-0 text-[11px] text-ink-2" title={c.source_note}>{valueSource(c, d.values_as_of)}</span>
                   <span class="ml-auto flex shrink-0 items-center gap-0.5"><input type="number" min="0" step="0.05" value={c.cents} use:autosave={setCents(c.key)}
                     aria-label={`Cents a ${c.name} point`} class="h-7 w-14 rounded-md border border-transparent bg-transparent px-1.5 text-right text-[13px] tabular-nums hover:border-input focus-visible:border-ring phone:h-9 phone:w-16 phone:border-input" />¢</span>
                 </label>
@@ -117,11 +113,11 @@
         {@const r = d.rewards[person]}
         <div class="min-w-0">
           <div class="mb-1 flex items-baseline justify-between">
-            <h3 class="font-semibold">{person}</h3>
+            <h4 class="text-[15px] font-semibold text-ink">{person}</h4>
             {#if view === "balances"}
-              <span class="text-sm text-muted-foreground tabular-nums" title="What the balances you entered are worth">{fmt0(r?.balance_value ?? 0)}</span>
+              <span class="text-sm text-ink-2 tabular-nums" title="What the balances you entered are worth">{fmt0(r?.balance_value ?? 0)}</span>
             {:else}
-              <span class="text-sm text-muted-foreground tabular-nums" title="What this year's points and bonuses are worth at your point values, spent or not">{fmt0(r?.value ?? 0)}</span>
+              <span class="text-sm text-ink-2 tabular-nums" title="What this year's points and bonuses are worth at your point values, spent or not">{fmt0(r?.value ?? 0)}</span>
             {/if}
           </div>
           {#if view === "earned"}
@@ -129,13 +125,13 @@
             {#if earned.length}
               <!-- Five columns when there's room (xl: the sidebar takes a quarter of the width); each row a stacked cell otherwise. -->
               <table class="w-full text-sm max-xl:block">
-                <thead class="max-xl:hidden"><tr class="text-xs text-muted-foreground [&>th]:py-1 [&>th]:font-normal">
+                <thead class="max-xl:hidden"><tr class="text-xs text-ink-2 [&>th]:py-1 [&>th]:font-normal">
                   <th class="text-left">Currency</th><th class="text-right">Spending</th><th class="text-right">Bonuses</th><th class="text-right">Total</th><th class="text-right">Worth</th>
                 </tr></thead>
                 <tbody class="max-xl:block">
                   {#each earned as row (row.currency)}
-                    <tr class="border-t align-top [&>td]:py-1.5 max-xl:grid max-xl:grid-cols-3 max-xl:gap-x-3 max-xl:py-1.5 max-xl:[&>td]:py-0.5 max-xl:[&>td:not(:first-child):not(:last-child)]:text-xs
-                      max-xl:[&>td[data-label]]:before:block max-xl:[&>td[data-label]]:before:text-[11px] max-xl:[&>td[data-label]]:before:text-muted-foreground max-xl:[&>td[data-label]]:before:content-[attr(data-label)]">
+                    <tr class="border-t border-border align-top [&>td]:py-1.5 max-xl:grid max-xl:grid-cols-3 max-xl:gap-x-3 max-xl:py-1.5 max-xl:[&>td]:py-0.5 max-xl:[&>td:not(:first-child):not(:last-child)]:text-xs
+                      max-xl:[&>td[data-label]]:before:block max-xl:[&>td[data-label]]:before:text-[11px] max-xl:[&>td[data-label]]:before:text-ink-2 max-xl:[&>td[data-label]]:before:content-[attr(data-label)]">
                       <td class="pr-2 max-xl:col-span-2 max-xl:row-start-1 max-xl:font-medium">{row.name}</td>
                       <td data-label="Spending" class="text-right tabular-nums max-xl:text-left">{row.earned ? `~${points(row.earned)}` : "—"}</td>
                       <td data-label="Bonuses" class="text-right tabular-nums max-xl:text-left">{row.bonuses ? points(row.bonuses) : "—"}</td>
@@ -148,17 +144,17 @@
             {/if}
           {:else if r?.currencies.length}
             <table class="w-full text-sm">
-              <thead><tr class="text-xs text-muted-foreground [&>th]:py-1 [&>th]:font-normal">
+              <thead><tr class="text-xs text-ink-2 [&>th]:py-1 [&>th]:font-normal">
                 <th class="text-left">Currency</th><th class="text-right">Balance</th><th class="text-right">Worth</th>
               </tr></thead>
               <tbody>
                 {#each r.currencies as row (row.currency)}
                   {@const k = key(person, row.currency)}
-                  <tr class="border-t align-top [&>td]:py-1.5">
+                  <tr class="border-t border-border align-top [&>td]:py-1.5">
                     <td class="pr-2">
                       {#if row.balance != null}
                         <button type="button" class="inline-flex cursor-pointer items-center gap-1 text-left" aria-expanded={rowOpen === k} aria-label={`${row.name} details`}
-                          onclick={() => (rowOpen = rowOpen === k ? null : k)}>{row.name}<ChevronRight class={cn("size-3.5 text-muted-foreground transition-transform", rowOpen === k && "rotate-90")} aria-hidden="true" /></button>
+                          onclick={() => (rowOpen = rowOpen === k ? null : k)}>{row.name}<ChevronRight class={cn("size-3.5 text-ink-2 transition-transform", rowOpen === k && "rotate-90")} aria-hidden="true" /></button>
                       {:else}{row.name}{/if}
                     </td>
                     <td class="text-right">
@@ -170,14 +166,14 @@
                   {#if row.balance != null && rowOpen === k}
                     <tr class="[&>td]:pb-2">
                       <td colspan="3">
-                        <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-ink-2">
                           {#if row.est_balance != null}
                             <span title={`Your balance plus the ${points(row.earned_since)} points your linked cards earned since ${row.as_of ? fullDate(row.as_of) : "then"}, at their normal rates. An estimate: redemptions and portal bookings aren't counted.`}>
                               Estimated now: <span class="tabular-nums">~{points(row.est_balance)}</span> <span class="italic">(+{points(row.earned_since)} earned since)</span>{#if row.est_value != null}<span class="tabular-nums" title="Worth of the estimated balance"> · ~{fmt0(row.est_value)}</span>{/if}
                             </span>
                           {/if}
                           {#if row.as_of}<span>Entered {fullDate(row.as_of)}</span>{/if}
-                          <button type="button" class="underline hover:text-foreground"
+                          <button type="button" class="underline hover:text-ink"
                             aria-label={`Remove ${person}'s ${row.name} balance`} onclick={() => remove(person, row.currency, row.name, { points: row.balance!, as_of: row.as_of })}>Remove</button>
                         </div>
                       </td>
@@ -198,8 +194,7 @@
         </div>
       {/each}
     </div>
-  </Card.Content>
-</Card.Root>
+</Panel>
 
 {#if deleting}
   <ConfirmDialog bind:open={asking} title={`Delete ${deleting.name}?`} confirmLabel="Delete" busyLabel="Deleting…" destructive
