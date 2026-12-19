@@ -8,10 +8,12 @@ vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn
 
 import { api } from "$lib/api";
 import { app } from "$lib/app.svelte";
-import { isoDay } from "$lib/format";
+import { fmt0, isoDay } from "$lib/format";
+import { comingUp } from "$lib/components/overview/comingUp";
+import { outCents } from "$lib/components/recurring/calendar";
 import { UNDO_MS } from "$lib/undo";
 import type { DismissedSuggestion, RecurringItem, Suggestion } from "$lib/components/recurring/types";
-import type { Account } from "$lib/types";
+import type { Account, ForecastEvent, Overview } from "$lib/types";
 import { toast } from "svelte-sonner";
 import Recurring from "./RecurringView.svelte";
 
@@ -21,9 +23,12 @@ const item = (extra: Partial<RecurringItem> = {}): RecurringItem => ({
 });
 const suggestion = (extra: Partial<Suggestion> = {}): Suggestion => ({ key: "a1|netflix|monthly", account_id: "a1", name: "Netflix", match: "NETFLIX", amount: -15.49, frequency: "monthly", anchor_date: "2026-03-05", count: 6, ...extra });
 const gone = (extra: Partial<DismissedSuggestion> = {}): DismissedSuggestion => ({ key: "a1|hulu|monthly", account_id: "a1", account_name: "Checking", match: "hulu", frequency: "monthly", ...extra });
+// The forecast Next 30 days and the calendar read (GET /api/overview): nothing coming, unless a test says otherwise.
+const emptyForecast = () => ({ today: isoDay(), dates: [], total: [], low: null, accounts: [{ id: "a1", name: "Checking", kind: "checking", balance: 100 }], events: [], fees: [], charges: [], cards: [], warnings: [] });
 const serve = (items: RecurringItem[], suggestions: Suggestion[] = [], more: Record<string, unknown> = {}) =>
   vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
     if (path in more) return more[path] as never;
+    if (path.startsWith("/api/overview")) return emptyForecast() as never;
     if (path === "/api/accounts") return accounts as never;
     if (path === "/api/recurring" && !opts?.method) return items as never;
     if (path === "/api/recurring/suggestions") return suggestions as never;
@@ -124,13 +129,13 @@ describe("Recurring page", () => {
     expect(screen.getByText("missed a payment")).toHaveClass("text-warning");
   });
 
-  describe("needs attention", () => {
+  describe("overdue (missed payments)", () => {
     const missed = { key: "rec:2:2026-03-02", name: "Water", amount: -40, date: "2026-03-02", recurring_id: 2 };
 
     it("lists missed payments at the top, how late each is, with Link a transaction and Skip this one", async () => {
       serve([item(), item({ id: 2, name: "Water", account_name: "Checking", missed: [missed] })]);
       render(Recurring);
-      const group = await screen.findByRole("heading", { name: "Needs attention" });
+      const group = await screen.findByRole("heading", { name: "Overdue" });
       const list = group.closest("section")!;
       expect(within(list).getByText("Water")).toBeInTheDocument();
       expect(within(list).getByText("18 days late")).toBeInTheDocument();
@@ -143,12 +148,12 @@ describe("Recurring page", () => {
       serve([item({ id: 2, name: "Water", missed: [missed] })], [], { "/api/overrides": { ok: true } });
       render(Recurring);
       await userEvent.click(await screen.findByRole("button", { name: "Skip this one" }));
-      await waitFor(() => expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByRole("heading", { name: "Overdue" })).not.toBeInTheDocument());
       expect(screen.queryByText("missed a payment")).not.toBeInTheDocument();
       expect(api).toHaveBeenCalledWith("/api/overrides", { method: "POST", body: { key: missed.key, amount: 0 } });
       const [, opts] = vi.mocked(toast).mock.calls.at(-1)! as unknown as [string, { action: { onClick: () => Promise<void> } }];
       await opts.action.onClick();
-      expect(await screen.findByRole("heading", { name: "Needs attention" })).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Overdue" })).toBeInTheDocument();
       expect(screen.getByText("missed a payment")).toBeInTheDocument();
     });
 
@@ -160,7 +165,7 @@ describe("Recurring page", () => {
       it("groups them into one row with how many since when, Skip all and Show each listing them", async () => {
         serve([item({ id: 3, name: "Gym", amount: -25, account_name: "Checking", missed: three })]);
         render(Recurring);
-        const list = (await screen.findByRole("heading", { name: "Needs attention" })).closest("section")!;
+        const list = (await screen.findByRole("heading", { name: "Overdue" })).closest("section")!;
         expect(within(list).getAllByText("Gym")).toHaveLength(1);
         expect(within(list).getByText("3 missed")).toHaveClass("text-warning");
         expect(within(list).getByText(/since Mar.2 · Checking/)).toBeInTheDocument();
@@ -178,7 +183,7 @@ describe("Recurring page", () => {
         serve([item({ id: 2, name: "Water", missed: [missed] }), item({ id: 4, name: "Phone", missed: [{ ...missed, key: "rec:4:2026-03-01", name: "Phone", date: "2026-03-01", recurring_id: 4 }] }),
           item({ id: 3, name: "Gym", amount: -25, missed: three })]);
         render(Recurring);
-        const list = (await screen.findByRole("heading", { name: "Needs attention" })).closest("section")!;
+        const list = (await screen.findByRole("heading", { name: "Overdue" })).closest("section")!;
         const names = within(list).getAllByText(/^(Gym|Water|Phone)$/).map((e) => e.textContent);
         expect(names).toEqual(["Gym", "Phone", "Water"]);
       });
@@ -189,7 +194,7 @@ describe("Recurring page", () => {
         render(Recurring);
         await userEvent.click(await screen.findByRole("button", { name: "Skip all 3" }));
         expect(api).toHaveBeenCalledWith("/api/recurring/3/skip-missed", { method: "POST", body: {} });
-        await waitFor(() => expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByRole("heading", { name: "Overdue" })).not.toBeInTheDocument());
         expect(screen.queryByText("missed 3")).not.toBeInTheDocument();
         const [message, opts] = vi.mocked(toast).mock.calls.at(-1)! as unknown as [string, { action: { onClick: () => Promise<void> } }];
         expect(message).toBe("Skipped 3 missed payments of Gym");
@@ -212,7 +217,7 @@ describe("Recurring page", () => {
         render(Recurring);
         await userEvent.click(await screen.findByRole("button", { name: "Mark as ended" }));
         expect(api).toHaveBeenCalledWith("/api/recurring/3/end", { method: "POST", body: {} });
-        await waitFor(() => expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByRole("heading", { name: "Overdue" })).not.toBeInTheDocument());
         const [message, opts] = vi.mocked(toast).mock.calls.at(-1)! as unknown as [string, { action: { onClick: () => Promise<void> } }];
         expect(message).toBe("Marked Gym as ended");
         await opts.action.onClick();
@@ -236,7 +241,7 @@ describe("Recurring page", () => {
       await userEvent.click(await screen.findByRole("button", { name: "Link a transaction" }));
       await userEvent.click(await screen.findByRole("button", { name: /^Link City Water on Mar.4$/ }));
       expect(api).toHaveBeenCalledWith("/api/transactions/t9/recurring", { method: "POST", body: { recurring_id: 2 } });
-      await waitFor(() => expect(screen.queryByRole("heading", { name: "Needs attention" })).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByRole("heading", { name: "Overdue" })).not.toBeInTheDocument());
     });
 
     it("offers Also match in a toast that stays as long as an Undo toast, not the 6s default", async () => {
@@ -576,19 +581,27 @@ describe("Recurring page", () => {
     const form = () => within(screen.getByRole("heading", { name: "Add a recurring item" }).closest<HTMLElement>("section")!);
     const posts = (path: string) => vi.mocked(api).mock.calls.filter((c) => c[0] === path && (c[1] as { method?: string } | undefined)?.method === "POST");
 
-    const showSpotted = async () => userEvent.click(await screen.findByRole("button", { name: "Show" }));
+    // What looks recurring is listed at once, in its own card.
+    const showSpotted = async () => { await screen.findByRole("heading", { name: "Looks recurring" }); };
 
-    it("collapses what's spotted to a line under the items, and Show lists them", async () => {
+    it("lists what looks recurring in a card of its own, above Money in and Money out, with Add, Edit first and Not recurring", async () => {
       serve([item()], [suggestion(), suggestion({ key: "a1|acme|biweekly", name: "Acme Payroll", amount: 3100, frequency: "biweekly" })]);
       render(Recurring);
-      expect(await screen.findByText(/2 spotted in your history/)).toBeInTheDocument();
-      expect(screen.queryByText("Netflix")).not.toBeInTheDocument();
-      await showSpotted();
-      expect(screen.getByText("Netflix")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Spotted in your history" }).compareDocumentPosition(screen.getByRole("region", { name: "Money out" }))
-        & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-      await userEvent.click(screen.getByRole("button", { name: "Hide suggestions" }));
-      expect(screen.queryByText("Netflix")).not.toBeInTheDocument();
+      const card = (await screen.findByRole("heading", { name: "Looks recurring" })).closest("section")!;
+      expect(within(card).getByText("Netflix")).toBeInTheDocument();
+      expect(within(card).getByText("Acme Payroll")).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Add Netflix" })).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Edit Netflix first" })).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Netflix is not recurring" })).toBeInTheDocument();
+      expect(card).toHaveClass("opacity-80");
+      expect(card.compareDocumentPosition(screen.getByRole("region", { name: "Money out" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("says when nothing new looks recurring", async () => {
+      serve([item()], []);
+      render(Recurring);
+      const card = (await screen.findByRole("heading", { name: "Looks recurring" })).closest("section")!;
+      expect(within(card).getByText("Nothing new looks recurring in your history.")).toBeInTheDocument();
     });
 
     it("says how often in words, and the range when the amounts vary", async () => {
@@ -693,7 +706,7 @@ describe("Recurring page", () => {
       expect(screen.getByText("weekly · Checking")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Restore Gym" })).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Restore hulu" }));
-      expect(await screen.findByText(/1 spotted in your history/)).toBeInTheDocument();
+      expect(await screen.findByText("Hulu")).toBeInTheDocument();
       expect(posts("/api/recurring/suggestions/restore")[0][1]).toMatchObject({ body: { key: "a1|hulu|monthly" } });
       expect(toast.success).toHaveBeenCalledWith("hulu can be suggested again");
       expect(screen.queryByText(/dismissed ·/)).not.toBeInTheDocument();
@@ -741,7 +754,7 @@ describe("Recurring page", () => {
     it("puts suggestions above the add form when there are no items", async () => {
       serve([], [suggestion()]);
       render(Recurring);
-      const spotted = await screen.findByRole("heading", { name: "Spotted in your history" });
+      const spotted = await screen.findByRole("heading", { name: "Looks recurring" });
       const adding = screen.getByRole("heading", { name: "Add a recurring item" });
       expect(spotted.compareDocumentPosition(adding) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -752,20 +765,26 @@ describe("Recurring page", () => {
       render(Recurring);
       await screen.findByText("Rent");
       expect(api).not.toHaveBeenCalledWith("/api/recurring/suggestions");
-      expect(screen.queryByText(/spotted in your history/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Looks recurring" })).not.toBeInTheDocument();
     });
 
-    it("goes on without them when they can't be looked up", async () => {
-      serve([item()]);
+    it("goes on without them when they can't be looked up, and its card says so with Retry", async () => {
+      let fail = true;
+      serve([item()], [suggestion()]);
       const base = vi.mocked(api).getMockImplementation()!;
       vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
-        if (path.startsWith("/api/recurring/suggestions")) throw new Error("Boom");
+        if (path.startsWith("/api/recurring/suggestions") && fail) throw new Error("Boom");
         return base(path, opts as never);
       });
       render(Recurring);
       expect(await screen.findByText("Rent")).toBeInTheDocument();
-      expect(screen.queryByText(/spotted/)).not.toBeInTheDocument();
+      expect(await screen.findByText(/Couldn’t look through your history/)).toBeInTheDocument();
+      expect(screen.queryByText("Netflix")).not.toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      fail = false;
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Netflix")).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn’t look through your history/)).not.toBeInTheDocument();
     });
   });
 
@@ -1158,7 +1177,7 @@ describe("Recurring page", () => {
       await userEvent.click(await screen.findByText("Rent"));
       await userEvent.click(screen.getByRole("button", { name: "Show matched transactions" }));
       expect(await screen.findByText("RENT PAYMENT")).toBeInTheDocument();
-      const rows = screen.getAllByRole("row");
+      const rows = within(screen.getByRole("dialog")).getAllByRole("row");   // (the calendar has rows of its own)
       expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("RENT PAYMENTlinked by you"),
         expect.stringContaining("RENT PMTmatched automatically"), expect.stringMatching(/OLD RENT-?\$1,500/)]);
       await userEvent.click(screen.getByRole("button", { name: "Hide matched transactions" }));
@@ -1173,4 +1192,174 @@ describe("Recurring page", () => {
       expect(await screen.findByText("No matched transactions.")).toBeInTheDocument();
     });
   });
+
+  // Next 30 days and the calendar: the Dashboard's Coming up (comingUp) from the same forecast, cut at a day, read-only.
+  describe("what's coming", () => {
+    const fev = (date: string, name: string, amount: number, extra: Partial<ForecastEvent & { late_from?: string }> = {}): ForecastEvent =>
+      ({ date, name, amount, kind: "recurring", key: `rec:${name}:${date}`, ...extra });
+    // Today is Mar 20 (the fake clock); 30 days on is Apr 19.
+    const forecast = (): Overview => ({ ...emptyForecast(), today: "2026-03-20", low: { date: "2026-04-01", balance: 40 },
+      events: [
+        fev("2026-03-20", "Water", -40, { recurring_id: 2, late_from: "2026-03-17" }),
+        fev("2026-03-25", "Visa statement", -723.76, { kind: "card", key: "card:v:2026-03-25", estimated: true }),
+        fev("2026-03-27", "Paycheck", 3150, { recurring_id: 3 }),
+        fev("2026-03-30", "Gym", 0, { recurring_id: 4, overridden: true, original_amount: -45 }),
+        fev("2026-04-01", "Rent", -1500, { recurring_id: 1 }),
+        fev("2026-04-25", "Insurance", -600, { recurring_id: 5 }),
+      ],
+      fees: [fev("2026-03-28", "Gold annual fee", -325, { kind: "fee", key: undefined, account: "Gold", paid_on: "2026-04-25" })] }) as unknown as Overview;
+    const items = () => [item(), item({ id: 2, name: "Water", amount: -40 }), item({ id: 3, name: "Paycheck", amount: 3150 }), item({ id: 4, name: "Gym", amount: -45 }),
+      item({ id: 5, name: "Insurance", amount: -600, frequency: "quarterly" })];
+    const serveWith = (fc: () => unknown) => {
+      serve(items());
+      const base = vi.mocked(api).getMockImplementation()!;
+      vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => path.startsWith("/api/overview") ? fc() as never : base(path, opts as never));
+    };
+    const nextCard = async () => (await screen.findByRole("heading", { name: "Next 30 days" })).closest("section")!;
+    const names = (el: HTMLElement) => [...el.querySelectorAll("[data-projected], .relative.flex.flex-wrap")].map((r) => r.querySelector(".truncate")?.textContent);
+
+    it("lists the next 30 days exactly as the Dashboard's Coming up has them, read-only", async () => {
+      serveWith(forecast);
+      render(Recurring);
+      const card = await nextCard();
+      await within(card).findByText("Water");
+      const expected = comingUp(forecast(), { until: "2026-04-19" }).map((e) => e.name);
+      expect(expected).toEqual(["Water", "Visa statement", "Paycheck", "Gold annual fee", "Gym", "Rent"]);
+      expect(names(card)).toEqual(expected);
+      expect(within(card).queryByText("Insurance")).not.toBeInTheDocument();   // after the 30 days: it's in Money out
+      expect(within(screen.getByRole("region", { name: "Money out" })).getByText("Insurance")).toBeInTheDocument();
+      expect(within(card).getByText("late")).toBeInTheDocument();
+      expect(within(card).getByText("skipped")).toBeInTheDocument();
+      expect(within(card).getByText("Lowest point")).toBeInTheDocument();
+      expect(within(card).getByText(/paid with its Apr.25 payment/)).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: /Change this amount|reset/ })).not.toBeInTheDocument();
+      expect(within(card).queryByRole("link")).not.toBeInTheDocument();
+      expect(api).toHaveBeenCalledWith("/api/overview?days=90");
+    });
+
+    it("opens an item's sheet from its name in Next 30 days", async () => {
+      serveWith(forecast);
+      render(Recurring);
+      const card = await nextCard();
+      await userEvent.click(await within(card).findByRole("button", { name: "Rent" }));
+      expect(await screen.findByRole("dialog", { name: "Rent" })).toBeInTheDocument();
+      await closeSheet();
+    });
+
+    it("heads the calendar with what its days take out of cash, to the cent, and marks each day by more than colour", async () => {
+      serveWith(forecast);
+      render(Recurring);
+      const cal = await screen.findByTestId("recurring-calendar");
+      const march = forecast().events.concat(forecast().fees!).filter((e) => e.date.startsWith("2026-03"));
+      const cents = outCents(march);
+      expect(cents).toBe(4000 + 72376);   // the fee is in the card's statement; Gym is skipped; Paycheck is money in
+      expect(within(cal).getByRole("heading", { name: `March · ${fmt0(cents / 100)} out` })).toBeInTheDocument();
+      expect(within(cal).getByText(/Still to come, Mar.20–Mar.31/)).toBeInTheDocument();
+      // Every event counted is listed on its day, by name and amount.
+      for (const e of march) expect(within(cal).getByRole("button", { name: new RegExp(`${e.name} [−+$]`) }).getAttribute("aria-label")).toContain(e.date.slice(8).replace(/^0/, ""));
+      const today = within(cal).getByRole("button", { name: /^Friday, March 20, today: Water −\$40\.00, late$/ });
+      expect(today.querySelector("[data-mark]")).toHaveAttribute("data-mark", "late");
+      expect(today.querySelector("[data-mark]")).toHaveClass("border");   // a ring, not only a colour
+      expect(within(cal).getByRole("button", { name: /March 25: Visa statement −\$723\.76$/ }).querySelector("[data-mark]")).toHaveAttribute("data-mark", "due");
+      expect(within(cal).getByRole("button", { name: "Monday, March 2: nothing in the forecast" })).toBeInTheDocument();
+    });
+
+    it("moves between days with the arrow keys and lists the day's items, which open their sheet", async () => {
+      serveWith(forecast);
+      render(Recurring);
+      const cal = await screen.findByTestId("recurring-calendar");
+      const day = (n: number) => within(cal).getByRole("button", { name: new RegExp(`March ${n}\\b`) });
+      expect(day(20)).toHaveAttribute("tabindex", "0");
+      expect(day(21)).toHaveAttribute("tabindex", "-1");
+      day(20).focus();
+      await userEvent.keyboard("{ArrowRight}");
+      expect(day(21)).toHaveFocus();
+      await userEvent.keyboard("{ArrowDown}");
+      expect(day(28)).toHaveFocus();
+      expect(day(28).closest("[role=gridcell]")).toHaveAttribute("aria-selected", "true");
+      await userEvent.keyboard("{Home}");
+      expect(day(23)).toHaveFocus();
+      await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+      expect(day(25)).toHaveFocus();
+      expect(within(cal).getByRole("region", { name: /^On Mar.25$/ })).toHaveTextContent("Visa statement");
+      await userEvent.keyboard("{End}{ArrowDown}{ArrowDown}");
+      expect(day(31)).toHaveFocus();   // stays in the month
+      day(20).focus();
+      await userEvent.keyboard("{Enter}");
+      await userEvent.click(within(within(cal).getByRole("region", { name: /^On Mar.20$/ })).getByRole("button", { name: "Water" }));
+      expect(await screen.findByRole("dialog", { name: "Water" })).toBeInTheDocument();
+      await closeSheet();
+    });
+
+    it("says when nothing is coming", async () => {
+      serveWith(() => ({ ...emptyForecast(), today: "2026-03-20" }));
+      render(Recurring);
+      const card = await nextCard();
+      expect(await within(card).findByText("Nothing in the forecast for the next 30 days.")).toBeInTheDocument();
+      expect(within(screen.getByTestId("recurring-calendar")).getByRole("heading", { name: "March · $0 out" })).toBeInTheDocument();
+    });
+
+    it("says when the forecast can't load, without old lists, and Retry loads it again", async () => {
+      let fail = true;
+      serveWith(() => { if (fail) throw new Error("Boom"); return forecast(); });
+      render(Recurring);
+      const card = await nextCard();
+      expect(await within(card).findByRole("alert")).toHaveTextContent("Couldn’t load what’s coming up.");
+      expect(screen.queryByTestId("recurring-calendar")).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Money out" })).toBeInTheDocument();   // the items load on their own
+      fail = false;
+      await userEvent.click(within(card).getByRole("button", { name: "Retry" }));
+      expect(await within(card).findByText("Water")).toBeInTheDocument();
+      expect(within(card).queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByTestId("recurring-calendar")).toBeInTheDocument();
+    });
+
+    it("ignores a forecast that answers after a newer one", async () => {
+      let first!: (v: unknown) => void;
+      let calls = 0;
+      const missed = { key: "rec:2:2026-03-02", name: "Water", amount: -40, date: "2026-03-02", recurring_id: 2 };
+      serve([item(), item({ id: 2, name: "Water", amount: -40, missed: [missed] })], [], { "/api/overrides": { ok: true } });
+      const base = vi.mocked(api).getMockImplementation()!;
+      vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => {
+        if (!path.startsWith("/api/overview")) return base(path, opts as never);
+        calls++;
+        if (calls === 1) return new Promise((res) => { first = res; }) as never;
+        return { ...emptyForecast(), today: "2026-03-20", events: [fev("2026-03-22", "Newer", -10)] } as never;
+      });
+      render(Recurring);
+      await userEvent.click(await screen.findByRole("button", { name: "Skip this one" }));   // what's expected changes: the forecast is asked again
+      const card = await nextCard();
+      expect(await within(card).findByText("Newer")).toBeInTheDocument();
+      first({ ...emptyForecast(), today: "2026-03-20", events: [fev("2026-03-22", "Older", -10)] });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(within(card).getByText("Newer")).toBeInTheDocument();
+      expect(within(card).queryByText("Older")).not.toBeInTheDocument();
+    });
+  });
+
+  // A page left open over midnight (here, over the 1st) moves on: the forecast, the items and how late things are.
+  describe("over midnight", () => {
+    beforeEach(() => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true }); vi.setSystemTime(new Date(2026, 2, 31, 23, 59, 30)); });
+
+    it("reads today again, so the lists and the calendar are the new day's and month's", async () => {
+      serve([item({ id: 2, name: "Water", amount: -40, next_date: "2026-04-02" })]);
+      const base = vi.mocked(api).getMockImplementation()!;
+      vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => path.startsWith("/api/overview")
+        ? { ...emptyForecast(), today: isoDay(), events: [fev2(isoDay() === "2026-03-31" ? "2026-03-31" : "2026-04-01", isoDay() === "2026-03-31" ? "Yesterday’s" : "Today’s", -10)] } as never
+        : base(path, opts as never));
+      render(Recurring);
+      const cal = await screen.findByTestId("recurring-calendar");
+      expect(within(cal).getByRole("heading", { name: "March · $10 out" })).toBeInTheDocument();
+      expect(screen.getByText("monthly · in 2 days")).toBeInTheDocument();
+      const asked = vi.mocked(api).mock.calls.filter((c) => c[0] === "/api/recurring").length;
+      await vi.advanceTimersByTimeAsync(32_000);
+      expect(await within(screen.getByTestId("recurring-calendar")).findByRole("heading", { name: "April · $10 out" })).toBeInTheDocument();
+      expect(within(screen.getByRole("heading", { name: "Next 30 days" }).closest("section")!).getByText("Today’s")).toBeInTheDocument();
+      expect(screen.queryByText("Yesterday’s")).not.toBeInTheDocument();
+      expect(await screen.findByText("monthly · tomorrow")).toBeInTheDocument();
+      expect(vi.mocked(api).mock.calls.filter((c) => c[0] === "/api/recurring").length).toBe(asked + 1);
+    });
+  });
 });
+
+const fev2 = (date: string, name: string, amount: number): ForecastEvent => ({ date, name, amount, kind: "recurring", key: `rec:${name}:${date}` });

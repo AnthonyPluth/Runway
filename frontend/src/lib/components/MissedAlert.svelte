@@ -37,7 +37,7 @@
         <p class="flex gap-2 text-[15px]"><span class="min-w-0 truncate font-medium">{m.name}</span><span class="shrink-0 tabular-nums">{fmtSigned(m.amount)}</span></p>
         <p class="truncate text-[13px] text-muted-foreground"><span class="text-warning">{lateBy(m.date, today)}</span> · due {fmtDate(m.date)}{m.account_name ? ` · ${m.account_name}` : ""}</p>
       </div>
-      <span class="flex shrink-0 gap-1 max-lg:basis-full max-lg:pl-8">
+      <span class="flex shrink-0 gap-1 basis-full pl-8">
         {#if m.recurring_id}
           <Button variant="ghost" size="sm" class="text-primary" aria-expanded={picking} onclick={() => (picking = !picking)}>Link a transaction</Button>
         {/if}

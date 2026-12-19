@@ -7,11 +7,19 @@ sidebar:
 
 The items the forecast expects: paychecks and other money in, bills and subscriptions out, on any schedule. It works without a bank too, for items you add by hand.
 
-![Runway's Recurring page on a phone: the recurring bills and paychecks and when each is next due](../../../../../screenshots/recurring-phone.png)
+![Runway's Recurring page on a phone: what's overdue, the next 30 days, this month's calendar and every recurring item](../../../../../screenshots/recurring-phone.png)
+
+The page starts with what's coming: **Overdue** (missed payments, below), **Next 30 days**, this month's **calendar**, and what **Looks recurring** in your history. Every item is under **All recurring**, further down.
+
+## Next 30 days and the calendar
+
+**Next 30 days** is the Dashboard's **Coming up**, from the same forecast, for 30 days from today: each paycheck, bill and card statement payment the forecast expects, with "late", "edited", "skipped", "rest" and "Lowest point" as Coming up says them. A card's annual fee shows on its day, with the statement payment it's paid with. Recurring charges on a card aren't listed on their own: they're in that card's statement payment. A paused item isn't in the forecast, so it isn't listed; it's under All recurring.
+
+The **calendar** shows this month with a dot on each day the forecast has something (a hollow amber ring when something that day is late). Its header says what those days take out of cash from today to the month's end ("June · $842 out"); money in, skipped dates and annual fees (already in their card's statement payment) aren't counted. Choose a day, or move between days with the arrow keys, to list what's on it. Both are read-only: click an item's name to open it and change it, or change an amount for one date on the Dashboard.
 
 ## The list
 
-Items are grouped into **Money in** and **Money out**, late ones first and then by when each is next due ("in 9 days", "tomorrow", "3 days late"), with what each group comes to a month ("≈ $2,400 a month out"). Click a row to open its fields in a panel (a sheet on a phone), each saved as you change it, with **Pause**, **Skip the next one** and **Remove**.
+Under **All recurring**, items are grouped into **Money in** and **Money out**, late ones first and then by when each is next due ("in 9 days", "tomorrow", "3 days late"), with what each group comes to a month ("≈ $2,400 a month out"). Click a row to open its fields in a panel (a sheet on a phone), each saved as you change it, with **Pause**, **Skip the next one** and **Remove**.
 
 - **Schedules:** weekly, every two weeks, twice a month, monthly, quarterly, twice a year, yearly, specific dates (property tax on April 15 and October 15), or **Once** for money you expect on one date only.
 - **Amount:** a fixed amount, the last payment, or the average of the last three. When a fixed amount's recent payments all came to something else, the row says "Usually $87.40" and offers it.
@@ -25,7 +33,7 @@ Items are grouped into **Money in** and **Money out**, late ones first and then 
 
 ![Adding a recurring item, with the preview of its next dates](../../../../../screenshots/flow-recurring-add-preview-desktop.png)
 
-**Spotted in your history** suggests items from repeating transactions on your accounts and cards, with the range when the amounts vary: **Add** takes one as it is, **Edit first** fills the form, **Not recurring** hides it.
+**Looks recurring** suggests items from repeating transactions on your accounts and cards, with the range when the amounts vary: **Add** takes one as it is, **Edit first** fills the form, **Not recurring** hides it. The ones you've hidden are listed under it, with **Restore**.
 
 ## Matching
 
@@ -35,4 +43,4 @@ Payments for one date are added up, so a paycheck in two deposits is one payment
 
 ## Missed payments
 
-A payment that didn't come is listed at the top of Recurring and under Needs attention, with how late it is. **Link a transaction** lists the unlinked payments on its account around that date; **Skip this one** says it isn't coming, with Undo. An item that missed several is one row ("4 missed since …") with **Skip all** and **Show each**, and once it has missed three or more in a row, **Mark as ended** gives it an end date so the forecast stops expecting it.
+A payment that didn't come is listed under **Overdue** at the top of Recurring, and under Needs attention, with how late it is. **Link a transaction** lists the unlinked payments on its account around that date; **Skip this one** says it isn't coming, with Undo. An item that missed several is one row ("4 missed since …") with **Skip all** and **Show each**, and once it has missed three or more in a row, **Mark as ended** gives it an end date so the forecast stops expecting it.
