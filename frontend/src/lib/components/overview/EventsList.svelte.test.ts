@@ -507,4 +507,33 @@ describe("EventsList, phone variant", () => {
     expect(api).toHaveBeenCalledWith("/api/overrides", { method: "POST", body: { key: "k0", amount: -1400 } });
     expect(toast).toHaveBeenCalled();
   });
+
+  // Recurring's Next 30 days and calendar: the same rows, read-only, with an item's name opening it on that page.
+  it("read-only: no amount to edit and no reset, but the words stay (edited, skipped, late), and the cents", () => {
+    show([ev({ name: "Water", key: "w", amount: -40, overridden: true, original_amount: -35, recurring_id: 2 }),
+      ev({ name: "Gym", key: "g", amount: 0, overridden: true, original_amount: -45, recurring_id: 3 }),
+      ev({ name: "Electric", key: "e", late_from: "2026-03-10" })], { variant: "phone", readonly: true, onopen: vi.fn() });
+    expect(screen.queryByRole("button", { name: /Change this amount|\$40\.00/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "reset" })).not.toBeInTheDocument();
+    expect(screen.getByText("edited")).toBeInTheDocument();
+    expect(screen.getByText("skipped")).toBeInTheDocument();
+    expect(screen.getByText("late")).toBeInTheDocument();
+    expect(screen.getByText("−$40")).toBeInTheDocument();
+  });
+
+  it("with `onopen`, a recurring item's name is a button that opens it, not a link to Recurring", async () => {
+    const onopen = vi.fn();
+    show([ev({ name: "Water", key: "w", recurring_id: 2 }), ev({ name: "Visa statement", key: "c", kind: "card" })], { variant: "phone", readonly: true, onopen });
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Water" }));
+    expect(onopen).toHaveBeenCalledWith(2);
+    expect(screen.queryByRole("button", { name: "Visa statement" })).not.toBeInTheDocument();
+  });
+
+  it("without them (the Dashboard), the amount is still a button to edit and the name a link to Recurring", () => {
+    show([ev({ name: "Water", key: "w", recurring_id: 2, overridden: true, original_amount: -35 })], { variant: "phone" });
+    expect(screen.getByRole("link", { name: "Water" })).toHaveAttribute("href", "#recurring?item=2");
+    expect(screen.getByRole("button", { name: "reset" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /1,500\.00/ }).length).toBeGreaterThan(0);
+  });
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from "$lib/app.svelte";
-  import { comingUp } from "$lib/components/overview/comingUp";
+  import { comingUp, lowestEvent } from "$lib/components/overview/comingUp";
   import EventsList from "$lib/components/overview/EventsList.svelte";
   import { DEFAULT_CUSHION, forecastStatus } from "$lib/components/overview/status";
   import CardHeader from "$lib/components/redesign/CardHeader.svelte";
@@ -15,7 +15,7 @@
   const coming = $derived(comingUp(fc));
   const status = $derived(forecastStatus(fc.low, app.state?.forecast_cushion ?? DEFAULT_CUSHION));
   // The biggest payment on the lowest day: the one that takes the balance there.
-  const lowEvent = $derived(fc.low ? fc.events.filter((e) => e.date === fc.low!.date && e.amount < 0).sort((a, b) => a.amount - b.amount)[0] ?? null : null);
+  const lowEvent = $derived(lowestEvent(fc));
 </script>
 
 <section class={CARD} data-testid="coming-up">

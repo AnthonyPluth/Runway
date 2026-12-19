@@ -33,10 +33,13 @@
   // "late", "rest", "edited" and "skipped" as words, the amount with its cents muted. A second line says "Lowest point"
   // (`lowEvent` is the outflow on the lowest day, `lowTone` the colour of the chart's marker), an annual fee, or the
   // account (with `accounts`). It lists the first `limit` and never expands: the caller links to the full schedule.
-  let { events, limit = 8, accounts = false, marked = false, quiet = false, compact = false, variant = "", lowEvent = null, lowTone = null, all = $bindable(false), onchanged }: {
+  // `readonly` (phone rows only; Recurring's Next 30 days and its calendar): the amounts can't be changed there, so no
+  // amount editor and no reset; the words (edited, skipped, late, rest) stay. `onopen` (phone rows only): a recurring
+  // item's name is a button that opens it on the page you're on, instead of a link to Recurring.
+  let { events, limit = 8, accounts = false, marked = false, quiet = false, compact = false, variant = "", lowEvent = null, lowTone = null, all = $bindable(false), readonly = false, onopen, onchanged }: {
     events: (ForecastEvent & { late_from?: string | null })[];
     limit?: number; accounts?: boolean; marked?: boolean; quiet?: boolean; compact?: boolean; variant?: "" | "phone";
-    lowEvent?: ForecastEvent | null; lowTone?: ForecastStatus | null; all?: boolean; onchanged: () => void;
+    lowEvent?: ForecastEvent | null; lowTone?: ForecastStatus | null; all?: boolean; readonly?: boolean; onopen?: (id: number) => void; onchanged: () => void;
   } = $props();
   const phone = $derived(variant === "phone");
   const todayIso = isoDay();
@@ -127,7 +130,10 @@
       aria-expanded={clickable ? open : undefined} aria-controls={clickable ? `${uid}-${rid}` : undefined}
       onclick={clickable ? () => toggle(rid) : undefined} onkeydown={clickable ? (ev) => onKey(ev, rid) : undefined}>
       <div class="flex items-baseline gap-2 text-[15px] leading-[18px]">
-        {#if e.recurring_id}
+        {#if e.recurring_id && onopen}
+          {@const id = e.recurring_id}
+          <button type="button" class="-my-[13px] flex min-h-11 min-w-11 cursor-pointer items-center truncate text-left hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" title="Open it" onclick={() => onopen(id)}><span class="truncate">{e.name}</span></button>
+        {:else if e.recurring_id}
           <a class="-my-[13px] flex min-h-11 min-w-11 items-center truncate focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" href={`#recurring?item=${e.recurring_id}`} title="Open in Recurring"><span class="truncate">{e.name}</span></a>
         {:else}<span class="truncate">{e.name}</span>{/if}
         {#if e.paid_so_far}<span class="shrink-0 text-[13px] text-muted-foreground" title={`${fmt(Math.abs(e.paid_so_far))} has ${e.amount > 0 ? "come in" : "gone out"} already; this is the rest`}>rest</span>{/if}
@@ -151,12 +157,12 @@
         </div>
       {/if}
     </div>
-    {#if e.overridden}
+    {#if e.overridden && !readonly}
       <Button variant="link" size="sm" class="h-11 min-w-11 shrink-0 px-1 text-[13px]" title="Go back to the usual amount" onclick={() => reset(e)}>reset</Button>
     {/if}
     <div class={["relative flex shrink-0 items-baseline text-[15px] font-medium tabular-nums", e.amount > 0 && "text-good"]}
       title={after ? `Balance after: ${fmt(after.amount)}` : undefined}>
-      {#if e.key}<AmountEdit amount={e.amount} signed split label="Amount" title="Change this amount for this date only" class="flex h-11 min-w-11 items-center justify-end font-medium" save={(v) => change(e, v)} />
+      {#if e.key && !readonly}<AmountEdit amount={e.amount} signed split label="Amount" title="Change this amount for this date only" class="flex h-11 min-w-11 items-center justify-end font-medium" save={(v) => change(e, v)} />
       {:else}<span class="py-3">{@render split(fmtSigned(e.amount), e.amount > 0)}</span>{/if}
       {#if e.estimated && !e.overridden}
         {#if e.estimate}{@const est = e.estimate}<button type="button"

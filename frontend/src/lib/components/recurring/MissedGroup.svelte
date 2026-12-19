@@ -69,7 +69,7 @@
       <button type="button" class="mt-0.5 inline-flex cursor-pointer items-center gap-1 text-[13px] font-medium text-primary" aria-expanded={showEach}
         onclick={() => (showEach = !showEach)}>{showEach ? "Hide each" : "Show each"}<ChevronDown class={`size-3.5 transition-transform ${showEach ? "rotate-180" : ""}`} aria-hidden="true" /></button>
     </div>
-    <span class="flex shrink-0 flex-wrap gap-1 max-lg:basis-full max-lg:pl-10">
+    <span class="flex shrink-0 flex-wrap gap-1 basis-full pl-10">
       <Button variant="ghost" size="sm" class="text-primary" aria-expanded={picking} aria-label={`Link a transaction to ${r.name} on ${fmtDate(latest.date)}`}
         onclick={() => (picking = !picking)}>Link…</Button>
       <Button variant="ghost" size="sm" class="text-muted-foreground" disabled={busy} onclick={skipAll}>Skip all {list.length}</Button>

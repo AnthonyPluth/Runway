@@ -42,6 +42,11 @@
   // The sheet's open or closed is yours to change; `open` only says how it starts.
   let isOpen = $state(untrack(() => open));
   const setOpen = (o: boolean) => { isOpen = o; ontoggle(o); };
+  /** Opens its sheet (Next 30 days and the calendar, by the item's name) and brings its row into view behind it. */
+  export function show() {
+    document.querySelector(`[data-recurring="${r.id}"]`)?.scrollIntoView?.({ block: "center" });
+    setOpen(true);
+  }
   let active = $state(untrack(() => !!r.active));
   let attempted = $state(false);   // once a save was refused, the fields that need fixing say so
   const errors = $derived(attempted ? validate(v) : {});
