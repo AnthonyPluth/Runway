@@ -140,6 +140,17 @@
     const timer = setTimeout(() => { today = isoDay(); rolled++; load(); }, wait);
     return () => clearTimeout(timer);
   });
+  // The forecast's day is the server's, so when this browser's midnight comes first the reload above still answers with
+  // yesterday. Then it asks again every minute (as the Cash Flow tab checks its month), and when the page comes back to
+  // the foreground, until the server's day catches up; after that nothing is scheduled.
+  const behind = $derived(!!fc?.today && fc.today < today);
+  $effect(() => {
+    if (!behind) return;
+    const check = () => { today = isoDay(); load(); };
+    const timer = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+  });
 
   // A new item starts today, monthly, for the primary account.
   const fresh = (): RecurringValues => ({ name: "", account_id: primary, amount: null, amount_mode: "fixed", frequency: "monthly", dates: "", anchor_date: isoDay(), match: "", amount_min: "", amount_max: "", end_date: "", category: "" });

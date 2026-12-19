@@ -1359,6 +1359,33 @@ describe("Recurring page", () => {
       expect(await screen.findByText("monthly · tomorrow")).toBeInTheDocument();
       expect(vi.mocked(api).mock.calls.filter((c) => c[0] === "/api/recurring").length).toBe(asked + 1);
     });
+
+    it("keeps asking while the server is still on yesterday, then stops once its day moves on", async () => {
+      vi.useRealTimers(); vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+      vi.setSystemTime(new Date(2026, 2, 31, 23, 59, 30));
+      let serverDay = "2026-03-31";
+      serve([item({ id: 2, name: "Water", amount: -40, next_date: "2026-04-02" })]);
+      const base = vi.mocked(api).getMockImplementation()!;
+      vi.mocked(api).mockImplementation(async (path: string, opts?: { method?: string }) => path.startsWith("/api/overview")
+        ? { ...emptyForecast(), today: serverDay, events: [fev2(serverDay === "2026-03-31" ? "2026-03-31" : "2026-04-01", serverDay === "2026-03-31" ? "Yesterday’s" : "Today’s", -10)] } as never
+        : base(path, opts as never));
+      const overviews = () => vi.mocked(api).mock.calls.filter((c) => String(c[0]).startsWith("/api/overview")).length;
+      render(Recurring);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(within(await screen.findByTestId("recurring-calendar")).getByRole("heading", { name: "March · $10 out" })).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(32_000);   // the browser's midnight: the server still answers with the 31st
+      expect(overviews()).toBe(2);
+      expect(screen.getAllByText("Yesterday’s").length).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(overviews()).toBe(3);
+      serverDay = "2026-04-01";
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(overviews()).toBe(4);
+      expect(await within(screen.getByTestId("recurring-calendar")).findByRole("heading", { name: "April · $10 out" })).toBeInTheDocument();
+      expect(screen.queryByText("Yesterday’s")).not.toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(300_000);   // the server has caught up: nothing is asked again
+      expect(overviews()).toBe(4);
+    });
   });
 });
 
