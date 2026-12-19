@@ -41,7 +41,9 @@
   const toggle = (on: boolean) => act(() => save({ on }));
 </script>
 
-<ServiceRow name="Store lookup" purpose="Apple Maps · finds the store you’re in for Which card?" tag="New" on={!!st?.ready}>
+<!-- On once it's switched on with the key saved; Off with the key saved and the switch off; Not set otherwise. -->
+<ServiceRow name="Store lookup" purpose="Apple Maps · finds the store you’re in for Which card?" tag="New" on={!!st?.ready}
+  status={st && !st.ready && st.team_id && st.key_id && st.key_saved ? "Off" : undefined}>
   {#if st}
     <Switch checked={st.on} label="Find the store I’m in for Which card?" onchange={toggle}
       sub={st.on ? "On. Which card? offers to find the store." : "Off. Which card? never asks for your location."} />

@@ -75,6 +75,7 @@ describe("Settings › Services, Store lookup", () => {
     expect(screen.getByLabelText("Private key")).toHaveAttribute("placeholder", "Key saved");
     expect(card).not.toHaveTextContent("made-up");
 
+    await waitFor(() => expect(card.querySelector("summary [data-status]")).toHaveTextContent("Off"));   // the key saved, still off
     await userEvent.click(screen.getByRole("switch"));
     expect(posts()).toContainEqual({ on: true });
     await waitFor(() => expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true"));
