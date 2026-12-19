@@ -1,0 +1,143 @@
+{
+  "name": "which-card-store",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "viewports": [
+    "desktop"
+  ],
+  "fake_maps": true,
+  "steps": [
+    {
+      "goto": "#setup/services"
+    },
+    {
+      "click": "details:has([data-service]:text-is('Store lookup')) > summary"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Store lookup'))[open] [role=switch][aria-checked=false]"
+    },
+    {
+      "expect_text": {
+        "selector": "details:has([data-service]:text-is('Store lookup'))[open]",
+        "text": "Runway doesn’t see or save it."
+      }
+    },
+    {
+      "click": "details:has([data-service]:text-is('Store lookup')) [role=switch]"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Store lookup')) > summary [data-status=on]:text-is('On')"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Store lookup')) [role=switch][aria-checked=true]"
+    },
+    {
+      "scroll_to": "details:has([data-service]:text-is('Store lookup')) p:has-text('Runway doesn’t see or save it.')"
+    },
+    {
+      "screenshot": "settings"
+    },
+    {
+      "reload": true
+    },
+    {
+      "goto": "#dashboard"
+    },
+    {
+      "click": "button:has-text('Which card?') >> visible=true"
+    },
+    {
+      "wait_for": "[role=dialog][data-state=open] button:has-text('Use my location')"
+    },
+    {
+      "expect_text": {
+        "selector": "[role=dialog][data-state=open]",
+        "text": "Find the store I’m in"
+      }
+    },
+    {
+      "screenshot": "first"
+    },
+    {
+      "click": "[role=dialog][data-state=open] button:has-text('Use my location')"
+    },
+    {
+      "wait_for": "[role=dialog][data-state=open] [role=status]:has-text('Finding where you are…')"
+    },
+    {
+      "screenshot": "looking"
+    },
+    {
+      "click": "[role=dialog][data-state=open] :text-is('Which card?')"
+    },
+    {
+      "wait_for": "[role=dialog][data-state=open] :text-is('No store found nearby.')",
+      "timeout": 15000
+    },
+    {
+      "screenshot": "none"
+    },
+    {
+      "click": "[role=dialog][data-state=open] button:has-text('Try again')"
+    },
+    {
+      "wait_for": "[role=dialog][data-state=open] [role=status]:has-text('Fresh Fields Market · Groceries')",
+      "timeout": 15000
+    },
+    {
+      "expect_text": {
+        "selector": "[role=dialog][data-state=open]",
+        "text": "Wrong store?"
+      }
+    },
+    {
+      "screenshot": "found"
+    },
+    {
+      "click": "[role=dialog][data-state=open] button:has-text('Corner Cafe · Restaurants')"
+    },
+    {
+      "wait_for": "[role=dialog][data-state=open] [role=status]:has-text('Corner Cafe · Restaurants')"
+    },
+    {
+      "expect_text": {
+        "selector": "[role=dialog][data-state=open]",
+        "text": "Fresh Fields Market · Groceries"
+      }
+    },
+    {
+      "screenshot": "wrong-store"
+    },
+    {
+      "click": "[role=dialog][data-state=open] button:has-text('Pick a category instead')"
+    },
+    {
+      "wait_for": "[role=dialog][data-state=open]:not(:has-text('Wrong store?'))"
+    },
+    {
+      "expect_text": {
+        "selector": "[role=dialog][data-state=open]",
+        "text": "Anything (base rates)"
+      }
+    },
+    {
+      "screenshot": "picker"
+    },
+    {
+      "click": "[role=dialog][data-state=open] [data-slot=sheet-x]"
+    },
+    {
+      "click": "button:has-text('Which card?') >> visible=true"
+    },
+    {
+      "wait_for": "[role=dialog][data-state=open] [role=status]:has-text('A few places are close by')",
+      "timeout": 15000
+    },
+    {
+      "expect_text": {
+        "selector": "[role=dialog][data-state=open]",
+        "text": "Where are you?"
+      }
+    }
+  ]
+}

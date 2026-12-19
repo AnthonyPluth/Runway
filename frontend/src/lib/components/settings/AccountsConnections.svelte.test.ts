@@ -61,7 +61,7 @@ describe("Accounts › Connections, connecting a bank", () => {
     await renderPage();
     await screen.findByText(/Plaid needs API keys first/);
     expect([...document.querySelectorAll(NAMES)].map((e) => e.textContent)).toEqual(
-      ["SimpleFIN", "Plaid", "Store imports", "AI categorization", "Email receipts", "Home values", "Live stock prices",
+      ["SimpleFIN", "Plaid", "Store imports", "AI categorization", "Email receipts", "Store lookup", "Home values", "Live stock prices",
         "Merchant and bank logos"]);
     expect(card("SimpleFIN").open).toBe(false);
     expect(card("Plaid").open).toBe(false);

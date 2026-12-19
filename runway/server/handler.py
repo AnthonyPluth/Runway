@@ -22,7 +22,7 @@ from ..providers import carta
 from ..storage import db, secretbox
 from . import mcp_oauth, mcp_server
 from .. import monitoring, oidc
-from ..domain import retail
+from ..domain import retail, storelookup
 from ..storage import settings_keys as sk
 from . import mcp_http, oauth_http, routes, static, sync
 from .common import (NOT_READ, ApiError, BadJson, Response, _current, body_etag, etag_matches, header_value, host_allowed,
@@ -51,20 +51,29 @@ NOT_SAME_SITE = ("Blocked a request that didn’t come from Runway’s own addre
 NO_APP_HEADER = ("Blocked a change that didn’t come from Runway’s app (it was missing the X-Runway header). Reload the page "
                  "and try again; if you run Runway behind a proxy, make sure it passes that header on.")
 
-# Plaid Link (Settings → Accounts) loads its script and iframe from Plaid; nothing else comes from elsewhere.
+# Plaid Link (Settings → Accounts) loads its script and iframe from Plaid; nothing else comes from elsewhere, except
+# Apple's MapKit JS while the store lookup is on (MAPKIT_ORIGINS).
 PLAID_ORIGINS = "https://cdn.plaid.com"
 PLAID_API = "https://production.plaid.com https://sandbox.plaid.com"
+# Which card?'s store lookup (domain/storelookup.py), only while it's on with its credentials saved: MapKit JS's script
+# (mapkit.core.js and its services library) and its requests (the token check and the points-of-interest search) are on
+# Apple's MapKit hosts. A search draws no map, so Apple's other entries for MapKit JS (workers, blob: and images for
+# the map's tiles, WebAssembly for drawing it, frames for Look Around) aren't added.
+MAPKIT_ORIGINS = "https://*.apple-mapkit.com"
 
 
-def content_security_policy(nonce: str | None = None) -> str:
+def content_security_policy(nonce: str | None = None, maps: bool = False) -> str:
     """Only Runway's own scripts run (the page's <script> tags carry a per-response nonce; scripts they add, like Plaid
-    Link, are trusted through 'strict-dynamic'). No framing, no plugins, no <base> tricks."""
-    scripts = f"'nonce-{nonce}' 'strict-dynamic' 'self' {PLAID_ORIGINS}" if nonce else "'self'"
+    Link, are trusted through 'strict-dynamic'). No framing, no plugins, no <base> tricks. `maps`: the app's page while
+    the store lookup is on, which lets MapKit JS's script and requests in (MAPKIT_ORIGINS); without it the policy is
+    exactly what it is with the lookup off."""
+    apple = f" {MAPKIT_ORIGINS}" if maps and nonce else ""
+    scripts = f"'nonce-{nonce}' 'strict-dynamic' 'self' {PLAID_ORIGINS}{apple}" if nonce else "'self'"
     return ("default-src 'self'; "
             f"script-src {scripts}; "
             "style-src 'self' 'unsafe-inline'; "     # inline style attributes (and Plaid Link) need this
             "img-src 'self' data:; font-src 'self'; "
-            f"connect-src 'self' {PLAID_API}; "
+            f"connect-src 'self' {PLAID_API}{apple}; "
             f"frame-src {PLAID_ORIGINS}; worker-src 'self'; manifest-src 'self'; "
             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
@@ -134,9 +143,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+        # The location only for Runway's own page (Which card?'s store lookup, which asks only once you tap for it)
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(), usb=()")
         if oidc.config()["secure_cookie"]:   # served over https: tell browsers never to use plain http
             self.send_header("Strict-Transport-Security", "max-age=31536000")
+
+    def page_policy(self, nonce: str) -> str:
+        """The app's page's Content-Security-Policy: MapKit JS let in only while the store lookup is usable, read as
+        the page is served (a page loaded before it was switched on gets it at its next load)."""
+        with db.session() as conn:
+            maps = storelookup.usable(conn)
+        return content_security_policy(nonce, maps=maps)
 
     def _send(self, status: int, body: bytes, ctype: str = "application/json", cache: str = "no-store",
               nonce: str | None = None, extra: dict[str, str] | None = None, csp: str | None = None) -> None:
@@ -522,6 +539,8 @@ class Handler(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(url.query)
         _current.user = getattr(self, "user", None)
         _current.host = self.headers.get("Host")
+        # Which sign-in this is (its hash, never the token), for what's counted per session; None with sign-in off.
+        _current.session = oidc.session_key(self._cookie("runway_session")) if oidc.enabled() else None
         try:
             result = routes.dispatch(hit, q, body)
         except ApiError as e:

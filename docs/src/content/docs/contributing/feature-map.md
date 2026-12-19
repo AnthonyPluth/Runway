@@ -7,7 +7,7 @@ description: Every API route, with its handler, the web app files that call it, 
 
 Where each feature lives. Every route in `runway/server/routes.py` is listed with its handler, the web app files that call it, the tests that exercise it and the docs page that describes it. The same data, for tools and agents, is in [`docs/feature-map.json`](https://github.com/AnthonyPluth/Runway/blob/main/docs/feature-map.json). `make feature-map` regenerates both; `make check` and CI fail when they are out of date, or when a route has no test and isn't on `tools/feature_map_allowlist.txt` (a list that only shrinks).
 
-182 routes; 26 have no test yet.
+185 routes; 26 have no test yet.
 
 A route counts as tested when a file in `tests/` names its handler, or calls its address (with its method, when the test writes one). A web app caller is an `api(` or `apiCall(` call with a literal address; one built in a variable isn't seen.
 
@@ -22,7 +22,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `GET /api/investments/stream` | `investments.py:api_quote_stream` | `lib/components/investments/live.ts` | `test_http_pinned.py`, `test_investments.py` | [using/investments](/Runway/using/investments/) |
 | `GET /api/merchants/{id}/logo` | `merchants.py:api_merchant_logo_file` | - | `test_brands.py`, `test_categorize.py`, `test_hardening.py`, `test_http_pinned.py`, `test_merchants.py`, `test_monitoring.py`, `test_recurring.py` | [using/transactions](/Runway/using/transactions/) |
 | `GET /api/carta/capture` | `equity.py:api_carta_capture` | - | `test_http_pinned.py` | [using/net-worth](/Runway/using/net-worth/) |
-| `GET /api/state` | `state.py:api_state` | `lib/app.svelte.ts` | `test_agent_review_paths.py`, `test_api_handlers.py`, `test_api_queries.py`, `test_api_validation.py`, `test_app_sign_in.py`, `test_backup.py`, `test_categorize.py`, `test_churn_found.py`, `test_finnhub.py`, `test_http_pinned.py`, `test_http_server.py`, `test_mcp.py`, `test_monitoring.py`, `test_receipts.py`, `test_recurring.py`, `test_security.py`, `test_server.py`, `test_verify_fakes.py` | [using/overview](/Runway/using/overview/) |
+| `GET /api/state` | `state.py:api_state` | `lib/app.svelte.ts` | `test_agent_review_paths.py`, `test_api_handlers.py`, `test_api_queries.py`, `test_api_validation.py`, `test_app_sign_in.py`, `test_backup.py`, `test_categorize.py`, `test_churn_found.py`, `test_churning_api.py`, `test_finnhub.py`, `test_http_pinned.py`, `test_http_server.py`, `test_mcp.py`, `test_monitoring.py`, `test_receipts.py`, `test_recurring.py`, `test_security.py`, `test_server.py`, `test_verify_fakes.py` | [using/overview](/Runway/using/overview/) |
 | `GET /api/overview` | `state.py:api_overview` | `lib/components/recurring/RecurringView.svelte`, `lib/components/shell/shell.svelte.ts`, `lib/prefetch.ts`, `pages/Transactions.svelte` | `test_api_handlers.py`, `test_api_validation.py`, `test_categorize.py`, `test_forecast_cycles.py`, `test_forecast_schedule.py`, `test_http_pinned.py`, `test_http_server.py`, `test_recurring.py` | [using/overview](/Runway/using/overview/) |
 | `GET /api/accounts` | `accounts.py:api_accounts` | `lib/accounts.ts` | `test_api_contract.py`, `test_api_handlers.py`, `test_api_queries.py`, `test_http_pinned.py`, `test_routes.py`, `test_statements.py`, `test_verify_fakes.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/accounts/{id}` | `accounts.py:api_account_update` | `lib/components/networth/AccountsSummary.svelte`, `lib/components/settings/AccountRow.svelte`, `lib/components/settings/LoanTerms.svelte`, `lib/components/settings/PlaidLink.svelte` | `test_api_handlers.py`, `test_api_validation.py`, `test_mcp.py`, `test_networth.py` | [using/settings](/Runway/using/settings/) |
@@ -115,6 +115,8 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/assets/{id}/refresh` | `networth.py:api_asset_refresh` | `lib/components/networth/AssetCard.svelte` | `test_routes.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/realie/settings` | `networth.py:api_realie_settings` | `lib/components/settings/HomeValuesCard.svelte` | `test_mcp.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/finnhub/settings` | `investments.py:api_finnhub_settings` | `lib/components/settings/FinnhubCard.svelte` | `test_finnhub.py`, `test_mcp.py` | [using/investments](/Runway/using/investments/) |
+| `GET /api/storelookup` | `storelookup.py:api_store_lookup` | `lib/components/settings/StoreLookupCard.svelte` | `test_churning_api.py` | - |
+| `POST /api/storelookup/settings` | `storelookup.py:api_store_lookup_settings` | `lib/components/settings/StoreLookupCard.svelte` | `test_churning_api.py` | - |
 | `GET /api/finnhub/status` | `investments.py:api_finnhub_status` | `lib/components/settings/FinnhubCard.svelte` | `test_finnhub.py` | [using/investments](/Runway/using/investments/) |
 | `POST /api/logodev/settings` | `merchants.py:api_logodev_settings` | `lib/components/settings/LogoDevCard.svelte` | `test_merchants.py` | [using/transactions](/Runway/using/transactions/) |
 | `GET /api/logodev/status` | `merchants.py:api_logodev_status` | `lib/components/settings/LogoDevCard.svelte` | none (allowed) | [using/transactions](/Runway/using/transactions/) |
@@ -138,6 +140,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/equity/grants/{id}/remove` | `equity.py:api_equity_grant_remove` | - | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `GET /api/churning` | `churning.py:api_churning` | `pages/Cards.svelte` | `test_churning_api.py`, `test_mcp.py` | [using/churning](/Runway/using/churning/) |
 | `GET /api/churning/best` | `churning.py:api_churning_best` | - | `test_churning_api.py` | [using/churning](/Runway/using/churning/) |
+| `GET /api/churning/maptoken` | `storelookup.py:api_maptoken` | `lib/components/churning/storeLookup.ts` | `test_churning_api.py` | [using/churning](/Runway/using/churning/) |
 | `GET /api/churning/found` | `churning.py:api_churning_found` | `pages/Cards.svelte` | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/churning/found/{id}/dismiss` | `churning.py:api_churn_found_dismiss` | - | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/churning/found/{id}/undismiss` | `churning.py:api_churn_found_undismiss` | - | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |

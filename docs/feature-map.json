@@ -152,6 +152,7 @@
         "tests/test_backup.py",
         "tests/test_categorize.py",
         "tests/test_churn_found.py",
+        "tests/test_churning_api.py",
         "tests/test_finnhub.py",
         "tests/test_http_pinned.py",
         "tests/test_http_server.py",
@@ -1596,6 +1597,30 @@
     },
     {
       "method": "GET",
+      "path": "/api/storelookup",
+      "handler": "runway/server/api/storelookup.py:api_store_lookup",
+      "web": [
+        "frontend/src/lib/components/settings/StoreLookupCard.svelte"
+      ],
+      "tests": [
+        "tests/test_churning_api.py"
+      ],
+      "docs": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/storelookup/settings",
+      "handler": "runway/server/api/storelookup.py:api_store_lookup_settings",
+      "web": [
+        "frontend/src/lib/components/settings/StoreLookupCard.svelte"
+      ],
+      "tests": [
+        "tests/test_churning_api.py"
+      ],
+      "docs": []
+    },
+    {
+      "method": "GET",
       "path": "/api/finnhub/status",
       "handler": "runway/server/api/investments.py:api_finnhub_status",
       "web": [
@@ -1891,6 +1916,20 @@
       "path": "/api/churning/best",
       "handler": "runway/server/api/churning.py:api_churning_best",
       "web": [],
+      "tests": [
+        "tests/test_churning_api.py"
+      ],
+      "docs": [
+        "using/churning"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/churning/maptoken",
+      "handler": "runway/server/api/storelookup.py:api_maptoken",
+      "web": [
+        "frontend/src/lib/components/churning/storeLookup.ts"
+      ],
       "tests": [
         "tests/test_churning_api.py"
       ],

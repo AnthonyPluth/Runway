@@ -119,6 +119,7 @@ jobs:
         runway/domain/merchants.py
         runway/domain/retail/items.py
         runway/domain/receipts.py
+        runway/domain/storelookup.py
         runway/providers/banks.py
         runway/providers/carta.py
         runway/providers/carta_web.py
@@ -138,6 +139,7 @@ jobs:
         runway/server/api/notifications.py
         runway/server/api/retail.py
         runway/server/api/state.py
+        runway/server/api/storelookup.py
         runway/server/api/transactions.py
         runway/money.py
         runway/domain/forecast.py

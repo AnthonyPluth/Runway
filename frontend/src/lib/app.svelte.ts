@@ -16,11 +16,17 @@ export const app = $state({
   version: 0,
   /** Signed out while the page was open: App shows a Sign in banner, and Runway stops checking in until you do. */
   sessionExpired: false,
+  /** Whether the store lookup was on as this page was served (the first state read says): only then does the page's
+   *  Content-Security-Policy let Apple's MapKit JS in (runway/server/handler.py), so one switched on later is offered
+   *  from the next time Runway loads. */
+  lookupServed: null as boolean | null,
 });
 
 /** background: Runway checking in on its own (see api's `background`), rather than for something you did. */
 export async function refreshState(background = false): Promise<void> {
-  app.state = await api<AppState>("/api/state", background ? { keep: true, background } : { keep: true });
+  const state = await api<AppState>("/api/state", background ? { keep: true, background } : { keep: true });
+  app.lookupServed ??= !!state.store_lookup;
+  app.state = state;
 }
 
 /** Load the page's data again (after a change, or when a sync brings new data). The page is drawn afresh, so this

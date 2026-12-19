@@ -63,7 +63,7 @@ def serve(h: Handler, path: str) -> None:
         nonce = secrets.token_urlsafe(16)
         with open(full, "rb") as f:
             data = f.read().replace(b"<script ", f'<script nonce="{nonce}" '.encode())
-        return send_file(h, data, ctype, "no-store", None, gz_ok, nonce)
+        return send_file(h, data, ctype, "no-store", None, gz_ok, nonce, csp=h.page_policy(nonce))
     entry = _static_entry(full)
     cache = cache_control(full)
     if h.headers.get("If-None-Match") == entry["etag"]:
@@ -99,7 +99,7 @@ def cache_control(full: str) -> str:
 
 
 def send_file(h: Handler, data: bytes, ctype: str, cache: str, etag: str | None, gz_ok: bool, nonce: str | None,
-              gz: bytes | None = None) -> None:
+              gz: bytes | None = None, csp: str | None = None) -> None:
     if gz_ok and _compressible(ctype) and len(data) > 1024:
         data, encoded = gz or gzip.compress(data, 6), True
     else:
@@ -117,7 +117,7 @@ def send_file(h: Handler, data: bytes, ctype: str, cache: str, etag: str | None,
         h.send_header("ETag", etag)
     if encoded:
         h.send_header("Content-Encoding", "gzip")
-    h._security_headers(nonce)
+    h._security_headers(nonce, csp)
     h.end_headers()
     if h.command != "HEAD":
         h.wfile.write(data)

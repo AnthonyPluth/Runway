@@ -264,6 +264,7 @@ SECRET_LABELS = {
     sk.VAPID_PRIVATE_KEY: "notifications' signing key (devices sign up for notifications again)",
     sk.CARTA_CLIENT_SECRET: "Carta client secret", sk.CARTA_ACCESS_TOKEN: "Carta sign-in", sk.CARTA_REFRESH_TOKEN: "Carta sign-in",
     sk.CARTA_WEB_CAPTURE: "what was read from Carta", sk.GOOGLE_CLIENT_SECRET: "Google client secret",
+    sk.MAPKIT_PRIVATE_KEY: "Apple Maps private key (store lookup)",
 }
 
 
