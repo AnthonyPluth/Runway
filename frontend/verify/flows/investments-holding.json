@@ -10,7 +10,7 @@
     { "screenshot": "holding" },
     { "scroll_to": "[data-testid=holding-position]" },
     { "screenshot": "holding-position" },
-    { "click": "role=radio[name='3M']" },
+    { "click": "role=button[name='3M']" },
     { "wait_for": "[data-testid=holding-since]" },
     { "screenshot": "holding-3m" }
   ]

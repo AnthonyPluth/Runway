@@ -2,17 +2,19 @@
   import { api } from "$lib/api";
   import { autosave } from "$lib/autosave";
   import ConfirmButton from "$lib/components/ConfirmButton.svelte";
-  import EmptyLine from "$lib/components/EmptyLine.svelte";
   import LineChart from "$lib/components/investments/LineChart.svelte";
-  import StatStrip from "$lib/components/StatStrip.svelte";
+  import { CARD } from "$lib/components/dashboard/cards";
+  import Amount from "$lib/components/redesign/Amount.svelte";
+  import CardHeader from "$lib/components/redesign/CardHeader.svelte";
+  import Status from "$lib/components/reports/Status.svelte";
   import * as Alert from "$lib/components/ui/alert";
   import { Badge } from "$lib/components/ui/badge";
   import { Button } from "$lib/components/ui/button";
-  import * as Card from "$lib/components/ui/card";
   import { Input } from "$lib/components/ui/input";
   import { barWidth, fmt, fmt0, fmtDate, isoDay, pct, shortMoney } from "$lib/format";
   import { commas } from "$lib/commas";
   import { viewport } from "$lib/phone.svelte";
+  import { cn } from "$lib/utils";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { toast } from "svelte-sonner";
   import { EQ_KINDS, isOption, shares, stalePrice, todayIndex, vestingSeries } from "./equity";
@@ -21,19 +23,41 @@
   import type { Company, Equity, Grant, GrantBody } from "./types";
   import { act, errMsg } from "$lib/act";
 
-  // #networth/equity: stock options, RSUs and shares, what's vested and what it's worth, by company; from Carta or entered
-  // by hand. Net worth counts vested equity, and its summary loads afresh when you go back to it. A reload that fails
-  // keeps the figures on screen under a "Couldn't refresh" line.
-  let d = $state<Equity | null>(null), error = $state("");
+  // Investments › Equity (#investments/equity): stock options, RSUs and shares, what's vested and what it's worth, by
+  // company; from Carta or entered by hand. Net worth counts vested equity, and its summary loads afresh when you go back
+  // to it. A reload that fails keeps the figures on screen, dimmed while it runs, under a "Couldn't refresh" line; an
+  // answer that comes after a newer request is dropped. "Today" (the vesting chart's marker, how old a share price is)
+  // is the day on this device's clock (the equity figures carry no day of the server's), read again every minute and
+  // when the tab comes back, so a page left open overnight moves on.
+  let d = $state<Equity | null>(null), error = $state(""), busy = $state(false);
+  let latest = 0;
   async function load() {
-    try { d = await api<Equity>("/api/equity"); error = ""; } catch (err) { error = errMsg(err); }
+    const mine = ++latest;
+    busy = true;
+    try {
+      const r = await api<Equity>("/api/equity");
+      if (mine !== latest) return;
+      d = r; error = "";
+    } catch (err) {
+      if (mine !== latest) return;
+      error = errMsg(err);
+    }
+    busy = false;
   }
   load();
+  let clock = $state(new Date());
+  $effect(() => {
+    const tickClock = () => { clock = new Date(); };
+    const timer = setInterval(tickClock, 60_000);
+    document.addEventListener("visibilitychange", tickClock);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tickClock); };
+  });
+  const today = $derived(isoDay(clock));
 
   const c = $derived(d?.carta);
   const lastRead = $derived([c?.web_last, c?.last_sync].filter(Boolean).sort().at(-1));
   const chart = $derived(d?.companies.length ? vestingSeries(d.companies) : null);
-  const todayAt = $derived(chart ? todayIndex(chart.xs, isoDay()) : null);
+  const todayAt = $derived(chart ? todayIndex(chart.xs, today) : null);
   // A color for each company's line, and the muted one for "Other" (the smaller companies added up).
   const CLS = ["s-main", "s-alt", "s-4", "s-5"] as const;
   const clsOf = (name: string, i: number) => (name === "Other" && i === (chart?.lines.length ?? 0) - 1 && i >= CLS.length - 1 ? "s-muted" : CLS[i % CLS.length]);
@@ -59,7 +83,6 @@
     c?.last_error ? { title: "Couldn’t sync from Carta", detail: c.last_error } : null,
     c?.web_error ? { title: "Couldn’t read Carta through Runway for iPhone", detail: c.web_error } : null,
   ].filter((x): x is { title: string; detail: string } => !!x));
-  const today = isoDay();
   let syncing = $state(false);
   async function sync() {
     syncing = true;
@@ -85,52 +108,61 @@
     await load();
     return null;
   }
+  const btn = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] bg-card-2 px-3.5 text-sm font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-link disabled:opacity-60 phone:min-h-11";
   const cid = (co: Company) => encodeURIComponent(co.id);
-  const stats = $derived(d ? [
-    { label: "Vested now", value: fmt0(d.vested_value), sub: d.in_networth !== d.vested_value ? `${fmt0(d.in_networth)} counted in net worth` : "counted in net worth" },
-    { label: "Still to vest", value: fmt0(d.unvested_value), sub: "at today’s share prices" },
-  ] : []);
 </script>
 
-<div class="mb-6 flex flex-wrap items-center justify-end gap-2">
-  {#if c?.connected}<Button variant="outline" size="sm" disabled={syncing} onclick={sync}>{syncing ? "Reading Carta…" : "Sync from Carta"}</Button>{/if}
-  <Button size="sm" variant="outline" onclick={startAdding}>Add a company</Button>
-</div>
-
+<div class="flex flex-col gap-3" aria-busy={busy}>
 {#if error && !d}
-  <Card.Root>
-    <Card.Content>
-      <p class="text-sm">Something went wrong: {error}</p>
-      <Button class="mt-3" variant="outline" onclick={load}>Try again</Button>
-    </Card.Content>
-  </Card.Root>
-{:else if !d || !c}<div class="h-40 animate-pulse motion-reduce:animate-none rounded-xl bg-muted"></div>
+  <Status error={new Error(error)} retry={load} what="your equity" />
+{:else if !d || !c}<div class="h-40 animate-pulse motion-reduce:animate-none rounded-2xl bg-card" role="status"><span class="sr-only">Loading…</span></div>
 {:else}
-  {#if error}<RefreshFailed {error} onretry={load} class="mb-6" />{/if}
-  {#if lastRead}<p class="mb-6 text-sm text-muted-foreground">From Carta, last read {fmtDate(lastRead)}.</p>{/if}
+  {#if error}<RefreshFailed {error} onretry={load} class="mb-0" />{/if}
   {#each cartaProblems as p (p.title)}
-    <Alert.Root variant="destructive" class="mb-6" data-testid="carta-problem"><TriangleAlert /><Alert.Description>
+    <Alert.Root variant="destructive" data-testid="carta-problem"><TriangleAlert /><Alert.Description>
       <p><span class="font-medium text-foreground">{p.title}</span> · <a class="font-medium underline underline-offset-4" href="#setup/services">Fix in Settings</a></p>
       <p class="text-xs">{p.detail}</p>
     </Alert.Description></Alert.Root>
   {/each}
 
-  {#if d.companies.length}
-    <StatStrip items={stats} />
-    <p class="mt-2 mb-6 text-sm text-muted-foreground">Vested value at the last price you entered, before tax</p>
-    {#if chart}
-      <Card.Root class="mb-6">
-        <Card.Header><Card.Title>Vesting over time</Card.Title></Card.Header>
-        <Card.Content>
-          <LineChart xs={chart.xs.map((x) => fmtDate(x, { month: "short", year: "numeric" }))} labels zero height={200} mark={todayAt == null ? null : { at: todayAt, label: "Today" }} fmtY={shortMoney} fmtTip={fmt}
-            series={chart.lines.map((l, i) => ({ ...l, cls: clsOf(l.name, i), step: true }))} />
-        </Card.Content>
-      </Card.Root>
+  <section class={cn(CARD, "transition-opacity", busy && "opacity-60")} aria-busy={busy} data-testid="equity-summary">
+    <div class="mb-1.5 flex min-h-8 flex-wrap items-center justify-between gap-2">
+      <h2 class="min-w-0 truncate text-[15px] font-semibold text-ink">Equity</h2>
+      <span class="-my-1 inline-flex flex-wrap gap-2">
+        {#if c.connected}<button type="button" class={btn} disabled={syncing} onclick={sync}>{syncing ? "Reading Carta…" : "Sync from Carta"}</button>{/if}
+        <button type="button" class={btn} onclick={startAdding}>Add a company</button>
+      </span>
+    </div>
+    {#if d.companies.length}
+      <dl class="grid grid-cols-2 gap-x-4">
+        <div class="min-w-0">
+          <dt class="text-[13px] leading-[18px] text-ink-2"><span>Vested now</span></dt>
+          <dd class="text-[26px] leading-8 font-semibold tracking-[-0.02em] break-words"><Amount value={d.vested_value} signed={false} cents={false} /></dd>
+          <dd class="text-[13px] leading-[18px] text-ink-2 tabular-nums">{d.in_networth !== d.vested_value ? `${fmt0(d.in_networth)} counted in net worth` : "counted in net worth"}</dd>
+        </div>
+        <div class="min-w-0">
+          <dt class="text-[13px] leading-[18px] text-ink-2"><span>Still to vest</span></dt>
+          <dd class="text-[26px] leading-8 font-semibold tracking-[-0.02em] break-words"><Amount value={d.unvested_value} signed={false} cents={false} /></dd>
+          <dd class="text-[13px] leading-[18px] text-ink-2">at today’s share prices</dd>
+        </div>
+      </dl>
+      <p class="mt-2 text-[13px] leading-[18px] text-ink-2">Vested value at the last price you entered, before tax</p>
+    {:else}
+      <p class="text-[13px] leading-[18px] text-ink-2" data-testid="equity-empty">No equity yet. Add a company for its stock options, RSUs or shares, and what has vested and what it’s worth.</p>
     {/if}
+    {#if lastRead}<p class="mt-1 text-[13px] leading-[18px] text-ink-2">From Carta, last read {fmtDate(lastRead)}.</p>{/if}
+  </section>
+
+  {#if d.companies.length && chart}
+    <section class={cn(CARD, "transition-opacity", busy && "opacity-60")} aria-busy={busy}>
+      <CardHeader title="Vesting over time" />
+      <LineChart xs={chart.xs.map((x) => fmtDate(x, { month: "short", year: "numeric" }))} labels zero height={200} mark={todayAt == null ? null : { at: todayAt, label: "Today" }} fmtY={shortMoney} fmtTip={fmt}
+        series={chart.lines.map((l, i) => ({ ...l, cls: clsOf(l.name, i), step: true }))} />
+    </section>
   {/if}
 
   {#if adding}
-    <form class="mb-6 rounded-lg bg-muted/40 p-4" data-editor novalidate onsubmit={addCompany}>
+    <form class={cn(CARD, "bg-card-2")} data-editor novalidate onsubmit={addCompany}>
       <div class="flex flex-wrap items-end gap-3">
         <label class="flex flex-col gap-1 text-sm">Company<Input class="w-56" bind:value={coName} placeholder="Acme, Inc." autofocus required
           aria-invalid={!!coErr && !coName.trim()} oninput={() => (coErr = null)} /></label>
@@ -147,34 +179,29 @@
     </form>
   {/if}
 
-  {#if !d.companies.length && !adding}
-    <EmptyLine label="Equity" message="none yet" action="Add a company" onaction={startAdding} />
-  {/if}
-
   {#each d.companies as co (co.id)}
     {@const old = stalePrice(co.price_as_of, today)}
-    <Card.Root class="mb-6">
-      <Card.Content>
-        <div class="mb-2 flex flex-wrap items-center gap-3">
-          <b>{co.name}</b>{#if co.source === "carta"}<Badge variant="secondary">Carta</Badge>{/if}
-          <label class="inline-flex items-center gap-2 text-sm">Share price
-            <span class="relative">
-              <span class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true">$</span>
-              <input type="number" min="0" step="0.01" value={co.share_price ?? ""} {@attach commas} placeholder="0.00"
-                class="h-8 w-28 rounded-md border border-input bg-transparent pr-2 pl-6 text-sm dark:bg-input/30"
-                use:autosave={(f) => post(`/api/equity/companies/${cid(co)}`, { share_price: f.value }, "Share price saved")} />
-            </span>
-          </label>
-          <span class="text-sm text-muted-foreground">{co.price_as_of ? `as of ${fmtDate(co.price_as_of, { month: "short", day: "numeric", year: "numeric" })}` : "no price yet"}{#if old}{" · "}<span class="font-medium text-warning" data-testid="stale-price">{old}</span>{/if}</span>
-          <label class="inline-flex items-center gap-2 text-sm">
-            <input type="checkbox" class="size-4" checked={!!co.in_networth}
-              onchange={(e) => post(`/api/equity/companies/${cid(co)}`, { in_networth: e.currentTarget.checked }, "Saved")} /> Count in net worth
-          </label>
-          <span class="ml-auto inline-flex gap-1">
-            <Button variant="link" size="sm" onclick={() => openSheet(co, null)}>Add a grant</Button>
-            <ConfirmButton confirm="Remove it and its grants?" onconfirm={() => void post(`/api/equity/companies/${cid(co)}/remove`, {}, "Removed")}>Remove</ConfirmButton>
+    <section class={cn(CARD, "transition-opacity", busy && "opacity-60")} aria-busy={busy}>
+      <div class="mb-2 flex flex-wrap items-center gap-3">
+        <h3 class="text-[15px] font-semibold text-ink">{co.name}</h3>{#if co.source === "carta"}<Badge variant="secondary">Carta</Badge>{/if}
+        <label class="inline-flex items-center gap-2 text-sm">Share price
+          <span class="relative">
+            <span class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true">$</span>
+            <input type="number" min="0" step="0.01" value={co.share_price ?? ""} {@attach commas} placeholder="0.00"
+              class="h-8 w-28 rounded-md border border-input bg-transparent pr-2 pl-6 text-sm phone:h-11 dark:bg-input/30"
+              use:autosave={(f) => post(`/api/equity/companies/${cid(co)}`, { share_price: f.value }, "Share price saved")} />
           </span>
-        </div>
+        </label>
+        <span class="text-[13px] text-ink-2">{co.price_as_of ? `as of ${fmtDate(co.price_as_of, { month: "short", day: "numeric", year: "numeric" })}` : "no price yet"}{#if old}{" · "}<span class="font-medium text-warning" data-testid="stale-price">{old}</span>{/if}</span>
+        <label class="inline-flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" class="size-4" checked={!!co.in_networth}
+            onchange={(e) => post(`/api/equity/companies/${cid(co)}`, { in_networth: e.currentTarget.checked }, "Saved")} /> Count in net worth
+        </label>
+        <span class="ml-auto inline-flex gap-1">
+          <Button variant="link" size="sm" class="phone:min-h-11" onclick={() => openSheet(co, null)}>Add a grant</Button>
+          <ConfirmButton class="phone:min-h-11" confirm="Remove it and its grants?" onconfirm={() => void post(`/api/equity/companies/${cid(co)}/remove`, {}, "Removed")}>Remove</ConfirmButton>
+        </span>
+      </div>
         {#if co.grants.length && viewport.phone}
           <!-- On a phone, a card per grant with every figure the table has, and actions big enough to tap -->
           <ul class="divide-y divide-border" data-testid="grant-cards">
@@ -208,7 +235,7 @@
               <tbody>
                 {#each co.grants as g (g.id)}
                   {@const p = g.quantity ? g.vested / g.quantity : 0}
-                  <tr class="border-t border-border align-top [&>td]:py-2 [&>td:not(:first-child)]:pl-3">
+                  <tr class="border-t border-[var(--edge)] align-top [&>td]:py-2 [&>td:not(:first-child)]:pl-3">
                     <td>{g.label || EQ_KINDS[g.kind]}
                       <div class="text-xs text-muted-foreground">{[g.label ? EQ_KINDS[g.kind] : "", g.expires_on && isOption(g.kind) ? `expires ${my(g.expires_on)}` : ""].filter(Boolean).join(" · ")}</div></td>
                     <td class="text-muted-foreground max-[700px]:hidden">{g.granted_on ? my(g.granted_on) : "—"}</td>
@@ -224,10 +251,10 @@
             </table>
           </div>
         {/if}
-      </Card.Content>
-    </Card.Root>
+    </section>
   {/each}
 {/if}
+</div>
 
 {#snippet vesting(g: Grant, p: number)}
   <div class="flex items-center gap-2">

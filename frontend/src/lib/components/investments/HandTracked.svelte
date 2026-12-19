@@ -21,18 +21,18 @@
 </script>
 
 {#if lines.length}
-  <details class="group mb-6 rounded-xl border bg-card" data-testid="hand-tracked">
-    <summary class="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-2 select-none [&::-webkit-details-marker]:hidden">
-      <span class="text-sm font-medium">Accounts without automatic holdings</span>
-      <span class={drifting ? "min-w-0 flex-1 truncate text-xs text-warning" : "min-w-0 flex-1 truncate text-xs text-muted-foreground"}
+  <details class="group rounded-2xl bg-card phone:-mx-2" data-testid="hand-tracked">
+    <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-3 py-2 outline-none select-none focus-visible:ring-2 focus-visible:ring-link desktop:px-[18px] [&::-webkit-details-marker]:hidden">
+      <span class="text-[15px] font-semibold text-ink">Accounts without automatic holdings</span>
+      <span class={drifting ? "min-w-0 flex-1 truncate text-[13px] text-warning" : "min-w-0 flex-1 truncate text-[13px] text-ink-2"}
         data-testid="hand-tracked-summary">{summary}</span>
       <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
     </summary>
-  <ul class="border-t px-4 py-1 text-sm">
+  <ul class="border-t border-[var(--edge)] px-3 py-1 text-sm desktop:px-[18px]">
     {#each lines as a (a.id)}
-      <li class="border-t border-border py-2 first:border-t-0">
-        <span class="text-muted-foreground">{a.name || a.official_name || "Account"} · {a.tracked ? "entered by hand" : "balance only"} ·</span>
-        <Button variant="link" size="sm" class="h-auto px-0" aria-expanded={editing === a.id}
+      <li class="border-t border-[var(--edge)] py-2 first:border-t-0">
+        <span class="text-ink-2">{a.name || a.official_name || "Account"} · {a.tracked ? "entered by hand" : "balance only"} ·</span>
+        <Button variant="link" size="sm" class="h-auto px-0 phone:min-h-11" aria-expanded={editing === a.id}
           onclick={() => (editing = editing === a.id ? null : a.id)}>{a.tracked ? "Edit holdings" : "Enter holdings"}</Button>
         {#if a.tracked && a.drift != null && a.drift > 0.02}
           <Alert.Root class="mt-2"><TriangleAlert /><Alert.Description>

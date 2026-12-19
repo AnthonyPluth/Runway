@@ -93,8 +93,8 @@
     <path d={line(p.mid)} fill="none" stroke="var(--nw-1)" stroke-width="2.2" stroke-linejoin="round" />
     {#if p.retireIndex > 0}
       {@const rx = x(p.retireIndex)}
-      <line x1={rx} x2={rx} y1={m.top} y2={m.top + ih} stroke="var(--nw-3)" stroke-width="2" />
-      <circle cx={rx} cy={m.top} r="4" fill="var(--nw-3)" />
+      <line x1={rx} x2={rx} y1={m.top} y2={m.top + ih} stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4 3" />
+      <circle cx={rx} cy={m.top} r="4" fill="var(--foreground)" />
       <text x={rx > W - 110 ? rx - 8 : rx + 8} y={m.top + 4} text-anchor={rx > W - 110 ? "end" : "start"} fill="var(--foreground)" font-weight="500">retirement</text>
     {/if}
     <g data-testid="today-mark">

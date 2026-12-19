@@ -146,32 +146,32 @@
 {#snippet listBody(x: Holding)}
   {@const p = pillOf(x, inv.holdView)}
   <span class="min-w-0 flex-1">
-    <span class="block truncate"><b>{x.ticker && !x.ticker.includes(":") ? x.ticker : (x.name ?? "")}</b></span>
-    <span class="block truncate text-xs text-muted-foreground">{x.ticker && !x.ticker.includes(":") ? (x.name ?? "") : ""}{#if hasCost(x)}{x.ticker && !x.ticker.includes(":") && x.name ? " · " : ""}{pct(x.gain_pct)}{/if}</span>
+    <span class="block truncate text-[15px] leading-5 text-ink"><b class="font-medium">{x.ticker && !x.ticker.includes(":") ? x.ticker : (x.name ?? "")}</b></span>
+    <span class="block truncate text-[13px] leading-[18px] text-ink-2">{x.ticker && !x.ticker.includes(":") ? (x.name ?? "") : ""}{#if hasCost(x)}{x.ticker && !x.ticker.includes(":") && x.name ? " · " : ""}{pct(x.gain_pct)}{/if}</span>
   </span>
   <span class="flex shrink-0 flex-col items-end gap-1">
-    <span class="text-sm font-semibold tabular-nums">{fmt(x.value)}</span>
+    <span class="text-[15px] font-medium tabular-nums">{fmt(x.value)}</span>
     {@render pill(p.text, p.tone)}
   </span>
 {/snippet}
 
 {#if phone.on}
   <div id="inv-holdings">
-    <div role="group" aria-label="Show" class="mb-2 flex gap-1 rounded-lg bg-muted p-[3px]">
+    <div role="group" aria-label="Show" class="mb-2 flex gap-0.5 rounded-xl bg-card-2 p-[3px]">
       {#each VIEWS as [v, label] (v)}
         <button type="button" aria-pressed={inv.holdView === v} onclick={() => pick(v)}
-          class="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-transparent px-2 text-sm font-medium text-foreground/70 aria-pressed:bg-input/30 aria-pressed:text-foreground aria-pressed:shadow-sm focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          class="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[9px] px-2 text-[13px] font-medium text-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-link aria-pressed:bg-card aria-pressed:text-ink phone:min-h-11">
           {label}{inv.holdView === v && inv.listSort.by === "figure" ? (inv.listSort.dir < 0 ? " ↓" : " ↑") : ""}
         </button>
       {/each}
     </div>
     <ul>
       {#each rows as x (keyOf(x))}
-        <li class="border-t border-border first:border-t-0" data-holding={keyOf(x)}>
-          <div class="flex items-center gap-3 py-2.5">
-            <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted [&_img]:mt-0 [&_span]:mt-0">{@render logo(x)}</div>
+        <li class="border-t border-[var(--edge)] first:border-t-0" data-holding={keyOf(x)}>
+          <div class="flex min-h-12 items-center gap-3 py-1.5">
+            <div class="flex size-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-card-2 [&_img]:mt-0 [&_span]:mt-0">{@render logo(x)}</div>
             {#if !x.is_cash}
-              <a href={holdingHref(x)} class="flex min-h-10 min-w-0 flex-1 items-center gap-3 text-left" onclick={leaving}>
+              <a href={holdingHref(x)} class="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-link" onclick={leaving}>
                 {@render listBody(x)}
               </a>
             {:else}
@@ -179,7 +179,7 @@
             {/if}
           </div>
           {#if open === keyOf(x)}
-            <div class="mb-2 rounded-lg bg-muted/40 p-3" data-editor><CostBasisEditor holding={x} ondone={finish} /></div>
+            <div class="mb-2 rounded-lg bg-card-2 p-3" data-editor><CostBasisEditor holding={x} ondone={finish} /></div>
           {/if}
         </li>
       {/each}
@@ -189,7 +189,7 @@
 <div class="overflow-x-auto" id="inv-holdings">
   <table class="w-full text-sm">
     <thead>
-      <tr class="text-xs text-muted-foreground">
+      <tr class="text-[13px] text-ink-3">
         {#each COLS as [k, label, cls] (k)}
           <th data-col={k} class={cn("pb-2 font-medium [&:not(:first-child)]:pl-2 min-[1280px]:[&:not(:first-child)]:pl-3", cls)} aria-sort={inv.sort.key === k ? (inv.sort.dir < 0 ? "descending" : "ascending") : undefined}>
             <button class="cursor-pointer whitespace-nowrap hover:text-foreground" onclick={() => sortBy(k)}>
@@ -201,7 +201,7 @@
     </thead>
     <tbody>
       {#each rows as x (keyOf(x))}
-        <tr class="border-t border-border align-top [&>td]:py-2 [&>td:not(:first-child)]:whitespace-nowrap [&>td:not(:first-child)]:pl-2 min-[1280px]:[&>td:not(:first-child)]:pl-3">
+        <tr class="border-t border-[var(--edge)] align-top [&>td]:py-2 [&>td:not(:first-child)]:whitespace-nowrap [&>td:not(:first-child)]:pl-2 min-[1280px]:[&>td:not(:first-child)]:pl-3">
           <td class="min-w-48 max-[1279px]:min-w-0">
             <div class="flex gap-2.5">
               {@render logo(x)}
@@ -212,7 +212,7 @@
                   <!-- The name opens the holding's page -->
                   <div><a href={holdingHref(x)} class="hover:underline focus-visible:underline" onclick={leaving}><b>{x.ticker && !x.ticker.includes(":") ? x.ticker : ""}</b> {x.name ?? ""}</a></div>
                 {/if}
-                <div class="text-xs text-muted-foreground">{x.accounts.join(", ")}</div>
+                <div class="text-[13px] text-ink-2">{x.accounts.join(", ")}</div>
                 {#if narrow.on}
                 <div class="mt-0.5 text-xs text-muted-foreground tabular-nums">
                   {x.is_cash ? "Cash" : `${qty(x.quantity)} × ${fmt(x.price)}`}{" "}· {share(x.allocation)}
@@ -246,7 +246,7 @@
           </td>
         </tr>
         {#if open === keyOf(x)}
-          <tr class="bg-muted/40" data-editor>
+          <tr class="bg-card-2" data-editor>
             <td colspan="8" class="p-3"><CostBasisEditor holding={x} ondone={finish} /></td>
           </tr>
         {/if}

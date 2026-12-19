@@ -21,17 +21,11 @@
   for (const [file, load] of Object.entries(modules)) {
     LOADERS[file.slice("./pages/".length, -".svelte".length).toLowerCase()] = load;
   }
-  // Routes that open another page: To review is a tab of Transactions, and #setup is Settings. The redesign's routes open
-  // today's pages until each gets its own (Plan Net worth's Retirement,
-  // Investments' Equity Net worth's Equity). The old routes (#overview, #networth, ...) are redirected to these in
-  // lib/app.svelte.ts.
-  const ALIASES: Record<string, string> = {
-    review: "transactions", setup: "settings", plan: "networth",
-  };
+  // Routes that open another page: To review is a tab of Transactions, and #setup is Settings. The old routes (#overview,
+  // #networth, ...) are redirected to the current ones in lib/app.svelte.ts.
+  const ALIASES: Record<string, string> = { review: "transactions", setup: "settings" };
   /** The page file and the `sub` it's given for a route. */
   function pageFor(page: string, sub: string): [name: string, sub: string] {
-    if (page === "plan") return ["networth", "retirement"];
-    if (page === "investments" && sub.split("/")[0] === "equity") return ["networth", "equity"];
     const name = ALIASES[page] ?? page;
     return LOADERS[name] ? [name, sub] : ["dashboard", ""];   // anything else (a typo) opens the Dashboard
   }

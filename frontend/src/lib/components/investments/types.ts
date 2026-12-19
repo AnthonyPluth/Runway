@@ -190,4 +190,6 @@ export interface Series {
   cls: "s-main" | "s-alt" | "s-muted" | "s-4" | "s-5" | "s-6";
   area?: boolean;
   step?: boolean;
+  /** A comparison line (a benchmark, what was deposited): drawn dashed. */
+  dashed?: boolean;
 }

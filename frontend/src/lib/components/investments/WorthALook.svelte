@@ -1,5 +1,6 @@
 <script lang="ts">
-  import * as Card from "$lib/components/ui/card";
+  import { CARD } from "$lib/components/dashboard/cards";
+  import CardHeader from "$lib/components/redesign/CardHeader.svelte";
   import { cn } from "$lib/utils";
   import type { Investments } from "./types";
 
@@ -10,19 +11,17 @@
 </script>
 
 {#if open.length}
-  <Card.Root class="mb-6" data-testid="worth-a-look">
-    <Card.Header><Card.Title>Worth a look</Card.Title></Card.Header>
-    <Card.Content>
-      <ul class="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-1 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 lg:grid-cols-3">
-        {#each open as c (c.name)}
-          <li class="w-64 shrink-0 snap-start rounded-xl border border-[var(--edge)] p-3 md:w-auto" data-testid="check-card">
-            <p class={cn("text-sm font-medium", c.info ? "text-muted-foreground" : "text-warning")}>{c.name}</p>
-            <p class="mt-1 text-sm text-muted-foreground">{c.detail}</p>
-          </li>
-        {/each}
-      </ul>
-    </Card.Content>
-  </Card.Root>
+  <section class={CARD} data-testid="worth-a-look">
+    <CardHeader title="Worth a look" />
+    <ul class="grid gap-2 md:grid-cols-2 wide:grid-cols-3">
+      {#each open as c (c.name)}
+        <li class="rounded-xl bg-card-2 p-3" data-testid="check-card">
+          <p class={cn("text-[15px] leading-5 font-medium", c.info ? "text-ink-2" : "text-warning")}>{c.name}</p>
+          <p class="mt-1 text-[13px] leading-[18px] text-ink-2">{c.detail}</p>
+        </li>
+      {/each}
+    </ul>
+  </section>
 {:else if checks.length}
-  <p class="mb-6 text-sm text-muted-foreground" data-testid="checks-fine">All checks look fine</p>
+  <p class="px-1 text-[13px] text-ink-2" data-testid="checks-fine">All checks look fine</p>
 {/if}

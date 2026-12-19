@@ -1,21 +1,33 @@
 ---
 title: Investments
-description: Holdings, performance against the S&P 500, live prices and each holding's page.
+description: Holdings, performance against the S&P 500, live prices, equity grants and the retirement plan's headline.
 sidebar:
   order: 4
 ---
 
-Holdings and performance for your brokerage and retirement accounts, from the positions SimpleFIN or Plaid report. Accounts neither can see into, like some 401(k)s, can be tracked by hand.
+Investments has three tabs, each with a link of its own: **Holdings** (`#investments`), **Equity** (`#investments/equity`) and **Retirement** (`#investments/retirement`). Holdings shows the performance of your brokerage and retirement accounts, from the positions SimpleFIN or Plaid report; accounts neither can see into, like some 401(k)s, can be tracked by hand.
 
-![Runway's Investments page on a desktop: the headline, the chart, and the holdings table](../../../../../screenshots/investments-desktop.png)
+![Runway's Investments page on a desktop: the total and its chart, the allocation, and the holdings table](../../../../../screenshots/investments-desktop.png)
 
-## The page
+## Holdings
 
-- **The headline:** your total value, the gain over the chosen period (dollars and percent) and how far ahead of or behind the S&P 500 you are. Under it, **Today** (the change since the last close), **Total gain** (against cost basis), **Return** for the period beside the S&P 500's, and **Dividends** over the last 12 months with the fees.
-- **The chart** switches between your value with your net deposits and your time-weighted return against the S&P 500. The period selector (1M, 3M, YTD, 1Y, 2Y, All) sets the headline, the tiles and the chart together.
+- **The headline card:** your total value, the gain over the chosen period (dollars and percent) and how far ahead of or behind the S&P 500 you are, the chart and, under it, **Today** (the change since the last close), **Total gain** (against cost basis), **Return** for the period beside the S&P 500's, and **Dividends** over the last 12 months with the fees.
+- **The chart** switches between your value with your net deposits and your time-weighted return against the S&P 500. The period selector (1M, 3M, YTD, 1Y, 2Y, All) sets the headline, the figures and the chart together; the benchmark and your deposits are drawn as grey dashed lines. On a computer a **By period** card lists the return, the S&P 500 and the gain for every period.
 - **Holdings:** each with Today, Total gain and Value, then shares, price, weight and cost basis on a wide screen. On a phone the holdings are a list, with a **Today / Total / Weight** switch for what each row's pill shows; tap the switch's chosen option again to sort by it.
 - **Allocation** by asset class, account, sector or top holdings, **Accounts** with each investment account's value and today's change, and **Worth a look**: the checks that need attention (a single holding or account that's most of the portfolio, uninvested cash, fees paid, an emergency fund of less than three months' spending, holdings without a cost basis), or "All checks look fine".
 - **Cost basis** can be edited per share where the institution's figure is wrong or missing: click the figure; leave it empty to go back to the institution's.
+
+## Equity
+
+Stock options (ISO and NSO), RSUs, restricted stock and shares, each with its vesting schedule (cliff, monthly or quarterly), exercise price and exercises. Runway shows what has vested and what's still to vest at each company's latest share price, before tax, and counts the vested part in [net worth](/Runway/using/net-worth/); a price about three months old is flagged. The vesting chart has a line per company. Enter companies and grants by hand (**Add a company**, **Add a grant**; each company's share price saves as you type, and **Count in net worth** is a box), or read them from **Carta** with [Runway for iPhone](/Runway/using/store-imports/) (**Sync from Carta**). The old `#networth/equity` link opens this tab.
+
+![Equity on a desktop: vested and still-to-vest figures, the vesting chart and a company with its grant](../../../../../screenshots/flow-investments-equity-equity-desktop.png)
+
+## Retirement
+
+The plan's headline: the chance your money lasts with its word (**Likely**, **Uncertain** or **Unlikely**), what's invested at retirement and what's left at the planning age, or when it runs out, in the dollars (today's or future) you chose in [Plan](/Runway/using/plan/). **Open Plan** opens the planner, where every input is; nothing is edited here. Until you've confirmed a first plan the card asks you to review your assumptions in Plan.
+
+![The Retirement tab with the plan's headline figures](../../../../../screenshots/flow-retirement-review-summary-desktop.png)
 
 ## A holding's page
 

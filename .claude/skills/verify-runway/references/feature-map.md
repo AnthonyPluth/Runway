@@ -324,11 +324,18 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Investments (`investments`)
 
-- **What exists:** Holdings, performance against the S&P 500, live prices and each holding's page. Docs: [Investments](../../../../docs/src/content/docs/using/investments.md).
+- **What exists:** Holdings, performance against the S&P 500, live prices, equity grants and the retirement plan's headline. Docs: [Investments](../../../../docs/src/content/docs/using/investments.md).
 - **Reach it:** desktop: sidebar > Investments; phone: tab bar > More; URL `#investments`; control `tools/control goto investments`.
 - **Drive it:** `tools/control goto investments`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="investments"`.
 
 ### Flows on Investments
+
+#### `investments-equity`
+
+- **Starts at:** `#investments`; goes to: `#investments/equity`.
+- **Widths:** phone, desktop.
+- **Touches:** `Remove it and its grants?`.
+- **Drive it:** `tools/control flow investments-equity`; or `make verify PAGES="investments-equity"`.
 
 #### `investments-gain-phone`
 
@@ -354,6 +361,12 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Starts at:** `#investments`.
 - **Widths:** desktop.
 - **Drive it:** `tools/control flow investments-holding`; or `make verify PAGES="investments-holding"`.
+
+#### `investments-retirement`
+
+- **Starts at:** `#investments`; goes to: `#investments/retirement`.
+- **Widths:** phone, desktop.
+- **Drive it:** `tools/control flow investments-retirement`; or `make verify PAGES="investments-retirement"`.
 
 ## Recurring (`recurring`)
 
@@ -385,7 +398,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Accounts (`networth`)
 
-- **What exists:** Your net worth, every account and asset by type, your bank connections, equity grants, and the retirement planner. Docs: [Accounts](../../../../docs/src/content/docs/using/net-worth.md).
+- **What exists:** Your net worth, and every account and asset by type, with your bank connections. Docs: [Accounts](../../../../docs/src/content/docs/using/net-worth.md).
 - **Reach it:** desktop: sidebar > Accounts; phone: the tab bar; URL `#networth`; control `tools/control goto networth`.
 - **Drive it:** `tools/control goto networth`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="networth"`.
 - **What usually breaks:**
@@ -431,9 +444,9 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 #### `retirement-review`
 
-- **Starts at:** `#networth`; goes to: `#networth/retirement`.
+- **Starts at:** `#networth`; goes to: `#plan`, `#investments/retirement`.
 - **Widths:** phone, desktop.
-- **Touches:** `Start over from Runway`, `Start over? This clears`.
+- **Touches:** `Assumptions`, `Start over from Runway`, `Start over? This clears`.
 - **Drive it:** `tools/control flow retirement-review`; or `make verify PAGES="retirement-review"`.
 
 #### `sync-reconnect-phone`

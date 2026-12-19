@@ -13,7 +13,7 @@ On a phone the tab bar at the bottom has **Dashboard**, **Accounts**, **Transact
 
 **Needs attention** opens from the count: a sheet from the bottom on a phone, a panel on the right on a computer. Each item links to where it's put right; **✕** puts one away, and what you've put away is listed under **Put away**, with **Bring back**. With nothing to look at the count is grey and the sheet says so.
 
-The old addresses still work and take you to where each page lives now: `#overview` to `#dashboard`, `#networth` to `#accounts` (its Equity tab to `#investments/equity`, Retirement to `#plan`), `#reports/…` to `#cashflow/…`, `#churning/…` to `#cards/…` and `#review` to `#transactions/review`. Until each page is redesigned, Cash Flow shows the Reports and Plan Net worth's Retirement.
+The old addresses still work and take you to where each page lives now: `#overview` to `#dashboard`, `#networth` to `#accounts` (its Equity tab to `#investments/equity`, Retirement to `#plan`), `#reports/…` to `#cashflow/…`, `#churning/…` to `#cards/…` and `#review` to `#transactions/review`.
 
 The Dashboard is where Runway opens: a card for each thing worth a glance, each linking to the page with the rest. On a phone they're one column, in this order; on a computer they're two, with net worth, spending and cash flow on the left and the forecast, review, coming up and accounts on the right.
 

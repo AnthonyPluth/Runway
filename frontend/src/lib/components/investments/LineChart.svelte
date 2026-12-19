@@ -4,7 +4,7 @@
   import YAxis from "../YAxis.svelte";
   import type { Series } from "./types";
 
-  // A small line chart, shared by Investments and Net worth: a shared y axis, each line's name at its end, and a
+  // A small line chart, shared by Investments and Net worth (a comparison line is grey and `dashed`): a shared y axis, each line's name at its end, and a
   // crosshair readout of every line on the day you point at. `xs` are dates (YYYY-MM-DD), or ready-made labels
   // with `labels`. Days before `estimateUntil` are shaded: they're rebuilt from activity, not recorded. `mark` draws a
   // dashed vertical line at a (fractional) index into `xs`, with what comes after it shaded. `table`: the numbers as a
@@ -171,7 +171,7 @@
       {/if}
       {#each paths as p, k (k)}
         {#if p.area}<path d={p.area} fill={COLOR[p.s.cls]} fill-opacity="0.12" />{/if}
-        <path d={p.d} fill="none" stroke={COLOR[p.s.cls]} stroke-width={p.s.cls === "s-muted" ? 1.5 : 2.2} stroke-linejoin="round" stroke-linecap="round" />
+        <path d={p.d} fill="none" stroke={COLOR[p.s.cls]} stroke-width={p.s.cls === "s-muted" ? 1.5 : 2.2} stroke-linejoin="round" stroke-linecap="round" stroke-dasharray={p.s.dashed ? "5 4" : undefined} />
       {/each}
       {#each ends as e, k (k)}
         <circle cx={e.xi} cy={e.dot} r="4" fill={COLOR[e.s.cls]} stroke="var(--card)" stroke-width="2" />
@@ -190,7 +190,7 @@
     {#if narrow && series.length > 1}
       <ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true" data-testid="chart-legend">
         {#each series as s, k (k)}
-          <li class="flex min-w-0 items-center gap-1.5"><i class="inline-block h-[3px] w-2.5 shrink-0 rounded-sm" style:background={COLOR[s.cls]}></i><span class="max-w-36 truncate" title={s.name}>{s.name}</span></li>
+          <li class="flex min-w-0 items-center gap-1.5"><i class="inline-block h-[3px] w-2.5 shrink-0 rounded-sm" style:background={s.dashed ? `repeating-linear-gradient(90deg, ${COLOR[s.cls]} 0 3px, transparent 3px 5px)` : COLOR[s.cls]}></i><span class="max-w-36 truncate" title={s.name}>{s.name}</span></li>
         {/each}
       </ul>
     {/if}
@@ -201,7 +201,7 @@
         {#each series as s, k (k)}
           {@const v = s.values[hover]}
           <div class="flex justify-between gap-4">
-            <span class="flex min-w-0 items-center gap-1.5"><i class="inline-block h-[3px] w-2.5 shrink-0 rounded-sm" style:background={COLOR[s.cls]}></i><span class="max-w-40 truncate">{s.name}</span></span>
+            <span class="flex min-w-0 items-center gap-1.5"><i class="inline-block h-[3px] w-2.5 shrink-0 rounded-sm" style:background={s.dashed ? `repeating-linear-gradient(90deg, ${COLOR[s.cls]} 0 3px, transparent 3px 5px)` : COLOR[s.cls]}></i><span class="max-w-40 truncate">{s.name}</span></span>
             <span class="tabular-nums">{v == null ? "—" : ft(v)}</span>
           </div>
         {/each}

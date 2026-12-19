@@ -22,6 +22,14 @@ const days = (n: number) => Array.from({ length: n }, (_, i) => `2026-09-${Strin
 const props = (xs: string[]) => ({ xs, series: [{ name: "Net worth", cls: "s-main", values: xs.map((_, i) => 1000 + i) }] as Series[] });
 
 describe("LineChart", () => {
+  it("draws a comparison line dashed, and its key swatch striped, while the others stay solid", () => {
+    const xs = days(5);
+    const { container } = render(LineChart, { xs, series: [
+      { name: "Value", cls: "s-main", values: [1, 2, 3, 4, 5] }, { name: "S&P 500", cls: "s-muted", values: [1, 1, 2, 2, 3], dashed: true }] as Series[] });
+    expect(Array.from(container.querySelectorAll("svg path[stroke-dasharray]")).map((p) => p.getAttribute("stroke"))).toEqual(["var(--muted-foreground)"]);
+    expect(container.querySelectorAll("svg path[stroke='var(--nw-1)']:not([stroke-dasharray])").length).toBeGreaterThan(0);
+  });
+
   it("drops the readout when the day it was on is no longer in the chart", async () => {
     const { rerender } = render(LineChart, props(days(30)));
     const svg = screen.getByRole("slider", { name: /^Net worth/ });
