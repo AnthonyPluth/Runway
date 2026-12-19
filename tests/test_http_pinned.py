@@ -20,8 +20,11 @@ import urllib.parse
 from datetime import date
 from unittest import mock
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import delete, insert
 
+from runway.domain import storelookup
 from runway.storage import backup, db
 from runway.server import mcp_access, mcp_oauth
 from runway import oidc, server
@@ -34,18 +37,22 @@ from tests.shared import forget_oauth, freeze_today, own_database
 from tests.test_web_app import built_app, serving
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(16)
-PERMISSIONS = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
+PERMISSIONS = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+# The app's page only, while Which card?'s store lookup is on with its credentials saved.
+PAGE_PERMISSIONS_LOOKUP = PERMISSIONS.replace("geolocation=()", "geolocation=(self)")
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
        "connect-src 'self' https://production.plaid.com https://sandbox.plaid.com; frame-src https://cdn.plaid.com; "
        "worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 PAGE_CSP = CSP.replace("script-src 'self'", "script-src 'nonce-N' 'strict-dynamic' 'self' https://cdn.plaid.com")
+PAGE_CSP_LOOKUP = (PAGE_CSP.replace("https://cdn.plaid.com; style-src", "https://cdn.plaid.com https://*.apple-mapkit.com; style-src")
+                   .replace("https://sandbox.plaid.com; frame-src", "https://sandbox.plaid.com https://*.apple-mapkit.com; frame-src"))
 
 
-def security(csp: str = CSP) -> list[tuple[str, str]]:
+def security(csp: str = CSP, permissions: str = PERMISSIONS) -> list[tuple[str, str]]:
     """The headers every answer carries, after its own."""
     return [("X-Content-Type-Options", "nosniff"), ("Content-Security-Policy", csp), ("X-Frame-Options", "DENY"),
             ("Referrer-Policy", "no-referrer"), ("Cross-Origin-Opener-Policy", "same-origin-allow-popups"),
-            ("Cross-Origin-Resource-Policy", "same-origin"), ("Permissions-Policy", PERMISSIONS)]
+            ("Cross-Origin-Resource-Policy", "same-origin"), ("Permissions-Policy", permissions)]
 
 
 def json_answer(length: int | str, *extra: tuple[str, str]) -> list[tuple[str, str]]:
@@ -340,6 +347,24 @@ class Pinned(unittest.TestCase):
         self.assertEqual(self.send("POST", "/", b"", {"X-Runway": "1"})[:2], (405, [
             ("Server", "Runway "), ("Content-Type", "text/plain"), ("Content-Length", "0"), ("Cache-Control", "no-store"),
             *security()]))
+
+    def test_the_web_apps_page_with_the_store_lookup_on(self):
+        key = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                                    serialization.NoEncryption()).decode()
+        with db.session() as conn:
+            storelookup.save(conn, on=True, team_id="A1B2C3D4E5", key_id="F6G7H8I9J0", key=key)
+        try:
+            code, heads, data = self.send("GET", "/")
+            self.assertEqual(code, 200)
+            self.assertEqual(heads, [("Server", "Runway "), ("Content-Type", "text/html"), ("Content-Length", str(len(data))),
+                                     ("Cache-Control", "no-store"), ("Vary", "Accept-Encoding"),
+                                     *security(PAGE_CSP_LOOKUP, PAGE_PERMISSIONS_LOOKUP)])
+            # Everything else keeps main's headers, the location included.
+            self.assertEqual(self.send("GET", "/assets/index-abc.js")[1][-7:], security())
+            self.assertEqual(self.send("GET", "/api/state")[1][-7:], security())
+        finally:
+            with db.session() as conn:
+                storelookup.save(conn, on=False, team_id="", key_id="", clear_key=True)
 
     def test_health_and_unknown_hosts(self):
         self.assertEqual(self.send("GET", "/healthz"), (200, [

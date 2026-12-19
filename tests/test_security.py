@@ -200,12 +200,29 @@ class HttpTests(ServerCase):
         csp, nonce = self.page_policy()
         self.assertEqual(csp, self.BEFORE_LOOKUP.format(nonce=nonce))
 
-    def test_only_runways_own_page_may_ask_for_the_location(self):
-        want = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
-        with tempfile.TemporaryDirectory() as static, serving(static):
-            built_app(static)
-            self.assertEqual(self.open("/")[1]["Permissions-Policy"], want)
-        self.assertEqual(self.open("/api/state")[1]["Permissions-Policy"], want)
+    def test_only_runways_own_page_may_ask_for_the_location_and_only_while_the_lookup_is_usable(self):
+        self.addCleanup(self.lookup, on=False, team_id="", key_id="", clear_key=True)
+        mains = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        allowed = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
+        key = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                                    serialization.NoEncryption()).decode()
+
+        def policies() -> tuple[str, str, str]:
+            with tempfile.TemporaryDirectory() as static, serving(static):
+                built_app(static)
+                page = self.open("/")[1]["Permissions-Policy"]
+                asset = self.open("/assets/index-abc.js")[1]["Permissions-Policy"]
+            return page, asset, self.open("/api/state")[1]["Permissions-Policy"]
+
+        # Off, on without its credentials, and credentials without the switch: main's policy everywhere.
+        for settings in ({}, {"on": True}, {"team_id": "A1B2C3D4E5", "key_id": "F6G7H8I9J0", "key": key, "on": False}):
+            with self.subTest(settings=list(settings)):
+                self.lookup(**settings)
+                self.assertEqual(policies(), (mains, mains, mains))
+        self.lookup(on=True)
+        self.assertEqual(policies(), (allowed, mains, mains))   # the app's page only
+        self.lookup(on=False)
+        self.assertEqual(policies(), (mains, mains, mains))
 
     def test_errors_dont_show_internals(self):
         # A value that can't be read is a 400 saying which one; a handler's own failure, a 500 with only a reference.

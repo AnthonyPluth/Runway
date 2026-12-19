@@ -78,7 +78,17 @@ def content_security_policy(nonce: str | None = None, maps: bool = False) -> str
             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
+def permissions_policy(location: bool = False) -> str:
+    """No camera, microphone, payment or USB, ever. `location`: the app's page while the store lookup is usable, which
+    may then ask for the location (only once you tap for it); everything else, and the page with the lookup off,
+    allows none."""
+    return f"camera=(), microphone=(), geolocation=({'self' if location else ''}), payment=(), usb=()"
+
+
 AUTH_PATHS = {"/auth/login", "/auth/callback", "/auth/logout", "/auth/signed-out", "/auth/app-session"}
+# GETs that use something up, so they take the same-site check every change does (_same_site): a page on another site
+# could otherwise spend the store lookup's hourly tokens (one count for everyone with sign-in off) without reading them.
+SAME_SITE_GETS = {"/api/churning/maptoken"}
 
 
 def trace_name(path: str) -> str:
@@ -136,24 +146,24 @@ class Handler(BaseHTTPRequestHandler):
         ms = f" {int((time.monotonic() - started) * 1000)}ms" if started else ""
         print(f"{self.client_address[0]} {getattr(self, 'command', '-')} {path} {code}{ms}", flush=True)
 
-    def _security_headers(self, nonce: str | None = None, csp: str | None = None) -> None:
+    def _security_headers(self, nonce: str | None = None, csp: str | None = None, location: bool = False) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", csp or content_security_policy(nonce))
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        # The location only for Runway's own page (Which card?'s store lookup, which asks only once you tap for it)
-        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(), usb=()")
+        self.send_header("Permissions-Policy", permissions_policy(location))
         if oidc.config()["secure_cookie"]:   # served over https: tell browsers never to use plain http
             self.send_header("Strict-Transport-Security", "max-age=31536000")
 
-    def page_policy(self, nonce: str) -> str:
-        """The app's page's Content-Security-Policy: MapKit JS let in only while the store lookup is usable, read as
-        the page is served (a page loaded before it was switched on gets it at its next load)."""
+    def page_policy(self, nonce: str) -> tuple[str, bool]:
+        """The app's page's Content-Security-Policy, and whether it may ask for the location: MapKit JS let in and the
+        location allowed only while the store lookup is usable, read as the page is served (a page loaded before it
+        was switched on gets them at its next load)."""
         with db.session() as conn:
             maps = storelookup.usable(conn)
-        return content_security_policy(nonce, maps=maps)
+        return content_security_policy(nonce, maps=maps), maps
 
     def _send(self, status: int, body: bytes, ctype: str = "application/json", cache: str = "no-store",
               nonce: str | None = None, extra: dict[str, str] | None = None, csp: str | None = None) -> None:
@@ -489,7 +499,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._mcp_rpc(method)
         if url.path.startswith(("/.well-known/", "/oauth/")) and url.path != "/oauth/authorize":
             return oauth_http.app_calls(self, method, url)   # OAuth an app calls itself: no sign-in, no same-site checks (see OAUTH_PUBLIC)
-        if method != "GET" and url.path != "/oauth/authorize" and not self._same_site():   # (the consent form checks its own)
+        if ((method != "GET" or url.path in SAME_SITE_GETS) and url.path != "/oauth/authorize"   # (the consent form checks its own)
+                and not self._same_site()):
             return self._json(403, {"error": NOT_SAME_SITE})
         if url.path.startswith("/auth/") and method == "GET" and self._auth_routes(url):
             return

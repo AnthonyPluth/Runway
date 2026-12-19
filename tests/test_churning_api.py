@@ -447,5 +447,32 @@ class MapTokenServerTests(ServerCase):
         self.assertEqual(self.token(self.tokens[1])[0], 200)
 
 
+class MapTokenCrossSiteTests(ServerCase):
+    """With sign-in off the hourly count is everyone's: a page on another site can't spend it, since the token's GET
+    takes the same-site check every change does."""
+    unset = ("RUNWAY_PUBLIC_URL", "OIDC_ISSUER")
+    app_header = False   # the web app sends no X-Runway on a GET
+
+    def setUp(self):
+        lookup.forget_issued()
+        self.addCleanup(lookup.forget_issued)
+        with db.session() as conn:
+            storelookup.save(conn, on=True, team_id="A1B2C3D4E5", key_id="F6G7H8I9J0", key=made_up_key()[1])
+        self.addCleanup(self.forget)
+
+    def forget(self):
+        with db.session() as conn:
+            storelookup.save(conn, on=False, team_id="", key_id="", clear_key=True)
+
+    def test_another_sites_page_is_refused_and_uses_up_nothing(self):
+        for headers in ({"Sec-Fetch-Site": "cross-site"}, {"Origin": "https://evil.example"}, {"Origin": "null"}):
+            with self.subTest(headers=headers):
+                for _ in range(31):
+                    self.assertEqual(self.req("GET", "/api/churning/maptoken", headers=headers)[0], 403)
+        for _ in range(30):   # Runway's own page still has the whole hour's count
+            self.assertEqual(self.req("GET", "/api/churning/maptoken", headers={"Sec-Fetch-Site": "same-origin"})[0], 200)
+        self.assertEqual(self.req("GET", "/api/churning/maptoken", headers={"Sec-Fetch-Site": "same-origin"})[0], 429)
+
+
 if __name__ == "__main__":
     unittest.main()

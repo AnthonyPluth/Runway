@@ -8,6 +8,8 @@
 // app's own <script> carries the page's nonce, and 'strict-dynamic' trusts the script it adds.
 import { api } from "$lib/api";
 
+// Apple's autoupdating address for the latest MapKit JS, as "Loading the latest version of MapKit JS" gives it
+// (developer.apple.com/documentation/mapkitjs/loading-the-latest-version-of-mapkit-js).
 export const MAPKIT_URL = "https://cdn.apple-mapkit.com/mk/x/mapkit.core.js";
 export const SEARCH_RADIUS_M = 150;   // the places within this of you
 export const LOCATE_MS = 5000;        // the browser's limit on finding the location
@@ -25,6 +27,8 @@ export class Blocked extends Error {}
 /** The lookup couldn't finish (no location in time, Apple's script or search failed or timed out, a reply that isn't
  *  what MapKit JS sends): Which card? says no store was found, with Try again. */
 export class LookupFailed extends Error {}
+/** Runway refused the token because this hour's lookups are used up (a 429): Which card? says so, without Try again. */
+export class TooMany extends LookupFailed {}
 
 export type Permission = "granted" | "prompt" | "denied";
 
@@ -84,7 +88,9 @@ interface MapKit {
 const READY = "__runwayMapKitReady";   // the script's data-callback: a function on window, as MapKit JS calls it
 let loading: Promise<MapKit> | null = null;
 
-const token = () => api<{ token: string }>("/api/churning/maptoken", { keep: true }).then((r) => r.token);
+const token = () => api<{ token: string }>("/api/churning/maptoken", { keep: true }).then((r) => r.token, (e: unknown) => {
+  throw (e as { status?: unknown } | null)?.status === 429 ? new TooMany("this hour's lookups are used up") : e;   // api()'s ApiError
+});
 
 /** Apple's script, added once (with only its services library: a search draws no map), and MapKit JS set up with the
  *  token. A failed try is forgotten, so the next lookup tries again. */

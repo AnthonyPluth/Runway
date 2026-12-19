@@ -115,8 +115,8 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/assets/{id}/refresh` | `networth.py:api_asset_refresh` | `lib/components/networth/AssetCard.svelte` | `test_routes.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/realie/settings` | `networth.py:api_realie_settings` | `lib/components/settings/HomeValuesCard.svelte` | `test_mcp.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/finnhub/settings` | `investments.py:api_finnhub_settings` | `lib/components/settings/FinnhubCard.svelte` | `test_finnhub.py`, `test_mcp.py` | [using/investments](/Runway/using/investments/) |
-| `GET /api/storelookup` | `storelookup.py:api_store_lookup` | `lib/components/settings/StoreLookupCard.svelte` | `test_churning_api.py` | - |
-| `POST /api/storelookup/settings` | `storelookup.py:api_store_lookup_settings` | `lib/components/settings/StoreLookupCard.svelte` | `test_churning_api.py` | - |
+| `GET /api/storelookup` | `storelookup.py:api_store_lookup` | `lib/components/settings/StoreLookupCard.svelte` | `test_churning_api.py`, `test_mcp.py` | - |
+| `POST /api/storelookup/settings` | `storelookup.py:api_store_lookup_settings` | `lib/components/settings/StoreLookupCard.svelte` | `test_churning_api.py`, `test_mcp.py` | - |
 | `GET /api/finnhub/status` | `investments.py:api_finnhub_status` | `lib/components/settings/FinnhubCard.svelte` | `test_finnhub.py` | [using/investments](/Runway/using/investments/) |
 | `POST /api/logodev/settings` | `merchants.py:api_logodev_settings` | `lib/components/settings/LogoDevCard.svelte` | `test_merchants.py` | [using/transactions](/Runway/using/transactions/) |
 | `GET /api/logodev/status` | `merchants.py:api_logodev_status` | `lib/components/settings/LogoDevCard.svelte` | none (allowed) | [using/transactions](/Runway/using/transactions/) |
@@ -139,8 +139,8 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/equity/grants/{id}` | `equity.py:api_equity_grant_update` | `lib/components/networth/EquityView.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/equity/grants/{id}/remove` | `equity.py:api_equity_grant_remove` | - | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `GET /api/churning` | `churning.py:api_churning` | `pages/Cards.svelte` | `test_churning_api.py`, `test_mcp.py` | [using/churning](/Runway/using/churning/) |
-| `GET /api/churning/best` | `churning.py:api_churning_best` | - | `test_churning_api.py` | [using/churning](/Runway/using/churning/) |
-| `GET /api/churning/maptoken` | `storelookup.py:api_maptoken` | `lib/components/churning/storeLookup.ts` | `test_churning_api.py` | [using/churning](/Runway/using/churning/) |
+| `GET /api/churning/best` | `churning.py:api_churning_best` | - | `test_churning_api.py`, `test_mcp.py` | [using/churning](/Runway/using/churning/) |
+| `GET /api/churning/maptoken` | `storelookup.py:api_maptoken` | `lib/components/churning/storeLookup.ts` | `test_churning_api.py`, `test_mcp.py` | [using/churning](/Runway/using/churning/) |
 | `GET /api/churning/found` | `churning.py:api_churning_found` | `pages/Cards.svelte` | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/churning/found/{id}/dismiss` | `churning.py:api_churn_found_dismiss` | - | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/churning/found/{id}/undismiss` | `churning.py:api_churn_found_undismiss` | - | `test_churn_found.py` | [using/churning](/Runway/using/churning/) |

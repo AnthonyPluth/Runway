@@ -494,6 +494,20 @@ describe("the store lookup", () => {
     expect(document.querySelector(SCRIPT)).toBeNull();
   });
 
+  it("when this hour's lookups are used up (a 429), says so without Try again and loads no script", async () => {
+    install();
+    vi.mocked(api).mockImplementation((async (path: string) => {
+      if (path === "/api/churning/maptoken") throw Object.assign(new Error("Too many store lookups this hour."), { status: 429 });
+      return { cards: [rank("Everyday Card")] };
+    }) as never);
+    render(BestCard, { person: "", version: 0, lookup: true });
+    expect(await screen.findByText("Too many lookups this hour. Try again later.")).toBeInTheDocument();
+    expect(screen.queryByText("No store found nearby.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByLabelText("Category of the purchase")).toBeInTheDocument();   // today's picker, still usable
+    expect(document.querySelector(SCRIPT)).toBeNull();
+  });
+
   it("gives up 6 seconds after it starts when the search never answers", async () => {
     vi.useFakeTimers();
     install({ reply: "never" });

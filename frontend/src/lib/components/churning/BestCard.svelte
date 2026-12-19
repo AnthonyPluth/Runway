@@ -14,7 +14,7 @@
   import Chip from "./Chip.svelte";
   import { fullDate, isTravel } from "./churning";
   import { placeCategory, placeIcon } from "./placeCategory";
-  import { Blocked, clearlyNearest, findPlaces, locationPermission, type Place } from "./storeLookup";
+  import { Blocked, TooMany, clearlyNearest, findPlaces, locationPermission, type Place } from "./storeLookup";
   import type { BestCard } from "./types";
   import { debounced, latestOnly } from "$lib/debounce";
 
@@ -77,10 +77,11 @@
   //   found    one store clearly nearest: ranked for its category, with the others under "Wrong store?"
   //   unsure   a few places close by: "Where are you?", base rates until one is picked
   //   none     nothing found, or the lookup failed: today's picker with "No store found nearby." and Try again
+  //   busy     Runway refused the token, this hour's lookups used up: today's picker with that said, and no Try again
   // A lookup's answer is used only while it's the latest thing asked: picking a category by hand, Try again or closing
   // the sheet leaves an older one unheard.
   type Spot = Place & { category: string | null };
-  type Mode = "plain" | "offer" | "looking" | "found" | "unsure" | "none";
+  type Mode = "plain" | "offer" | "looking" | "found" | "unsure" | "none" | "busy";
   let mode = $state<Mode>("plain");
   let places = $state<Spot[]>([]);
   let store = $state<Spot | null>(null);
@@ -108,7 +109,7 @@
       else { mode = "unsure"; category = ""; }
     } catch (e) {
       if (!current()) return;
-      mode = e instanceof Blocked ? "plain" : "none";
+      mode = e instanceof Blocked ? "plain" : e instanceof TooMany ? "busy" : "none";
     }
   }
   $effect(() => {
@@ -233,6 +234,8 @@
     No store found nearby.
     <Button variant="link" size="sm" class="h-auto px-1" onclick={() => look(true)}>Try again</Button>
   </p>
+{:else if mode === "busy"}
+  <p class="text-[13px] leading-[18px] text-ink-2" role="status">Too many lookups this hour. Try again later.</p>
 {/if}
 {#if pinText}
   <p bind:this={pin} tabindex="-1" role="status" class={cn("flex min-h-6 items-center gap-2 text-[13px] leading-[18px] text-ink-2 outline-none",
