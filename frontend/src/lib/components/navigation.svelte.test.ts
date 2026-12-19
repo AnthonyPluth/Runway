@@ -15,6 +15,11 @@ import MobileNav from "./MobileNav.svelte";
 import { resetAttention } from "./shell/shell.svelte";
 import Sidebar from "./Sidebar.svelte";
 
+// The sync line reads a time for a sync from today and a date for one from yesterday, so a test of either pins "now" (only Date, so timers
+// and userEvent run as usual). The Vitest time zone is America/New_York (vite.config.ts): 17:00Z is midday there, 05:30Z is 00:30.
+const pinClock = (iso: string) => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(iso)); };
+const MIDDAY = "2026-12-19T17:00:00Z";
+afterEach(() => { vi.useRealTimers(); });
 const state = (extra: Partial<AppState> = {}): AppState => ({ connected: true, last_sync_ok: new Date(Date.now() - 36e5).toISOString(), ...extra });
 // A tap on the dimmed page behind a sheet. Bits UI judges "outside" by where the pointer is, which jsdom has no layout for.
 const clickBackdrop = async () => {
@@ -84,6 +89,7 @@ describe("Sidebar", () => {
   });
 
   it("shows the sync status at its foot, \"Synced 9:02 AM\" style, and the version on the name", () => {
+    pinClock(MIDDAY);
     app.state = state({ version: "1.4.0" });
     render(Sidebar);
     expect(screen.getByRole("link", { name: /Runway/ })).toHaveAttribute("title", "Runway 1.4.0");
@@ -125,6 +131,13 @@ describe("Sidebar", () => {
     expect(link).toHaveAttribute("href", "#accounts/connections");
     expect(link).toHaveClass("text-warning");
     expect(screen.getByText("Chase: log in again")).toHaveClass("truncate");
+  });
+
+  it("shows a date, not a time, for a sync that was yesterday", () => {
+    pinClock("2026-12-19T05:30:00Z");
+    app.state = state();
+    render(Sidebar);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Synced Dec 18$/);
   });
 
   it("says how old a sync from days ago is", () => {
@@ -439,6 +452,7 @@ describe("MobileNav", () => {
     });
 
     it("ends with the sync line, \"Synced 9:02 AM · Sync now\"", async () => {
+      pinClock(MIDDAY);
       const sheet = await open();
       const status = within(sheet).getByRole("status");
       expect(status).toHaveTextContent(/^Synced \d{1,2}:\d{2} [AP]M · Sync now$/);
