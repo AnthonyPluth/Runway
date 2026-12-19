@@ -1,0 +1,16 @@
+{
+  "name": "investments-retirement",
+  "page": "investments",
+  "inherits_page_baseline": true,
+  "steps": [
+    {
+      "goto": "#investments/retirement"
+    },
+    {
+      "wait_for": "text=Review your assumptions"
+    },
+    {
+      "screenshot": "review"
+    }
+  ]
+}

@@ -47,7 +47,8 @@ describe("InvestmentsView", () => {
         return { inv_accounts: 1, items: [] };
       }) as never);
       render(InvestmentsView);
-      expect(await screen.findByText("Something went wrong: boom")).toBeInTheDocument();
+      expect(await screen.findByText("Couldn’t load your investments.")).toBeInTheDocument();
+      expect(screen.getByText("boom")).toBeInTheDocument();
     });
 
     it("a failing status is the page's error, whatever the portfolio says", async () => {
@@ -56,7 +57,8 @@ describe("InvestmentsView", () => {
         return {};
       }) as never);
       render(InvestmentsView);
-      expect(await screen.findByText("Something went wrong: no status")).toBeInTheDocument();
+      expect(await screen.findByText("Couldn’t load your investments.")).toBeInTheDocument();
+      expect(screen.getByText("no status")).toBeInTheDocument();
     });
   });
 
@@ -180,7 +182,7 @@ describe("InvestmentsView", () => {
         await load({ allocation: { asset_class: names(6), account: [], sector: [], holding: [] } });
         expect(legend()).toHaveLength(6);
         expect(legend().join()).not.toContain("Other");
-        expect(screen.getByTestId("alloc-bar").children).toHaveLength(6);
+        expect(screen.getByTestId("alloc-bar").querySelectorAll("[role=img] > span")).toHaveLength(6);
       });
 
       it("folds the groups past six into the five largest and Other", async () => {
@@ -191,7 +193,7 @@ describe("InvestmentsView", () => {
         expect(rows[4]).toContain("Group 5");
         expect(rows[5]).toMatch(/^Other 6%/);
         expect(rows[5]).toContain("$600");
-        expect(screen.getByTestId("alloc-bar").children).toHaveLength(6);
+        expect(screen.getByTestId("alloc-bar").querySelectorAll("[role=img] > span")).toHaveLength(6);
       });
 
       it("picks what to group by from a menu in the card's header", async () => {
@@ -211,9 +213,9 @@ describe("InvestmentsView", () => {
           { name: "Cash drag", ok: false, info: true, detail: "Two holdings lack one." },
         ] });
         expect(screen.getAllByTestId("check-card")).toHaveLength(2);
-        expect(within(screen.getByTestId("worth-a-look")).getByText("Worth a look", { selector: "[data-slot=card-title]" })).toBeInTheDocument();
+        expect(within(screen.getByTestId("worth-a-look")).getByRole("heading", { name: "Worth a look" })).toBeInTheDocument();
         expect(screen.getByText("Concentration")).toHaveClass("text-warning");
-        expect(screen.getByText("Cash drag")).toHaveClass("text-muted-foreground");
+        expect(screen.getByText("Cash drag")).toHaveClass("text-ink-2");
         expect(screen.getByText("Two holdings lack one.")).toBeInTheDocument();
         expect(screen.queryByText("Fees")).toBeNull();
         expect(screen.queryByTestId("checks-fine")).toBeNull();
@@ -270,8 +272,7 @@ describe("InvestmentsView", () => {
       serve((path: string) => path.startsWith("/api/investments?") ? page() : { inv_accounts: 1, items: [] });
       render(InvestmentsView);
       await screen.findByText("Holdings");
-      expect(tile("Today")).toHaveAttribute("data-tone", "up");
-      expect(tile("Total gain")).toHaveAttribute("data-tone", "down");
+      expect(within(tile("Today")).getByText("+$12.00")).toHaveClass("text-good");
       expect(within(tile("Total gain")).getByText("−$500.00")).toHaveClass("text-loss");
       expect(tile("Total gain")).toHaveTextContent("−16.7% on $3,000 cost basis");
       expect(tile("Return · 1Y")).toHaveTextContent("S&P 500 +10.0%");
@@ -362,10 +363,10 @@ describe("InvestmentsView", () => {
       expect(screen.getByTestId("chart-value")).toHaveTextContent("Net deposits");
       expect(screen.queryByTestId("chart-return")).toBeNull();
       expect(screen.getByTestId("chart-legend-line")).toHaveTextContent("You +10.0% · S&P 500 +10.0%");
-      await fireEvent.click(screen.getByRole("radio", { name: "Return vs S&P 500" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Return vs S&P 500" }));
       expect(screen.getByTestId("chart-return")).toHaveTextContent("Your portfolio");
       expect(screen.queryByTestId("chart-value")).toBeNull();
-      await fireEvent.click(screen.getByRole("radio", { name: "Value" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Value" }));
       expect(screen.getByTestId("chart-value")).toBeInTheDocument();
     });
 
@@ -374,8 +375,8 @@ describe("InvestmentsView", () => {
       render(InvestmentsView);
       await screen.findByText("Holdings");
       const period = screen.getByRole("group", { name: "Period" });
-      expect(within(period).getAllByRole("radio").map((r) => r.textContent?.trim())).toEqual(["1M", "3M", "YTD", "1Y", "2Y", "All"]);
-      await fireEvent.click(within(period).getByRole("radio", { name: "All" }));
+      expect(within(period).getAllByRole("button").map((r) => r.textContent?.trim())).toEqual(["1M", "3M", "YTD", "1Y", "2Y", "All"]);
+      await fireEvent.click(within(period).getByRole("button", { name: "All" }));
       await waitFor(() => expect(inv.period).toBe("MAX"));
       expect(vi.mocked(api)).toHaveBeenCalledWith("/api/investments?period=MAX");
       expect(screen.getByText("Return · All", { selector: "dt span" })).toBeInTheDocument();
@@ -388,11 +389,53 @@ describe("InvestmentsView", () => {
       });
       render(InvestmentsView);
       await screen.findByText("Holdings");
-      await fireEvent.click(screen.getByRole("radio", { name: "All" }));
+      await fireEvent.click(screen.getByRole("button", { name: "All" }));
       expect(await screen.findByTestId("refresh-failed")).toHaveTextContent("Couldn’t refresh");
       expect(inv.period).toBe("1Y");
       expect(screen.getByTestId("headline-total")).toHaveTextContent("$2,500.00");
       expect(screen.getByText("Return · 1Y", { selector: "dt span" })).toBeInTheDocument();
+    });
+
+    it("dims the headline while another period loads, and drops an older answer that arrives after a newer pick", async () => {
+      const late: Record<string, (r: unknown) => void> = {};
+      serve((path: string) => {
+        if (!path.startsWith("/api/investments?")) return { inv_accounts: 1, items: [] };
+        if (path.endsWith("3M")) return new Promise((done) => { late["3M"] = done; });
+        return page({ total: path.endsWith("2Y") ? 2700 : 2500 });
+      });
+      render(InvestmentsView);
+      await screen.findByText("Holdings");
+      await fireEvent.click(screen.getByRole("button", { name: "3M" }));
+      expect(screen.getByTestId("headline")).toHaveClass("opacity-60");
+      await fireEvent.click(screen.getByRole("button", { name: "2Y" }));
+      await waitFor(() => expect(screen.getByTestId("headline-total")).toHaveTextContent("$2,700.00"));
+      late["3M"](page({ total: 2600 }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(screen.getByTestId("headline-total")).toHaveTextContent("$2,700.00");
+      expect(inv.period).toBe("2Y");
+      expect(screen.getByTestId("headline")).not.toHaveClass("opacity-60");
+    });
+
+    it("turns the holdings-are-old line amber as the clock passes two days, without a reload", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+      vi.setSystemTime(new Date(2026, 8, 30, 12));
+      serve((path: string) => path.startsWith("/api/investments?") ? page() : { inv_accounts: 1, items: [], last_inv_sync: "2026-09-29T07:00:00" });
+      render(InvestmentsView);
+      expect(await screen.findByTestId("holdings-updated")).not.toHaveClass("text-warning");
+      vi.setSystemTime(new Date(2026, 9, 2, 12));
+      vi.advanceTimersByTime(60_000);
+      await waitFor(() => expect(screen.getByTestId("holdings-updated")).toHaveClass("text-warning"));
+    });
+
+    it("draws the comparison lines grey and dashed, and the portfolio's own in the main color", async () => {
+      serve((path: string) => path.startsWith("/api/investments?") ? page() : { inv_accounts: 1, items: [] });
+      const { container } = render(InvestmentsView);
+      await screen.findByText("Holdings");
+      const dashed = () => Array.from(container.querySelectorAll("path[stroke-dasharray=\"5 4\"]")).map((p) => p.getAttribute("stroke"));
+      expect(dashed()).toEqual(["var(--muted-foreground)"]);   // net deposits
+      await fireEvent.click(screen.getByRole("button", { name: "Return vs S&P 500" }));
+      expect(dashed()).toEqual(["var(--muted-foreground)"]);   // the S&P 500
+      expect(container.innerHTML).not.toContain("var(--nw-3)");   // no green line
     });
 
     it("shows dividends over 12 months with the fees under them", async () => {
@@ -411,11 +454,11 @@ describe("InvestmentsView", () => {
       render(InvestmentsView);
       await screen.findByText("Holdings");
       fail = true;
-      await fireEvent.click(screen.getByRole("radio", { name: "3M" }));
+      await fireEvent.click(screen.getByRole("button", { name: "3M" }));
       const banner = await screen.findByTestId("refresh-failed");
       expect(banner).toHaveTextContent("Couldn’t refresh");
       expect(inv.period).toBe("1Y");
-      await waitFor(() => expect(screen.getByRole("radio", { name: "1Y" })).toHaveAttribute("data-state", "on"));
+      await waitFor(() => expect(screen.getByRole("button", { name: "1Y" })).toHaveAttribute("aria-pressed", "true"));
       expect(screen.getByText("Return · 1Y", { selector: "dt span" })).toBeInTheDocument();
       const total = () => screen.getByTestId("headline-total");
       expect(total()).toHaveTextContent("$2,500.00");
@@ -423,7 +466,7 @@ describe("InvestmentsView", () => {
       await fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));
       await waitFor(() => expect(screen.queryByTestId("refresh-failed")).toBeNull());
       expect(total()).toHaveTextContent("$2,500.00");
-      await fireEvent.click(screen.getByRole("radio", { name: "3M" }));
+      await fireEvent.click(screen.getByRole("button", { name: "3M" }));
       await waitFor(() => expect(total()).toHaveTextContent("$2,600.00"));
       expect(inv.period).toBe("3M");
       expect(screen.getByText("Return · 3M", { selector: "dt span" })).toBeInTheDocument();

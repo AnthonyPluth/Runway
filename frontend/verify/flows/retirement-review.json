@@ -2,17 +2,59 @@
   "name": "retirement-review",
   "page": "networth",
   "steps": [
-    { "goto": "#networth/retirement" },
-    { "wait_for": "text=Review your assumptions" },
-    { "screenshot": "review" },
-    { "scroll_to": "role=button[name='Show my projection']" },
-    { "screenshot": "review-confirm" },
-    { "click": "role=button[name='Show my projection']" },
-    { "wait_for": "text=Chance your money lasts" },
-    { "scroll_to": "text=Chance your money lasts" },
-    { "screenshot": "projection" },
-    { "click": "text=Start over from Runway" },
-    { "click": "text=Start over? This clears" },
-    { "wait_for": "text=Review your assumptions" }
+    {
+      "goto": "#plan"
+    },
+    {
+      "wait_for": "text=Review your assumptions"
+    },
+    {
+      "screenshot": "review"
+    },
+    {
+      "scroll_to": "role=button[name='Show my projection']"
+    },
+    {
+      "screenshot": "review-confirm"
+    },
+    {
+      "click": "role=button[name='Show my projection']"
+    },
+    {
+      "wait_for": "text=Chance your money lasts"
+    },
+    {
+      "scroll_to": "text=Chance your money lasts"
+    },
+    {
+      "screenshot": "projection"
+    },
+    {
+      "goto": "#investments/retirement"
+    },
+    {
+      "wait_for": "[data-testid=retirement-summary] [data-testid=verdict]"
+    },
+    {
+      "screenshot": "summary"
+    },
+    {
+      "goto": "#plan"
+    },
+    {
+      "wait_for": "text=Chance your money lasts"
+    },
+    {
+      "click": "summary:has-text('Assumptions')"
+    },
+    {
+      "click": "text=Start over from Runway"
+    },
+    {
+      "click": "text=Start over? This clears"
+    },
+    {
+      "wait_for": "text=Review your assumptions"
+    }
   ]
 }

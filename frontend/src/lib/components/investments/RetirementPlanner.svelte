@@ -13,6 +13,7 @@
   import { debounced } from "$lib/debounce";
   import { onDestroy } from "svelte";
   import PlannerChart from "./PlannerChart.svelte";
+  import { DOLLARS_KEY, storedDollars } from "./retirement";
   import { addedPayments, agesFit, assumptionsLine, bornOk, copyPlan, counted, type Dollars, endingPayments, inDollars, newPartner, num, paymentLine,
     pctIn, personNames, planToError, planUsable, project, projectable, projectionIn, retireError, reviewErrors, saleProceeds, saleTitle, saleYear, startingPlan,
     verdict, VERDICT_TIP, vestsTo } from "./planner";
@@ -89,10 +90,6 @@
 
   // Today's or future dollars: a way of looking at the plan rather than part of it, so each browser remembers its own
   // choice (the plan is the household's, and switching shouldn't save it). Without storage it starts in today's dollars.
-  const DOLLARS_KEY = "runway.planner.dollars";
-  function storedDollars(): Dollars {
-    try { return localStorage.getItem(DOLLARS_KEY) === "future" ? "future" : "today"; } catch { return "today"; }
-  }
   let dollars = $state<Dollars>(storedDollars());
   function setDollars(v: string) {
     dollars = v === "future" ? "future" : "today";

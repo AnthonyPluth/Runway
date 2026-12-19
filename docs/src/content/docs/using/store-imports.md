@@ -30,7 +30,7 @@ The browser extension that used to do this has been removed; imports now come fr
 
 Setting up the app, signing in to each store and when imports run are on the [iPhone app](/Runway/start/ios/#store-imports-amazon-target-costco-carta) page. In short:
 
-- Store imports need an iPhone and a Runway with sign-in turned on. Without an iPhone there is no store import: enter grants by hand ([Equity](/Runway/using/net-worth/#equity)) and categorize or split a charge yourself ([Transactions](/Runway/using/transactions/)).
+- Store imports need an iPhone and a Runway with sign-in turned on. Without an iPhone there is no store import: enter grants by hand ([Equity](/Runway/using/investments/#equity)) and categorize or split a charge yourself ([Transactions](/Runway/using/transactions/)).
 - They run only while the app is open in the foreground, because iOS gives apps no dependable background time. Nothing imports by itself while the phone is idle, and nothing imports from a computer.
 - When a store has signed you out, the app shows **needs sign-in** for it. Runway sends no notification for that.
 

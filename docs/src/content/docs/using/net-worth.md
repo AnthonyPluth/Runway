@@ -1,11 +1,11 @@
 ---
 title: Accounts
-description: Your net worth, every account and asset by type, your bank connections, equity grants, and the retirement planner.
+description: Your net worth, and every account and asset by type, with your bank connections.
 sidebar:
   order: 7
 ---
 
-**Accounts** (a tab on a phone, in the sidebar on a computer; the old `#networth` link opens it) shows your net worth and everything that makes it up. Net worth's **Equity** and **Retirement** views are still reached from Investments and Plan.
+**Accounts** (a tab on a phone, in the sidebar on a computer; the old `#networth` link opens it) shows your net worth and everything that makes it up. Net worth's old **Equity** and **Retirement** views moved: equity is a tab of [Investments](/Runway/using/investments/#equity) (the old `#networth/equity` link opens it) and the retirement planner is [Plan](/Runway/using/plan/) (`#networth/retirement` opens it).
 
 ![Runway's Accounts page on a desktop: net worth with its chart, assets against liabilities, and a card for each type of account](../../../../../screenshots/networth-desktop.png)
 
@@ -56,20 +56,3 @@ Every account from your banks, under the connection that brings it in, with its 
 - **Owner:** whose account it is, a label for Churning and the retirement plan.
 - **Delete** an account, its transactions, statements and the rules that only apply to it. It stays deleted through syncs; **Restore** under the list brings it back with the next sync.
   - When something depends on the account (its recurring items, the rules that only apply to it, budgets paid with it, cards paid from it, the home or car it's the loan for, the churning card it is, or the forecast's account), the confirmation lists it with counts and **Delete** waits for you to say where it goes: pick an account in **Move these to…** (another card for a card, typically the one that replaces a reissued card; a checking or savings account for either; another loan for a loan), or tick **Delete them with the account instead**. Moved recurring items keep their edits, skips and the payments linked to them on other accounts; their payments now match on the new account. A bank bonus linked to the account, the account's own payment settings and the amounts you changed on its forecast don't move: they're listed with their counts too, and the bonus stays without an account. The move and the delete happen together, or not at all, and restoring the account later doesn't take back what moved.
-
-## Equity
-
-Stock options (ISO and NSO), RSUs, restricted stock and shares, each with its vesting schedule (cliff, monthly or quarterly), exercise price and exercises. Runway shows what has vested and what's to come at each company's latest share price, before tax, and counts the vested part in net worth; a price about three months old is flagged. The vesting chart has a line per company. Enter grants by hand, or read them from **Carta** with [Runway for iPhone](/Runway/using/store-imports/).
-
-## Retirement
-
-A planner that projects your investments year by year to the age you plan for, across 1,000 simulated market paths, with the chance your money lasts and a word for it (**Likely** at 85% or more, **Uncertain** from 70%, **Unlikely** below).
-
-![The retirement projection, with the chance the money lasts and the chart by age](../../../../../screenshots/flow-retirement-review-projection-desktop.png)
-
-- **It starts from your numbers.** The first visit opens on **Review your assumptions**: each person's birth year and retirement age, saving, spending in retirement, the planning age, returns and inflation, with where each of Runway's figures comes from. Spending is your average over the last six full months as Reports counts it; saving is what went into your investments in the last 12 months. Change anything, then **Show my projection** saves the plan. **Start over** goes back to Runway's figures.
-- **Two people:** each person's saving stops at their own retirement, and spending comes from the investments once both have retired.
-- **Homes, other assets and equity** stack on top of the investments until the year you choose to sell each into the plan; from then its proceeds (before selling costs and tax) are in the investments. A home's loan is paid down to what will still be owed that year. Vehicles are left out.
-- **Loans:** a student or personal loan is listed with what's owed and paid down on its terms, and once it's paid off its payment comes off your spending in the projection. The page says, for each loan, whether its payment is in your spending and when it ends.
-- **Income in retirement** (Social Security, pensions) and one-off events go under **Assumptions**.
-- Figures are in today's dollars; a switch shows them in future dollars instead. The plan itself doesn't change.

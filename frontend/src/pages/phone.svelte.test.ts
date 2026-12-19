@@ -13,7 +13,8 @@ import { viewport } from "$lib/phone.svelte";
 import Accounts from "./Accounts.svelte";
 import CashFlow from "./CashFlow.svelte";
 import Churning from "./Churning.svelte";
-import NetWorth from "./NetWorth.svelte";
+import Investments from "./Investments.svelte";
+import Plan from "./Plan.svelte";
 import Settings from "./Settings.svelte";
 
 const NOTE = /Open Runway on a computer to/;
@@ -95,7 +96,7 @@ describe("Churning", () => {
   });
 });
 
-describe("Accounts and Net worth", () => {
+describe("Accounts, Investments and Plan", () => {
   const summary = {
     today: "2026-09-30", net: 5000, assets: 5500, liabilities: 500, history: [], first_snapshot: null, change: { "30d": null, "90d": null, "1y": null },
     assets_list: [], loan_accounts: [], realie: { configured: false, used: 0, limit: 0 }, excluded: [{ id: "x", name: "Old card", org: null, kind: "credit", balance: -50 }],
@@ -112,13 +113,16 @@ describe("Accounts and Net worth", () => {
     expect(screen.getByText(/Not counted/)).toBeInTheDocument();
   });
 
-  it.each([["equity", "/api/equity"], ["retirement", "/api/investments?"]])("shows %s on a phone, with no note about a computer", async (sub, path) => {
-    viewport.phone = true;
-    render(NetWorth, { sub });
-    expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
-    expect(within(screen.getByRole("navigation", { name: "Net worth" })).getAllByRole("link").map((a) => a.textContent!.trim())).toEqual(["Summary", "Equity", "Retirement"]);
-    await vi.waitFor(() => expect(vi.mocked(api).mock.calls.some(([p]) => String(p).startsWith(path))).toBe(true));
-  });
+  it.each([["Equity", Investments, { sub: "equity" }, "/api/equity"], ["Retirement", Investments, { sub: "retirement" }, "/api/investments?"], ["Plan", Plan, {}, "/api/investments?"]] as const)(
+    "shows %s on a phone, with no note about a computer", async (_name, page, props, path) => {
+      viewport.phone = true;
+      render(page as typeof Plan, props as never);
+      expect(screen.queryByText(/Open Runway on a computer/)).not.toBeInTheDocument();
+      if (page === Investments) {
+        expect(within(screen.getByRole("navigation", { name: "Investments" })).getAllByRole("link").map((a) => a.textContent!.trim())).toEqual(["Holdings", "Equity", "Retirement"]);
+      }
+      await vi.waitFor(() => expect(vi.mocked(api).mock.calls.some(([p]) => String(p).startsWith(path))).toBe(true));
+    });
 
   it("lists its accounts on a computer", async () => {
     render(Accounts);

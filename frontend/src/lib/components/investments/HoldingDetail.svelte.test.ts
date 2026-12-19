@@ -70,8 +70,8 @@ describe("HoldingDetail", () => {
   it("offers to retry when the page can't be loaded for another reason", async () => {
     vi.mocked(api).mockRejectedValueOnce(new ApiError("Request failed (500)", 500)).mockResolvedValue(reply());
     render(HoldingDetail, { id: "s1" });
-    expect(await screen.findByText(/Something went wrong/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Couldn’t load this holding.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByTestId("holding-header")).toBeInTheDocument();
   });
 
@@ -79,9 +79,9 @@ describe("HoldingDetail", () => {
     vi.mocked(api).mockResolvedValue(reply());
     render(HoldingDetail, { id: "s1" });
     await screen.findByTestId("holding-header");
-    await userEvent.click(screen.getByRole("radio", { name: "3M" }));
+    await userEvent.click(screen.getByRole("button", { name: "3M" }));
     await waitFor(() => expect(api).toHaveBeenLastCalledWith("/api/investments/holding/s1?period=3M"));
-    expect(screen.getAllByRole("radio").map((r) => r.textContent?.trim())).toEqual(["1M", "3M", "YTD", "1Y", "2Y", "All"]);
+    expect(within(screen.getByRole("group", { name: "Period" })).getAllByRole("button").map((r) => r.textContent?.trim())).toEqual(["1M", "3M", "YTD", "1Y", "2Y", "All"]);
   });
 
   it("says 'No cost basis' with the edit action when it's unknown, and edits it in place", async () => {
@@ -101,13 +101,39 @@ describe("HoldingDetail", () => {
       path.endsWith("period=3M") ? new Promise((done) => { slow = done; }) : Promise.resolve(reply({}, { period: path.slice(-2) }))) as never);
     render(HoldingDetail, { id: "s1" });
     await screen.findByTestId("holding-header");
-    await userEvent.click(screen.getByRole("radio", { name: "3M" }));   // slow
-    await userEvent.click(screen.getByRole("radio", { name: "2Y" }));   // answers at once
-    await waitFor(() => expect(screen.getByRole("radio", { name: "2Y" })).toBeChecked());
+    await userEvent.click(screen.getByRole("button", { name: "3M" }));   // slow
+    await userEvent.click(screen.getByRole("button", { name: "2Y" }));   // answers at once
+    await waitFor(() => expect(screen.getByRole("button", { name: "2Y" })).toHaveAttribute("aria-pressed", "true"));
     slow(reply({ price: 111 }, { period: "3M" }));
     await new Promise((r) => setTimeout(r, 0));
-    expect(screen.getByRole("radio", { name: "2Y" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "2Y" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("holding-price")).toHaveTextContent("$250.00");
+  });
+
+  it("keeps the period of the data on screen when another fails, and Retry and a saved cost basis load that one", async () => {
+    let fail = false;
+    vi.mocked(api).mockImplementation(((path: string) => (fail && path.endsWith("period=3M") ? Promise.reject(new Error("Server down")) : Promise.resolve(reply({}, { period: path.slice(-2) })))) as never);
+    render(HoldingDetail, { id: "s1" });
+    await screen.findByTestId("holding-header");
+    fail = true;
+    await userEvent.click(screen.getByRole("button", { name: "3M" }));
+    const banner = await screen.findByTestId("refresh-failed");
+    expect(screen.getByRole("button", { name: "1Y" })).toHaveAttribute("aria-pressed", "true");
+    vi.mocked(api).mockClear();
+    await userEvent.click(within(banner).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/investments/holding/s1?period=1Y"));
+    expect(api).not.toHaveBeenCalledWith("/api/investments/holding/s1?period=3M");
+  });
+
+  it("dims the page while another period loads", async () => {
+    let slow!: (r: unknown) => void;
+    vi.mocked(api).mockImplementation(((path: string) => (path.endsWith("period=3M") ? new Promise((done) => { slow = done; }) : Promise.resolve(reply()))) as never);
+    render(HoldingDetail, { id: "s1" });
+    await screen.findByTestId("holding-header");
+    await userEvent.click(screen.getByRole("button", { name: "3M" }));
+    expect(screen.getByTestId("holding-header")).toHaveClass("opacity-60");
+    slow(reply());
+    await waitFor(() => expect(screen.getByTestId("holding-header")).not.toHaveClass("opacity-60"));
   });
 
   it("shows the dividends of the last 12 months when there were any", async () => {

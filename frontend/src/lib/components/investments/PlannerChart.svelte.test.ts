@@ -23,6 +23,14 @@ describe("PlannerChart", () => {
     expect(screen.getByRole("img")).toHaveAttribute("aria-label", expect.stringMatching(/median \$[\d,]+ at the end/));
   });
 
+  it("draws no green line: the retirement marker is grey and dashed, over the blue median", () => {
+    const { container } = setup2();
+    const marker = container.querySelector("line[stroke-dasharray='4 3']");
+    expect(marker).toHaveAttribute("stroke", "var(--muted-foreground)");
+    expect(container.innerHTML).not.toContain("var(--nw-3)");
+    expect(container.querySelector("path[stroke='var(--nw-1)'][stroke-width='2.2']")).not.toBeNull();
+  });
+
   it("gives an all-zero plan a $0 to $1k axis, with no repeated labels", () => {
     const zero = project(plan({ people: [{ name: "Ann", birth_year: 1986, retire_age: 65, savings: 0 }], spending: 0 }), 0, 2026, [], 20);
     const { container } = render(PlannerChart, { p: zero, names: ["You"] });

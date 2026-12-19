@@ -1,0 +1,88 @@
+{
+  "name": "investments-equity",
+  "page": "investments",
+  "inherits_page_baseline": true,
+  "steps": [
+    {
+      "goto": "#investments/equity"
+    },
+    {
+      "wait_for": "[data-testid=equity-empty]"
+    },
+    {
+      "screenshot": "empty"
+    },
+    {
+      "click": "role=button[name='Add a company']"
+    },
+    {
+      "fill": {
+        "selector": "role=textbox[name='Company']",
+        "text": "Acme Robotics"
+      }
+    },
+    {
+      "fill": {
+        "selector": "role=textbox[name='Share price']",
+        "text": "4.20"
+      }
+    },
+    {
+      "click": "form[data-editor] button[type=submit]"
+    },
+    {
+      "wait_for": "role=heading[name='Acme Robotics']"
+    },
+    {
+      "click": "role=button[name='Add a grant']"
+    },
+    {
+      "wait_for": "[role=dialog]"
+    },
+    {
+      "fill": {
+        "selector": "[role=dialog] >> role=spinbutton[name='Shares']",
+        "text": "40000"
+      }
+    },
+    {
+      "fill": {
+        "selector": "[role=dialog] >> role=textbox[name='Strike price']",
+        "text": "1.00"
+      }
+    },
+    {
+      "fill": {
+        "selector": "[role=dialog] >> role=textbox[name='Granted']",
+        "text": "2024-01-15"
+      }
+    },
+    {
+      "fill": {
+        "selector": "[role=dialog] >> role=textbox[name='Vesting starts']",
+        "text": "2024-01-15"
+      }
+    },
+    {
+      "screenshot": "grant-form"
+    },
+    {
+      "click": "[role=dialog] >> role=button[name='Add grant']"
+    },
+    {
+      "wait_for": "text=Vesting over time"
+    },
+    {
+      "screenshot": "equity"
+    },
+    {
+      "click": "role=button[name='Remove'] >> nth=0"
+    },
+    {
+      "click": "text=Remove it and its grants?"
+    },
+    {
+      "wait_for": "[data-testid=equity-empty]"
+    }
+  ]
+}

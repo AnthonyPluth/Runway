@@ -12,24 +12,30 @@
   import { gainCls, pct, signed } from "$lib/components/investments/numbers";
   import { inv } from "$lib/components/investments/state.svelte";
   import type { Investments, LiveQuotes, Quote } from "$lib/components/investments/types";
+  import { CARD } from "$lib/components/dashboard/cards";
   import RefreshFailed from "$lib/components/networth/RefreshFailed.svelte";
+  import Status from "$lib/components/reports/Status.svelte";
+  import Amount from "$lib/components/redesign/Amount.svelte";
+  import CardHeader from "$lib/components/redesign/CardHeader.svelte";
+  import RangeSelector from "$lib/components/redesign/RangeSelector.svelte";
   import { plaidProblem } from "$lib/components/settings/plaidErrors";
   import type { PlaidStatus } from "$lib/components/settings/types";
   import * as Alert from "$lib/components/ui/alert";
   import { Badge } from "$lib/components/ui/badge";
-  import StatStrip, { type Stat, type StatTone } from "$lib/components/StatStrip.svelte";
   import { Button } from "$lib/components/ui/button";
   import * as Card from "$lib/components/ui/card";
-  import { Segmented } from "$lib/components/ui/toggle-group";
   import { fmt, fmt0, fmtDateTime, plural, shortMoney } from "$lib/format";
   import { cn } from "$lib/utils";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { tick } from "svelte";
   import { errMsg } from "$lib/act";
 
-  // The page's data. A redraw (another period, a saved edit) keeps the old numbers on screen until the new ones come;
-  // if it fails they stay, under a "Couldn't refresh" line. The period is only kept once its numbers have come, so
-  // the picker (`shownPeriod`, which shows a choice while it loads) goes back if they don't.
+  // The Holdings tab of Investments (#investments): the portfolio's value and how it did over a period, the allocation,
+  // the holdings, and what's around them (the accounts, checks worth a look, dividends, accounts you enter by hand).
+  // The page's data: a redraw (another period, a saved edit) keeps the old numbers on screen, dimmed, until the new ones
+  // come; if it fails they stay, under a "Couldn't refresh" line. The period is only kept once its numbers have come, so
+  // the picker (`shownPeriod`, which shows a choice while it loads) goes back if they don't. An answer that comes after a
+  // newer request was made is dropped, so a slow 3M can't replace a 1M picked since.
   let status = $state<PlaidStatus | null>(null);
   let d = $state<Investments | null>(null);
   let error = $state<string | null>(null);
@@ -37,8 +43,18 @@
   let live = $state<LiveQuotes | null>(null);
   let shownPeriod = $state(inv.period);
   let chartMode = $state<"value" | "return">("value");
+  // The clock the "holdings are old" warning reads, kept current while the page is open (a tab left open overnight).
+  let now = $state(Date.now());
+  $effect(() => {
+    const tickNow = () => { now = Date.now(); };
+    const timer = setInterval(tickNow, 60_000);
+    document.addEventListener("visibilitychange", tickNow);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tickNow); };
+  });
 
+  let latest = 0;
   async function load(period = inv.period) {
+    const mine = ++latest;
     busy = true;
     try {
       // Both at once: the portfolio doesn't depend on the status to be read (it only reads; with no investment
@@ -48,9 +64,13 @@
       portfolio.catch(() => { /* handled below, or not needed when there are no investment accounts */ });
       const s = await api<PlaidStatus>("/api/plaid/status");
       const data = s.inv_accounts ? await portfolio : null;
+      if (mine !== latest) return;
       status = s; d = data; error = null; live = null;
       inv.period = period;
-    } catch (err) { error = errMsg(err); }
+    } catch (err) {
+      if (mine !== latest) return;
+      error = errMsg(err);
+    }
     shownPeriod = inv.period;
     busy = false;
   }
@@ -68,36 +88,30 @@
   });
 
   const perf = $derived(d?.performance ?? {});
-  // A gain or loss is only colored green or coral (`up`/`down`); the warning tones are kept for what needs a look.
-  const tone = (x: number | null | undefined): StatTone | undefined => (x == null || x === 0 ? undefined : x > 0 ? "up" : "down");
   const beat = $derived(perf.benchmark_return != null && perf.return != null ? perf.return - perf.benchmark_return : null);
   // How far ahead of (or behind) the S&P 500 the period is, in percentage points; level when it rounds to nothing.
   const pts = $derived(beat == null ? null : Number((beat * 100).toFixed(2)));
   const vsBench = $derived(pts == null ? null : pts === 0 ? "level with the S&P 500" : `${pts > 0 ? "+" : "−"}${Math.abs(pts).toFixed(2)} pts vs S&P 500`);
   const periodLabel = (p: string) => (p === "MAX" ? "All" : p);
-  const PERIODS = ["1M", "3M", "YTD", "1Y", "2Y", "MAX"].map((p) => ({ value: p, label: periodLabel(p) }));
-  // The total in large type with its cents in the muted color.
-  const totalParts = $derived.by(() => {
-    const t = d ? fmt(d.total) : "";
-    const k = t.lastIndexOf(".");
-    return k < 0 ? { main: t, cents: "" } : { main: t.slice(0, k), cents: t.slice(k) };
-  });
+  const PERIODS = ["1M", "3M", "YTD", "1Y", "2Y", "MAX"];
   const accountCount = $derived(d ? d.accounts.filter((a) => !a.hidden).length : 0);
   const change = $derived(perf.gain ?? perf.return ?? 0);
+  // A figure and, under it, its note: the label first, as a reader meets them.
+  type Stat = { label: string; value: string; cls?: string; sub?: string };
   const stats = $derived.by((): Stat[] => {
     if (!d) return [];
     return [
-      { label: "Today", value: d.day_change == null ? "—" : signed(d.day_change), tone: tone(d.day_change), sub: d.day_change_pct == null ? undefined : `${pct(d.day_change_pct, 2)} since the last close` },
-      { label: "Total gain", value: signed(d.unrealized_gain), tone: tone(d.unrealized_gain),
+      { label: "Today", value: d.day_change == null ? "—" : signed(d.day_change), cls: gainCls(d.day_change), sub: d.day_change_pct == null ? undefined : `${pct(d.day_change_pct, 2)} since the last close` },
+      { label: "Total gain", value: signed(d.unrealized_gain), cls: gainCls(d.unrealized_gain),
         sub: d.cost_basis && d.unrealized_gain != null ? `${pct(d.unrealized_gain / d.cost_basis)} on ${fmt0(d.cost_basis)} cost basis` : undefined },
-      { label: `Return · ${periodLabel(inv.period)}`, value: pct(perf.return), tone: tone(perf.return), sub: `S&P 500 ${pct(perf.benchmark_return)}` },
+      { label: `Return · ${periodLabel(inv.period)}`, value: pct(perf.return), cls: gainCls(perf.return), sub: `S&P 500 ${pct(perf.benchmark_return)}` },
       { label: "Dividends · 12 mo", value: fmt0(d.income.income_12m), sub: `fees ${fmt(d.income.fees_12m)}` },
     ];
   });
   const lastSync = $derived([status?.last_inv_sync, status?.simplefin_last_sync].filter(Boolean).sort().pop());
   const synced = $derived(lastSync ? fmtDateTime(new Date(lastSync)) : "never");
   // Holdings more than two days old are worth a sync: the line says so in the warning color.
-  const syncStale = $derived(!lastSync || Date.now() - new Date(lastSync).getTime() > 2 * 864e5);
+  const syncStale = $derived(!lastSync || now - new Date(lastSync).getTime() > 2 * 864e5);
   const liveTime = $derived(live ? new Date(live.as_of).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "");
 
   // The charts start where the chosen period does.
@@ -119,7 +133,8 @@
     return new Date(yy, mm - 1, 1).toLocaleDateString("en-US", { month: "short" }) + (mm === 1 ? ` ${String(yy).slice(2)}` : "");
   }) ?? []);
 
-  function setPeriod(p: string) { void load(p); }
+  const CHARTS = [["value", "Value"], ["return", "Return vs S&P 500"]] as const;
+  const setPeriod = (label: string) => { shownPeriod = label === "All" ? "MAX" : label; void load(shownPeriod); };
   // "2 holdings need a cost basis": sort those to the top and go to them.
   async function showMissing(e: MouseEvent) {
     e.preventDefault();
@@ -127,18 +142,13 @@
     await tick();
     document.getElementById("inv-holdings")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-
+  const dim = (on: boolean) => cn("transition-opacity", on && "opacity-60");
 </script>
 
 {#if error && !status}
-  <Card.Root>
-    <Card.Content>
-      <p class="text-sm">Something went wrong: {error}</p>
-      <Button class="mt-3" variant="outline" onclick={() => load()}>Try again</Button>
-    </Card.Content>
-  </Card.Root>
+  <Status error={new Error(error)} retry={() => load()} what="your investments" />
 {:else if !status}
-  <div class="h-40 animate-pulse motion-reduce:animate-none rounded-xl bg-muted"></div>
+  <div class="h-40 animate-pulse motion-reduce:animate-none rounded-2xl bg-card" role="status"><span class="sr-only">Loading…</span></div>
 {:else if !status.inv_accounts || !d}
   <!-- Nothing to show yet: the same card as a page without a bank (NotConnected), for investment accounts -->
   <Card.Root class="mx-auto mt-6 max-w-xl text-center md:mt-10" data-testid="getting-started">
@@ -163,98 +173,110 @@
     </Alert.Root>
   {/each}
 
-  <section class="mb-6 grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1" data-testid="headline">
-    <p class="text-sm text-muted-foreground md:col-start-1 md:row-start-1">Total value · {plural(accountCount, "account")}</p>
-    <p class="col-span-full text-4xl leading-tight font-bold tracking-[-0.03em] tabular-nums break-words md:text-5xl" data-testid="headline-total">{totalParts.main}<span class="text-muted-foreground">{totalParts.cents}</span></p>
-    <div class="col-span-full mt-2 flex flex-wrap gap-2 text-sm tabular-nums">
-      {#if perf.gain != null || perf.return != null}
-        <span class={cn("inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-medium", gainCls(change))} data-testid="period-chip">
-          {#if change !== 0}<span aria-hidden="true">{change > 0 ? "▲" : "▼"}</span>{/if}
-          {#if perf.gain != null}{signed(perf.gain)} {#if perf.return != null}({pct(perf.return)}){/if}{:else}{pct(perf.return)}{/if} <span class="font-normal text-muted-foreground">{periodLabel(inv.period)}</span>
+  <div class="flex flex-col gap-3 wide:grid wide:grid-cols-2 wide:items-start" aria-busy={busy}>
+    <section class={cn(CARD, "order-1 wide:order-none", dim(busy))} data-testid="headline" aria-busy={busy}>
+      <div class="mb-1 flex min-h-8 items-center justify-between gap-2">
+        <h2 class="min-w-0 truncate text-[15px] font-semibold text-ink">Investments</h2>
+        <span class={cn("inline-flex items-center gap-1.5 text-[13px]", live?.market === "open" ? "text-ink" : !live && syncStale ? "text-warning" : "text-ink-2")} role="status"
+          title={!live || live.market === "open" ? "Stock and ETF prices update as they move while the market is open" : undefined} data-testid="holdings-updated">
+          {#if !live}Holdings updated {synced}
+          {:else if live.market === "open"}<LiveDot /> Live prices
+          {:else}Market closed · latest prices as of {liveTime}{/if}
         </span>
-      {/if}
-      {#if vsBench}
-        <span class={cn("inline-flex items-center rounded-full bg-muted px-2.5 py-1", pts ? gainCls(pts) : "text-muted-foreground")} data-testid="vs-bench-chip">{vsBench}</span>
-      {/if}
-    </div>
-    <span class={cn("col-span-full mt-2 inline-flex items-center gap-1.5 justify-self-start rounded-full border border-[var(--edge)] bg-card px-3 py-1 text-xs md:col-span-1 md:col-start-2 md:row-start-1 md:mt-0 md:justify-self-end", live?.market === "open" ? "text-foreground/80" : !live && syncStale ? "text-warning" : "text-muted-foreground")} role="status"
-      title={!live || live.market === "open" ? "Stock and ETF prices update as they move while the market is open" : undefined} data-testid="holdings-updated">
-      {#if !live}Holdings updated {synced}
-      {:else if live.market === "open"}<LiveDot /> Live prices
-      {:else}Market closed · latest prices as of {liveTime}{/if}
-    </span>
-  </section>
-
-  <StatStrip class="mb-6 @2xl:grid-cols-4" items={stats} />
-  {#if d.cost_missing}
-    <p class="-mt-3 mb-6 text-sm text-muted-foreground">
-      <a href="#inv-holdings" class="font-medium text-foreground underline underline-offset-4" onclick={showMissing}>{d.cost_missing} holding{d.cost_missing === 1 ? "" : "s"} ({fmt0(d.cost_missing_value)}) need a cost basis</a>
-    </p>
-  {/if}
-
-  <Card.Root class="mb-6">
-    <Card.Header>
-      <Card.Title>{chartMode === "value" ? "Value" : "Return vs S&P 500"}</Card.Title>
-      <!-- Live prices re-price the totals and holdings; the charts are the last sync's until the next one -->
-      {#if live}<Card.Action><Badge variant="secondary" class="font-normal text-muted-foreground" title="Live prices update the totals and holdings above; the charts update with the next sync">Charts as of last sync</Badge></Card.Action>{/if}
-    </Card.Header>
-    <Card.Content>
-      <Segmented label="Chart" class="mb-3 w-full sm:w-fit" bind:value={chartMode}
-        options={[{ value: "value", label: "Value" }, { value: "return", label: "Return vs S&P 500" }]} />
-      {#if charts}
-        {#if chartMode === "value"}
-          <div data-testid="chart-value">
-            <LineChart xs={charts.dates} height={200} fmtY={shortMoney} fmtTip={fmt} estimateUntil={d.history.estimated_before} table="sr" series={[
-              { name: "Value", values: charts.value, cls: "s-main", area: true },
-              { name: "Net deposits", values: charts.invested, cls: "s-muted", step: true },
-            ]} />
-          </div>
-        {:else}
-          <div data-testid="chart-return">
-            <LineChart xs={charts.dates} height={200} zero fmtY={(v) => pct(v, 0)} fmtTip={(v) => pct(v, 2)} estimateUntil={d.history.estimated_before} table="sr" series={[
-              { name: "Your portfolio", values: charts.twr, cls: "s-main" },
-              { name: "S&P 500", values: charts.bench, cls: "s-alt" },
-            ]} />
-          </div>
+      </div>
+      <p class="text-[13px] leading-[18px] text-ink-2">Total value · {plural(accountCount, "account")}</p>
+      <p class="text-[30px] leading-9 font-semibold tracking-[-0.02em] break-words" data-testid="headline-total"><Amount value={d.total} signed={false} class="[&_[data-cents]]:text-[19px] [&_[data-cents]]:tracking-normal" /></p>
+      <p class="mt-0.5 flex flex-wrap gap-x-2 text-[13px] leading-[18px] tabular-nums">
+        {#if perf.gain != null || perf.return != null}
+          <span class={cn("font-medium", gainCls(change))} data-testid="period-chip">
+            {#if change !== 0}<span aria-hidden="true">{change > 0 ? "▲" : "▼"}</span>{/if}
+            {#if perf.gain != null}{signed(perf.gain)} {#if perf.return != null}({pct(perf.return)}){/if}{:else}{pct(perf.return)}{/if} <span class="font-normal text-ink-2">{periodLabel(inv.period)}</span>
+          </span>
         {/if}
+        {#if vsBench}
+          <span class={cn(pts ? gainCls(pts) : "text-ink-2")} data-testid="vs-bench-chip">{vsBench}</span>
+        {/if}
+      </p>
+
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-[15px] font-semibold text-ink">{chartMode === "value" ? "Value" : "Return vs S&P 500"}</h3>
+        <!-- Live prices re-price the totals and holdings; the charts are the last sync's until the next one -->
+        {#if live}<Badge variant="secondary" class="font-normal text-muted-foreground" title="Live prices update the totals and holdings above; the charts update with the next sync">Charts as of last sync</Badge>{/if}
+      </div>
+      <RangeSelector class="mt-1 flex-wrap" label="Chart" options={CHARTS.map(([, l]) => l)} value={CHARTS.find(([k]) => k === chartMode)![1]}
+        onchange={(l) => (chartMode = CHARTS.find(([, t]) => t === l)![0])} />
+      {#if charts}
+        <div class="mt-2">
+          {#if chartMode === "value"}
+            <div data-testid="chart-value">
+              <LineChart xs={charts.dates} height={200} fmtY={shortMoney} fmtTip={fmt} estimateUntil={d.history.estimated_before} table="sr" series={[
+                { name: "Value", values: charts.value, cls: "s-main", area: true },
+                { name: "Net deposits", values: charts.invested, cls: "s-muted", step: true, dashed: true },
+              ]} />
+            </div>
+          {:else}
+            <div data-testid="chart-return">
+              <LineChart xs={charts.dates} height={200} zero fmtY={(v) => pct(v, 0)} fmtTip={(v) => pct(v, 2)} estimateUntil={d.history.estimated_before} table="sr" series={[
+                { name: "Your portfolio", values: charts.twr, cls: "s-main" },
+                { name: "S&P 500", values: charts.bench, cls: "s-muted", dashed: true },
+              ]} />
+            </div>
+          {/if}
+        </div>
       {/if}
-      <p class="mt-2 text-sm text-muted-foreground tabular-nums" data-testid="chart-legend-line">You {pct(perf.return)} · S&amp;P 500 {pct(perf.benchmark_return)}</p>
-      <Segmented label="Period" class={cn("mt-3 w-full", busy && "opacity-70")} bind:value={shownPeriod} onchange={setPeriod} options={PERIODS} />
-      <div class="mt-4 hidden overflow-x-auto md:block">
-        <table class="w-full text-sm">
-          <thead><tr class="text-xs text-muted-foreground"><th class="pb-1 text-left font-medium">Period</th>
+      <p class="mt-1 text-[13px] leading-[18px] text-ink-2 tabular-nums" data-testid="chart-legend-line">You {pct(perf.return)} · S&amp;P 500 {pct(perf.benchmark_return)}</p>
+      <RangeSelector class="mt-2.5" label="Period" options={PERIODS.map(periodLabel)} value={periodLabel(shownPeriod)} onchange={setPeriod} />
+
+      <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--edge)] pt-3">
+        {#each stats as it (it.label)}
+          <div class="min-w-0">
+            <dt class="text-[13px] leading-[18px] text-ink-2"><span>{it.label}</span></dt>
+            <dd class={cn("text-[17px] leading-6 font-medium tabular-nums break-words", it.cls)}>{it.value}</dd>
+            {#if it.sub}<dd class="text-[13px] leading-[18px] text-ink-2 tabular-nums">{it.sub}</dd>{/if}
+          </div>
+        {/each}
+      </dl>
+      {#if d.cost_missing}
+        <p class="mt-3 text-[13px] text-ink-2">
+          <a href="#inv-holdings" class="font-medium text-link underline underline-offset-4" onclick={showMissing}>{d.cost_missing} holding{d.cost_missing === 1 ? "" : "s"} ({fmt0(d.cost_missing_value)}) need a cost basis</a>
+        </p>
+      {/if}
+    </section>
+
+    <!-- On a phone these two are part of the page's own column, so the holdings come between them; beside the top card on a computer they are one column. -->
+    <div class="contents wide:order-none wide:flex wide:flex-col wide:gap-3">
+      <AllocationCard allocation={d.allocation} class={cn("order-2", dim(busy))} />
+      <AccountsCard accounts={d.accounts} holdings={d.holdings} class={cn("order-4", dim(busy))} />
+    </div>
+
+    <section class={cn(CARD, "order-3 wide:order-none wide:col-span-2", dim(busy))} aria-busy={busy}>
+      <CardHeader title="Holdings" />
+      <HoldingsTable holdings={d.holdings} onchanged={load} />
+    </section>
+
+    <div class="order-5 wide:order-none wide:col-span-2"><WorthALook checks={d.xray} /></div>
+
+    <section class={cn(CARD, "order-6 wide:order-none", dim(busy))} aria-busy={busy}>
+      <CardHeader title="Dividends & interest" />
+      <p class="mb-2 text-[13px] leading-[18px] text-ink-2">{fmt(d.income.income_12m)} in the last 12 months</p>
+      <BarChart labels={incomeLabels} values={d.income.income} fmtTip={fmt} />
+    </section>
+
+    <section class={cn(CARD, "hidden order-7 wide:order-none", dim(busy), "md:block")} aria-busy={busy} data-testid="periods">
+      <CardHeader title="By period" />
+      <div class="overflow-x-auto">
+        <table class="w-full text-[13px]">
+          <thead><tr class="text-ink-3"><th class="pb-1 text-left font-medium">Period</th>
             {#each Object.keys(d.periods) as p (p)}<th class="pb-1 pl-2 text-right font-medium sm:pl-3">{p}</th>{/each}</tr></thead>
           <tbody class="tabular-nums [&_td]:py-1.5 [&_td:not(:first-child)]:pl-2 sm:[&_td:not(:first-child)]:pl-3 [&_td]:whitespace-nowrap">
-            <tr class="border-t border-border"><td>Return</td>{#each Object.entries(d.periods) as [k, p] (k)}<td class={cn("text-right", gainCls(p.return))}>{pct(p.return)}</td>{/each}</tr>
-            <tr class="border-t border-border"><td>S&amp;P 500</td>{#each Object.entries(d.periods) as [k, p] (k)}<td class="text-right text-muted-foreground">{pct(p.benchmark_return)}</td>{/each}</tr>
-            <tr class="border-t border-border"><td>Gain</td>{#each Object.entries(d.periods) as [k, p] (k)}<td class={cn("text-right text-muted-foreground", gainCls(p.gain))}>{signed(p.gain)}</td>{/each}</tr>
+            <tr class="border-t border-[var(--edge)]"><td>Return</td>{#each Object.entries(d.periods) as [k, p] (k)}<td class={cn("text-right", gainCls(p.return))}>{pct(p.return)}</td>{/each}</tr>
+            <tr class="border-t border-[var(--edge)]"><td>S&amp;P 500</td>{#each Object.entries(d.periods) as [k, p] (k)}<td class="text-right text-ink-2">{pct(p.benchmark_return)}</td>{/each}</tr>
+            <tr class="border-t border-[var(--edge)]"><td>Gain</td>{#each Object.entries(d.periods) as [k, p] (k)}<td class={cn("text-right text-ink-2", gainCls(p.gain))}>{signed(p.gain)}</td>{/each}</tr>
           </tbody>
         </table>
       </div>
-    </Card.Content>
-  </Card.Root>
+    </section>
 
-  <Card.Root class="mb-6">
-    <Card.Header><Card.Title>Holdings</Card.Title></Card.Header>
-    <Card.Content>
-      <HoldingsTable holdings={d.holdings} onchanged={load} />
-    </Card.Content>
-  </Card.Root>
-
-  <div class="mb-6 grid gap-6 lg:grid-cols-2">
-    <AllocationCard allocation={d.allocation} />
-    <AccountsCard accounts={d.accounts} holdings={d.holdings} />
+    <div class="order-7 wide:order-none wide:col-span-2"><HandTracked accounts={d.accounts} seen={status.simplefin_seen} onchanged={load} /></div>
   </div>
-
-  <WorthALook checks={d.xray} />
-
-  <Card.Root class="mb-6">
-    <Card.Header>
-      <Card.Title>Dividends &amp; interest</Card.Title>
-      <Card.Description>{fmt(d.income.income_12m)} in the last 12 months</Card.Description>
-    </Card.Header>
-    <Card.Content><BarChart labels={incomeLabels} values={d.income.income} fmtTip={fmt} /></Card.Content>
-  </Card.Root>
-
-  <HandTracked accounts={d.accounts} seen={status.simplefin_seen} onchanged={load} />
 {/if}

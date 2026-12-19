@@ -105,7 +105,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/plaid/items/{id}/remove` | `connections.py:api_plaid_item_remove` | `lib/components/settings/PlaidItemRow.svelte` | `test_mcp.py` | [using/settings](/Runway/using/settings/) |
 | `POST /api/plaid/match` | `connections.py:api_plaid_match` | `lib/components/settings/plaid.svelte.ts` | `test_plaidbank.py` | [using/settings](/Runway/using/settings/) |
 | `GET /api/plaid/oauth_resume` | `connections.py:api_plaid_oauth_resume` | `lib/components/settings/plaid.svelte.ts` | `test_plaidbank.py` | [using/settings](/Runway/using/settings/) |
-| `GET /api/investments` | `investments.py:api_investments` | `lib/components/investments/InvestmentsView.svelte`, `lib/components/networth/RetirementView.svelte` | none (allowed) | [using/investments](/Runway/using/investments/) |
+| `GET /api/investments` | `investments.py:api_investments` | `lib/components/investments/InvestmentsView.svelte`, `lib/components/investments/retirement.ts` | none (allowed) | [using/investments](/Runway/using/investments/) |
 | `GET /api/investments/summary` | `investments.py:api_investments_summary` | - | `test_api_contract.py`, `test_investments.py` | [using/investments](/Runway/using/investments/) |
 | `GET /api/investments/holding/{id}` | `investments.py:api_investments_holding` | `lib/components/investments/HoldingDetail.svelte` | `test_api_contract.py`, `test_investments.py` | [using/investments](/Runway/using/investments/) |
 | `GET /api/networth` | `networth.py:api_networth` | `lib/components/dashboard/worth.svelte.ts`, `lib/components/networth/AccountsSummary.svelte` | `test_networth.py` | [using/net-worth](/Runway/using/net-worth/) |

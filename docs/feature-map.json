@@ -1462,7 +1462,7 @@
       "handler": "runway/server/api/investments.py:api_investments",
       "web": [
         "frontend/src/lib/components/investments/InvestmentsView.svelte",
-        "frontend/src/lib/components/networth/RetirementView.svelte"
+        "frontend/src/lib/components/investments/retirement.ts"
       ],
       "tests": [],
       "docs": [

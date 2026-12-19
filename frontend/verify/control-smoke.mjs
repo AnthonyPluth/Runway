@@ -167,7 +167,7 @@ expect(!leaked.length, `no credential from the caller's environment in the sessi
 
 // What an acting command sets off still saves: the Retirement planner saves itself 700 ms after typing stops, after
 // `type` has answered; the guard comes back on only after that (a command sent sooner waits for it).
-control("goto", "networth/retirement");
+control("goto", "plan");
 r = control("click", "button", "Show my projection");
 expect(r.code === 0, "the Retirement planner, its first plan saved");
 control("network");
