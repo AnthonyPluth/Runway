@@ -41,6 +41,8 @@ describe("flowProblems", () => {
     expect(flowProblems({ ...ok, signed_in: "yes" })).toEqual(["signed_in is true or false"]);
     expect(flowProblems({ ...ok, fake_stores: true })).toEqual([]);
     expect(flowProblems({ ...ok, fake_stores: "yes" })).toEqual(["fake_stores is true or false"]);
+    expect(flowProblems({ ...ok, fake_maps: true })).toEqual([]);
+    expect(flowProblems({ ...ok, fake_maps: 1 })).toEqual(["fake_maps is true or false"]);
   });
 
   it("accepts a bank step with one of the stand-in bank's modes", () => {

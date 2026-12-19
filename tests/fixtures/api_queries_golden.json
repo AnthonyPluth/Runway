@@ -1198,6 +1198,7 @@
   "realie_configured": false,
   "finnhub_configured": true,
   "logodev_configured": false,
+  "store_lookup": false,
   "database": "sqlite",
   "version": "dev",
   "owners": [],

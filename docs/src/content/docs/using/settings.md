@@ -11,7 +11,7 @@ Settings has five tabs: **Services**, **Categories**, **Rules**, **Notifications
 
 ## Services
 
-The optional services, under **Optional** (links to the old Extension tab open it): **AI categorization** on your own Ollama server (its address and model) for [categorizing](/Runway/using/transactions/#ai-categorization) and card lookups, **Email receipts** (Gmail, read-only, [below](#email-receipts)), **Realie** for home values, **Finnhub** for real-time prices, **Logo.dev** for merchant and bank logos, and **Store imports**, which shows when each of Amazon, Target, Costco and Carta was last imported and points at [Runway for iPhone](/Runway/using/store-imports/), the app that does it. A service with an error says **Needs attention** with the problem in a sentence. Keys are hidden as you type and stored encrypted.
+The optional services, under **Optional** (links to the old Extension tab open it): **AI categorization** on your own Ollama server (its address and model) for [categorizing](/Runway/using/transactions/#ai-categorization) and card lookups, **Email receipts** (Gmail, read-only, [below](#email-receipts)), **Store lookup** (Apple Maps, for [finding the store you're in](/Runway/using/churning/#the-store-youre-in) in Which card?; off unless you turn it on), **Realie** for home values, **Finnhub** for real-time prices, **Logo.dev** for merchant and bank logos, and **Store imports**, which shows when each of Amazon, Target, Costco and Carta was last imported and points at [Runway for iPhone](/Runway/using/store-imports/), the app that does it. A service with an error says **Needs attention** with the problem in a sentence. Keys are hidden as you type and stored encrypted.
 
 ### Email receipts
 

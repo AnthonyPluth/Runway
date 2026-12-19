@@ -142,6 +142,13 @@ def realie_calls(day: date) -> str:
 # Live stock prices (Finnhub)
 FINNHUB_API_KEY = "finnhub_api_key"
 
+# Store lookup for Which card? (runway/server/api/storelookup.py): Apple Maps through MapKit JS, in the browser. The
+# server only signs the browser's short-lived MapKit JS tokens with the private key; it never sees a location.
+STORE_LOOKUP = "store_lookup"               # "1": Which card? offers to find the store you're in (off unless switched on)
+MAPKIT_TEAM_ID = "mapkit_team_id"           # the Apple Developer Team ID (the token's issuer)
+MAPKIT_KEY_ID = "mapkit_key_id"             # the Key ID of the Maps private key (the token's kid)
+MAPKIT_PRIVATE_KEY = "mapkit_private_key"   # that private key (an ES256 key, as PEM), which signs the tokens
+
 
 # Merchant logos (Logo.dev)
 LOGODEV_TOKEN = "logodev_token"     # the publishable key (pk_...)
@@ -178,4 +185,4 @@ def retail_summary(retailer: str) -> str:
 # and encrypted in backups too (runway/storage/backup.py).
 SECRETS = frozenset({SIMPLEFIN_ACCESS_URL, PLAID_SECRET, REALIE_API_KEY, FINNHUB_API_KEY, LOGODEV_TOKEN, LOGODEV_SECRET,
                      VAPID_PRIVATE_KEY, CARTA_CLIENT_SECRET, CARTA_ACCESS_TOKEN, CARTA_REFRESH_TOKEN, PLAID_PENDING_LINK,
-                     CARTA_WEB_CAPTURE, GOOGLE_CLIENT_SECRET})
+                     CARTA_WEB_CAPTURE, GOOGLE_CLIENT_SECRET, MAPKIT_PRIVATE_KEY})

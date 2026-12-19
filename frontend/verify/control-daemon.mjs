@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { ARTIFACTS, ControlError, PROG, READ_ONLY_EVAL, ROOT, UNREACHABLE_ARGS, actingRequest, allowedRequest, closest, errorResult, isGuardedPath, jsExpression, lastShotNumber, pageGuard, parseTarget, readOnlyExpression, readState, rel, removeState, routeUrl, sameServer, scrubText, scrubUrl, shotName, socketPath, writeState } from "./control.mjs";
 import { BANK_MODES, bankMode, readFakes, setBankMode } from "./fakes.mjs";
 import { startServer } from "./jobs.mjs";
+import { installFakeMaps } from "./fake-maps.mjs";
 import { installFakeStores } from "./fake-stores.mjs";
 import { VIEWPORTS, captureOptions, capturing, expectedErrors, expectedResponse, launchOptions, prepareContext, readFlows, recheck, runStep, screenshotFile, settle, signIn, timeScale, unexpectedConsole, unsettled, waitSettled } from "./verify.mjs";
 
@@ -76,6 +77,7 @@ async function main() {
   const consoleBuffer = [], requests = [], offsite = [], offServer = [], refused = [];
   let shots = 0;
   let storesFaked = false;   // the session's browser has the iPhone app's bridge stand-in (a "fake_stores" flow put it there)
+  let mapsFaked = false;     // and the location and Apple's MapKit JS stand-ins (a "fake_maps" flow)
 
   /** `keepState`: a start that failed leaves its state ("failed", and why) for `start` to read, which then removes it. */
   async function shutdown(reason, code = 0, { keepState = false } = {}) {
@@ -458,6 +460,9 @@ async function main() {
     const bankBefore = flow.steps.some((s) => "bank" in s) && server.fakes?.simplefin ? (await bankMode(server.fakes).catch(() => null))?.mode ?? null : null;
     // "fake_stores": the iPhone app's bridge stand-in goes in for every page this session opens from here on, so open the page afresh.
     if (flow.fake_stores && !storesFaked) { await ctx.addInitScript(installFakeStores); storesFaked = true; await page.goto("about:blank"); }
+    // "fake_maps": the same for the location and Apple's MapKit JS (fake-maps.mjs), whose routes come before the session's
+    // own refusal of other addresses (Playwright tries the last route added first), so only Apple's stand-ins are answered.
+    if (flow.fake_maps && !mapsFaked) { await installFakeMaps(ctx); mapsFaked = true; await page.goto("about:blank"); }
     await page.goto(`${base}/#${flow.page ?? "overview"}`, { waitUntil: "networkidle" });
     await waitSettled(page, page.t(15000));
     for (const [i, step] of flow.steps.entries()) {

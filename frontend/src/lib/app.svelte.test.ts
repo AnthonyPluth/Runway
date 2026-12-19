@@ -196,6 +196,23 @@ describe("state and reload", () => {
     expect(api).toHaveBeenLastCalledWith("/api/state", { keep: true, background: true });
   });
 
+  it("remembers whether the store lookup was on as the page loaded: a page served before it was switched on never offers it", async () => {
+    app.lookupServed = null;
+    vi.mocked(api).mockResolvedValue(state({ store_lookup: false }));
+    await refreshState();
+    vi.mocked(api).mockResolvedValue(state({ store_lookup: true }));
+    await refreshState(true);
+    expect(app.state?.store_lookup).toBe(true);
+    expect(app.lookupServed).toBe(false);
+
+    app.lookupServed = null;   // a page served with it on
+    await refreshState();
+    vi.mocked(api).mockResolvedValue(state({ store_lookup: false }));
+    await refreshState(true);
+    expect(app.lookupServed).toBe(true);
+    expect(app.state?.store_lookup).toBe(false);   // switched off since: Which card? follows the state and stops offering it
+  });
+
   it("reload cancels in-flight reads and bumps the version so the page loads again", () => {
     const v = app.version;
     reload();

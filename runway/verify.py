@@ -322,7 +322,7 @@ def serve(argv: list[str]) -> int:
 
 
 # What make verify seeds (run.py demo's options): every page and flow runs on the demo data with all of them.
-SEED_OPTIONS = ("ai-buttons", "investments", "receipt", "subcategories", "mailbox", "signed-in")
+SEED_OPTIONS = ("ai-buttons", "investments", "receipt", "subcategories", "mailbox", "store-lookup", "signed-in")
 
 
 def seed_demo(folder: str, lib: str, options: tuple[str, ...] | list[str] = SEED_OPTIONS,

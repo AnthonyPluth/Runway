@@ -574,9 +574,11 @@ class AllowlistTests(unittest.TestCase):
                   "/api/connect", "/api/plaid/items/{id}/remove", "/api/carta/connect", "/api/finnhub/settings", "/api/logodev/fetch",
                   "/api/realie/settings", "/api/retail/settings", "/api/push",
                   "/api/push/test", "/api/accounts/{id}/logo", "/api/merchants/logo", "/api/investments/logo", "/api/state",
-                  "/api/mailboxes", "/api/mailboxes/{id}", "/api/mailboxes/callback", "/api/mailboxes/connect"):
+                  "/api/mailboxes", "/api/mailboxes/{id}", "/api/mailboxes/callback", "/api/mailboxes/connect",
+                  "/api/storelookup", "/api/storelookup/settings", "/api/churning/maptoken"):
             self.assertTrue(mcp_access.blocked(p), p)
-        for p in ("/api/settingsx", "/api/retail/tokens", "/api/accounts/{id}", "/api/pushed", "/api/retail/match", "/api/mailboxesx"):
+        for p in ("/api/settingsx", "/api/retail/tokens", "/api/accounts/{id}", "/api/pushed", "/api/retail/match", "/api/mailboxesx",
+                  "/api/storelookupx", "/api/churning/best", "/api/churning/maptokens"):
             self.assertFalse(mcp_access.blocked(p), p)
         # The app lock's routes (/api/lock and below) were blocked; they're gone, so nothing an assistant can reach is new.
         self.assertEqual([p for _m, p, _ in server.ROUTES if p == "/api/lock" or p.startswith("/api/lock/")], [])

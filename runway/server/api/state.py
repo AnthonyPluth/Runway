@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import delete, func, select
 
-from ...domain import brands, categorize, forecast, recurring
+from ...domain import brands, categorize, forecast, recurring, storelookup
 from ...domain.owners import owner_names
 from ...storage import db
 from ... import validate
@@ -68,6 +68,7 @@ def api_state(conn, _q, _b):
         "realie_configured": sk.REALIE_API_KEY in present,        # (realie.configured)
         "finnhub_configured": sk.FINNHUB_API_KEY in present,
         "logodev_configured": sk.LOGODEV_TOKEN in present,        # (merchants.configured)
+        "store_lookup": storelookup.ready(s),   # Which card? may look up the store you're in
         "database": "postgres" if db.using_postgres() else "sqlite",
         "version": os.environ.get("RUNWAY_VERSION") or "dev",
         "owners": owner_names(conn),
@@ -158,10 +159,11 @@ def api_override_delete(conn, _q, body):
 
 
 # The keys api_state only says are set (when they can be read): the bank connection and the services' API keys.
-SECRETS_SET = (sk.SIMPLEFIN_ACCESS_URL, sk.REALIE_API_KEY, sk.FINNHUB_API_KEY, sk.LOGODEV_TOKEN)
+SECRETS_SET = (sk.SIMPLEFIN_ACCESS_URL, sk.REALIE_API_KEY, sk.FINNHUB_API_KEY, sk.LOGODEV_TOKEN, sk.MAPKIT_PRIVATE_KEY)
 # The settings api_state reads, in one go.
 STATE_SETTINGS = (sk.OLLAMA_URL, sk.OLLAMA_MODEL, sk.LAST_SYNC_OK, sk.LAST_SYNC_WARNINGS, sk.LAST_SIMPLEFIN_WARNINGS, sk.LAST_LLM_ERROR, sk.LAST_BACKUP,
-                  sk.HORIZON_DAYS, sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.AUTO_AI_ON_SYNC, sk.SETUP_DISMISSED, *SECRETS_SET)
+                  sk.HORIZON_DAYS, sk.FORECAST_CUSHION, sk.PRIMARY_ACCOUNT, sk.AUTO_AI_ON_SYNC, sk.SETUP_DISMISSED,
+                  sk.STORE_LOOKUP, sk.MAPKIT_TEAM_ID, sk.MAPKIT_KEY_ID, *SECRETS_SET)
 
 
 def setup_steps(conn, settings: dict | None = None, connected: bool | None = None) -> dict:

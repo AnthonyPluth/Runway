@@ -67,6 +67,7 @@ from .api.retail import (
     api_retail_link, api_retail_match, api_retail_order, api_retail_settings, api_retail_suggest, api_retail_unlink
 )
 from .api.state import api_override_delete, api_override_set, api_overview, api_settings, api_state
+from .api.storelookup import api_maptoken, api_store_lookup, api_store_lookup_settings
 from .api.transactions import (
     api_ai_apply, api_ai_log, api_ai_suggest, api_recategorize, api_transactions, api_tx_accept, api_tx_bulk, api_tx_bulk_delete,
     api_tx_brand_name, api_tx_category, api_tx_create, api_tx_delete, api_tx_import, api_tx_split, api_tx_update
@@ -178,6 +179,8 @@ ROUTES: list[tuple[str, str, Callable[..., Any]]] = [
     ("POST", "/api/assets/{id}/refresh", api_asset_refresh),
     ("POST", "/api/realie/settings", api_realie_settings),
     ("POST", "/api/finnhub/settings", api_finnhub_settings),
+    ("GET", "/api/storelookup", api_store_lookup),
+    ("POST", "/api/storelookup/settings", api_store_lookup_settings),
     ("GET", "/api/finnhub/status", api_finnhub_status),
     ("POST", "/api/logodev/settings", api_logodev_settings),
     ("GET", "/api/logodev/status", api_logodev_status),
@@ -201,6 +204,7 @@ ROUTES: list[tuple[str, str, Callable[..., Any]]] = [
     ("POST", "/api/equity/grants/{id}/remove", api_equity_grant_remove),
     ("GET", "/api/churning", api_churning),
     ("GET", "/api/churning/best", api_churning_best),
+    ("GET", "/api/churning/maptoken", api_maptoken),
     ("GET", "/api/churning/found", api_churning_found),
     ("POST", "/api/churning/found/{id}/dismiss", api_churn_found_dismiss),
     ("POST", "/api/churning/found/{id}/undismiss", api_churn_found_undismiss),
@@ -269,6 +273,7 @@ class Route:
     parts: tuple[str | None, ...]   # the pattern's segments, None for an {id}
     upload: int | None = None       # the body is a file of up to this many bytes, as it is (common.upload); else JSON
     own_session: bool = False       # the handler opens its own database sessions (common.own_session)
+    same_site: bool = False         # a GET that takes the same-site check a change does (common.same_site)
 
 
 @dataclass(frozen=True)
@@ -288,7 +293,8 @@ class Table:
 
     def __init__(self, routes):
         self.routes = [Route(m, pattern, fn, tuple(None if s == "{id}" else s for s in _segments(pattern)),
-                             getattr(fn, "upload", None), getattr(fn, "own_session", False))
+                             getattr(fn, "upload", None), getattr(fn, "own_session", False),
+                             getattr(fn, "same_site", False))
                        for m, pattern, fn in routes]
         self._by_shape: dict[tuple[str | None, int], list[Route]] = {}
         for r in self.routes:

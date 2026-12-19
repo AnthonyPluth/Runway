@@ -5,6 +5,7 @@
   import LogoDevCard from "./LogoDevCard.svelte";
   import ReceiptsCard from "./ReceiptsCard.svelte";
   import StoreImportsSection from "./StoreImportsSection.svelte";
+  import StoreLookupCard from "./StoreLookupCard.svelte";
 
   // Settings → Services: the outside services Runway can use besides your banks, each a row that opens to
   // its setup. All of them are optional.
@@ -16,6 +17,7 @@
   <StoreImportsSection />
   <AiCard />
   <ReceiptsCard />
+  <StoreLookupCard />
   <HomeValuesCard />
   <FinnhubCard />
   <LogoDevCard />
