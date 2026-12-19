@@ -1,6 +1,6 @@
 ---
 title: Plan
-description: The retirement planner: your investments projected year by year, with the chance your money lasts.
+description: "The retirement planner: your investments projected year by year, with the chance your money lasts."
 sidebar:
   order: 4.5
 ---
