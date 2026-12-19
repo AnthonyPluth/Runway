@@ -251,6 +251,22 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `Has receipt`, `To review`.
 - **Drive it:** `tools/control flow transactions-pills`; or `make verify PAGES="transactions-pills"`.
 
+#### `transactions-receipt-split-phone`
+
+- **Starts at:** `#transactions`.
+- **Widths:** phone.
+- **Touches:** `Receipt: Target in store · 7 items`, `Split by items`, `Undo split`, `Back to transactions`.
+- **Expects to see:** `Split by receipt items`.
+- **Drive it:** `tools/control flow transactions-receipt-split-phone`; or `make verify PAGES="transactions-receipt-split-phone"`.
+
+#### `transactions-receipt-split`
+
+- **Starts at:** `#transactions`.
+- **Widths:** desktop.
+- **Touches:** `Receipt: Target in store · 7 items`, `Split by items`, `Undo split`.
+- **Expects to see:** `Split by receipt items`.
+- **Drive it:** `tools/control flow transactions-receipt-split`; or `make verify PAGES="transactions-receipt-split"`.
+
 #### `transactions-receipt`
 
 - **Starts at:** `#transactions`.

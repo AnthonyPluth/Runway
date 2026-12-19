@@ -48,7 +48,7 @@
         <Button class="mt-2" variant="outline" size="sm" onclick={onrefresh}>Try again</Button>
       </div>
     {/if}
-    {#key t.id}<TxDetail {t} stale={!!stale} {recurring} {family} {onsave} {onchanged} {onpatched} {onclose} />{/key}
+    {#key t.id}<TxDetail {t} stale={!!stale} {side} {recurring} {family} {onsave} {onchanged} {onpatched} {onclose} />{/key}
   {:else if error}
     <div role="alert" class="py-6 text-center text-sm">
       <p>Couldn’t load this transaction: {error}</p>

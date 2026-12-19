@@ -1,16 +1,12 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { loadCategories } from "$lib/categories.svelte";
   import AiButton from "$lib/components/AiButton.svelte";
   import CategoryChip, { chipButton } from "$lib/components/CategoryChip.svelte";
   import CategorySelect from "$lib/components/CategorySelect.svelte";
   import { Button } from "$lib/components/ui/button";
   import { Badge } from "$lib/components/ui/badge";
   import { fmt, fmtDate } from "$lib/format";
-  import { undoable } from "$lib/undo";
-  import { toast } from "svelte-sonner";
   import { isReceipt, orderHeading, orderLinkText, unlinkText, type RetailOrder } from "./retail";
-  import { act, errMsg } from "$lib/act";
+  import { chargePath, OrderView } from "./order.svelte";
   import { cn } from "$lib/utils";
 
   // An Amazon, Target or Costco order, or an emailed receipt (named by its transaction's payee, with a link to the
@@ -28,74 +24,23 @@
     return share >= 0.005 ? `+ ~${fmt(share)} tax & shipping` : "";
   }
 
-  // The order stays on screen while it loads again after a change, so its rows update where they are.
-  let order = $state<RetailOrder | null>(null);
-  let failed = $state("");
-  let picking = $state<Record<string, Promise<Candidate[]> | undefined>>({});
-  type Candidate = { id: string; posted: string; amount: number; payee?: string; description?: string; account_name?: string };
-
-  async function load() {
-    try { order = await api<RetailOrder>(`/api/retail/orders/${encodeURIComponent(orderId)}`, { keep: true }); failed = ""; }
-    catch (err) { failed = errMsg(err); }
-  }
-  load();
-  function changed() { onchange?.(); picking = {}; load(); }
-
-  async function post<T = unknown>(path: string, body: unknown, msg: string | ((r: T) => string)) {
-    await act(async () => {
-      const r = await api<T>(path, { method: "POST", body });
-      toast.success(typeof msg === "string" ? msg : msg(r));
-      changed();
-    });
-  }
-  // A change with an Undo: the reply's `was`, sent back to `restore` (the charge's or the item's), puts back exactly
-  // what was there, the transactions it changed included.
-  async function undoablePost(path: string, restore: string, body: unknown, msg: (r: { was: unknown; orders?: number }) => string) {
-    await act(async () => {
-      const r = await api<{ was: unknown; orders?: number }>(path, { method: "POST", body });
-      undoable(msg(r), async () => { await api(restore, { method: "POST", body: { was: r.was } }); changed(); });
-      changed();
-    });
-  }
-  // The AI's suggestions for items that have no category, from the button above the items: nothing is saved until you use
-  // one (a suggested new category is created then).
-  type Suggestion = { item_id: number; category: string | null; new_category: { name: string; parent: string | null } | null };
-  let suggestions = $state<Record<number, Suggestion>>({});
-  let asking = $state(false);
-  async function suggest() {
-    asking = true;
-    await act(async () => {
-      const list = await api<Suggestion[]>(`/api/retail/orders/${encodeURIComponent(orderId)}/suggest`, { method: "POST" });
-      suggestions = Object.fromEntries(list.map((s) => [s.item_id, s]));
-      if (!list.length) toast("The AI had nothing to suggest");
-    });
-    asking = false;
-  }
-  async function useSuggestion(s: Suggestion) {
-    await act(async () => {
-      const r = await api<{ category: string; created: boolean; orders: number }>(`/api/retail/items/${s.item_id}`,
-        { method: "POST", body: s.new_category ? { new_category: s.new_category } : { category: s.category } });
-      if (r.created) await loadCategories();
-      toast.success(r.created ? `Created ${r.category} and saved` : "Saved");
-      delete suggestions[s.item_id];
-      changed();
-    });
-  }
-  const receipt = $derived(!!order && isReceipt(order));
+  const view = new OrderView(() => orderId, () => onchange);
+  view.load();
+  const { post, undoablePost, suggest, useSuggestion, pick } = view;
+  const charge = chargePath;
+  const receipt = $derived(!!view.order && isReceipt(view.order));
   // On a phone an emailed receipt's controls are 44 px tall (a store order's are as they were).
   const tall = $derived(receipt ? "phone:min-h-11" : "");
-  const charge = (id: string, what: string) => `/api/retail/charges/${encodeURIComponent(id)}/${what}`;
-  function pick(id: string) { picking[id] = api<Candidate[]>(charge(id, "candidates"), { keep: true }).catch(() => []); }
 </script>
 
 <div class="flex flex-col gap-3 rounded-lg bg-muted/40 p-4 text-sm">
-  {#if failed && !order}
-    <p class="text-muted-foreground" role="alert">{failed} <Button variant="link" size="sm" class="h-auto p-0" onclick={load}>Retry</Button></p>
-  {:else if !order}
+  {#if view.failed && !view.order}
+    <p class="text-muted-foreground" role="alert">{view.failed} <Button variant="link" size="sm" class="h-auto p-0" onclick={view.load}>Retry</Button></p>
+  {:else if !view.order}
     <div class="h-16 animate-pulse motion-reduce:animate-none rounded-md bg-muted" aria-busy="true"></div>
   {:else}
-    {@const o = order}
-    {#if failed}<p class="text-xs text-muted-foreground" role="alert">Couldn’t refresh this order · <Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={load}>Retry</Button></p>{/if}
+    {@const o = view.order}
+    {#if view.failed}<p class="text-xs text-muted-foreground" role="alert">Couldn’t refresh this order · <Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={view.load}>Retry</Button></p>{/if}
     {@const totals = [o.subtotal != null ? `items ${fmt(o.subtotal)}` : "", o.shipping ? `shipping ${fmt(o.shipping)}` : "",
       o.tax != null ? `tax ${fmt(o.tax)}` : ""].filter(Boolean).join(" · ")}
     {@const when = `${o.placed ? fmtDate(o.placed, { month: "short", day: "numeric", year: "numeric" }) : ""}${o.total != null ? ` · ${fmt(o.total)}` : ""}${totals ? ` (${totals})` : ""}${o.payment ? ` · ${o.payment}` : ""}`}
@@ -124,7 +69,7 @@
     {#if o.items.length}
       {#if o.items.some((x) => !x.category)}
         <div class="flex items-center gap-2">
-          <AiButton busy={asking} busyLabel="Suggesting…" label="Suggest categories" onclick={suggest}
+          <AiButton busy={view.asking} busyLabel="Suggesting…" label="Suggest categories" onclick={suggest}
             title="For the items with no category; it can propose a new one" />
         </div>
       {/if}
@@ -143,8 +88,8 @@
                   (r) => `${i.title} → ${v}${(r.orders ?? 0) > 1 ? ` · ${r.orders} orders` : ""}`)}>
                 <CategoryChip category={i.category} size="receipt" />
               </CategorySelect>
-              {#if !i.category && suggestions[i.id]}
-                {@const s = suggestions[i.id]}
+              {#if !i.category && view.suggestions[i.id]}
+                {@const s = view.suggestions[i.id]}
                 <Button size="sm" variant="outline" class="h-auto py-0.5 text-xs whitespace-normal" aria-label={`${s.new_category ? `Create ${s.new_category.name} and use it` : `Use ${s.category}`} for ${i.title}`}
                   onclick={() => useSuggestion(s)}>{s.new_category ? `New: ${s.new_category.name}` : `Use ${s.category}`}</Button>
               {/if}
@@ -184,11 +129,11 @@
             </span>
           {:else}
             <span class="text-muted-foreground">not matched to a transaction</span>
-            <Button variant="link" size="sm" class="ml-auto h-auto p-0" disabled={!!picking[c.id]} onclick={() => pick(c.id)}>Pick one…</Button>
+            <Button variant="link" size="sm" class="ml-auto h-auto p-0" disabled={!!view.picking[c.id]} onclick={() => pick(c.id)}>Pick one…</Button>
           {/if}
         </div>
-        {#if picking[c.id]}
-          {#await picking[c.id] then list}
+        {#if view.picking[c.id]}
+          {#await view.picking[c.id] then list}
             <div class="flex flex-col items-start gap-1 pl-4">
               {#each list as t (t.id)}
                 <Button variant="link" size="sm" class="h-auto p-0" onclick={() => post(charge(c.id, "link"), { tx_id: t.id }, "Matched")}>

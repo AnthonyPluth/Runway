@@ -185,10 +185,10 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/mcp-settings/connections/{id}/revoke` | `mcp.py:api_mcp_revoke` | `lib/components/settings/McpCard.svelte` | `test_api_validation.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
 | `POST /api/retail/settings` | `retail.py:api_retail_settings` | `lib/components/settings/RetailCard.svelte` | `test_app_store_import.py`, `test_mcp.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/match` | `retail.py:api_retail_match` | `lib/components/settings/RetailCard.svelte` | `test_mcp.py` | [using/store-imports](/Runway/using/store-imports/) |
-| `GET /api/retail/orders/{id}` | `retail.py:api_retail_order` | `lib/components/orders/OrderDetail.svelte` | none (allowed) | [using/store-imports](/Runway/using/store-imports/) |
-| `POST /api/retail/items/{id}` | `retail.py:api_retail_item` | `lib/components/orders/OrderDetail.svelte` | `test_retail.py`, `test_retail_stores.py` | [using/store-imports](/Runway/using/store-imports/) |
+| `GET /api/retail/orders/{id}` | `retail.py:api_retail_order` | `lib/components/orders/order.svelte.ts` | none (allowed) | [using/store-imports](/Runway/using/store-imports/) |
+| `POST /api/retail/items/{id}` | `retail.py:api_retail_item` | `lib/components/orders/order.svelte.ts` | `test_retail.py`, `test_retail_stores.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/items/{id}/restore` | `retail.py:api_retail_item_restore` | - | `test_mcp.py`, `test_retail.py` | [using/store-imports](/Runway/using/store-imports/) |
-| `POST /api/retail/orders/{id}/suggest` | `retail.py:api_retail_suggest` | `lib/components/orders/OrderDetail.svelte` | none (allowed) | [using/store-imports](/Runway/using/store-imports/) |
+| `POST /api/retail/orders/{id}/suggest` | `retail.py:api_retail_suggest` | `lib/components/orders/order.svelte.ts` | none (allowed) | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/charges/{id}/unlink` | `retail.py:api_retail_unlink` | - | `test_retail.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/charges/{id}/link` | `retail.py:api_retail_link` | - | none (allowed) | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/charges/{id}/apply` | `retail.py:api_retail_apply` | - | `test_retail.py` | [using/store-imports](/Runway/using/store-imports/) |

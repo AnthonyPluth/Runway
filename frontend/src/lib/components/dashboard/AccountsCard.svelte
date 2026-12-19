@@ -2,7 +2,7 @@
   import type { NwGroup } from "$lib/components/networth/types";
   import Amount from "$lib/components/redesign/Amount.svelte";
   import CardHeader from "$lib/components/redesign/CardHeader.svelte";
-  import StackedBar from "$lib/components/redesign/StackedBar.svelte";
+  import StackedBar, { BLUES } from "$lib/components/redesign/StackedBar.svelte";
   import { plural } from "$lib/format";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { CARD } from "./cards";
@@ -14,7 +14,6 @@
   let { worth }: { worth: Worth } = $props();
 
   // The design's blues, one an asset type in turn.
-  const BLUES = ["#6e9bff", "#4a6fc4", "#8fb2ff", "#33508f"];
   const owesAnything = (g: NwGroup) => g.items.some((i) => Math.abs(i.value) >= 0.005);
   const shown = (gs: NwGroup[]) => gs.filter((g) => (g.side === "asset" ? g.total > 0 : owesAnything(g)));
 </script>

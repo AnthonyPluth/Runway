@@ -4,7 +4,6 @@
   import { categories } from "$lib/categories.svelte";
   import AcctLabel from "$lib/components/AcctLabel.svelte";
   import CategorySelect from "$lib/components/CategorySelect.svelte";
-  import OrderDetail from "$lib/components/orders/OrderDetail.svelte";
   import type { RecurringItem } from "$lib/components/recurring/types";
   import { Badge } from "$lib/components/ui/badge";
   import Logo from "$lib/components/Logo.svelte";
@@ -15,6 +14,7 @@
   import { fmt, fmtDate, fmtSigned } from "$lib/format";
   import { undoable } from "$lib/undo";
   import { cn } from "$lib/utils";
+  import ReceiptPanel from "./ReceiptPanel.svelte";
   import RecurringPicker from "./RecurringPicker.svelte";
   import { restoreTx, type KeepBank, type Was } from "./restore";
   import SplitEditor from "./SplitEditor.svelte";
@@ -28,11 +28,13 @@
   // One transaction's details (TxPanel: a page on a phone, a panel beside the list on a computer): at the top its logo,
   // name, day, account and amount, as the row shows them; then its name, category, date, amount and note, each saved when you leave it (or pick
   // one), with an Undo. A bank's date and amount you changed stay yours (the bank's is a hover away), and a pending one's
-  // are the bank's until it posts. Below: whether it counts, where it came from, and its split, recurring item and receipt.
+  // are the bank's until it posts. A receipt matched to it (ReceiptPanel) shows under the top, with its split by items;
+  // `side`: in the panel beside the list, on a card. Below: whether it counts, where it came from, its split and
+  // recurring item.
   // `onsave` saves a category as the row does (false when it couldn't be); `onchanged` loads the list again.
   // `onpatched`: the transaction as an edit left it, for the sheet to show if the list no longer has it.
-  let { t, stale = false, recurring, family, onsave, onchanged, onclose, onpatched }: {
-    t: Tx; stale?: boolean; recurring: RecurringItem[]; family?: string[];
+  let { t, stale = false, side = false, recurring, family, onsave, onchanged, onclose, onpatched }: {
+    t: Tx; stale?: boolean; side?: boolean; recurring: RecurringItem[]; family?: string[];
     onsave: (t: Tx, category: string) => Promise<boolean | void>; onchanged: () => void; onclose: () => void;
     onpatched?: (t: Partial<Tx>) => void;
   } = $props();
@@ -148,9 +150,17 @@
     });
   }
 
+  // The split editor, opened from the button row or from the receipt's Edit split (it opens under what opened it).
   let splitting = $state(false);
+  let splitFrom = $state<"row" | "receipt">("row");
   let picking = $state(false);
   let splitButton = $state<HTMLButtonElement | null>(null);
+  let receiptEdit = $state<HTMLButtonElement | null>(null);
+  let receiptShowsSplit = $state(false);
+  const retail = $derived(t.retail ? { ...t, retail: t.retail } : null);
+  // Read through the receipt: once it goes (Not this receipt), its panel's last word on the split no longer counts.
+  const receiptSplit = $derived(!!retail && receiptShowsSplit);
+  function editFromReceipt(from: HTMLButtonElement | null) { receiptEdit = from; splitFrom = "receipt"; splitting = true; }
   const lbl = "flex flex-col gap-1.5 text-xs text-muted-foreground";
 </script>
 
@@ -171,6 +181,13 @@
 </div>
 
 <div class="flex flex-col gap-4">
+  {#if retail}
+    <ReceiptPanel t={retail} {family} {stale} onCard={side} onchanged={onchanged} onedit={editFromReceipt} bind:showsSplit={receiptShowsSplit} />
+    {#if splitting && !stale && splitFrom === "receipt"}
+      <SplitEditor {t} returnFocus={receiptEdit} onclose={() => (splitting = false)} onsaved={() => { splitting = false; onchanged(); }} />
+    {/if}
+  {/if}
+
   <label class={lbl}>Name
     <Input bind:ref={nameEl} bind:value={fName} onchange={saveName} onkeydown={enter} class="text-foreground" aria-invalid={!!errors.name || undefined} />
     {#if errors.name}<span class="text-destructive" role="alert">{errors.name}</span>{/if}
@@ -233,7 +250,10 @@
   </div>
 
   <div class="flex flex-wrap gap-2">
-    <Button bind:ref={splitButton} variant="outline" size="sm" aria-expanded={splitting && !stale} disabled={stale} title={stale ? "Refresh this transaction first" : undefined} onclick={() => (splitting = !splitting)}>{split ? "Edit split" : "Split"}</Button>
+    {#if !receiptSplit}
+      <Button bind:ref={splitButton} variant="outline" size="sm" aria-expanded={splitting && !stale && splitFrom === "row"} disabled={stale} title={stale ? "Refresh this transaction first" : undefined}
+        onclick={() => { splitting = splitFrom !== "row" || !splitting; splitFrom = "row"; }}>{split ? "Edit split" : "Split"}</Button>
+    {/if}
     {#if !picking}
       <Button variant="outline" size="sm" class="min-w-0" onclick={() => (picking = true)} title={linked ? "Change the recurring item" : undefined}>
         <span class="truncate">{linked ? `Recurring: ${t.recurring_name}` : "Link to recurring"}</span></Button>
@@ -241,7 +261,7 @@
       <RecurringPicker {t} items={recurring} onclose={() => (picking = false)} {onchanged} />
     {/if}
   </div>
-  {#if splitting && !stale}
+  {#if splitting && !stale && splitFrom === "row"}
     <SplitEditor {t} returnFocus={splitButton} onclose={() => (splitting = false)} onsaved={() => { splitting = false; onchanged(); }} />
   {/if}
 
@@ -251,10 +271,6 @@
     {#if t.description && !manual}<dt class="text-muted-foreground">Bank’s text</dt><dd class="break-words">{t.description}</dd>{/if}
     {#if t.pending}<dt class="text-muted-foreground">Status</dt><dd>Pending</dd>{/if}
   </dl>
-
-  {#if t.retail}
-    <OrderDetail orderId={t.retail.order_id} {family} onchange={onchanged} />
-  {/if}
 
   <TxDelete {t} {onchanged} {onclose} />
 </div>
