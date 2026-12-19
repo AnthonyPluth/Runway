@@ -29,6 +29,9 @@ const setup = (c = cat(), extra: Record<string, unknown> = {}) => {
 // jsdom can't lay the popover out, so Floating UI leaves it `visibility: hidden` and Testing Library would find no
 // names in it: shown here as a browser shows it once placed.
 const reveal = () => document.querySelectorAll<HTMLElement>("[data-bits-floating-content-wrapper]").forEach((el) => (el.style.visibility = "visible"));
+// The line under the bar (what's left, or what's still to come), and "over by $N" beside the name of a spending row that's over.
+const under = () => document.querySelector("[data-budget-under]");
+const overBy = () => document.querySelector("[data-over]");
 const bar = () => screen.getByRole("img", { name: /of budget used/ });
 const field = (name = "Groceries") => screen.getByRole("button", { name: new RegExp(`^Edit ${name} budget`) });
 
@@ -38,17 +41,18 @@ describe("BudgetRow", () => {
   it("shows what's spent of the budget and what's left", async () => {
     setup();
     expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Groceries"]);
-    expect(field()).toHaveTextContent("$300 left");
+    expect(field()).toHaveTextContent("$200 of $500");
+    expect(under()).toHaveTextContent("$300 left");
     expect(field()).toHaveAttribute("title", "$200 spent of $500");
     expect(bar()).toHaveAttribute("aria-label", "40% of budget used");
     await userEvent.click(field());
     expect(screen.getByText("$200", { selector: "span.font-semibold" }).parentElement).toHaveTextContent("$200 spent of $500");
   });
 
-  it("has no emoji: just the category's name, in a column of fixed width so the bars line up", () => {
+  it("has no emoji: just the category's name, taking the room the amount leaves", () => {
     const { container } = render(BudgetRow, { c: cat(), month: "2026-03", pace: 0.5, payAccounts: pay, onchanged: vi.fn() });
     expect(container.querySelector("span[aria-hidden]")).toBeNull();
-    expect(screen.getByRole("link", { name: "Groceries" }).parentElement).toHaveClass("w-32", "sm:w-40", "shrink-0");
+    expect(screen.getByRole("link", { name: "Groceries" }).parentElement).toHaveClass("flex-1", "min-w-0");
   });
 
   describe("a category with subcategories", () => {
@@ -76,7 +80,7 @@ describe("BudgetRow", () => {
     it("shows a red ▲, and says how many are over, while they are hidden", () => {
       setup(cat(), { toggle: toggle(2) });
       const b = screen.getByRole("button", { name: "Show Groceries subcategories, 2 subcategories over budget" });
-      expect(b.querySelector("[data-subs-over]")).toHaveClass("text-destructive");
+      expect(b.querySelector("[data-subs-over]")).toHaveClass("text-warning");
     });
 
     it("has no button without subcategories", () => {
@@ -85,21 +89,23 @@ describe("BudgetRow", () => {
     });
   });
 
-  it("shows what's left as a button, named with the budget's amount, its scope and what it says", () => {
+  it("shows what's spent of the budget as a button, named with the budget's amount, its scope and what it says", () => {
     setup(cat(), { budgets: true });
-    expect(field()).toHaveAccessibleName("Edit Groceries budget: $500, usual monthly amount, $300 left");
-    expect(field()).toHaveClass("font-semibold", "cursor-pointer", "min-w-[5.25rem]", "sm:min-w-24");
+    expect(field()).toHaveAccessibleName("Edit Groceries budget: $500, usual monthly amount, $200 of $500, $300 left");
+    expect(field()).toHaveClass("font-medium", "cursor-pointer", "shrink-0", "min-w-11");
     expect(field().querySelector("svg")).toBeNull();   // no icon unless it rolls over or has a month of its own
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();   // nothing to type into until it's opened
   });
 
-  it("is a single line of fixed height, with the figure after the bar", () => {
+  it("is the name and the amount on one line, then the bar, then what's left", () => {
     setup(cat({ budget: 12000, left: 11800 }), { budgets: true });
-    expect(field()).toHaveTextContent("$11,800 left");
+    expect(field()).toHaveTextContent("$200 of $12,000");
+    expect(under()).toHaveTextContent("$11,800 left");
     const line = screen.getByRole("link", { name: "Groceries" }).parentElement!.parentElement!;
-    expect(line).toHaveClass("h-10");
     expect(line.className).not.toMatch(/flex-wrap/);
     expect(line.lastElementChild).toBe(field());
+    expect(line.nextElementSibling).toBe(bar());
+    expect(bar().nextElementSibling).toBe(under());
   });
 
   describe("a subcategory", () => {
@@ -108,8 +114,9 @@ describe("BudgetRow", () => {
 
     it("has a bar and a figure like any row, indented, and in a quieter colour", () => {
       setup(produce(), { sub: true, budgets: true });
-      expect(screen.getByRole("link", { name: "Produce" })).toHaveClass("pl-3", "text-muted-foreground");
-      expect(field("Produce")).toHaveTextContent("$60 left");
+      expect(screen.getByRole("link", { name: "Produce" })).toHaveClass("pl-3", "text-ink-2");
+      expect(field("Produce")).toHaveTextContent("$40 of $100");
+      expect(under()).toHaveTextContent("$60 left");
       expect(screen.getByRole("img", { name: /of budget used/ })).toBeInTheDocument();
     });
 
@@ -120,11 +127,12 @@ describe("BudgetRow", () => {
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
     });
 
-    it("says how far over it is, in words and in red", () => {
+    it("says how far over it is, in words and in amber", () => {
       setup(produce({ spent: 130, left: -30 }), { sub: true, budgets: true });
-      expect(field("Produce")).toHaveTextContent("$30 over");
-      expect(field("Produce")).toHaveClass("text-destructive");
-      expect(screen.getByRole("img", { name: /of budget used/ }).firstElementChild).toHaveClass("bg-destructive");
+      expect(overBy()).toHaveTextContent("over by $30");
+      expect(overBy()).toHaveClass("text-warning");
+      expect(field("Produce")).toHaveTextContent("$130 of $100");
+      expect(screen.getByRole("img", { name: /of budget used/ }).firstElementChild).toHaveClass("bg-warning");
     });
   });
 
@@ -159,25 +167,28 @@ describe("BudgetRow", () => {
     });
   });
 
-  it("turns red and says how much it's over when spending passes the budget", () => {
+  it("turns amber and says how much it's over when spending passes the budget", () => {
     setup(cat({ spent: 620, left: -120 }));
-    expect(field()).toHaveTextContent("$120 over");
-    expect(field()).toHaveClass("text-destructive");
-    expect(bar().firstElementChild).toHaveClass("bg-destructive");
+    expect(overBy()).toHaveTextContent("over by $120");
+    expect(overBy()).toHaveClass("text-warning");
+    expect(field()).toHaveTextContent("$620 of $500");
+    expect(field()).toHaveAccessibleName("Edit Groceries budget: $500, usual monthly amount, $620 of $500, over by $120, ahead of pace");
+    expect(under()).toBeNull();
+    expect(bar().firstElementChild).toHaveClass("bg-warning");
     expect(bar()).toHaveAttribute("aria-label", "124% of budget used");
     expect(bar().firstElementChild).toHaveStyle({ width: "100%" });
   });
 
-  it("fills its bar in the accent colour, on a track a shade lighter than the card", () => {
+  it("fills its bar in grey, on a track a shade lighter than the card", () => {
     setup();
     expect(bar()).toHaveClass("bg-foreground/10", "rounded-full");
-    expect(bar().firstElementChild).toHaveClass("bg-primary", "rounded-full");
-    expect(bar().firstElementChild).not.toHaveClass("bg-destructive");
+    expect(bar().firstElementChild).toHaveClass("bg-ink-3", "rounded-full");
+    expect(bar().firstElementChild).not.toHaveClass("bg-warning");
   });
 
   it("warns when you're spending faster than the month is going", () => {
     setup(cat({ spent: 400, left: 100 }), { pace: 0.5 });
-    expect(field()).toHaveTextContent("$100 left");
+    expect(under()).toHaveTextContent("$100 left · ahead of pace");
     expect(bar()).toHaveAttribute("title", "$400 spent of $500, ahead of pace");
   });
 
@@ -198,10 +209,10 @@ describe("BudgetRow", () => {
 
   it("says everything is left when nothing is spent yet, and keeps cents a rounding would hide", () => {
     const { unmount } = render(BudgetRow, { c: cat({ spent: 0, left: 500 }), month: "2026-03", pace: 1, payAccounts: pay, onchanged: vi.fn() });
-    expect(field()).toHaveTextContent("$500 left");
+    expect(under()).toHaveTextContent("$500 left");
     unmount();
     setup(cat({ spent: 500.3, left: -0.3 }));
-    expect(field()).toHaveTextContent("$0.30 over");
+    expect(overBy()).toHaveTextContent("over by $0.30");
   });
 
   it("has no budget bar for a category without a budget, just what's spent, with a muted bar for its share if it has one", () => {
@@ -212,7 +223,7 @@ describe("BudgetRow", () => {
     expect(field()).toHaveAccessibleName("Edit Groceries budget: not set, $200");
     unmount();
     setup(cat({ budget: null, left: null }), { share: 0.25 });
-    expect(screen.getByRole("img", { name: "25% of the spending without a budget" }).firstElementChild).toHaveClass("bg-muted-foreground/60");
+    expect(screen.getByRole("img", { name: "25% of the spending without a budget" }).firstElementChild).toHaveClass("bg-ink-3/60");
   });
 
   it("opens the transactions that add up to the spending from its name", async () => {
@@ -228,29 +239,29 @@ describe("BudgetRow", () => {
 
     it("is the lighter part of the bar after what's spent, and said in the figure's tooltip", () => {
       setup(cat({ expected: 100 }));
-      expect(field()).toHaveTextContent("$300 left");
+      expect(under()).toHaveTextContent("$300 left · $100 still coming");
       expect(field()).toHaveAttribute("title", "$200 spent of $500, $100 still coming");
       expect(expectedBar()).toHaveClass("opacity-45");
-      expect(expectedBar()).not.toHaveClass("bg-destructive");
+      expect(expectedBar()).not.toHaveClass("bg-warning");
       expect(expectedBar()).toHaveStyle({ width: "60%" });
       expect(bar()).toHaveAttribute("aria-label", "40% of budget used, 20% more coming");
     });
 
     it("warns, with a ▲ as well as a colour, when it would take the budget over", () => {
       setup(cat({ spent: 450, left: 50, expected: 80 }));
-      expect(field()).toHaveTextContent(/▲\s*\$50 left/);
-      expect(field()).toHaveClass("text-destructive");
+      expect(under()).toHaveTextContent(/▲\s*\$50 left · \$30 over with what’s coming/);
+      expect(under()).toHaveClass("text-warning");
       expect(field()).toHaveAttribute("title", "$450 spent of $500, $30 over with what’s coming");
-      expect(expectedBar()).toHaveClass("bg-destructive", "opacity-45");
+      expect(expectedBar()).toHaveClass("bg-warning", "opacity-45");
       expect(expectedBar()).toHaveStyle({ width: "100%" });
       const spentBar = bar().querySelector(":scope > div:not([data-expected])");
       expect(spentBar).toHaveStyle({ width: "90%" });
-      expect(spentBar).not.toHaveClass("bg-destructive");
+      expect(spentBar).not.toHaveClass("bg-warning");
     });
 
     it("isn't drawn once the spending alone is over", () => {
       setup(cat({ spent: 620, left: -120, expected: 50 }));
-      expect(field()).toHaveTextContent("$120 over");
+      expect(overBy()).toHaveTextContent("over by $120");
       expect(expectedBar()).toBeNull();
     });
 
@@ -263,8 +274,8 @@ describe("BudgetRow", () => {
     it("marks a subcategory that would go over with what's coming, like any row", () => {
       setup(cat({ name: "Produce", parent: "Groceries", path: ["Groceries", "Produce"], depth: 1, budget: 100, spent: 70, left: 30, expected: 45 }),
         { sub: true, budgets: true });
-      expect(field("Produce")).toHaveTextContent(/▲\s*\$30 left/);
-      expect(field("Produce")).toHaveClass("text-destructive");
+      expect(under()).toHaveTextContent(/▲\s*\$30 left/);
+      expect(under()).toHaveClass("text-warning");
       expect(field("Produce")).toHaveAttribute("title", "$70 spent of $100, $15 over with what’s coming");
     });
   });
@@ -273,14 +284,16 @@ describe("BudgetRow", () => {
     const pay = (extra: Partial<BudgetCategory> = {}) => cat({ name: "Paycheck", path: ["Paycheck"], top: "Paycheck", budget: 6000, spent: 3000, left: 3000, ...extra });
     const incomeBar = () => screen.getByRole("img", { name: /of expected income received/ });
 
-    it("fills a green bar with what's come in, and says what's still to come and how much is scheduled", () => {
+    it("fills a bar with what's come in, and says what's still to come and how much is scheduled", () => {
       setup(pay({ expected: 3000 }), { income: true, budgets: true });
-      expect(field("Paycheck")).toHaveTextContent("$3,000 to come");
+      expect(field("Paycheck")).toHaveTextContent("$3,000 of $6,000");
+      expect(under()).toHaveTextContent("$3,000 to come · $3,000 scheduled");
       expect(field("Paycheck")).toHaveAttribute("title", "$3,000 spent of $6,000, $3,000 scheduled");
       const spent = incomeBar().querySelector<HTMLElement>(":scope > div:not([data-expected])")!;
-      expect(spent).toHaveClass("bg-good");
+      expect(spent).toHaveClass("bg-ink-3");   // no green in a bar: green is for gain text
+      expect(spent).not.toHaveClass("bg-good");
       const coming = incomeBar().querySelector<HTMLElement>("[data-expected]")!;
-      expect(coming).toHaveClass("bg-good");
+      expect(coming).toHaveClass("bg-ink-3");
       expect(coming).toHaveClass("opacity-45");
       expect(incomeBar()).toHaveAttribute("aria-label", "50% of expected income received, 50% more scheduled");
       expect(screen.getByTitle("Where you'd be at an even pace today")).toBeInTheDocument();
@@ -289,23 +302,23 @@ describe("BudgetRow", () => {
 
     it("says what's to come without anything scheduled, and nothing received yet", () => {
       setup(pay({ spent: 0, left: 6000 }), { income: true });
-      expect(field("Paycheck")).toHaveTextContent("$6,000 to come");
+      expect(under()).toHaveTextContent("$6,000 to come");
     });
 
     it("is good news, not a warning, when more comes in than expected", () => {
       setup(pay({ spent: 6500, left: -500, expected: 100 }), { income: true });
-      const over = field("Paycheck");
-      expect(over).toHaveTextContent("$500 over");
-      expect(over).toHaveClass("text-good");
-      expect(over).not.toHaveClass("text-destructive");
-      expect(incomeBar().querySelector(".bg-destructive")).toBeNull();
+      expect(under()).toHaveTextContent("$500 over");
+      expect(under()).toHaveClass("text-good");
+      expect(under()).not.toHaveClass("text-warning");
+      expect(overBy()).toBeNull();
+      expect(incomeBar().querySelector(".bg-warning")).toBeNull();
     });
 
-    it("never turns red as a subcategory, even when what's scheduled would take it past", () => {
+    it("never turns amber as a subcategory, even when what's scheduled would take it past", () => {
       setup(pay({ name: "Bonus", parent: "Paycheck", path: ["Paycheck", "Bonus"], depth: 1, budget: 100, spent: 90, left: 10, expected: 50 }),
         { income: true, sub: true, budgets: true });
-      expect(field("Bonus")).toHaveTextContent("$10 to come");
-      expect(field("Bonus")).not.toHaveClass("text-destructive");
+      expect(under()).toHaveTextContent("$10 to come");
+      expect(under()).not.toHaveClass("text-warning");
     });
 
     it("asks for what's expected rather than a budget", () => {
@@ -418,7 +431,7 @@ describe("BudgetRow", () => {
 
     it("starts on this month when it has its own amount, and names the month", async () => {
       setup(own(800), { budgets: true });
-      expect(field()).toHaveAccessibleName("Edit Groceries budget: $800, Mar 2026 only, $600 left");
+      expect(field()).toHaveAccessibleName("Edit Groceries budget: $800, Mar 2026 only, $200 of $800, $600 left");
       await open();
       expect(radio("This month only")).toHaveAttribute("aria-checked", "true");
       expect(amount().value).toBe("800");
@@ -693,9 +706,10 @@ describe("BudgetRow", () => {
   describe("a month of its own", () => {
     it("says so with a small calendar icon before the figure; the editor has the usual amount the other months keep", async () => {
       setup(cat({ budget: 800, usual_budget: 500, month_budget: 800, left: 600 }), { budgets: true });
-      expect(field()).toHaveTextContent("$600 left");
+      expect(field()).toHaveTextContent("$200 of $800");
+      expect(under()).toHaveTextContent("$600 left");
       expect(field().querySelector("[data-own-month]")).not.toBeNull();
-      expect(field()).toHaveAccessibleName("Edit Groceries budget: $800, Mar 2026 only, $600 left");
+      expect(field()).toHaveAccessibleName("Edit Groceries budget: $800, Mar 2026 only, $200 of $800, $600 left");
       await userEvent.click(field());
       expect(screen.getByText("Applies to March 2026 only. Other months keep $500.")).toBeInTheDocument();
     });
@@ -769,7 +783,8 @@ describe("BudgetRow", () => {
         await userEvent.click(reset());
         expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t reach the server");
         expect(toast).not.toHaveBeenCalled();   // no "back to the usual" message, no Undo for something that didn't happen
-        expect(field()).toHaveTextContent("$600 left");
+        expect(field()).toHaveTextContent("$200 of $800");
+        expect(under()).toHaveTextContent("$600 left");
         expect(field().querySelector("[data-own-month]")).not.toBeNull();
         expect(reset()).toBeEnabled();   // can be tried again
         expect(onchanged).toHaveBeenCalledTimes(1);   // reloads, so the row shows what's saved
