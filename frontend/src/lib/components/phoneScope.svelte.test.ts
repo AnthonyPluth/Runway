@@ -90,7 +90,7 @@ describe("a budget's row", () => {
     viewport.phone = true;
     show();
     const field = screen.getByRole("button", { name: /^Edit Groceries budget/ });
-    expect(field).toHaveTextContent("$300 left");
+    expect(field).toHaveTextContent("$200 of $500");
     await userEvent.click(field);
     expect(screen.getByRole("dialog", { name: "Edit Groceries budget" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Roll over/ })).toBeInTheDocument();

@@ -19,17 +19,17 @@
   import { act } from "$lib/act";
   import { undoable } from "$lib/undo";
 
-  // One line per category: its name (a link to its transactions) in a column of fixed width so the bars line up, a bar
-  // (what's spent against its budget, with a tick for how far through the month it is), and one figure on the right
-  // that says what's left ("$297 left") or how far over it is ("$42 over": the word, and a red fill, so the state is never
-  // colour alone). The figure is also the button that opens the row's editor, which holds everything else: what's
-  // spent against the budget, the amount and the months it's for, rollover, the account its spending goes on and the
-  // note of what rolled in. A budget that rolls over, or has an amount of its own this month, says so with a small icon before the figure.
-  // `budgets` is true in the Budgets card. `account` is the card or account its spending goes on (its own, else its parent's,
+  // A row per category: its name (a link to its transactions) with, on the right, what's spent against its budget ("$53 of $350"),
+  // which is also the button that opens the row's editor; under them a bar (what's spent against its budget, with a tick for how far
+  // through the month it is), and under that what's left ("$297 left"). A spending row that's over says "over by $42" in amber
+  // beside its name and fills its bar in amber (the bar stops at the end of its track), so the state is never colour alone. The editor
+  // holds everything else: the amount and the months it's for, rollover, the account its spending goes on and the note of what
+  // rolled in. A budget that rolls over, or has an amount of its own this month, says so with a small icon before the amount.
+  // `budgets` is true in the Categories card. `account` is the card or account its spending goes on (its own, else its parent's,
   // else the one used most; chosen in Settings → Categories), shown in the editor. What's still expected this month
   // (recurring payments that haven't come yet, `expected`) is the bar's lighter part after what's spent.
   // `income`: an income category, whose budget is what's expected to come in and `spent` what has. More is good: its
-  // bar is green, going over isn't a warning, and it has no rollover or card.
+  // bar is the same grey, going over isn't a warning (its figure is green), and it has no rollover or card.
   // `share`: a row without a budget gets a muted bar of this share (0–1) of the spending in the same card, none when it's undefined.
   // `toggle`: a category with subcategories has a button after its name that shows or hides them (`expanded`); `over` is how
   // many of them are over budget, said beside the button while they are hidden.
@@ -62,7 +62,9 @@
     if (income) return over ? `${money(c.spent - avail)} over` : `${money(avail - c.spent)} to come`;
     return over ? `${money(c.spent - avail)} over` : `${money(c.left)} left`;
   });
-  const figureTone = $derived(warnOver || overSoon ? "text-destructive" : income && over ? "text-good" : "");
+  // The right-hand button reads "spent of budget"; what's left (or how far over) is the line under the bar, and "over by" sits beside the name.
+  const spentOf = $derived(c.budget == null || avail == null ? money(c.spent) : `${money(c.spent)} of ${money(avail)}`);
+  const overBy = $derived(warnOver && avail != null ? `over by ${money(c.spent - avail)}` : "");
   // What the bar and figure say beyond the figure itself, for the bar's label, the figure's tooltip and screen readers.
   const notes = $derived.by(() => {
     if (c.budget == null || avail == null) return [];
@@ -72,6 +74,10 @@
     return showPace && c.spent > avail * pace * 1.1 ? ["ahead of pace"] : [];
   });
   const detail = $derived(c.budget == null || avail == null ? "" : [`${money(c.spent)} spent of ${money(avail)}`, ...notes].join(", "));
+  // The line under the bar: what's left (an income row: still to come, or over), then the notes. A spending row that's over says so beside its name instead (its notes stay in the tooltip and the button's name).
+  const under = $derived(c.budget == null || avail == null ? [] : warnOver ? [] : [figure, ...notes]);
+  const underTone = $derived(overSoon ? "text-warning" : income && over ? "text-good" : "text-ink-3");
+  const status = $derived((warnOver ? [overBy, ...notes] : under).filter(Boolean).join(", "));
 
   // Rollover is switched in the row's editor; an income category and a subcategory have none.
   const canRoll = $derived(budgets && c.budget != null && !sub && !income);
@@ -85,7 +91,7 @@
 
   // A month of its own: a budget's amount for the month on screen only (December's gifts), every other month keeping
   // the usual one (`usual_budget`). The amount is a button that opens its editor (a popover; a sheet from the bottom on a
-  // phone): the amount and, in the Budgets card once there's a budget, which months it's for ("This month only" or
+  // phone): the amount and, in the Categories card once there's a budget, which months it's for ("This month only" or
   // "Usual monthly amount"), with what that means beside it. Nothing is sent until Save; Cancel (or Escape, or a click
   // away) sends nothing. Amounts mean what POST /api/budget says: as the usual amount, an empty box or 0 removes the
   // budget; for the month, an empty box takes it back to the usual amount and 0 budgets nothing that month.
@@ -98,7 +104,7 @@
   const title = $derived(`Edit ${c.name} budget`);
   const fieldName = $derived(`${title}: ${c.budget != null ? money(c.budget) : income && !sub ? "Expected, not set" : "not set"}`
     + (c.budget == null ? "" : canMonth && ownMonth ? `, ${monthName} only` : ", usual monthly amount"));
-  const fieldCls = "-my-0.5 inline-flex h-11 min-w-[5.25rem] cursor-pointer items-center justify-end gap-1.5 rounded-md px-1.5 text-right text-[15px] font-semibold whitespace-nowrap tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50 sm:h-9 sm:min-w-24 sm:-my-0";
+  const fieldCls = "-my-0.5 inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end gap-1.5 rounded-lg px-1.5 text-right text-[15px] font-medium whitespace-nowrap tabular-nums outline-none hover:bg-card-2 focus-visible:ring-2 focus-visible:ring-link disabled:cursor-default disabled:opacity-50 sm:h-9 sm:-my-0";
 
   type Scope = "month" | "usual";
   let editing = $state(false);
@@ -208,51 +214,57 @@
   }
 </script>
 
-<div class="flex h-10 items-center gap-3 phone:gap-2.5" data-budget-row>
-  <div class="flex w-32 shrink-0 items-center sm:w-40">
-    <a href="#transactions" onclick={open} title={c.name}
-      class={cn("-my-0.5 flex h-11 min-w-0 flex-1 items-center rounded-md hover:underline sm:my-0 sm:h-9", sub ? "pl-3 text-muted-foreground" : "text-foreground")}><span class="truncate">{c.name}</span></a>
-    {#if toggle}
-      <button type="button" onclick={toggle.onclick} aria-expanded={toggle.expanded} data-subs-toggle
-        aria-label={`${toggle.expanded ? "Hide" : "Show"} ${c.name} subcategories${!toggle.expanded && toggle.over ? `, ${toggle.over} ${toggle.over === 1 ? "subcategory" : "subcategories"} over budget` : ""}`}
-        class="-my-0.5 -mr-1.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:my-0 sm:h-9 sm:w-9">
-        {#if !toggle.expanded && toggle.over}<span class="text-xs text-destructive" aria-hidden="true" data-subs-over>▲</span>{/if}
-        <ChevronRight class={cn("size-4 transition-transform motion-reduce:transition-none", toggle.expanded && "rotate-90")} aria-hidden="true" />
-      </button>
+<div class="py-1.5" data-budget-row>
+  <div class="flex items-center gap-2">
+    <div class="flex min-w-0 flex-1 items-center gap-1">
+      <a href="#transactions" onclick={open} title={c.name}
+        class={cn("-my-0.5 flex h-11 min-w-0 items-center rounded-md text-[15px] hover:underline sm:my-0 sm:h-9", sub ? "pl-3 text-ink-2" : "text-ink")}><span class="truncate">{c.name}</span></a>
+      {#if toggle}
+        <button type="button" onclick={toggle.onclick} aria-expanded={toggle.expanded} data-subs-toggle
+          aria-label={`${toggle.expanded ? "Hide" : "Show"} ${c.name} subcategories${!toggle.expanded && toggle.over ? `, ${toggle.over} ${toggle.over === 1 ? "subcategory" : "subcategories"} over budget` : ""}`}
+          class="-my-0.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-md text-ink-3 hover:bg-card-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-link focus-visible:outline-none sm:my-0 sm:h-9 sm:w-9">
+          {#if !toggle.expanded && toggle.over}<span class="text-xs text-warning" aria-hidden="true" data-subs-over>▲</span>{/if}
+          <ChevronRight class={cn("size-4 transition-transform motion-reduce:transition-none", toggle.expanded && "rotate-90")} aria-hidden="true" />
+        </button>
+      {/if}
+      {#if overBy}<span class="shrink-0 text-[13px] whitespace-nowrap text-warning tabular-nums" data-over>{overBy}</span>{/if}
+    </div>
+    <!-- The amount is the button that opens the editor: what's spent against the budget (else what's spent). Its name says the budget amount, which months it is, and the status. -->
+    {#if viewport.phone}
+      <button type="button" disabled={locked} onclick={start} aria-haspopup="dialog" aria-expanded={editing}
+        aria-label={`${fieldName}, ${spentOf}${status ? `, ${status}` : ""}`} title={detail || undefined} class={fieldCls} data-budget-field>{@render field()}</button>
+    {:else}
+      <Popover.Root bind:open={() => editing, (o) => (o ? start() : cancel())}>
+        <Popover.Trigger disabled={locked} aria-label={`${fieldName}, ${spentOf}${status ? `, ${status}` : ""}`} title={detail || undefined} class={fieldCls} data-budget-field>{@render field()}</Popover.Trigger>
+        <Popover.Content role="dialog" class="w-80" align="end" onOpenAutoFocus={focusAmount} aria-labelledby={`${uid}-title`}>
+          <h2 id={`${uid}-title`} class="mb-3 text-[15px] font-semibold">{title}</h2>
+          {@render editor()}
+        </Popover.Content>
+      </Popover.Root>
     {/if}
   </div>
   {#if c.budget != null}
-    <div class="relative h-2.5 min-w-0 flex-1 rounded-full bg-foreground/10" role="img" title={detail}
+    <div class="relative mt-0.5 h-1.5 rounded-full bg-foreground/10" role="img" title={detail}
       aria-label={income ? `${Math.round(pct * 100)}% of expected income received${coming ? `, ${Math.round(expShare * 100)}% more scheduled` : ""}`
         : `${Math.round(pct * 100)}% of budget used${coming ? `, ${Math.round(expShare * 100)}% more coming` : ""}`}>
       <!-- What's still coming: drawn from the start, under what's spent, so the lighter part shows after it. -->
       {#if coming && !over}
-        <div class={cn("absolute inset-y-0 left-0 rounded-full opacity-45", overSoon ? "bg-destructive" : income ? "bg-good" : "bg-primary")}
+        <div class={cn("absolute inset-y-0 left-0 rounded-full opacity-45", overSoon ? "bg-warning" : "bg-ink-3")}
           style:width={barWidth(pct + expShare)} data-expected></div>
       {/if}
-      <div class={cn("relative h-full rounded-full", warnOver ? "bg-destructive" : income ? "bg-good" : "bg-primary")} style:width={barWidth(pct)}></div>
+      <div class={cn("relative h-full rounded-full", warnOver ? "bg-warning" : "bg-ink-3")} style:width={barWidth(pct)}></div>
       {#if showPace}
-        <div class="absolute -top-[3px] -bottom-[3px] w-0.5 rounded-sm bg-muted-foreground" style:left={`${(pace * 100).toFixed(1)}%`}
+        <div class="absolute -top-[3px] -bottom-[3px] w-0.5 rounded-sm bg-ink" style:left={`${(pace * 100).toFixed(1)}%`}
           title="Where you'd be at an even pace today"></div>
       {/if}
     </div>
+    {#if under.length}
+      <p class={cn("mt-1 text-[13px] tabular-nums", underTone)} data-budget-under>{#if overSoon}<span aria-hidden="true">▲</span> {/if}{under.join(" · ")}</p>
+    {/if}
   {:else if share != null && share > 0}
-    <div class="relative h-2.5 min-w-0 flex-1 rounded-full bg-foreground/10" role="img" aria-label={`${Math.round(share * 100)}% of the spending without a budget`}>
-      <div class="h-full rounded-full bg-muted-foreground/60" style:width={barWidth(share)}></div>
+    <div class="relative mt-0.5 h-1.5 rounded-full bg-foreground/10" role="img" aria-label={`${Math.round(share * 100)}% of the spending without a budget`}>
+      <div class="h-full rounded-full bg-ink-3/60" style:width={barWidth(share)}></div>
     </div>
-  {:else}<div class="min-w-0 flex-1"></div>{/if}
-  <!-- The figure is the button that opens the editor: what's left or over, else what's spent. Its name says the budget amount, which months it is, and the figure. -->
-  {#if viewport.phone}
-    <button type="button" disabled={locked} onclick={start} aria-haspopup="dialog" aria-expanded={editing}
-      aria-label={`${fieldName}, ${figure}`} title={detail || undefined} class={cn(fieldCls, figureTone)} data-budget-field>{@render field()}</button>
-  {:else}
-    <Popover.Root bind:open={() => editing, (o) => (o ? start() : cancel())}>
-      <Popover.Trigger disabled={locked} aria-label={`${fieldName}, ${figure}`} title={detail || undefined} class={cn(fieldCls, figureTone)} data-budget-field>{@render field()}</Popover.Trigger>
-      <Popover.Content role="dialog" class="w-80" align="end" onOpenAutoFocus={focusAmount} aria-labelledby={`${uid}-title`}>
-        <h2 id={`${uid}-title`} class="mb-3 text-[15px] font-semibold">{title}</h2>
-        {@render editor()}
-      </Popover.Content>
-    </Popover.Root>
   {/if}
 </div>
 
@@ -270,7 +282,7 @@
 {#snippet field()}
   {#if canRoll && c.rollover_from}<Repeat class="size-3 shrink-0 text-primary" aria-hidden="true" data-rolls-over />{/if}
   {#if canMonth && ownMonth}<CalendarDays class="size-3 shrink-0 text-primary" aria-hidden="true" data-own-month />{/if}
-  <span class="min-w-0">{#if overSoon}<span aria-hidden="true">▲</span> {/if}{figure}</span>
+  <span class="min-w-0">{spentOf}</span>
 {/snippet}
 
 <!-- The editor: the amount, which months it's for and what that means, then Save and Cancel. -->

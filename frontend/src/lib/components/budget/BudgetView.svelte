@@ -22,8 +22,9 @@
   import MonthPicker from "$lib/components/MonthPicker.svelte";
   import { Button } from "$lib/components/ui/button";
   import * as Alert from "$lib/components/ui/alert";
-  import * as Card from "$lib/components/ui/card";
-  import { fmt0, monthLabel, monthShort, plural, thisMonth } from "$lib/format";
+  import { CARD } from "$lib/components/dashboard/cards";
+  import { showTransactions } from "$lib/filters.svelte";
+  import { barWidth, fmt0, monthLabel, monthShort, plural, thisMonth } from "$lib/format";
   import { cn } from "$lib/utils";
   import { tablet } from "$lib/rail.svelte";
   import { commas } from "$lib/commas";
@@ -154,15 +155,15 @@
   {/each}
 {/snippet}
 
-<!-- A card: a semibold title and a small chip with the period on the first line, then its rows (no separators). -->
+<!-- A card: a semibold title and, on the right, the period (small, quiet), then its rows. -->
 {#snippet card(title: string, period: string, body: Snippet, hint?: string)}
-  <section class="mb-5 min-w-0 rounded-2xl border border-[var(--edge)] bg-card px-4 pt-4 pb-3">
-    <div class="flex items-center justify-between gap-3">
-      <h2 class="text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
-      <span class="rounded-md border px-2 py-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{period}</span>
+  <section class={CARD} aria-labelledby={`budget-card-${title.replace(/\W+/g, "-").toLowerCase()}`}>
+    <div class="mb-1.5 flex min-h-8 items-center justify-between gap-3">
+      <h2 id={`budget-card-${title.replace(/\W+/g, "-").toLowerCase()}`} class="min-w-0 truncate text-[15px] font-semibold text-ink">{title}</h2>
+      {#if period}<span class="text-[13px] whitespace-nowrap text-ink-3 tabular-nums">{period}</span>{/if}
     </div>
-    {#if hint}<p class="mt-0.5 text-[13px] text-muted-foreground">{hint}</p>{/if}
-    <div class="mt-2">{@render body()}</div>
+    {#if hint}<p class="mb-1 text-[13px] text-ink-2">{hint}</p>{/if}
+    <div>{@render body()}</div>
   </section>
 {/snippet}
 
@@ -198,48 +199,74 @@
 {/if}
 
 {#if failure && !b}
-  <Card.Root>
-    <Card.Content>
-      <p class="text-sm">Something went wrong: {failure.message}</p>
-      <Button class="mt-3" variant="outline" onclick={refresh}>Try again</Button>
-    </Card.Content>
-  </Card.Root>
+  <div class={CARD} role="alert">
+    <p class="text-sm">Something went wrong: {failure.message}</p>
+    <Button class="mt-3" variant="outline" onclick={refresh}>Try again</Button>
+  </div>
 {:else if !b || !view}
-  <div class="h-40 animate-pulse motion-reduce:animate-none rounded-xl bg-muted"></div>
+  <div class="h-40 animate-pulse motion-reduce:animate-none rounded-2xl bg-card" role="status" aria-label="Loading the budget"></div>
 {:else}
   {@const v = view}
   {@const over = v.totLeft < 0.005 && v.totOver > 0.005}
   {@const period = `${monthShort(b.month)} 1–${b.day > 0 ? b.day : b.days_in_month}`}
-  {@const paceWord = v.totBudget <= 0 || v.pace <= 0 || v.pace >= 1 ? "" : v.totSpent > (v.totBudget + v.totCarried) * v.pace * 1.1 ? "ahead of pace" : v.totSpent < (v.totBudget + v.totCarried) * v.pace * 0.9 ? "under pace" : "on pace"}
-  <!-- The headline: what's spent in the budgeted categories, what's left of the budgets and the pace, and the rest in one line. -->
-  <section class="mb-6">
-    <div class="text-[15px] text-muted-foreground">Spent in budgeted categories</div>
-    <div class={cn("text-[44px] leading-none font-extrabold tracking-[-0.04em] tabular-nums md:text-[56px]", over && "text-destructive")}>{fmt0(v.totSpent)}</div>
-    <p class={cn("mt-2 text-[15px] tabular-nums", over ? "font-semibold text-destructive" : "text-muted-foreground")}>
-      {v.totBudget <= 0 ? "Set a budget below" : [v.totLeft > 0.005 || !v.totOver ? `${fmt0(v.totLeft)} left of ${fmt0(v.totBudget)}${v.varies ? ` in ${monthShort(b.month)}` : ""}` : "",
-        v.totOver > 0.005 ? `▲ ${fmt0(v.totOver)} over in ${plural(v.overCount, "budget")}` : "", paceWord].filter(Boolean).join(" · ")}
-    </p>
-    <p class="mt-1 text-[13px] text-muted-foreground tabular-nums">
-      {[`${fmt0(v.otherSpent + b.uncategorized)} other spending${b.uncategorized > 0 ? `, incl. ${fmt0(b.uncategorized)} uncategorized` : ""}`,
-        b.income || v.incomeExpected > 0.005 ? `${fmt0(b.income)} money in${v.incomeExpected > 0.005 ? ` of ${fmt0(v.incomeExpected)} expected` : ""}` : "",
-        v.totCarried > 0.005 ? `${fmt0(v.totCarried)} rolled over into the budgets` : ""].filter(Boolean).join(" · ")}
-    </p>
-  </section>
+  {@const daysLeft = b.month === thisMonth() ? b.days_in_month - b.day : null}
+  {@const budgetBase = v.totBudget + v.totCarried}
+  {@const showPace = v.totBudget > 0 && v.pace > 0 && v.pace < 1}
+  {@const paceWord = v.totBudget <= 0 || v.pace <= 0 || v.pace >= 1 ? "" : v.totSpent > budgetBase * v.pace * 1.1 ? "ahead of pace" : v.totSpent < budgetBase * v.pace * 0.9 ? "under pace" : "on pace"}
+  {@const other = v.otherSpent + b.uncategorized}
+  <!-- The summary: what's left to spend of the budgets, a bar of what's spent with a tick where an even pace would be, and the rest in a line or two. -->
+  {#snippet summary()}
+    <section class={CARD} aria-labelledby="budget-summary">
+      <div class="mb-1.5 flex min-h-8 items-center justify-between gap-3">
+        <h2 id="budget-summary" class="text-[15px] font-semibold text-ink">{monthLabel(b!.month).replace(/ \d{4}$/, "")}</h2>
+        {#if daysLeft != null}<span class="text-[13px] text-ink-2 tabular-nums">{plural(daysLeft, "day")} left</span>{/if}
+      </div>
+      {#if v.totBudget <= 0}
+        <p class="text-[17px] font-semibold text-ink">Set a budget below</p>
+      {:else}
+        <p class={cn("text-[30px] leading-9 font-semibold tracking-[-0.02em] tabular-nums", over ? "text-warning" : "text-ink")}>{fmt0(v.totLeft)}
+          <span class="text-[15px] font-normal tracking-normal text-ink-2">left to spend</span></p>
+        <div class="relative mt-2 h-2 rounded-full bg-foreground/10" role="img"
+          aria-label={`${fmt0(v.totSpent)} spent of ${fmt0(budgetBase)}, ${Math.round((budgetBase > 0 ? v.totSpent / budgetBase : 0) * 100)}%${showPace ? `; an even pace today would be ${Math.round(v.pace * 100)}%` : ""}`}>
+          <div class={cn("h-full rounded-full", over ? "bg-warning" : "bg-ink-3")} style:width={barWidth(budgetBase > 0 ? v.totSpent / budgetBase : 0)}></div>
+          {#if showPace}<div class="absolute -top-[3px] -bottom-[3px] w-0.5 rounded-sm bg-ink" style:left={`${(v.pace * 100).toFixed(1)}%`}></div>{/if}
+        </div>
+        <p class={cn("mt-2 text-[13px] leading-[18px] tabular-nums", over ? "text-warning" : "text-ink-2")}>
+          {[`${fmt0(v.totSpent)} of ${fmt0(v.totBudget)}${v.varies ? ` in ${monthShort(b!.month)}` : ""}`,
+            v.totOver > 0.005 ? `▲ ${fmt0(v.totOver)} over in ${plural(v.overCount, "budget")}` : "", paceWord].filter(Boolean).join(" · ")}{showPace ? " · the white tick is where today’s pace would put you" : ""}
+        </p>
+      {/if}
+      <p class="mt-1 text-[13px] leading-[18px] text-ink-3 tabular-nums">
+        {[`${fmt0(other)} other spending${b!.uncategorized > 0 ? `, incl. ${fmt0(b!.uncategorized)} uncategorized` : ""}`,
+          b!.income || v.incomeExpected > 0.005 ? `${fmt0(b!.income)} money in${v.incomeExpected > 0.005 ? ` of ${fmt0(v.incomeExpected)} expected` : ""}` : "",
+          v.totCarried > 0.005 ? `${fmt0(v.totCarried)} rolled over into the budgets` : ""].filter(Boolean).join(" · ")}
+      </p>
+    </section>
+  {/snippet}
 
   {#snippet incomeRows()}{#each v.income as f (f.top.name)}{@render family(f, true, b!, v.pace, true)}{/each}{/snippet}
   {#snippet budgetRows()}
     {#if v.inBudget.length}
       {#each v.inBudget as f (f.top.name)}{@render family(f, true, b!, v.pace)}{/each}
     {:else}
-      <p class="py-2 text-sm text-muted-foreground">No budgets yet. Set one below.</p>
+      <p class="py-2 text-sm text-ink-2">No budgets yet. Set one below.</p>
     {/if}
   {/snippet}
   {#snippet otherRows()}
     {#each v.notBudget as f (f.top.name)}{@render family(f, false, b!, v.pace, false, v.otherTotal)}{/each}
+    {#if b!.uncategorized > 0}
+      <div class="flex min-h-12 items-center gap-2 py-1.5" data-uncategorized>
+        <a href="#transactions" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-[15px] text-ink hover:underline sm:min-h-9"
+          onclick={(e) => { e.preventDefault(); showTransactions({ category: "__none__", month: b!.month, scope: "budget" }); }}>
+          <span class="truncate">Uncategorized</span><span class="shrink-0 text-[13px] text-warning">needs a category</span>
+        </a>
+        <span class="text-[15px] font-medium tabular-nums">{fmt0(b!.uncategorized)}</span>
+      </div>
+    {/if}
     {#if v.unusedTops.length || v.incomeUnbudgeted.length}
       <div class="flex min-h-12 items-center gap-2.5 pt-1">
         <select bind:value={newCat} disabled={locked} aria-label="Category to budget"
-          class="h-11 min-w-0 cursor-pointer sm:h-9 rounded-lg border border-transparent bg-transparent text-primary py-1 pr-8 pl-2.5 text-sm outline-none hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&_option]:bg-popover">
+          class="h-11 min-w-0 cursor-pointer sm:h-9 rounded-lg border border-transparent bg-transparent text-link py-1 pr-8 pl-2.5 text-sm outline-none hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&_option]:bg-popover">
           <option value="">Another category…</option>
           {#snippet choice(c: BudgetCategory)}
             <option value={c.name}>{c.parent ? `${c.parent} > ${c.name}` : c.name}</option>
@@ -250,15 +277,26 @@
           {/if}
         </select>
         <span class="group/money relative ml-auto inline-flex items-center">
-          <span aria-hidden="true" class="pointer-events-none absolute left-2 hidden text-sm text-muted-foreground group-focus-within/money:inline">$</span>
+          <span aria-hidden="true" class="pointer-events-none absolute left-2 hidden text-sm text-ink-2 group-focus-within/money:inline">$</span>
           <input type="number" min="0" step="10" placeholder="Budget" aria-label="Budget for the chosen category" disabled={locked} {@attach commas} onchange={addBudget}
-            class="h-11 w-20 rounded-md border border-transparent bg-transparent py-1 pr-1 pl-2 sm:h-8 focus:pl-5 text-sm tabular-nums outline-none placeholder:text-primary hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-24" />
+            class="h-11 w-20 rounded-md border border-transparent bg-transparent py-1 pr-1 pl-2 sm:h-8 focus:pl-5 text-sm tabular-nums outline-none placeholder:text-link hover:border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-24" />
         </span>
       </div>
     {/if}
   {/snippet}
 
-  {#if v.income.length}{@render card("Income", period, incomeRows)}{/if}
-  {@render card("Budgets", period, budgetRows, v.inBudget.length ? "Tap an amount to change a budget." : undefined)}
-  {@render card("Not budgeted", period, otherRows, v.notBudget.length ? "Tap an amount to set a budget." : undefined)}
+  <!-- Phone: the summary, then the categories, then what isn't budgeted. Wide screens: the categories on the left (as tall as the
+       two cards beside them), the summary and the rest on the right. The markup keeps the phone's order, so focus follows it. -->
+  <div aria-busy={loading} class={cn("grid min-w-0 gap-3 transition-opacity wide:grid-cols-2 wide:grid-rows-[auto_auto_1fr] wide:items-start wide:gap-4", loading && "opacity-60")}>
+    <div class="wide:col-start-2 wide:row-start-1">{@render summary()}</div>
+    <div class="min-w-0 wide:col-start-1 wide:row-span-3 wide:row-start-1">
+      {@render card("Categories", period, budgetRows, v.inBudget.length ? "Tap an amount to change a budget." : undefined)}
+    </div>
+    {#if v.income.length}
+      <div class="min-w-0 wide:col-start-2">{@render card("Income", period, incomeRows)}</div>
+    {/if}
+    <div class="min-w-0 wide:col-start-2">
+      {@render card(`Not budgeted · ${fmt0(other)}`, period, otherRows, v.notBudget.length ? "Tap an amount to set a budget." : undefined)}
+    </div>
+  </div>
 {/if}
