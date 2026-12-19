@@ -19,14 +19,14 @@ const labelled = (svg: Element) => [...svg.querySelectorAll("text[text-anchor=mi
 describe("Bars", () => {
   it("puts each month's column under its label", () => {
     render(Bars, props(MONTHS));
-    const svg = screen.getByRole("img", { name: "Spending by month" }), cols = columns(svg);
+    const svg = screen.getByRole("group", { name: "Spending by month" }), cols = columns(svg);
     expect(cols).toHaveLength(12);
     for (const [text, x] of labelled(svg)) expect(cols[MONTHS.indexOf(text!)]).toBeCloseTo(x);
   });
 
   it("keeps columns and labels together when a readout is showing and the months change", async () => {
     const { rerender } = render(Bars, props(MONTHS));
-    const svg = screen.getByRole("img", { name: "Spending by month" });
+    const svg = screen.getByRole("group", { name: "Spending by month" });
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 260 }) as DOMRect;
     await fireEvent.mouseMove(svg.querySelector("rect[data-overlay]")!, { clientX: 310 });
     expect(screen.getByText("December 2026")).toBeInTheDocument();
@@ -42,7 +42,7 @@ describe("Bars", () => {
 
   it("draws a month under way faint and labels it so far", () => {
     render(Bars, { ...props(["Aug", "Sep", "Oct"]), partial: true });
-    const svg = screen.getByRole("img", { name: "Spending by month" });
+    const svg = screen.getByRole("group", { name: "Spending by month" });
     expect(svg.querySelectorAll("path[data-partial]")).toHaveLength(1);
     expect(svg.querySelectorAll("path:not([data-partial])")).toHaveLength(2);
     expect(labelled(svg).map(([t]) => t)).toEqual(["Aug", "Sep", "Oct (so far)"]);
@@ -51,7 +51,7 @@ describe("Bars", () => {
   it("leaves out the last label when it would run into the one before", () => {
     const thirteen = [...MONTHS, "Nov"];
     render(Bars, { ...props(thirteen), partial: true });
-    const svg = screen.getByRole("img", { name: "Spending by month" });
+    const svg = screen.getByRole("group", { name: "Spending by month" });
     const xs = labelled(svg).map(([, x]) => x);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(30);
     expect(labelled(svg).map(([t]) => t)).not.toContain("Nov (so far)");
@@ -83,7 +83,7 @@ describe("Bars", () => {
     const onpick = vi.fn();
     const series = [{ name: "Rent", color: "blue", values: [100, 100] }, { name: "Food", color: "green", values: [100, 100] }];
     render(Bars, { labels: ["Sep", "Oct"], series, label: "Spending", tipTitle: (i: number) => ["Sep", "Oct"][i], onpick });
-    const svg = screen.getByRole("img", { name: "Spending" });
+    const svg = screen.getByRole("group", { name: "Spending" });
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 260 }) as DOMRect;
     const overlay = svg.querySelector("rect[data-overlay]")!;
     await fireEvent.pointerDown(overlay, { pointerType: "mouse" });
@@ -104,7 +104,7 @@ describe("Bars", () => {
 
   it("puts the readout away on a tap outside the chart", async () => {
     render(Bars, props(MONTHS));
-    const svg = screen.getByRole("img", { name: "Spending by month" });
+    const svg = screen.getByRole("group", { name: "Spending by month" });
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 260 }) as DOMRect;
     await fireEvent.mouseMove(svg.querySelector("rect[data-overlay]")!, { clientX: 310 });
     expect(document.querySelector(".bg-popover")).not.toBeNull();
@@ -114,7 +114,7 @@ describe("Bars", () => {
 
   it("shows amounts in whole dollars", async () => {
     render(Bars, { labels: ["Sep"], series: [{ name: "Rent", color: "blue", values: [1234.56] }], label: "Spending", tipTitle: () => "September" });
-    const svg = screen.getByRole("img", { name: "Spending" });
+    const svg = screen.getByRole("group", { name: "Spending" });
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 260 }) as DOMRect;
     await fireEvent.mouseMove(svg.querySelector("rect[data-overlay]")!, { clientX: 200 });
     expect(screen.getByText("$1,235")).toBeInTheDocument();

@@ -6,8 +6,9 @@
   // One line of a list: an icon tile, two lines of text (the second lighter) and the amount on the right, in green when
   // money comes in. A link when given an `href`, a button when given `onclick`, otherwise a plain row. At least 48px tall,
   // so it is a comfortable tap target on a phone; long text is cut with an ellipsis rather than pushing the amount away.
-  let { icon: Icon, title, sub, amount, href, onclick, class: className }: {
-    icon?: Component<{ class?: string; "aria-hidden"?: "true" }>; title: string; sub?: string; amount?: number;
+  // `plain`: the amount is a total in whole dollars, with no sign or green (a merchant's money out), not a single movement.
+  let { icon: Icon, title, sub, amount, plain = false, href, onclick, class: className }: {
+    icon?: Component<{ class?: string; "aria-hidden"?: "true" }>; title: string; sub?: string; amount?: number; plain?: boolean;
     href?: string; onclick?: () => void; class?: string;
   } = $props();
   const base = "flex min-h-12 w-full items-center gap-3 py-1.5 text-left outline-none";
@@ -20,7 +21,7 @@
     <span class="block truncate text-[15px] leading-5 text-ink">{title}</span>
     {#if sub}<span class="block truncate text-[13px] leading-[18px] text-ink-2">{sub}</span>{/if}
   </span>
-  {#if amount !== undefined}<Amount value={amount} class="text-[15px] font-medium" />{/if}
+  {#if amount !== undefined}<Amount value={amount} signed={!plain} cents={!plain} class="text-[15px] font-medium" />{/if}
 {/snippet}
 
 {#if href}

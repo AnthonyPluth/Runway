@@ -917,7 +917,7 @@
         "tests/test_routes.py"
       ],
       "docs": [
-        "using/reports"
+        "using/cashflow"
       ]
     },
     {
@@ -926,13 +926,14 @@
       "handler": "runway/server/api/reports.py:api_report_income",
       "web": [
         "frontend/src/lib/components/dashboard/CashFlowCard.svelte",
+        "frontend/src/lib/components/reports/Cashflow.svelte",
         "frontend/src/lib/components/reports/Income.svelte"
       ],
       "tests": [
         "tests/test_api_validation.py"
       ],
       "docs": [
-        "using/reports"
+        "using/cashflow"
       ]
     },
     {
@@ -940,13 +941,14 @@
       "path": "/api/reports/merchants",
       "handler": "runway/server/api/reports.py:api_report_merchants",
       "web": [
+        "frontend/src/lib/components/reports/Cashflow.svelte",
         "frontend/src/lib/components/reports/Merchants.svelte"
       ],
       "tests": [
         "tests/test_reports.py"
       ],
       "docs": [
-        "using/reports"
+        "using/cashflow"
       ]
     },
     {
@@ -960,7 +962,7 @@
         "tests/test_routes.py"
       ],
       "docs": [
-        "using/reports"
+        "using/cashflow"
       ]
     },
     {
@@ -974,7 +976,7 @@
         "tests/test_api_validation.py"
       ],
       "docs": [
-        "using/reports"
+        "using/cashflow"
       ]
     },
     {
@@ -986,7 +988,7 @@
       ],
       "tests": [],
       "docs": [
-        "using/reports"
+        "using/cashflow"
       ]
     },
     {

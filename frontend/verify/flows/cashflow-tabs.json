@@ -1,0 +1,20 @@
+{
+  "name": "cashflow-tabs",
+  "page": "reports",
+  "inherits_page_baseline": true,
+  "viewports": ["phone", "desktop"],
+  "steps": [
+    { "goto": "#cashflow/breakdown" },
+    { "wait_for": "svg[aria-label^='Spending by']" },
+    { "screenshot": "breakdown" },
+    { "goto": "#cashflow/merchants" },
+    { "wait_for": "text=Top" },
+    { "screenshot": "merchants" },
+    { "goto": "#cashflow/income" },
+    { "wait_for": "[data-testid=income-year]" },
+    { "screenshot": "income" },
+    { "goto": "#cashflow/trends" },
+    { "wait_for": "text=a month on average" },
+    { "screenshot": "over-time" }
+  ]
+}

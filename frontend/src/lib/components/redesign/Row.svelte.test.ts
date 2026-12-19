@@ -21,6 +21,11 @@ describe("Row", () => {
     render(Row, { title: "Paycheck · Acme Robotics", sub: "Paycheck", amount: 3150 });
     expect(screen.getByText("+$3,150", { exact: false }).closest("[data-money-in]")).not.toBeNull();
   });
+  it("shows a plain total in whole dollars, with no sign or green", () => {
+    render(Row, { title: "Keystone Home Loans", sub: "1 transaction", amount: 2140.4, plain: true });
+    expect(screen.getByText("$2,140")).toBeInTheDocument();
+    expect(document.querySelector("[data-money-in]")).toBeNull();
+  });
   it("is a button when given a handler", async () => {
     const onclick = vi.fn();
     render(Row, { title: "Target", amount: -86.42, onclick });

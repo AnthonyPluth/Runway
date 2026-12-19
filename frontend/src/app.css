@@ -152,7 +152,6 @@ input[type="date"]::-webkit-date-and-time-value { min-width: 0; min-height: 1.4e
   --cat-1: #3987e5; --cat-2: #d95926; --cat-3: #199e70; --cat-4: #c98500;
   --cat-5: #d55181; --cat-6: #008300; --cat-7: #9085e9; --cat-8: #e66767; --cat-other: #6b6a66;
   --nw-1: #5b9bf0; --nw-2: #f08a4b; --nw-3: #4cc38a; --nw-4: #e3b341; --nw-5: #d488c0; --nw-6: #9085e9;
-  --flow-in: #30d158; --flow-out: #0a84ff;
   --good: #5be49b; --warning: #ffb23e; --low: #f08a4b;
   --loss: #ff8a7a;   /* a loss: coral, softer than a pure red */
   --edge: rgb(255 255 255 / 7%);   /* the hairline around cards and grouped lists */

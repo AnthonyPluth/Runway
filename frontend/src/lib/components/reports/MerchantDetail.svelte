@@ -18,20 +18,20 @@
   const title = (m: string) => `${monthLabel(m)}${m === now ? " (so far)" : ""}`;
 </script>
 
-<div class="rounded-lg border bg-muted/30 p-3">
+<div class="rounded-xl bg-card-2 p-3">
   {#if report.error}
     <Status compact error={report.error} retry={() => report.load()} what={name} />
   {:else if !report.data}
-    <p class="text-sm text-muted-foreground" role="status">Loading…</p>
+    <p class="text-sm text-ink-2" role="status">Loading…</p>
   {:else}
     {@const m = report.data}
     <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
       <b class="min-w-0 truncate font-semibold" title={m.name}>{m.name}</b>
-      <span class="text-sm text-muted-foreground">{fmt0(m.total)} in the last 12 months</span>
+      <span class="text-sm text-ink-2">{fmt0(m.total)} in the last 12 months</span>
       <Button variant="link" class="ml-auto h-auto p-0 phone:min-h-11" onclick={() => showTransactions(drill({ q: name, ...period }))}>All its transactions</Button>
     </div>
     <div class="mt-1 mb-2">
-      <Bars labels={m.months.map((x) => monthTick(x))} series={[{ name: m.name, values: m.values, color: "var(--flow-out)" }]} height={160}
+      <Bars labels={m.months.map((x) => monthTick(x))} series={[{ name: m.name, values: m.values, color: "var(--spending)" }]} height={160}
         partial={m.months.at(-1) === now} tipTitle={(i) => title(m.months[i])} label={`Spending at ${m.name} by month`}
         onpick={(i) => showTransactions(drill({ q: name, month: m.months[i] }))} pickTitle={(i) => `See transactions: ${title(m.months[i])}`} />
     </div>
@@ -39,13 +39,13 @@
       <tbody>
         {#each m.transactions.slice(0, 12) as t (t.id)}
           <tr class="relative border-t hover:bg-muted/50 [&>td]:py-1.5 [&>td]:pr-2">
-            <td class="whitespace-nowrap text-muted-foreground">
+            <td class="whitespace-nowrap text-ink-2">
               <button class="cursor-pointer text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
                 title="See it in Transactions" onclick={() => showTransactions(drill({ q: name, from: t.posted, to: t.posted }))}>{fmtDate(t.posted)}</button>
             </td>
-            <td class="max-w-0 truncate text-muted-foreground max-md:hidden" title={t.account_name}>{t.account_name}</td>
-            <td class="max-w-0 truncate text-muted-foreground max-md:hidden" title={t.category || undefined}>{t.category || "—"}</td>
-            <td class={cn("text-right whitespace-nowrap tabular-nums", t.amount > 0 && "text-(--flow-in)")}>{fmt(t.amount)}</td>
+            <td class="max-w-0 truncate text-ink-2 max-md:hidden" title={t.account_name}>{t.account_name}</td>
+            <td class="max-w-0 truncate text-ink-2 max-md:hidden" title={t.category || undefined}>{t.category || "—"}</td>
+            <td class={cn("text-right whitespace-nowrap tabular-nums", t.amount > 0 && "text-positive")}>{fmt(t.amount)}</td>
           </tr>
         {/each}
       </tbody>

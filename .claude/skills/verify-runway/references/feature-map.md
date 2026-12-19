@@ -460,9 +460,17 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 ## Cash Flow (`reports`)
 
-- **What exists:** Cash flow, spending over time, merchants, income and a breakdown you can click into. Docs: [Reports](../../../../docs/src/content/docs/using/reports.md).
+- **What exists:** no docs page of its own.
 - **Reach it:** desktop: sidebar > Cash Flow; phone: the tab bar; URL `#reports`; control `tools/control goto reports`.
 - **Drive it:** `tools/control goto reports`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="reports"`.
+
+### Flows on Cash Flow
+
+#### `cashflow-tabs`
+
+- **Starts at:** `#reports`; goes to: `#cashflow/breakdown`, `#cashflow/merchants`, `#cashflow/income`, `#cashflow/trends`.
+- **Widths:** phone, desktop.
+- **Drive it:** `tools/control flow cashflow-tabs`; or `make verify PAGES="cashflow-tabs"`.
 
 ## Cards & rewards (`churning`)
 

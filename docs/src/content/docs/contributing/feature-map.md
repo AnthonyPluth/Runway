@@ -68,12 +68,12 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/categories/pay-with` | `categories.py:api_category_pay_with` | `lib/components/settings/CategoryRow.svelte` | `test_categories_recurring_pinned.py` | [using/transactions](/Runway/using/transactions/) |
 | `GET /api/cashflow` | `reports.py:api_cashflow` | `lib/components/reports/Cashflow.svelte` | `test_categorize.py`, `test_http_server.py`, `test_routes.py`, `test_splits.py` | [using/overview](/Runway/using/overview/) |
 | `GET /api/month_pace` | `reports.py:api_month_pace` | `lib/components/overview/monthSpend.svelte.ts` | none (allowed) | [using/overview](/Runway/using/overview/) |
-| `GET /api/reports/spending` | `reports.py:api_report_spending` | `lib/components/reports/Trends.svelte` | `test_routes.py` | [using/reports](/Runway/using/reports/) |
-| `GET /api/reports/income` | `reports.py:api_report_income` | `lib/components/dashboard/CashFlowCard.svelte`, `lib/components/reports/Income.svelte` | `test_api_validation.py` | [using/reports](/Runway/using/reports/) |
-| `GET /api/reports/merchants` | `reports.py:api_report_merchants` | `lib/components/reports/Merchants.svelte` | `test_reports.py` | [using/reports](/Runway/using/reports/) |
-| `GET /api/reports/merchant` | `reports.py:api_report_merchant` | `lib/components/reports/MerchantDetail.svelte` | `test_routes.py` | [using/reports](/Runway/using/reports/) |
-| `GET /api/reports/breakdown` | `reports.py:api_report_breakdown` | `lib/components/reports/Breakdown.svelte` | `test_api_validation.py` | [using/reports](/Runway/using/reports/) |
-| `GET /api/reports/transactions` | `reports.py:api_report_transactions` | `lib/components/reports/Breakdown.svelte` | none (allowed) | [using/reports](/Runway/using/reports/) |
+| `GET /api/reports/spending` | `reports.py:api_report_spending` | `lib/components/reports/Trends.svelte` | `test_routes.py` | [using/cashflow](/Runway/using/cashflow/) |
+| `GET /api/reports/income` | `reports.py:api_report_income` | `lib/components/dashboard/CashFlowCard.svelte`, `lib/components/reports/Cashflow.svelte`, `lib/components/reports/Income.svelte` | `test_api_validation.py` | [using/cashflow](/Runway/using/cashflow/) |
+| `GET /api/reports/merchants` | `reports.py:api_report_merchants` | `lib/components/reports/Cashflow.svelte`, `lib/components/reports/Merchants.svelte` | `test_reports.py` | [using/cashflow](/Runway/using/cashflow/) |
+| `GET /api/reports/merchant` | `reports.py:api_report_merchant` | `lib/components/reports/MerchantDetail.svelte` | `test_routes.py` | [using/cashflow](/Runway/using/cashflow/) |
+| `GET /api/reports/breakdown` | `reports.py:api_report_breakdown` | `lib/components/reports/Breakdown.svelte` | `test_api_validation.py` | [using/cashflow](/Runway/using/cashflow/) |
+| `GET /api/reports/transactions` | `reports.py:api_report_transactions` | `lib/components/reports/Breakdown.svelte` | none (allowed) | [using/cashflow](/Runway/using/cashflow/) |
 | `GET /api/rules` | `categories.py:api_rules` | `pages/Settings.svelte` | `test_categories_recurring_pinned.py`, `test_http_server.py`, `test_mcp_protocol.py` | [using/transactions](/Runway/using/transactions/) |
 | `POST /api/rules` | `categories.py:api_rule_add` | `lib/components/settings/RuleEditor.svelte`, `lib/components/settings/RulesSection.svelte` | `test_api_validation.py`, `test_http_server.py`, `test_splits.py` | [using/transactions](/Runway/using/transactions/) |
 | `POST /api/rules/preview` | `categories.py:api_rule_preview` | `lib/components/settings/RuleEditor.svelte`, `lib/components/settings/ruleApply.svelte.ts` | none (allowed) | [using/transactions](/Runway/using/transactions/) |

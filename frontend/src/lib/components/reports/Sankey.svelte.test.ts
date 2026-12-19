@@ -41,12 +41,12 @@ describe("Sankey", () => {
     expect(document.querySelector("svg")).toBeNull();
   });
 
-  it("colors spending by category, and everything else gray", () => {
+  it("draws income blue, spending orange and everything else gray, never a category's own green", () => {
     render(Sankey, { cf, monthName: "March" });
-    expect(mark(/^Groceries: \$500/).style.fill).toBe("rgb(0, 131, 0)");
-    expect(mark(/^Rent: \$1,200/).style.fill).toBe("rgb(57, 135, 229)");
+    expect(mark(/^Groceries: \$500/).style.fill).toBe("var(--spending)");
+    expect(mark(/^Rent: \$1,200/).style.fill).toBe("var(--spending)");
     expect(mark(/^Everything else \(2\): \$30/).style.fill).toBe("var(--cat-other)");
-    expect(mark(/^Salary: \$4,000/).style.fill).toBe("var(--flow-in)");
+    expect(mark(/^Salary: \$4,000/).style.fill).toBe("var(--income)");
   });
 
   it("names each mark with its amount and share", () => {

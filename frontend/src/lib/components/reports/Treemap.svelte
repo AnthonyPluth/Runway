@@ -15,6 +15,11 @@
   const W = $derived(Math.max(300, width));
   const H = $derived(Math.round(Math.min(460, Math.max(260, W * 0.5))));
 
+  // Narrow enough to take a clipped name but wide enough for a value like $12,840. Which blocks are narrow flips with
+  // a few pixels of width (squarifying lays the small ones in a row or a column), so this is low enough that a
+  // tall block 60 px wide keeps its label instead of losing it to a 2 px difference.
+  const FIT_W = 56;
+
   type Cell = { c: Item; a: number };
   const rects = $derived.by(() => {
     const vals = items.filter((c) => c.value > 0);
@@ -48,7 +53,7 @@
     return out.map((r) => {
       const rx = r.x + 1, ry = r.y + 1, rw = Math.max(0, r.w - 2), rh = Math.max(0, r.h - 2);
       const name = r.c.name.length * 7 > rw - 16 ? r.c.name.slice(0, Math.max(3, Math.floor((rw - 16) / 7))) + "…" : r.c.name;
-      return { c: r.c, rx, ry, rw, rh, fits: rw > 70 && rh > 34, name, ink: textOn(r.c.color) };
+      return { c: r.c, rx, ry, rw, rh, fits: rw > FIT_W && rh > 34, name, ink: textOn(r.c.color) };
     });
   });
 

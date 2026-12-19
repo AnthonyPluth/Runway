@@ -87,6 +87,17 @@ describe("Treemap", () => {
     expect(screen.getByText("Big", { selector: "text" })).toHaveAttribute("fill", "#ffffff");
   });
 
+  it("labels a tall block only a little over 60 px wide, so a few pixels of page width don't cost it its label", () => {
+    const two = [{ name: "Wide", value: 780, color: "#008300" }, { name: "Narrow", value: 220, color: "#c98500" }];
+    render(Treemap, { items: two, total: 1000, onpick: () => {} });
+    const narrow = screen.getByRole("button", { name: "Narrow: $220" });
+    const w = +narrow.querySelector("rect")!.getAttribute("width")!;
+    expect(w).toBeGreaterThan(56);
+    expect(w).toBeLessThanOrEqual(70);
+    expect(within(narrow).getByText("$220", { selector: "text" })).toBeInTheDocument();
+    expect(within(narrow).getByText(/^Narr/, { selector: "text" })).toBeInTheDocument();
+  });
+
   it("on a touch screen, shows a small unlabeled block's readout first and opens it on the second tap", async () => {
     const onpick = vi.fn();
     render(Treemap, { items, total: 1000, onpick });

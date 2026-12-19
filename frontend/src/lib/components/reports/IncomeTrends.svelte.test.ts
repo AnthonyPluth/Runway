@@ -41,19 +41,20 @@ describe("Income", () => {
     render(Income);
     expect(await screen.findByText("This year")).toBeInTheDocument();
     const strip = screen.getByText("3 months so far").closest("dl")!;
-    expect(within(strip).getByText("Money in")).toBeInTheDocument();
-    expect(within(strip).getByText("Money out")).toBeInTheDocument();
+    expect(within(strip).getByText("Income")).toBeInTheDocument();
+    expect(within(strip).getByText("Spending")).toBeInTheDocument();
     expect(strip).toHaveTextContent("$6,000");
     expect(strip).toHaveTextContent("$6,640");
     expect(within(strip).getByText("−$640")).toBeInTheDocument();
-    expect(within(strip).getByText("Savings rate −11%")).toBeInTheDocument();
+    expect(within(strip).getByText("Savings rate").nextElementSibling).toHaveTextContent("−11%");
   });
 
-  it("calls a shortfall in the year under way left over, without a glyph or red", async () => {
+  it("calls a shortfall in the year under way saved as a negative, without a glyph or red", async () => {
     vi.mocked(api).mockResolvedValue(report as never);
     render(Income);
-    const label = await screen.findByText("Left over", { selector: "dt span" });
-    expect(label.closest("[data-tone]")).toBeNull();
+    const label = await screen.findByText("Saved", { selector: "dt" });
+    expect(label.nextElementSibling).toHaveTextContent("−$640");
+    expect(label.nextElementSibling).not.toHaveClass("text-destructive");
     expect(screen.queryByText(/▲/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Spent more than came in/)).not.toBeInTheDocument();
   });
@@ -64,7 +65,7 @@ describe("Income", () => {
     await screen.findByText("This year");
     const table = screen.getByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(4);
-    expect(within(table).getByRole("columnheader", { name: "Money out" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "Spending" })).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /September 2026.*\(so far\)/ })).toHaveTextContent("$2,140");
   });
 
@@ -79,7 +80,7 @@ describe("Income", () => {
   it("opens a month's money in or out in Transactions", async () => {
     vi.mocked(api).mockResolvedValue(report as never);
     render(Income);
-    const svg = await screen.findByRole("img", { name: "Money in and money out by month" });
+    const svg = await screen.findByRole("group", { name: "Income and spending by month" });
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 260 }) as DOMRect;
     const overlay = svg.querySelector("rect[data-overlay]")!;
     await fireEvent.keyDown(overlay, { key: "End" });
@@ -185,7 +186,7 @@ describe("Over time", () => {
   it("opens a column's category in Transactions", async () => {
     vi.mocked(api).mockResolvedValue(spending(["2026-08", "2026-09"], [100, 50]) as never);
     render(Trends);
-    const svg = await screen.findByRole("img", { name: "Spending by month" });
+    const svg = await screen.findByRole("group", { name: "Spending by month" });
     svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 260 }) as DOMRect;
     const overlay = svg.querySelector("rect[data-overlay]")!;
     await fireEvent.pointerDown(overlay, { pointerType: "mouse" });
@@ -199,7 +200,7 @@ describe("Over time", () => {
     d.series = [{ name: "Joint card", account: "acct-7", values: [100, 50], total: 150 }];
     vi.mocked(api).mockResolvedValue(d as never);
     render(Trends);
-    const svg = await screen.findByRole("img", { name: "Spending by month" });
+    const svg = await screen.findByRole("group", { name: "Spending by month" });
     const overlay = svg.querySelector("rect[data-overlay]")!;
     await fireEvent.click(screen.getByRole("button", { name: "Joint card: show only this" }));
     await fireEvent.keyDown(overlay, { key: "End" });
