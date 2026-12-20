@@ -556,3 +556,17 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `AI categorization`, `Email receipts`, `Disconnect`, `Disconnect?`.
 - **Expects to see:** `Ollama · sorts new transactions into categories`, `The requests go only to that server`, `Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.`, `On`, `receipts@example.com`, `Not set`.
 - **Drive it:** `tools/control flow settings-receipts`; or `make verify PAGES="settings-receipts"`.
+
+#### `which-card-store-key-phone`
+
+- **Starts at:** `#setup`; goes to: `#setup/services`.
+- **Widths:** phone.
+- **Touches:** `Store lookup`, `Remove key`.
+- **Drive it:** `tools/control flow which-card-store-key-phone`; or `make verify PAGES="which-card-store-key-phone"`.
+
+#### `which-card-store-key`
+
+- **Starts at:** `#setup`; goes to: `#setup/services`.
+- **Widths:** desktop.
+- **Touches:** `Store lookup`, `Remove key`.
+- **Drive it:** `tools/control flow which-card-store-key`; or `make verify PAGES="which-card-store-key"`.

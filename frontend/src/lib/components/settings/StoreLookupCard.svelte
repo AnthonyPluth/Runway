@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from "$lib/api";
-  import { refreshState } from "$lib/app.svelte";
+  import { app, refreshState } from "$lib/app.svelte";
   import { autosave } from "$lib/autosave";
   import { Button } from "$lib/components/ui/button";
   import Switch from "$lib/components/transactions/Switch.svelte";
@@ -43,6 +43,10 @@
     toast.success("Key saved.");
   }
   const clearKey = () => act(() => save({ clear_key: true }));
+  // The switch's sub-line while it's on: a missing credential first, then a page served before the lookup was on (Apple's
+  // script is let in only by a page served with it on, so it needs a reload), else the lookup is working.
+  const onSub = (r: Status) => !r.ready ? "On, but a key is missing. Add it below."
+    : app.lookupServed === false ? "On. Reload Runway to start using it." : "On. Which card? offers to find the store.";
   const toggle = (on: boolean) => act(() => save({ on }));
 </script>
 
@@ -51,7 +55,7 @@
   status={st && !st.ready && st.team_id && st.key_id && st.key_saved ? "Off" : undefined}>
   {#if st}
     <Switch checked={st.on} label="Find the store I’m in for Which card?" onchange={toggle}
-      sub={st.on ? "On. Which card? offers to find the store." : "Off. Which card? never asks for your location."} />
+      sub={st.on ? onSub(st) : "Off. Which card? never asks for your location."} />
     <div class="flex min-h-10 items-center justify-between gap-3 border-t pt-3 text-sm">
       <span class="text-muted-foreground">Provider</span><span class="font-medium">Apple Maps</span>
     </div>

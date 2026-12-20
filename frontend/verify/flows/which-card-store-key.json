@@ -1,0 +1,37 @@
+{
+  "name": "which-card-store-key",
+  "page": "setup",
+  "inherits_page_baseline": true,
+  "viewports": [
+    "desktop"
+  ],
+  "steps": [
+    {
+      "goto": "#setup/services"
+    },
+    {
+      "click": "details:has([data-service]:text-is('Store lookup')) > summary"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Store lookup'))[open] [role=switch][aria-checked=false]"
+    },
+    {
+      "click": "details:has([data-service]:text-is('Store lookup')) [role=switch]"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Store lookup')) [role=switch][aria-checked=true]"
+    },
+    {
+      "click": "details:has([data-service]:text-is('Store lookup')) button:has-text('Remove key')"
+    },
+    {
+      "wait_for": "details:has([data-service]:text-is('Store lookup')) :text-is('On, but a key is missing. Add it below.')"
+    },
+    {
+      "scroll_to": "details:has([data-service]:text-is('Store lookup')) p:has-text('Runway doesn’t see or save it.')"
+    },
+    {
+      "screenshot": "key-missing"
+    }
+  ]
+}

@@ -32,6 +32,9 @@
       "wait_for": "details:has([data-service]:text-is('Store lookup')) [role=switch][aria-checked=true]"
     },
     {
+      "wait_for": "details:has([data-service]:text-is('Store lookup')) :text-is('On. Reload Runway to start using it.')"
+    },
+    {
       "scroll_to": "details:has([data-service]:text-is('Store lookup')) p:has-text('Runway doesn’t see or save it.')"
     },
     {
