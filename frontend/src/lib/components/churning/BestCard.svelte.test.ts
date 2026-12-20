@@ -517,7 +517,7 @@ describe("the store lookup", () => {
     expect(document.querySelector(SCRIPT)).toBeNull();
   });
 
-  it("when a token MapKit JS asks for after loading gets a 429, the search gives up on its 6 seconds with No store found nearby.", async () => {
+  it("when a token MapKit JS asks for after loading gets a 429, says Too many lookups this hour without Try again", async () => {
     vi.useFakeTimers();
     install({ reply: { places: [] } });
     render(BestCard, { person: "", version: 0, lookup: true });
@@ -535,12 +535,9 @@ describe("the store lookup", () => {
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(0);
     expect(calls(/maptoken/)).toHaveLength(2);
-    expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
-    await vi.advanceTimersByTimeAsync(6000);
-    // The 429 from MapKit's own request isn't passed on: this reads as nothing nearby, with a Try again that can't work.
-    expect(screen.getByText("No store found nearby.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.queryByText("Too many lookups this hour. Try again later.")).toBeNull();
+    expect(screen.getByText("Too many lookups this hour. Try again later.")).toBeInTheDocument();   // at once, not after the 6 seconds
+    expect(screen.queryByText("No store found nearby.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(fake.tokens).toEqual(["made-up-token"]);
     expect(document.querySelectorAll(SCRIPT)).toHaveLength(1);
     expect(screen.getByLabelText("Category of the purchase")).toBeInTheDocument();

@@ -88,6 +88,7 @@ interface MapKit {
 const READY = "__runwayMapKitReady";   // the script's data-callback is this plus a number: a function on window, as MapKit JS calls it
 let loading: Promise<MapKit> | null = null;
 let attempts = 0;
+let refused: ((e: TooMany) => void) | null = null;   // the lookup in progress: a 429 on a token MapKit JS asks for later ends it
 
 const token = () => api<{ token: string }>("/api/churning/maptoken", { keep: true }).then((r) => r.token, (e: unknown) => {
   throw (e as { status?: unknown } | null)?.status === 429 ? new TooMany("this hour's lookups are used up") : e;   // api()'s ApiError
@@ -144,7 +145,10 @@ function mapKit(): Promise<MapKit> {
       let handed = false;
       mk.init({ authorizationCallback: (done) => {
         if (!handed) { handed = true; done(first); return; }
-        token().then(done, () => { /* no token: the search in progress fails on its own limit, and Try again asks anew */ });
+        token().then(done, (e) => {
+          // a 429 ends the lookup in progress with "Too many lookups"; any other failure leaves the search to fail on its own limit, and Try again asks anew
+          if (e instanceof TooMany) refused?.(e);
+        });
       } });
       clearTimeout(stalled);
       over = true;   // done: nothing later is this try's to undo
@@ -184,9 +188,12 @@ function search(mk: MapKit, at: GeolocationCoordinates): Promise<unknown> {
 export async function findPlaces({ granted, status }: { granted: boolean; status?: PermissionStatus | null }): Promise<Found> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let startLimit = () => {};
+  let tooMany = (_: TooMany) => {};
   const limit = new Promise<never>((_, reject) => {
     startLimit = () => { timer ??= setTimeout(() => reject(new LookupFailed("the lookup took too long")), LOOKUP_MS); };
+    tooMany = reject;
   });
+  refused = tooMany;
   limit.catch(() => { /* raced below; a limit that fires after the lookup ended has no one to tell */ });
   const allowed = () => { if (status?.state === "granted") startLimit(); };
   if (granted) startLimit(); else status?.addEventListener("change", allowed);
@@ -204,6 +211,7 @@ export async function findPlaces({ granted, status }: { granted: boolean; status
     throw e instanceof Blocked || e instanceof LookupFailed ? e : new LookupFailed("the search failed");
   } finally {
     clearTimeout(timer);
+    if (refused === tooMany) refused = null;
     status?.removeEventListener("change", allowed);
   }
 }

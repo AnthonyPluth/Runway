@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
-vi.mock("$lib/app.svelte", () => ({ app: { state: {}, version: 0 }, reload: vi.fn(), refreshState: vi.fn(async () => {}) }));
+vi.mock("$lib/app.svelte", () => ({ app: { state: {}, version: 0, lookupServed: true as boolean | null }, reload: vi.fn(), refreshState: vi.fn(async () => {}) }));
 
 import { api } from "$lib/api";
-import { refreshState } from "$lib/app.svelte";
+import { app, refreshState } from "$lib/app.svelte";
 import { toast } from "svelte-sonner";
 import StoreLookupCard from "./StoreLookupCard.svelte";
 
@@ -18,6 +18,7 @@ let saved: Status;
 const posts = () => vi.mocked(api).mock.calls.filter((c) => c[0] === "/api/storelookup/settings").map((c) => (c[1] as { body: unknown }).body);
 
 beforeEach(() => {
+  app.lookupServed = true;
   vi.mocked(api).mockReset(); vi.mocked(refreshState).mockClear(); vi.mocked(toast.error).mockClear(); vi.mocked(toast.success).mockClear();
   saved = { on: false, team_id: null, key_id: null, key_saved: false, ready: false };
   vi.mocked(api).mockImplementation((async (path: string, o?: { body?: Record<string, unknown> }) => {
@@ -93,9 +94,30 @@ describe("Settings › Services, Store lookup", () => {
     await waitFor(() => expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true"));
     expect(saved.ready).toBe(false);
     expect(card.querySelector("summary [data-status]")).toHaveTextContent("Not set");
-    // The sub-line follows the switch, not whether the lookup is usable: it reads On here (its wording is the owner's call).
-    expect(screen.getByRole("switch")).toHaveAccessibleDescription("On. Which card? offers to find the store.");
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription("On, but a key is missing. Add it below.");
     expect(screen.getByLabelText("Private key")).toHaveAttribute("placeholder", "paste the .p8 file");
+  });
+
+  it("switched on with all three saved on a page served before the lookup was on, says to reload", async () => {
+    app.lookupServed = false;
+    saved = { on: true, team_id: "A1B2C3D4E5", key_id: "F6G7H8I9J0", key_saved: true, ready: true };
+    await open();
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription("On. Reload Runway to start using it.");
+  });
+
+  it("says a key is missing before it says to reload, when both apply", async () => {
+    app.lookupServed = false;
+    saved = { on: true, team_id: "A1B2C3D4E5", key_id: null, key_saved: true, ready: false };
+    await open();
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription("On, but a key is missing. Add it below.");
+  });
+
+  it("with a page served with the lookup on and all three saved, keeps the working line; the off line is unchanged", async () => {
+    saved = { on: true, team_id: "A1B2C3D4E5", key_id: "F6G7H8I9J0", key_saved: true, ready: true };
+    await open();
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription("On. Which card? offers to find the store.");
+    await userEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(screen.getByRole("switch")).toHaveAccessibleDescription("Off. Which card? never asks for your location."));
   });
 
   it("keeps a Key ID being typed when the Team ID saves, and shows the Team ID as the server saved it", async () => {
