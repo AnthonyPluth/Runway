@@ -234,6 +234,33 @@ class BackupTests(unittest.TestCase):
         self.assertFalse(notify.prefs(dst, "u1")["card_due"])
         src.close(); dst.close()
 
+    def test_a_backup_holding_the_browser_extensions_carta_error_restores_without_it(self):
+        # Made at 0057 with the Carta error the browser extension left (it names the extension's place in Settings):
+        # restored after 0058 it doesn't come back, while one Runway for iPhone's own read saved does, and when Carta was
+        # last read, what read it and what was read stay as they were.
+        from alembic import command
+        with db.engine(self.a).begin() as c:
+            command.downgrade(db.alembic_config(c), "0057")
+        src = db.connect(self.a)
+        kept = {sk.CARTA_WEB_LAST: "2026-11-02", sk.CARTA_WEB_LAST_VIA: "app",
+                sk.CARTA_WEB_CAPTURE: '[{"url": "https://app.carta.com/api/me/", "data": {}}]'}
+        for key, value in kept.items():
+            db.set_setting(src, key, value)
+        none_found = "Runway didn't find any grants in what it read from Carta. Download what it read "
+        extensions = none_found + "(Settings -> Connections -> Browser extension -> Carta) so the reading can be fixed."
+        apps = none_found + "(Settings → Services → Store imports → Carta) so the reading can be fixed."
+        for error, restored in ((extensions, None), (apps, apps)):
+            db.set_setting(src, sk.CARTA_WEB_LAST_ERROR, error)
+            src.commit()
+            data = backup.load(backup.dump(src))
+            self.assertEqual(data["revision"], "0057")
+            dst = db.connect(self.b)
+            backup.restore(dst, data)
+            dst.commit()
+            self.assertEqual(db.get_settings(dst, [*kept, sk.CARTA_WEB_LAST_ERROR]), {**kept, sk.CARTA_WEB_LAST_ERROR: restored})
+            dst.close()
+        src.close()
+
     def test_a_backup_from_when_plaid_was_asked_to_refresh_restores_without_it(self):
         # Made at 0049, with a connection's refresh switch (0047) and the last refresh's time: restored after 0050, the
         # connection and the daily sync's own time come back, the refresh's columns and setting don't.

@@ -10,11 +10,11 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import func, insert, select
 
-from runway.storage import db, schema
+from runway.storage import db, schema, secretbox
 from runway.storage.models import (Account, CardStatement, Category, ChurnBenefit, ChurnCard, ChurnRate, ChurnScore,
                                    ChurnTask, ChurnWish, DeletedAccount, DeletedCharge, InvAccount, LoanTerms, ManualStatement,
                                    MonthBudget, Recurring, Rule, Setting, Transaction)
-from tests.shared import database_path, scratch_dir
+from tests.shared import database_path, fetch, scratch_dir, serve
 
 
 def drift(path):
@@ -799,6 +799,41 @@ class MigrationTests(unittest.TestCase):
             command.downgrade(db.alembic_config(c), "0056")
             self.assertNotIn("receipt_lookups", tables(c))
             self.assertEqual(c.exec_driver_sql("SELECT id FROM transactions").fetchall(), [("t1",)])
+
+    def test_0058_clears_the_browser_extensions_carta_error_and_keeps_the_apps(self):
+        from alembic import command
+        db.init(self.path)
+        none_found = "Runway didn't find any grants in what it read from Carta. Download what it read "
+        extensions = none_found + "(Settings -> Connections -> Browser extension -> Carta) so the reading can be fixed."
+        apps = none_found + "(Settings → Services → Store imports → Carta) so the reading can be fixed."
+        rest = [("carta_web_capture", secretbox.encrypt('[{"url": "https://app.carta.com/api/me/", "data": {}}]')),
+                ("carta_web_last", "2026-11-02"), ("carta_web_last_via", "app")]
+
+        def upgraded(error):   # the Carta settings after going up from 0057 with this error saved
+            with db.engine(self.path).begin() as c:
+                command.downgrade(db.alembic_config(c), "0057")
+                c.execute(sa.delete(Setting).where(Setting.key.like("carta_web_%")))
+                c.execute(insert(Setting), [{"key": k, "value": v} for k, v in [*rest, ("carta_web_last_error", error)]])
+            with db.engine(self.path).begin() as c:
+                command.upgrade(db.alembic_config(c), "head")
+            with db.session(self.path) as conn:
+                return conn.execute(select(Setting.key, Setting.value).where(Setting.key.like("carta_web_%"))
+                                    .order_by(Setting.key)).fetchall()
+
+        self.assertEqual(upgraded(extensions), rest)   # the extension's goes, the rest stays as it was
+        self.assertEqual(drift(self.path), [])
+        opened = db.session
+        with mock.patch.dict(os.environ, {"RUNWAY_DATA": os.path.dirname(self.path)}), \
+                mock.patch.object(db, "session", lambda p=None: opened(p or self.path)):
+            status, _, raw = fetch(serve(self), "GET", "/api/equity")
+        self.assertEqual(status, 200, raw)
+        carta = json.loads(raw)["carta"]
+        self.assertEqual((carta["web_error"], carta["web_last"], carta["web_via"], carta["web_capture"]),
+                         (None, "2026-11-02", "app", True))
+        with db.engine(self.path).begin() as c:   # and back down, it doesn't come back
+            command.downgrade(db.alembic_config(c), "0057")
+            self.assertEqual(c.execute(select(func.count()).select_from(Setting).where(Setting.key == "carta_web_last_error")).scalar(), 0)
+        self.assertEqual(upgraded(apps), sorted([*rest, ("carta_web_last_error", apps)]))   # the iPhone app's own stays
 
     def test_0053_removes_the_browser_extensions_key_and_sign_in_notifications_and_keeps_the_rest(self):
         from alembic import command
