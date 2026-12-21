@@ -1,5 +1,5 @@
 ---
-# vendored from fleet v7.4.0 (plugins/fleet/agents/fleet-dev.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v8.0.0 (plugins/fleet/agents/fleet-dev.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: fleet-dev
 description: Implements one task in this repository, from a brief that is only the task - the repository's rules, worktree, checks, trailers and draft pull request are this agent's own. Use it to delegate a change that ends in a pull request; set its model as the repository's CLAUDE.md routes the task.
 ---

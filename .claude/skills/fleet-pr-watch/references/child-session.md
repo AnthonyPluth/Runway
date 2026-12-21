@@ -1,4 +1,4 @@
-<!-- vendored from fleet v7.4.0 (plugins/fleet/skills/pr-watch/references/child-session.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
+<!-- vendored from fleet v8.0.0 (plugins/fleet/skills/pr-watch/references/child-session.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
 # Creating the watcher session
 
 The tools are the claude-code-remote server's, in a Claude cloud session. None of this has been run end to end: if a call is refused or a tool's description says otherwise, follow the tool and tell your user what differed.
