@@ -29,6 +29,7 @@ export default defineConfig({
         { label: 'Using Runway', items: [{ autogenerate: { directory: 'using' } }] },
         { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
         { label: 'Contributing', items: [{ autogenerate: { directory: 'contributing' } }] },
+        { label: 'Legal', items: [{ autogenerate: { directory: 'legal' } }] },
       ],
     }),
   ],
