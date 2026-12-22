@@ -6,7 +6,8 @@ the replies here, with the address of each page it opened. Carta's start page on
 with the ones to open, where your holdings are. Carta's web app isn't documented, so everything is read loosely: any
 object that looks like a security (an id and a quantity, plus an exercise price, an option type, a vesting schedule or a
 certificate) is a grant, and the nearest company around it is its company. What the app read is kept (Settings -> Accounts -> Store imports ->
-Carta -> download) so the reading can be improved when Carta's pages differ from what's expected.
+Carta -> download) so the reading can be improved when Carta's pages differ from what's expected. A read with pages that
+wouldn't open saves what it found, but isn't a full one: it keeps a warning and the day of the last full read.
 """
 from __future__ import annotations
 
@@ -270,18 +271,21 @@ def _named(capture: list) -> str:
     return ", ".join(name if n == 1 else f"{name} x{n}" for name, n in list(names.items())[:MAX_NAMED])
 
 
-def finish(conn, today: date | None = None, via: str | None = None) -> dict:
+def finish(conn, today: date | None = None, via: str | None = None, skipped: int = 0) -> dict:
     """Save what was read: Carta's companies and grants replace the ones Carta sent before. A read that found grants
-    also notes what did it (`via`: "app" for Runway for iPhone; None was the browser extension), for Settings."""
+    also notes what did it (`via`: "app" for Runway for iPhone; None was the browser extension), for Settings. When some
+    of Carta's pages wouldn't open (`skipped`, how many), what was read is saved the same way, but the last read's day
+    and what did it stay as they were, with a warning that some holdings may be old."""
     capture = _capture(conn)
     replies = sum("data" in c for c in capture)
     found = read(capture)
     if not found["grants"]:
         named = _named(capture)
+        unopened = f"{'.' if named else ''} {skipped} page{'' if skipped == 1 else 's'} wouldn't open." if skipped else ""
         db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, "Runway didn't find any grants in what it read from Carta. Download what "
                                                       "it read (Settings → Services → Store imports → Carta) so the reading can be fixed."
-                                                      + (f" Read: {named}" if named else ""))
-        return {"companies": 0, "grants": 0, "pages": replies}
+                                                      + (f" Read: {named}" if named else "") + unopened)
+        return {"companies": 0, "grants": 0, "pages": replies, **({"skipped": skipped} if skipped else {})}
     today = today or date.today()
     today_iso = today.isoformat()
     for c in found["companies"]:
@@ -300,7 +304,12 @@ def finish(conn, today: date | None = None, via: str | None = None) -> dict:
         carta._save_grant(conn, cid, g, raw, today)
     for gid in found["gone"]:   # canceled or expired since the last import
         conn.execute(delete(EquityGrant).where(EquityGrant.id == gid, EquityGrant.source == "carta"))
+    counts = {"companies": len(found["companies"]), "grants": len(found["grants"]), "pages": replies}
+    if skipped:
+        db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, f"Runway couldn't open {skipped} of Carta's pages, so some holdings may be "
+                                                      "out of date. It will try again at the next import.")
+        return {**counts, "skipped": skipped}
     db.set_setting(conn, sk.CARTA_WEB_LAST, today_iso)
     db.set_setting(conn, sk.CARTA_WEB_LAST_VIA, via)
     db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, None)
-    return {"companies": len(found["companies"]), "grants": len(found["grants"]), "pages": replies}
+    return counts

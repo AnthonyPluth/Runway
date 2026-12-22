@@ -7,6 +7,7 @@ from sqlalchemy import func, insert, select
 
 from runway.providers import carta, carta_web
 from runway.domain import equity
+from runway.server.api import retail as retail_api
 from runway.storage import db
 from runway.storage import settings_keys as sk
 from runway.storage.models import EquityCompany, EquityGrant
@@ -155,6 +156,74 @@ class ImportTests(DbCase):
         self.assertEqual(carta_web.finish(self.c)["grants"], 0)
         self.assertIn("Download what it read", carta.settings(self.c)["web_error"])
         self.assertTrue(carta.settings(self.c)["web_capture"])
+
+    def test_a_read_with_a_page_that_wouldnt_open_is_saved_and_keeps_the_last_reads_day_and_a_warning(self):
+        def web() -> dict:
+            return {k: v for k, v in carta.settings(self.c).items() if k in ("web_last", "web_via", "web_error")}
+
+        db.set_setting(self.c, sk.CARTA_WEB_LAST, "2026-03-02")   # an earlier read, by the browser extension
+        db.set_setting(self.c, sk.CARTA_WEB_LAST_ERROR, "An older warning.")
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/api/portfolio/7/", HOLDINGS)
+        self.assertEqual(carta_web.finish(self.c, date(2026, 3, 9), via="app", skipped=1),
+                         {"companies": 1, "grants": 2, "pages": 1, "skipped": 1})
+        self.assertEqual(self.c.execute(select(func.count()).select_from(EquityGrant)).scalar(), 2)
+        partial = ("Runway couldn't open 1 of Carta's pages, so some holdings may be out of date. "
+                   "It will try again at the next import.")
+        self.assertEqual(web(), {"web_last": "2026-03-02", "web_via": None, "web_error": partial})
+        carta_web.finish(self.c, date(2026, 3, 9), via="app", skipped=2)
+        self.assertEqual(web()["web_error"], partial.replace("open 1 of", "open 2 of"))
+        # The next one that opens every page is a full read again.
+        self.assertEqual(carta_web.finish(self.c, date(2026, 3, 10), via="app"), {"companies": 1, "grants": 2, "pages": 1})
+        self.assertEqual(web(), {"web_last": "2026-03-10", "web_via": "app", "web_error": None})
+
+    def test_a_first_read_with_a_page_that_wouldnt_open_isnt_a_full_one(self):
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/api/portfolio/7/", HOLDINGS)
+        carta_web.finish(self.c, via="app", skipped=1)
+        s = carta.settings(self.c)
+        self.assertEqual((s["web_last"], s["web_via"]), (None, None))
+        self.assertIn("couldn't open 1 of Carta's pages", s["web_error"])
+
+    def test_a_read_with_a_page_that_wouldnt_open_still_drops_a_grant_carta_calls_canceled(self):
+        self.c.execute(insert(EquityCompany).values(id="carta:800", name="Harbor Sails, Inc.", source="carta"))
+        self.c.execute(insert(EquityGrant).values(id="carta-web:option:1801", company_id="carta:800", kind="iso", quantity=8000,
+                                                  source="carta"))
+        carta_web.start(self.c)
+        for c in WEB:
+            carta_web.ingest(self.c, c["url"], c["data"])
+        carta_web.finish(self.c, skipped=1)
+        self.assertEqual(sorted(self.c.execute(select(EquityGrant.id)).scalars()), ["carta-web:option:1901", "carta-web:option:1902"])
+
+    def test_nothing_found_also_says_how_many_pages_wouldnt_open(self):
+        db.set_setting(self.c, sk.CARTA_WEB_LAST, "2026-03-02")
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/home/", {"page": True})
+        for skipped, ending in ((1, "Read: app.carta.com /home/. 1 page wouldn't open."),
+                                (2, "Read: app.carta.com /home/. 2 pages wouldn't open.")):
+            self.assertEqual(carta_web.finish(self.c, skipped=skipped), {"companies": 0, "grants": 0, "pages": 0, "skipped": skipped})
+            s = carta.settings(self.c)
+            self.assertTrue(s["web_error"].startswith("Runway didn't find any grants"), s["web_error"])
+            self.assertTrue(s["web_error"].endswith(ending), s["web_error"])
+            self.assertEqual(s["web_last"], "2026-03-02")
+        carta_web.start(self.c)   # nothing read at all: nothing to name
+        carta_web.finish(self.c, skipped=1)
+        self.assertTrue(carta.settings(self.c)["web_error"].endswith("so the reading can be fixed. 1 page wouldn't open."))
+
+    def test_the_app_says_how_many_pages_wouldnt_open(self):
+        def finish(body: dict) -> tuple:
+            db.set_setting(self.c, sk.CARTA_WEB_LAST, "2026-03-02")
+            carta_web.start(self.c)
+            carta_web.ingest(self.c, "https://app.carta.com/api/portfolio/7/", HOLDINGS)
+            reply = retail_api.EXT_ROUTES["/api/ext/carta/finish"](self.c, body, None)
+            s = carta.settings(self.c)
+            return reply.get("skipped"), s["web_last"] == "2026-03-02", bool(s["web_error"])
+
+        for n in (1, 100):
+            self.assertEqual(finish({"skipped": n}), (n, True, True), n)
+        # An app from before this sends nothing; anything that isn't a count of pages is none, too.
+        for body in ({}, *({"skipped": v} for v in (0, -1, 101, 1000, 1.5, "x", "1", True, None, [1], {}))):
+            self.assertEqual(finish(body), (None, False, False), body)
 
     def test_opens_the_portfolio_the_account_list_names_once(self):
         carta_web.start(self.c)

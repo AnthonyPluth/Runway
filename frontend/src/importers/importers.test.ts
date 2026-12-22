@@ -422,9 +422,10 @@ interface CartaPage { embedded?: unknown[]; used?: string[]; links?: string[]; l
 interface Look { url: string; used: string[]; embedded: string[]; links: string[]; signedOut: boolean }
 const APP = "https://app.carta.com";
 
-// importCarta over a fake web view, with Runway's answers: the pages it opened, what it sent and the addresses it read.
+// importCarta over a fake web view, with Runway's answers: the pages it opened, what it sent, the addresses it read, and how it
+// ended (its result or its error, and what it finished with).
 async function readCarta(pages: Record<string, CartaPage>, replies: Record<string, unknown>, answers: Record<string, { follow?: string[]; open?: string[] }>, failToOpen: string[] = []) {
-  const opened: string[] = [], fetched: string[] = [], sent: { url: string; data: unknown }[] = [], calls: string[] = [];
+  const opened: string[] = [], fetched: string[] = [], sent: { url: string; data: unknown }[] = [], calls: string[] = [], finished: unknown[] = [];
   let at = "";
   const go = (url: string) => { opened.push(url); at = url; };
   const here = () => pages[at] ?? {};
@@ -445,18 +446,19 @@ async function readCarta(pages: Record<string, CartaPage>, replies: Record<strin
       return { ok: url in replies, status: url in replies ? 200 : 404, url, text: url in replies ? JSON.stringify(replies[url]) : "" };
     },
   };
-  const runway = async (path: string, body: { url: string; data: unknown }) => {
+  const runway = async (path: string, body: { url: string; data: unknown } & Record<string, unknown>) => {
     calls.push(path);
     if (path === "/api/ext/carta/start") return { start_url: `${APP}/`, max_follow: 60 };
-    if (path === "/api/ext/carta/finish") return { companies: 1, grants: 2, pages: 3 };
+    if (path === "/api/ext/carta/finish") { finished.push(body); return { companies: 1, grants: 2, pages: 3 }; }
     sent.push(body);
     return answers[body.url] ?? { follow: [] };
   };
   const now = (f: () => void) => { f(); return 0; };
   const importCarta = new Function("runway", "setTimeout", "clearTimeout", Object.values(FILES).join("\n") + "\nreturn importCarta;")(
     runway, now, () => {}) as (progress: (line: string) => void, Page: unknown) => Promise<unknown>;
-  const result = await importCarta(() => {}, { open: async (url: string) => { go(url); return page; } });
-  return { result, opened, fetched, sent, calls, reported: sent.filter((s) => JSON.stringify(s.data) === '{"page":true}').map((s) => s.url) };
+  let result: unknown, error: unknown;
+  try { result = await importCarta(() => {}, { open: async (url: string) => { go(url); return page; } }); } catch (e) { error = e; }
+  return { result, error, finished, opened, fetched, sent, calls, reported: sent.filter((s) => JSON.stringify(s.data) === '{"page":true}').map((s) => s.url) };
 }
 
 describe("importCarta", () => {
@@ -480,6 +482,8 @@ describe("importCarta", () => {
     expect(r.sent).toContainEqual({ url: `${PORTFOLIO}#embedded-0`, data: { corporation_pk: 5550001 } });
     expect(r.sent).toContainEqual({ url: COMPANIES, data: { results: { companies: [] } } });
     expect(r.calls.slice(-2)).toEqual(["close", "/api/ext/carta/finish"]);
+    expect(r.finished).toEqual([{}]);   // every page opened: nothing to add
+    expect(r.error).toBeUndefined();
     expect(r.result).toEqual({ companies: 1, grants: 2, pages: 3 });
   });
 
@@ -502,17 +506,24 @@ describe("importCarta", () => {
     expect(r.opened).toEqual([`${APP}/`, ACCOUNT]);
   });
 
-  it("skips a page that won't load, reads the rest and still finishes", async () => {
+  // Runway keeps what was read, and the import still fails, so the app doesn't count it as a full one (a success would hide
+  // that the skipped portfolio's holdings are old, and put off the next import).
+  it.each([
+    ["a page", 1, [ACCOUNT]],
+    ["two pages", 2, [ACCOUNT, `${APP}/investors/individual/5550004/portfolio/`]],
+  ])("skips %s that won't load, reads and saves the rest, then says so", async (_, skipped, wontLoad) => {
     const SECOND = `${APP}/investors/individual/5550003/portfolio/`;
     const r = await readCarta({
       [`${APP}/`]: { lands: HOME, embedded: [{}] },
       [SECOND]: { lands: SECOND, embedded: [{ corporation_pk: 5550003 }] },
-    }, {}, { [`${HOME}#embedded-0`]: { open: [ACCOUNT, SECOND] } }, [ACCOUNT]);
-    expect(r.opened).toEqual([`${APP}/`, ACCOUNT, SECOND]);
+    }, {}, { [`${HOME}#embedded-0`]: { open: [...wontLoad, SECOND] } }, wontLoad);
+    expect(r.opened).toEqual([`${APP}/`, ...wontLoad, SECOND]);
     expect(r.reported).toEqual([HOME, SECOND]);
     expect(r.sent).toContainEqual({ url: `${SECOND}#embedded-0`, data: { corporation_pk: 5550003 } });
     expect(r.calls.slice(-2)).toEqual(["close", "/api/ext/carta/finish"]);
-    expect(r.result).toEqual({ companies: 1, grants: 2, pages: 3 });
+    expect(r.finished).toEqual([{ skipped }]);
+    expect(r.result).toBeUndefined();
+    expect(r.error).toEqual(new Error(`Carta: ${skipped} of its pages wouldn't open, so some holdings may be out of date. Runway will try again.`));
   });
 
   it("visits twelve pages at most, the ones Runway named included", async () => {

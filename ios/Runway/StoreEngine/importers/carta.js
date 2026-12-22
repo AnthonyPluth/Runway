@@ -8,7 +8,8 @@
 // them again (reads only, on carta.com), and sends the replies to Runway, which finds the grants in them and names more
 // addresses worth reading (`follow`) and pages worth opening (`open`: the start page only lists your accounts, and each
 // portfolio has a page of its own). Runway is also told each page's address, where the web view ended up. Only pages on
-// app.carta.com are opened: the rest of carta.com is Carta's public site.
+// app.carta.com are opened: the rest of carta.com is Carta's public site. When some of the pages won't open, what was read
+// is still saved, and the import then fails: it isn't a full one, so the next one tries again.
 
 const CARTA_MAX_PAGES = 12;
 const CARTA_PAGE = /portfolio|holding|securit|equity|grant|option|certificate|compan|issuer/i;
@@ -21,7 +22,7 @@ async function importCarta(progress, Page) {
   progress("Opening Carta…");
   const page = await Page.open(start.start_url);
   const seen = new Set(), queue = [], toOpen = [], pagesVisited = new Set();
-  let sent = 0;
+  let sent = 0, skipped = 0;
   const send = async (url, data) => {
     const r = await runway("/api/ext/carta/data", { url, data });
     queue.push(...(r.follow || []));
@@ -47,7 +48,7 @@ async function importCarta(progress, Page) {
     for (let p = 0; p < pages.length && p < CARTA_MAX_PAGES; p++) {
       if (p > 0) {
         progress(`Reading Carta page ${p + 1}…`);
-        try { await page.navigate(pages[p]); } catch (_) { continue; }   // a page that won't load is skipped, so what was read is still kept
+        try { await page.navigate(pages[p]); } catch (_) { skipped++; continue; }   // what the others hold is still read and kept
         await sleep(3500);
         look = await page.run("look");
       }
@@ -72,5 +73,7 @@ async function importCarta(progress, Page) {
     await page.close();
   }
   progress("Saving your equity in Runway…");
-  return runway("/api/ext/carta/finish", {});
+  const saved = await runway("/api/ext/carta/finish", skipped ? { skipped } : {});
+  if (skipped) throw new Error(`Carta: ${skipped} of its pages wouldn't open, so some holdings may be out of date. Runway will try again.`);
+  return saved;
 }
