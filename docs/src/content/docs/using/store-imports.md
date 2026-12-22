@@ -16,9 +16,13 @@ A matched transaction has a receipt icon on Transactions (the **Has receipt** pi
   each with all of its items (instant savings are taken off the items they're for). Your Costco sign-in never leaves
   the phone: only the receipts go to Runway. Orders placed on costco.com aren't read yet.
 - **Carta:** your stock options, RSUs and shares, and each company's latest share price, as carta.com shows them to
-  you. It reads only; it never follows sign-out, exercise, accept or download links. Carta signs you out often, so
-  you choose in the app how often it is read (every day, about once a week or about once a month); reading it less
-  often means fewer sign-ins.
+  you. It opens the portfolios in your Carta account list (up to three) and the holdings pages Carta links to, only
+  on app.carta.com. When a page won't open, the rest is still read and saved, but the import counts as failed: the date
+  of the last read stays, and a warning in Settings and on Equity says some holdings may be out of date until a read
+  opens every page. It reads only; it never follows sign-out, exercise, accept or download links. Carta signs you out
+  often, so you choose in the app how often it is read (every day, about once a week or about once a month); reading it
+  less often means fewer sign-ins. When a read finds no grants, the message in Settings and on Equity ends with the
+  pages and addresses it read, their numbers blanked, to show where the read went.
 
 The app sends pages only to the Runway you're signed in to, and Runway never sees your store passwords.
 

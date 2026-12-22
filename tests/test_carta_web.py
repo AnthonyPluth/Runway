@@ -1,4 +1,5 @@
 """Carta through Runway for iPhone: finding companies and grants in whatever carta.com's pages load."""
+import json
 import unittest
 from datetime import date
 
@@ -6,6 +7,9 @@ from sqlalchemy import func, insert, select
 
 from runway.providers import carta, carta_web
 from runway.domain import equity
+from runway.server.api import retail as retail_api
+from runway.storage import db
+from runway.storage import settings_keys as sk
 from runway.storage.models import EquityCompany, EquityGrant
 from tests.shared import DbCase
 
@@ -59,6 +63,17 @@ WEB = [
     {"url": f"https://app.carta.com/api/issuers/v1/800/fair-market-value/portfolio/{PK}/",
      "data": {"fair_market_value": {"value": None, "expires_at": None}}},
 ]
+# What Carta's start page (/home/) loads: the accounts you can switch to, each with the address that opens it.
+SWITCHER = "https://app.carta.com/api/fe-platform/account-switcher/"
+
+
+def account(n: int | str, **kw) -> dict:
+    return {"name": f"Pat Doe's account {n}", "id": f"organization_pk:{n}", "accountType": "portfolio",
+            "url": f"/api/profiles/landing-page-redirect/o/{n}/", **kw}
+
+
+def landing(n: int | str) -> str:
+    return f"https://app.carta.com/api/profiles/landing-page-redirect/o/{n}/"
 
 
 class ReadTests(unittest.TestCase):
@@ -141,6 +156,168 @@ class ImportTests(DbCase):
         self.assertEqual(carta_web.finish(self.c)["grants"], 0)
         self.assertIn("Download what it read", carta.settings(self.c)["web_error"])
         self.assertTrue(carta.settings(self.c)["web_capture"])
+
+    def test_a_read_with_a_page_that_wouldnt_open_is_saved_and_keeps_the_last_reads_day_and_a_warning(self):
+        def web() -> dict:
+            return {k: v for k, v in carta.settings(self.c).items() if k in ("web_last", "web_via", "web_error")}
+
+        db.set_setting(self.c, sk.CARTA_WEB_LAST, "2026-03-02")   # an earlier read, by the browser extension
+        db.set_setting(self.c, sk.CARTA_WEB_LAST_ERROR, "An older warning.")
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/api/portfolio/7/", HOLDINGS)
+        self.assertEqual(carta_web.finish(self.c, date(2026, 3, 9), via="app", skipped=1),
+                         {"companies": 1, "grants": 2, "pages": 1, "skipped": 1})
+        self.assertEqual(self.c.execute(select(func.count()).select_from(EquityGrant)).scalar(), 2)
+        partial = ("Runway couldn't open 1 of Carta's pages, so some holdings may be out of date. "
+                   "It will try again at the next import.")
+        self.assertEqual(web(), {"web_last": "2026-03-02", "web_via": None, "web_error": partial})
+        carta_web.finish(self.c, date(2026, 3, 9), via="app", skipped=2)
+        self.assertEqual(web()["web_error"], partial.replace("open 1 of", "open 2 of"))
+        # The next one that opens every page is a full read again.
+        self.assertEqual(carta_web.finish(self.c, date(2026, 3, 10), via="app"), {"companies": 1, "grants": 2, "pages": 1})
+        self.assertEqual(web(), {"web_last": "2026-03-10", "web_via": "app", "web_error": None})
+
+    def test_a_first_read_with_a_page_that_wouldnt_open_isnt_a_full_one(self):
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/api/portfolio/7/", HOLDINGS)
+        carta_web.finish(self.c, via="app", skipped=1)
+        s = carta.settings(self.c)
+        self.assertEqual((s["web_last"], s["web_via"]), (None, None))
+        self.assertIn("couldn't open 1 of Carta's pages", s["web_error"])
+
+    def test_a_read_with_a_page_that_wouldnt_open_still_drops_a_grant_carta_calls_canceled(self):
+        self.c.execute(insert(EquityCompany).values(id="carta:800", name="Harbor Sails, Inc.", source="carta"))
+        self.c.execute(insert(EquityGrant).values(id="carta-web:option:1801", company_id="carta:800", kind="iso", quantity=8000,
+                                                  source="carta"))
+        carta_web.start(self.c)
+        for c in WEB:
+            carta_web.ingest(self.c, c["url"], c["data"])
+        carta_web.finish(self.c, skipped=1)
+        self.assertEqual(sorted(self.c.execute(select(EquityGrant.id)).scalars()), ["carta-web:option:1901", "carta-web:option:1902"])
+
+    def test_nothing_found_also_says_how_many_pages_wouldnt_open(self):
+        db.set_setting(self.c, sk.CARTA_WEB_LAST, "2026-03-02")
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/home/", {"page": True})
+        for skipped, ending in ((1, "Read: app.carta.com /home/. 1 page wouldn't open."),
+                                (2, "Read: app.carta.com /home/. 2 pages wouldn't open.")):
+            self.assertEqual(carta_web.finish(self.c, skipped=skipped), {"companies": 0, "grants": 0, "pages": 0, "skipped": skipped})
+            s = carta.settings(self.c)
+            self.assertTrue(s["web_error"].startswith("Runway didn't find any grants"), s["web_error"])
+            self.assertTrue(s["web_error"].endswith(ending), s["web_error"])
+            self.assertEqual(s["web_last"], "2026-03-02")
+        carta_web.start(self.c)   # nothing read at all: nothing to name
+        carta_web.finish(self.c, skipped=1)
+        self.assertTrue(carta.settings(self.c)["web_error"].endswith("so the reading can be fixed. 1 page wouldn't open."))
+
+    def test_the_app_says_how_many_pages_wouldnt_open(self):
+        def finish(body: dict) -> tuple:
+            db.set_setting(self.c, sk.CARTA_WEB_LAST, "2026-03-02")
+            carta_web.start(self.c)
+            carta_web.ingest(self.c, "https://app.carta.com/api/portfolio/7/", HOLDINGS)
+            reply = retail_api.EXT_ROUTES["/api/ext/carta/finish"](self.c, body, None)
+            s = carta.settings(self.c)
+            return reply.get("skipped"), s["web_last"] == "2026-03-02", bool(s["web_error"])
+
+        for n in (1, 100):
+            self.assertEqual(finish({"skipped": n}), (n, True, True), n)
+        # An app from before this sends nothing; anything that isn't a count of pages is none, too.
+        for body in ({}, *({"skipped": v} for v in (0, -1, 101, 1000, 1.5, "x", "1", True, None, [1], {}))):
+            self.assertEqual(finish(body), (None, False, False), body)
+
+    def test_opens_the_portfolio_the_account_list_names_once(self):
+        carta_web.start(self.c)
+        accounts = {"accounts": [account(1, accountType="company"), account(5550002)]}
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER, accounts), {"follow": [], "open": [landing(5550002)]})
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER, accounts)["open"], [])
+        # Another address naming it again, with one more: only the new one.
+        again = {"accounts": [account(5550002), account(5550003)]}
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER + "?page=2", again)["open"], [landing(5550003)])
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER + "?page=3", again)["open"], [])
+        carta_web.start(self.c)   # the next import opens it again
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER, accounts)["open"], [landing(5550002)])
+
+    def test_opens_every_account_when_none_is_called_a_portfolio(self):
+        carta_web.start(self.c)
+        r = carta_web.ingest(self.c, SWITCHER, {"accounts": [account(1, accountType="company"), account(2, accountType=None)]})
+        self.assertEqual(r["open"], [landing(1), landing(2)])
+
+    def test_opens_only_app_carta_com_and_at_most_three(self):
+        carta_web.start(self.c)
+        bad = ["https://evil.example.com/o/1/", "//evil.example.com/o/1/", "https://carta.com/o/1/", "https://www.carta.com/o/1/",
+               "http://app.carta.com/o/1/", "https://pat@app.carta.com/o/1/", "https://app.carta.com@evil.example.com/o/1/",
+               "https://app.carta.com.evil.example.com/o/1/", "javascript:alert(1)", "https://[", "/logout/?next=/o/1/", "", None, 7]
+        accounts = [*(account(n, url=u) for n, u in enumerate(bad)), "not an account", *(account(n) for n in range(101, 106))]
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER, {"accounts": accounts}),
+                         {"follow": [], "open": [landing(101), landing(102), landing(103)]})
+        # The two left out aren't opened by reading the same list again.
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER + "?page=2", {"accounts": accounts})["open"], [])
+
+    def test_only_an_account_list_is_opened(self):
+        carta_web.start(self.c)
+        for url, data in (("https://app.carta.com/api/me/", {"accounts": [account(1)]}),
+                          ("https://app.carta.com/api/me/?from=/account-switcher/", {"accounts": [account(1)]}),
+                          (SWITCHER, [account(1)]), (SWITCHER + "?page=2", {"accounts": {"1": account(1)}}),
+                          (SWITCHER + "?page=3", None)):
+            self.assertEqual(carta_web.ingest(self.c, url, data)["open"], [], url)
+
+    def test_an_account_list_that_isnt_kept_opens_nothing(self):
+        # Once the capture is full nothing more is kept, so there's no use in more pages (and nothing to say what was opened).
+        from unittest import mock
+        carta_web.start(self.c)
+        with mock.patch.object(carta_web, "MAX_CAPTURE", 10):
+            self.assertEqual(carta_web.ingest(self.c, SWITCHER, {"accounts": [account(1)]})["open"], [])
+
+    def test_a_page_the_app_opened_is_kept_as_its_address_and_names_your_companies(self):
+        carta_web.start(self.c)
+        page = f"https://app.carta.com/investors/individual/{PK}/portfolio/"
+        companies = f"https://app.carta.com/api/investors/portfolio/fund/{PK}/list/"
+        self.assertEqual(carta_web.ingest(self.c, page, {"page": True}), {"follow": [companies], "open": []})
+        self.assertEqual(json.loads(db.get_setting(self.c, sk.CARTA_WEB_CAPTURE)), [{"url": page}])
+        carta_web.ingest(self.c, page, {"page": True})   # opened again: kept once
+        self.assertEqual(json.loads(db.get_setting(self.c, sk.CARTA_WEB_CAPTURE)), [{"url": page}])
+        # A reply from the page's own address is still kept, and a page isn't counted as a reply.
+        carta_web.ingest(self.c, page, {"results": []})
+        self.assertEqual(json.loads(db.get_setting(self.c, sk.CARTA_WEB_CAPTURE)), [{"url": page}, {"url": page, "data": {"results": []}}])
+        self.assertEqual(carta_web.finish(self.c)["pages"], 1)
+        with self.assertRaises(carta_web.CartaWebError):
+            carta_web.ingest(self.c, "https://evil.example.com/investors/individual/1/portfolio/", {"page": True})
+
+    def test_never_wanders_to_cartas_marketing_pages(self):
+        carta_web.start(self.c)
+        products = {"products": [{"url": "https://carta.com/lp-portfolio-analytics/"}, {"url": "https://www.carta.com/equity-management/"},
+                                 {"url": "https://carta.com/api/portfolio/7/"}, {"url": "https://support.carta.com/s/equity/"}]}
+        self.assertEqual(carta_web.ingest(self.c, "https://app.carta.com/api/fe-platform/home-products/", products), {"follow": [], "open": []})
+        self.assertEqual(carta_web.ingest(self.c, SWITCHER, {"accounts": [account(1, url="https://carta.com/lp-portfolio-analytics/")]}),
+                         {"follow": [], "open": []})
+        self.assertEqual(carta_web.ingest(self.c, "https://carta.com/equity-management/", {"page": True}), {"follow": [], "open": []})
+
+    def test_nothing_found_names_what_was_read_by_path_only(self):
+        carta_web.start(self.c)
+        home, email, token = "https://app.carta.com/home/", "pat.doe@example.com", "tok-made-up-4f9a"
+        carta_web.ingest(self.c, f"{home}#embedded-0", {"user": {"email": email}})
+        carta_web.ingest(self.c, f"{home}#embedded-1", {"chat": {"token": token}})
+        carta_web.ingest(self.c, f"{SWITCHER}?email={email}&token={token}", {"accounts": [account(5550002)], "token": token})
+        carta_web.finish(self.c)
+        error = carta.settings(self.c)["web_error"]
+        self.assertTrue(error.endswith("so the reading can be fixed. Read: app.carta.com /home/ (embedded) x2, "
+                                       "app.carta.com /api/fe-platform/account-switcher/"), error)
+        for value in (email, token, "Pat Doe", "5550002"):
+            self.assertNotIn(value, error)
+        carta_web.start(self.c)   # nothing read at all: nothing to name
+        carta_web.finish(self.c)
+        self.assertTrue(carta.settings(self.c)["web_error"].endswith("so the reading can be fixed."))
+
+    def test_what_was_read_names_pages_first_blanks_numbers_and_stops_at_eight(self):
+        carta_web.start(self.c)
+        for n in range(1, 12):
+            carta_web.ingest(self.c, f"https://app.carta.com/api/{'x' * n}/{n}/", {"n": n})
+        for n in (900, 800):
+            carta_web.ingest(self.c, f"https://app.carta.com/investors/individual/{PK}/portfolio/{n}/", {"page": True})
+        carta_web.finish(self.c)
+        read = carta.settings(self.c)["web_error"].split(" Read: ")[1]
+        self.assertEqual(read.split(", "), ["app.carta.com /investors/individual/#/portfolio/#/ x2",
+                                            *(f"app.carta.com /api/{'x' * n}/#/" for n in range(1, 8))])
 
     def test_a_later_import_keeps_what_carta_left_out_and_drops_what_is_gone(self):
         from unittest import mock

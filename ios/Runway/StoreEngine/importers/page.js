@@ -58,15 +58,16 @@ function targetCalls(order) {
   return [...new Set(seen)];
 }
 
-// Carta: the data addresses the page has used, JSON embedded in the page, and links to other holdings pages.
+// Carta: the data addresses the page has used, JSON embedded in the page, and links to other pages of Carta's app (not of
+// carta.com's public site, which the app's pages link to as well).
 function cartaLook() {
-  const same = (u) => { try { return /(^|\.)carta\.com$/.test(new URL(u, location.href).hostname); } catch (_) { return false; } };
+  const host = (u) => { try { return new URL(u, location.href).hostname; } catch (_) { return ""; } };
   const used = performance.getEntriesByType("resource")
-    .filter((e) => (e.initiatorType === "fetch" || e.initiatorType === "xmlhttprequest") && same(e.name))
+    .filter((e) => (e.initiatorType === "fetch" || e.initiatorType === "xmlhttprequest") && /(^|\.)carta\.com$/.test(host(e.name)))
     .map((e) => e.name);
   const embedded = [...document.querySelectorAll('script[type="application/json"], script#__NEXT_DATA__')]
     .map((s) => s.textContent).filter((t) => t && t.length < 3000000);
-  const links = [...document.querySelectorAll("a[href]")].map((a) => a.href).filter(same);
+  const links = [...document.querySelectorAll("a[href]")].map((a) => a.href).filter((u) => host(u) === "app.carta.com");
   return { url: location.href, used: [...new Set(used)], embedded, links: [...new Set(links)],
            signedOut: /\/(login|signin|accounts\/login)/i.test(location.pathname) };
 }

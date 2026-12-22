@@ -23,6 +23,7 @@ interface Worker {
   costcoDate: (d: Date) => string;
   costcoState: (storage: Record<string, [string, string]>) => { ready: boolean; stale: boolean; missing: string[]; keys: string[] };
   costcoReady: (page: unknown, g: unknown) => Promise<void>;
+  cartaLook: () => Look;
   targetHistoryUrl: (tpl: string, api: Api, type: string, page: number, size: number) => string;
   targetUrl: (tpl: string, api: Api, order: string) => string;
   targetApiFromRequests: () => { base: string; key: string; from: string } | null;
@@ -40,7 +41,7 @@ function load(): Worker {
   // target.js listens to webRequest where there is one (a browser; the iPhone app has none).
   const chrome = { webRequest: { onBeforeRequest: { addListener: (f: typeof onRequest) => { onRequest = f; } } } };
   const body = Object.values(FILES).join("\n") + `
-    return { signedInAt, storeUrl, checkedArgs, costcoWindows, costcoSignedOut, costcoDate, costcoState, costcoReady, targetHistoryUrl, targetUrl, targetApiFromRequests,
+    return { signedInAt, storeUrl, checkedArgs, costcoWindows, costcoSignedOut, costcoDate, costcoState, costcoReady, cartaLook, targetHistoryUrl, targetUrl, targetApiFromRequests,
              amazonNextPage, inParallel, withTimeout, stopsImport, HiddenUnavailable, TARGET_OLD_HISTORY };`;
   const w = new Function("chrome", body)(chrome) as Worker;
   return { ...w, requested: (url) => onRequest({ url }) };
@@ -413,5 +414,138 @@ describe("costcoReady", () => {
     expect(e.message).toMatch(/Couldn't find how costco\.com signs its order requests/);
     expect(e.message).toContain("Missing in the page's storage: idToken.");
     expect(e.message).toContain("Sign-in-like keys it does keep: authToken#.");
+  });
+});
+
+// What Carta's page has, for the importer to look at: made-up, like every reply here.
+interface CartaPage { embedded?: unknown[]; used?: string[]; links?: string[]; lands?: string }
+interface Look { url: string; used: string[]; embedded: string[]; links: string[]; signedOut: boolean }
+const APP = "https://app.carta.com";
+
+// importCarta over a fake web view, with Runway's answers: the pages it opened, what it sent, the addresses it read, and how it
+// ended (its result or its error, and what it finished with).
+async function readCarta(pages: Record<string, CartaPage>, replies: Record<string, unknown>, answers: Record<string, { follow?: string[]; open?: string[] }>, failToOpen: string[] = []) {
+  const opened: string[] = [], fetched: string[] = [], sent: { url: string; data: unknown }[] = [], calls: string[] = [], finished: unknown[] = [];
+  let at = "";
+  const go = (url: string) => { opened.push(url); at = url; };
+  const here = () => pages[at] ?? {};
+  const page = {
+    navigate: async (url: string) => {
+      const target = w.storeUrl(url);
+      opened.push(target);
+      if (failToOpen.includes(target)) throw new Error("The page didn't load.");
+      at = target;
+    },
+    close: async () => { calls.push("close"); },
+    run: async (cmd: string, url: string) => {
+      if (cmd === "look") {
+        const { embedded = [], used = [], links = [], lands } = here();
+        return { url: lands ?? at, used, links, embedded: embedded.map((e) => JSON.stringify(e)), signedOut: false } satisfies Look;
+      }
+      fetched.push(url);
+      return { ok: url in replies, status: url in replies ? 200 : 404, url, text: url in replies ? JSON.stringify(replies[url]) : "" };
+    },
+  };
+  const runway = async (path: string, body: { url: string; data: unknown } & Record<string, unknown>) => {
+    calls.push(path);
+    if (path === "/api/ext/carta/start") return { start_url: `${APP}/`, max_follow: 60 };
+    if (path === "/api/ext/carta/finish") { finished.push(body); return { companies: 1, grants: 2, pages: 3 }; }
+    sent.push(body);
+    return answers[body.url] ?? { follow: [] };
+  };
+  const now = (f: () => void) => { f(); return 0; };
+  const importCarta = new Function("runway", "setTimeout", "clearTimeout", Object.values(FILES).join("\n") + "\nreturn importCarta;")(
+    runway, now, () => {}) as (progress: (line: string) => void, Page: unknown) => Promise<unknown>;
+  let result: unknown, error: unknown;
+  try { result = await importCarta(() => {}, { open: async (url: string) => { go(url); return page; } }); } catch (e) { error = e; }
+  return { result, error, finished, opened, fetched, sent, calls, reported: sent.filter((s) => JSON.stringify(s.data) === '{"page":true}').map((s) => s.url) };
+}
+
+describe("importCarta", () => {
+  const HOME = `${APP}/home/`, SWITCHER = `${APP}/api/fe-platform/account-switcher/`;
+  const ACCOUNT = `${APP}/api/profiles/landing-page-redirect/o/5550002/`, PORTFOLIO = `${APP}/investors/individual/5550001/portfolio/`;
+  const COMPANIES = `${APP}/api/investors/portfolio/fund/5550001/list/`;
+  const accounts = { accounts: [{ name: "Pat Doe's Portfolio", accountType: "portfolio", url: "/api/profiles/landing-page-redirect/o/5550002/" }] };
+
+  it("opens the account Runway names, and reads the page it lands on", async () => {
+    const r = await readCarta({
+      [`${APP}/`]: { lands: HOME, embedded: [{ home: 1 }], used: [SWITCHER],
+                     links: ["https://carta.com/equity-management/", "https://www.carta.com/lp-portfolio-analytics/", `${APP}/equity/help/`] },
+      [ACCOUNT]: { lands: PORTFOLIO, embedded: [{ corporation_pk: 5550001 }], links: ["https://carta.com/portfolio/", `${PORTFOLIO}#top`] },
+    }, { [SWITCHER]: accounts, [COMPANIES]: { results: { companies: [] } } }, {
+      [SWITCHER]: { follow: [], open: [ACCOUNT] },
+      [PORTFOLIO]: { follow: [COMPANIES], open: [] },
+    });
+    expect(r.opened).toEqual([`${APP}/`, ACCOUNT, `${APP}/equity/help/`]);   // the account before the page's own links
+    expect(r.reported).toEqual([HOME, PORTFOLIO, `${APP}/equity/help/`]);   // where each ended up, after Carta's redirects
+    expect(r.sent).toContainEqual({ url: SWITCHER, data: accounts });
+    expect(r.sent).toContainEqual({ url: `${PORTFOLIO}#embedded-0`, data: { corporation_pk: 5550001 } });
+    expect(r.sent).toContainEqual({ url: COMPANIES, data: { results: { companies: [] } } });
+    expect(r.calls.slice(-2)).toEqual(["close", "/api/ext/carta/finish"]);
+    expect(r.finished).toEqual([{}]);   // every page opened: nothing to add
+    expect(r.error).toBeUndefined();
+    expect(r.result).toEqual({ companies: 1, grants: 2, pages: 3 });
+  });
+
+  it("opens nothing off app.carta.com, whoever names it, and never one to stay away from", async () => {
+    const r = await readCarta({ [`${APP}/`]: { lands: HOME, embedded: [{}], links: ["http://app.carta.com/portfolio/"] } }, {}, {
+      [`${HOME}#embedded-0`]: { open: ["https://evil.example/portfolio/", "https://carta.com/portfolio/", "javascript:alert(1)", `${APP}/logout/`, ACCOUNT] },
+    });
+    expect(r.opened).toEqual([`${APP}/`, ACCOUNT]);
+  });
+
+  it("reads nothing on a page Carta sends elsewhere, and still says where it ended up", async () => {
+    const marketing = "https://carta.com/equity-management/";
+    const r = await readCarta({
+      [`${APP}/`]: { lands: HOME, embedded: [{}] },
+      [ACCOUNT]: { lands: marketing, embedded: [{ tracking: 1 }], used: ["https://carta.com/api/portfolio/"], links: [`${APP}/portfolio/`] },
+    }, {}, { [`${HOME}#embedded-0`]: { open: [ACCOUNT] } });
+    expect(r.reported).toEqual([HOME, marketing]);
+    expect(r.sent.map((s) => s.url)).toEqual([HOME, `${HOME}#embedded-0`, marketing]);
+    expect(r.fetched).toEqual([]);
+    expect(r.opened).toEqual([`${APP}/`, ACCOUNT]);
+  });
+
+  // Runway keeps what was read, and the import still fails, so the app doesn't count it as a full one (a success would hide
+  // that the skipped portfolio's holdings are old, and put off the next import).
+  it.each([
+    ["a page", 1, [ACCOUNT]],
+    ["two pages", 2, [ACCOUNT, `${APP}/investors/individual/5550004/portfolio/`]],
+  ])("skips %s that won't load, reads and saves the rest, then says so", async (_, skipped, wontLoad) => {
+    const SECOND = `${APP}/investors/individual/5550003/portfolio/`;
+    const r = await readCarta({
+      [`${APP}/`]: { lands: HOME, embedded: [{}] },
+      [SECOND]: { lands: SECOND, embedded: [{ corporation_pk: 5550003 }] },
+    }, {}, { [`${HOME}#embedded-0`]: { open: [...wontLoad, SECOND] } }, wontLoad);
+    expect(r.opened).toEqual([`${APP}/`, ...wontLoad, SECOND]);
+    expect(r.reported).toEqual([HOME, SECOND]);
+    expect(r.sent).toContainEqual({ url: `${SECOND}#embedded-0`, data: { corporation_pk: 5550003 } });
+    expect(r.calls.slice(-2)).toEqual(["close", "/api/ext/carta/finish"]);
+    expect(r.finished).toEqual([{ skipped }]);
+    expect(r.result).toBeUndefined();
+    expect(r.error).toEqual(new Error(`Carta: ${skipped} of its pages wouldn't open, so some holdings may be out of date. Runway will try again.`));
+  });
+
+  it("visits twelve pages at most, the ones Runway named included", async () => {
+    const links = Array.from({ length: 20 }, (_, i) => `${APP}/portfolio/${i + 1}/`);
+    const r = await readCarta({ [`${APP}/`]: { lands: HOME, embedded: [{}], links } }, {}, { [`${HOME}#embedded-0`]: { open: [ACCOUNT] } });
+    expect(r.opened).toEqual([`${APP}/`, ACCOUNT, ...links.slice(0, 10)]);
+    expect(r.reported).toHaveLength(12);
+  });
+});
+
+describe("cartaLook", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lists only app.carta.com's links, and the data addresses the page used on Carta's own hosts", () => {
+    const links = [`${APP}/portfolio/`, "/holdings/", "https://carta.com/equity-management/", "https://support.carta.com/s/equity/", "https://evil.example/portfolio/"];
+    vi.stubGlobal("location", { href: `${APP}/home/`, pathname: "/home/" });
+    vi.stubGlobal("document", { querySelectorAll: (q: string) => (q === "a[href]" ? links.map((href) => ({ href: new URL(href, `${APP}/home/`).href })) : []) });
+    vi.stubGlobal("performance", { getEntriesByType: () => [
+      { initiatorType: "fetch", name: `${APP}/api/me/` }, { initiatorType: "xmlhttprequest", name: "https://api.carta.com/v1/me/" },
+      { initiatorType: "script", name: `${APP}/app.js` }, { initiatorType: "fetch", name: "https://evil.example/track" },
+    ] });
+    expect(w.cartaLook()).toEqual({ url: `${APP}/home/`, used: [`${APP}/api/me/`, "https://api.carta.com/v1/me/"], embedded: [],
+                                    links: [`${APP}/portfolio/`, `${APP}/holdings/`], signedOut: false });
   });
 });

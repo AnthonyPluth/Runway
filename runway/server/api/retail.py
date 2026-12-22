@@ -282,8 +282,15 @@ def ext_carta_data(conn, body, _caller: ExtCaller):
         raise retail.RetailError(str(e)) from e
 
 
+def _skipped(body) -> int:
+    """How many of Carta's pages wouldn't open (`skipped`, which an app from before it was counted doesn't send): from 1 to
+    100, and anything else is none."""
+    n = body.get("skipped")
+    return n if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 100 else 0
+
+
 def ext_carta_finish(conn, body, _caller: ExtCaller):
-    return carta_web.finish(conn, via=VIA)
+    return carta_web.finish(conn, via=VIA, skipped=_skipped(body))
 
 
 def _zoned(when: str | None) -> str | None:
