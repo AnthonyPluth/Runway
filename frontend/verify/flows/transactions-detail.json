@@ -13,7 +13,7 @@
       "click": "[data-tx]:has(button[aria-label='Receipt: Target in store · 7 items']) button[data-open]"
     },
     {
-      "wait_for": "[data-tx-detail] button[aria-label^='Category for Whole milk, 1 gal']"
+      "wait_for": "[data-tx-detail] [data-order-category='Groceries']"
     },
     {
       "expect_text": {

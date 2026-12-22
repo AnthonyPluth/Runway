@@ -4,8 +4,9 @@
   "steps": [
     { "goto": "#transactions" },
     { "click": "button[aria-label='Receipt: Target in store · 7 items']" },
+    { "click": "[data-order-category='Groceries'] button[aria-expanded=false]" },
     { "wait_for": "button[aria-label^='Category for Whole milk, 1 gal']" },
-    { "scroll_to": "button[aria-label^='Category for Dark chocolate bar']" },
+    { "scroll_to": "[data-order-totals]" },
     { "screenshot": "receipt" }
   ]
 }

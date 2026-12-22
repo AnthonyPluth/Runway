@@ -358,6 +358,19 @@ describe("TxRow", () => {
       expect(toggle).toHaveAttribute("aria-expanded", "false");
     });
 
+    it("shows the order under the row as its charges and categories, with no store header", async () => {
+      vi.mocked(api).mockResolvedValue({ id: "o1", retailer: "target", channel: "store", order_number: "900-1", placed: "2026-09-26", total: 10, details: 1, url: "https://www.target.com/orders",
+        items: [{ id: 1, title: "Tea", quantity: 1, amount: 10, category: "Coffee" }],
+        charges: [{ id: "c1", amount: -10, date: "2026-09-26", tx_id: "t1", payee: "Target", posted: "2026-09-26", account_name: "Visa", applied: "category" }] });
+      render(TxRow, props(withOrder));
+      await userEvent.click(screen.getByRole("button", { name: "Receipt: Amazon · 3 items" }));
+      expect(await screen.findByRole("link", { name: /Matched to Target/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Coffee/ })).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getByText("Receipt 900-1")).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Target" })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Receipt: Amazon · 3 items" }));
+    });
+
     it("titles a store order's button by its store", () => {
       render(TxRow, props(withOrder));
       expect(screen.getByRole("button", { name: "Receipt: Amazon · 3 items" })).toHaveAttribute("title", "Show what was in this Amazon order");
