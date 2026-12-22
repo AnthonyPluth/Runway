@@ -45,7 +45,8 @@ protocol LocationSource: AnyObject {
 ///
 /// `status` answers `{"state": "granted" | "prompt" | "denied"}` and never shows a prompt. `locate` shows iOS's prompt if
 /// the person hasn't answered it, then answers `{"latitude", "longitude", "accuracy"}` or `{"error": "denied" |
-/// "unavailable"}`. Nothing about a location is logged or kept.
+/// "unavailable"}`. On a page the server didn't allow the location (`PageLocation`: the store lookup is off), both answer denied
+/// and iOS is never asked. Nothing about a location is logged or kept.
 @MainActor
 final class LocationBridge: WebBridge {
     /// How long a location may take once it is allowed. The time iOS's prompt is up doesn't count (the page has a limit for that).
@@ -56,6 +57,7 @@ final class LocationBridge: WebBridge {
 
     let name = "runwayLocation"
     private let source: LocationSource
+    private let page: PageLocation
     private let limit: TimeInterval
     private var request: Task<LocationAnswer, Never>?
     private var deciding: CheckedContinuation<Void, Never>?
@@ -63,8 +65,9 @@ final class LocationBridge: WebBridge {
     private var timer: Task<Void, Never>?
     private var best: LocationFix?
 
-    init(source: LocationSource, limit: TimeInterval = LocationBridge.limit) {
+    init(source: LocationSource, page: PageLocation, limit: TimeInterval = LocationBridge.limit) {
         self.source = source
+        self.page = page
         self.limit = limit
         source.onAuthorization = { [weak self] in self?.authorizationChanged() }
         source.onFix = { [weak self] fix in self?.received(fix) }
@@ -76,6 +79,7 @@ final class LocationBridge: WebBridge {
         case "status":
             return ["state": await state()]
         case "locate":
+            guard page.allowed else { return LocationAnswer.denied.json }
             return await locate().json
         default:
             throw EngineRefusal("Not a request.")
@@ -85,7 +89,7 @@ final class LocationBridge: WebBridge {
     private var allowed: Bool { source.authorization == .authorizedWhenInUse || source.authorization == .authorizedAlways }
 
     private func state() async -> String {
-        guard await source.servicesEnabled() else { return "denied" }
+        guard page.allowed, await source.servicesEnabled() else { return "denied" }
         if source.authorization == .notDetermined { return "prompt" }
         return allowed ? "granted" : "denied"
     }
@@ -110,7 +114,7 @@ final class LocationBridge: WebBridge {
                 source.askPermission()
             }
         }
-        guard allowed else { return .denied }
+        guard allowed, page.allowed else { return .denied }   // the page may have changed while the prompt was up
         return await withCheckedContinuation { (continuation: CheckedContinuation<LocationAnswer, Never>) in
             finding = continuation
             timer = Task { @MainActor in

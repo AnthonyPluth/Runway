@@ -7,11 +7,18 @@ final class ShellViewController: CAPBridgeViewController {
     static var serverURL: URL?
 
     /// The native bridges the web app can call (`WebBridge`), each answering only the main frame of `serverURL`: the Stores
-    /// card's `runwayStores` (`StoresBridge`) and Which card?'s `runwayLocation` (`LocationBridge`).
-    @MainActor static var bridges: () -> [WebBridge] = { [StoresBridge(), LocationBridge(source: PhoneLocation())] }
+    /// card's `runwayStores` (`StoresBridge`) and Which card?'s `runwayLocation` (`LocationBridge`),
+    /// which answers only a page the server allowed the location (`PageLocation`).
+    @MainActor static var bridges: (PageLocation) -> [WebBridge] = { page in
+        [StoresBridge(), LocationBridge(source: PhoneLocation(), page: page)]
+    }
 
     /// Cancels off-server navigations once the page has reported its Sign out, instead of Capacitor opening them in Safari.
     let navigationGuard = NavigationGuard()
+
+    /// Whether the page showing may have the location, kept up to date by `pageNavigation`.
+    let pageLocation = PageLocation()
+    private var pageNavigation: PageNavigation?   // the web view holds its delegate weakly
 
     override func instanceDescriptor() -> InstanceDescriptor {
         let descriptor = super.instanceDescriptor()
@@ -27,6 +34,12 @@ final class ShellViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(navigationGuard)
+        // Before the first page loads (viewDidLoad). Without it no page is ever allowed the location.
+        if let webView, let capacitor = webView.navigationDelegate as? NSObject & WKNavigationDelegate {
+            let navigation = PageNavigation(page: pageLocation, passingOnTo: capacitor)
+            pageNavigation = navigation
+            webView.navigationDelegate = navigation
+        }
     }
 
     override func viewDidLoad() {
@@ -45,7 +58,7 @@ final class ShellViewController: CAPBridgeViewController {
         configuration.userContentController.addUserScript(
             WKUserScript(source: UnauthorizedReport.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let server = Self.serverURL {
-            for bridge in Self.bridges() {
+            for bridge in Self.bridges(pageLocation) {
                 OriginBoundBridge.install(bridge, server: server, on: configuration.userContentController)
             }
         }

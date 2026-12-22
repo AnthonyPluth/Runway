@@ -46,7 +46,7 @@ In the app, open **Settings → Services**: the **Stores** card (shown only in t
 
 ## Your location
 
-The app asks for your location for one thing only: finding the store you're in for Which card?, when you turned on the [store lookup](/Runway/using/churning/#the-store-youre-in). iOS asks the first time you tap **Use my location** there; choose **Allow While Using App**, and Which card? looks by itself each time you open it from then on. The location goes to Apple Maps, never to your Runway server, and the app keeps none. It isn't used in the background. To change your answer, open the iPhone's Settings and find Runway's Location setting.
+The app asks for your location for one thing only: finding the store you're in for Which card?, when you turned on the [store lookup](/Runway/using/churning/#the-store-youre-in). iOS asks the first time you tap **Use my location** there; choose **Allow While Using App**, and Which card? looks by itself each time you open it from then on. The location goes to Apple Maps, never to your Runway server, and the app keeps none. With the store lookup off, the app refuses the page the location and iOS never asks. It isn't used in the background. To change your answer, open the iPhone's Settings and find Runway's Location setting.
 
 An app from before this was added can't ask for the location, so Which card? doesn't offer the store lookup in it: update the app.
 

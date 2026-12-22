@@ -1,4 +1,5 @@
 import CoreLocation
+import WebKit
 import XCTest
 @testable import Runway
 
@@ -29,6 +30,25 @@ private final class FakeLocation: LocationSource {
     func decide(_ authorization: CLAuthorizationStatus) {
         self.authorization = authorization
         onAuthorization?()
+    }
+}
+
+/// What Runway sends with its page while the store lookup is on, and while it is off (`permissions_policy` in handler.py).
+private let allowing = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
+private let refusing = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+
+private extension PageLocation {
+    /// The page showing was sent with this `Permissions-Policy`.
+    static func served(with policy: String?) -> PageLocation {
+        let page = PageLocation()
+        page.show(policy)
+        return page
+    }
+
+    func show(_ policy: String?) {
+        started()
+        answered(policy)
+        committed()
     }
 }
 
@@ -67,7 +87,7 @@ final class LocationBridgeTests: XCTestCase {
                                                         (.notDetermined, "prompt"), (.denied, "denied"), (.restricted, "denied")]
         for (authorization, state) in cases {
             let phone = FakeLocation(authorization)
-            let reply = try await ask(LocationBridge(source: phone), "status")
+            let reply = try await ask(LocationBridge(source: phone, page: .served(with: allowing)), "status")
             XCTAssertEqual(reply.state, state)
             XCTAssertEqual(reply.keys, ["state"])
             XCTAssertEqual(phone.prompts, 0)
@@ -75,10 +95,56 @@ final class LocationBridgeTests: XCTestCase {
         }
     }
 
+    func testAPageServedWithTheLookupOffGetsNoLocationAndNoPrompt() async throws {
+        for authorization: CLAuthorizationStatus in [.notDetermined, .authorizedWhenInUse] {
+            let phone = FakeLocation(authorization)
+            phone.fixes = [here]
+            let page = PageLocation.served(with: refusing)
+            let bridge = LocationBridge(source: phone, page: page)
+            let status = try await ask(bridge, "status")
+            XCTAssertEqual(status.state, "denied")
+            let located = try await ask(bridge, "locate")
+            XCTAssertEqual(located.error, "denied")
+            XCTAssertNil(located.fix)
+            XCTAssertEqual(phone.prompts, 0)
+            XCTAssertEqual(phone.starts, 0)
+        }
+    }
+
+    func testTheLocationFollowsThePageShowing() async throws {
+        let phone = FakeLocation(.authorizedWhenInUse)
+        phone.fixes = [here]
+        let page = PageLocation()
+        let bridge = LocationBridge(source: phone, page: page)
+        let before = try await ask(bridge, "locate")   // no page has loaded
+        XCTAssertEqual(before.error, "denied")
+        page.show(allowing)
+        let on = try await ask(bridge, "locate")
+        XCTAssertEqual(on.fix, here)
+        page.show(refusing)
+        let off = try await ask(bridge, "locate")
+        XCTAssertEqual(off.error, "denied")
+        XCTAssertEqual(phone.starts, 1)
+    }
+
+    func testAPageReplacedWhileThePromptIsUpGetsNoLocation() async throws {
+        let phone = FakeLocation(.notDetermined)
+        phone.fixes = [here]
+        let page = PageLocation.served(with: allowing)
+        let bridge = LocationBridge(source: phone, page: page)
+        let locating = Task { @MainActor in try await self.ask(bridge, "locate") }
+        await until { phone.prompts == 1 }
+        page.show(refusing)
+        phone.decide(.authorizedWhenInUse)
+        let reply = try await locating.value
+        XCTAssertEqual(reply.error, "denied")
+        XCTAssertEqual(phone.starts, 0)
+    }
+
     func testLocationServicesOffIsDeniedAndNeverPrompts() async throws {
         let phone = FakeLocation(.notDetermined)
         phone.servicesOn = false
-        let bridge = LocationBridge(source: phone)
+        let bridge = LocationBridge(source: phone, page: .served(with: allowing))
         let status = try await ask(bridge, "status")
         XCTAssertEqual(status.state, "denied")
         let located = try await ask(bridge, "locate")
@@ -90,7 +156,7 @@ final class LocationBridgeTests: XCTestCase {
     func testAllowedAlreadyItAnswersWithOneLocationAndStops() async throws {
         let phone = FakeLocation(.authorizedWhenInUse)
         phone.fixes = [here, LocationFix(latitude: 1, longitude: 1, accuracy: 5)]
-        let bridge = LocationBridge(source: phone)
+        let bridge = LocationBridge(source: phone, page: .served(with: allowing))
         let found = try await ask(bridge, "locate")
         XCTAssertEqual(found.fix, here)
         XCTAssertEqual(phone.prompts, 0)
@@ -105,7 +171,7 @@ final class LocationBridgeTests: XCTestCase {
     func testNotAskedYetItPromptsThenLooksWithoutCountingThePrompt() async throws {
         let phone = FakeLocation(.notDetermined)
         phone.fixes = [here]
-        let bridge = LocationBridge(source: phone, limit: 0.1)
+        let bridge = LocationBridge(source: phone, page: .served(with: allowing), limit: 0.1)
         let locating = Task { @MainActor in try await self.ask(bridge, "locate") }
         await until { phone.prompts == 1 }
         phone.decide(.notDetermined)   // Core Location also calls this before the person has answered
@@ -119,7 +185,7 @@ final class LocationBridgeTests: XCTestCase {
 
     func testRefusedAtThePromptOrBeforeItIsDenied() async throws {
         let asked = FakeLocation(.notDetermined)
-        let bridge = LocationBridge(source: asked)
+        let bridge = LocationBridge(source: asked, page: .served(with: allowing))
         let locating = Task { @MainActor in try await self.ask(bridge, "locate") }
         await until { asked.prompts == 1 }
         asked.decide(.denied)
@@ -128,7 +194,7 @@ final class LocationBridgeTests: XCTestCase {
         XCTAssertEqual(asked.starts, 0)
 
         let before = FakeLocation(.denied)
-        let reply = try await ask(LocationBridge(source: before), "locate")
+        let reply = try await ask(LocationBridge(source: before, page: .served(with: allowing)), "locate")
         XCTAssertEqual(reply.error, "denied")
         XCTAssertEqual(before.prompts, 0)
         XCTAssertEqual(before.starts, 0)
@@ -136,7 +202,7 @@ final class LocationBridgeTests: XCTestCase {
 
     func testRefusedWhileItLooksIsDenied() async throws {
         let phone = FakeLocation(.authorizedWhenInUse)
-        let bridge = LocationBridge(source: phone)
+        let bridge = LocationBridge(source: phone, page: .served(with: allowing))
         let locating = Task { @MainActor in try await self.ask(bridge, "locate") }
         await until { phone.starts == 1 }
         phone.decide(.denied)
@@ -147,7 +213,7 @@ final class LocationBridgeTests: XCTestCase {
 
     func testWithNoLocationInTimeItIsUnavailable() async throws {
         let phone = FakeLocation(.authorizedWhenInUse)
-        let bridge = LocationBridge(source: phone, limit: 0.05)
+        let bridge = LocationBridge(source: phone, page: .served(with: allowing), limit: 0.05)
         let reply = try await ask(bridge, "locate")
         XCTAssertEqual(reply.error, "unavailable")
         XCTAssertEqual(reply.keys, ["error"])
@@ -162,14 +228,14 @@ final class LocationBridgeTests: XCTestCase {
         let phone = FakeLocation(.authorizedWhenInUse)
         phone.fixes = [LocationFix(latitude: 0, longitude: 0, accuracy: 900), LocationFix(latitude: 0.0123, longitude: 0.0456, accuracy: 80),
                        LocationFix(latitude: 0, longitude: 0, accuracy: 400)]
-        let reply = try await ask(LocationBridge(source: phone, limit: 0.05), "locate")
+        let reply = try await ask(LocationBridge(source: phone, page: .served(with: allowing), limit: 0.05), "locate")
         XCTAssertEqual(reply.fix, LocationFix(latitude: 0.0123, longitude: 0.0456, accuracy: 80))
     }
 
     func testCallsThatOverlapShareOneRequest() async throws {
         let phone = FakeLocation(.notDetermined)
         phone.fixes = [here]
-        let bridge = LocationBridge(source: phone)
+        let bridge = LocationBridge(source: phone, page: .served(with: allowing))
         let first = Task { @MainActor in try await self.ask(bridge, "locate") }
         await until { phone.prompts == 1 }
         let second = Task { @MainActor in try await self.ask(bridge, "locate") }
@@ -186,7 +252,7 @@ final class LocationBridgeTests: XCTestCase {
 
     func testAnythingElseIsRefused() async {
         let phone = FakeLocation(.authorizedWhenInUse)
-        let bridge = LocationBridge(source: phone)
+        let bridge = LocationBridge(source: phone, page: .served(with: allowing))
         let bodies: [Any] = [["op": "watch"], ["latitude": 1], "locate", ["op": 1]]
         for body in bodies {
             do {
@@ -216,5 +282,87 @@ final class LocationBridgeTests: XCTestCase {
                        "Which card? uses your location to find the store you’re in. It goes to Apple Maps, never to your Runway server.")
         XCTAssertNil(info["NSLocationAlwaysAndWhenInUseUsageDescription"])
         XCTAssertNil(info["UIBackgroundModes"])
+    }
+}
+
+/// Answers every address with a page, sent with the `Permissions-Policy` its host names.
+@MainActor
+private final class Pages: NSObject, WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url else { return }
+        var headers = ["Content-Type": "text/html; charset=utf-8"]
+        if url.host == "on" { headers["Permissions-Policy"] = allowing }
+        if url.host == "off" { headers["Permissions-Policy"] = refusing }
+        urlSchemeTask.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        urlSchemeTask.didReceive(Data("<!doctype html><title>x</title>".utf8))
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+}
+
+/// Stands in for Capacitor's delegate.
+@MainActor
+private final class OwnDelegate: NSObject, WKNavigationDelegate {
+    private(set) var started = 0
+    private(set) var finished = 0
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { started += 1 }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished += 1 }
+}
+
+@MainActor
+final class PageLocationTests: XCTestCase {
+    func testOnlyAPolicyThatGivesThePageTheLocationAllowsIt() {
+        XCTAssertTrue(PageLocation.allows(allowing))
+        XCTAssertTrue(PageLocation.allows("geolocation=(self)"))
+        for policy in [nil, "", refusing, "camera=(self)", "geolocation", "geolocation=*", "geolocation=(self \"https://other.example.com\")",
+                       "geolocation=(self), geolocation=()", "x-geolocation=(self)"] {
+            XCTAssertFalse(PageLocation.allows(policy), policy ?? "none")
+        }
+    }
+
+    func testANewPageStartsOverAndTheOldOneKeepsItsAnswerUntilThen() {
+        let page = PageLocation()
+        XCTAssertFalse(page.allowed)
+        page.started()
+        page.answered(allowing)
+        XCTAssertFalse(page.allowed)   // still the old page
+        page.committed()
+        XCTAssertTrue(page.allowed)
+        page.started()
+        page.committed()   // shown again without an answer from the server
+        XCTAssertFalse(page.allowed)
+        page.started()
+        page.answered(allowing)   // this one never replaced the page
+        page.started()
+        page.committed()
+        XCTAssertFalse(page.allowed)
+    }
+
+    func testTheWebViewsPagesAreReadAndCapacitorStillHearsOfThem() async throws {
+        let page = PageLocation()
+        let own = OwnDelegate()
+        let navigation = PageNavigation(page: page, passingOnTo: own)
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(Pages(), forURLScheme: "runway-test")
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100), configuration: configuration)
+        webView.navigationDelegate = navigation
+        for (index, (host, allowed)) in [("on", true), ("off", false), ("on", true), ("none", false)].enumerated() {
+            webView.load(URLRequest(url: try XCTUnwrap(URL(string: "runway-test://\(host)/"))))
+            for _ in 0..<1000 where own.finished <= index { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertEqual(own.finished, index + 1)
+            XCTAssertEqual(own.started, index + 1)
+            XCTAssertEqual(page.allowed, allowed, host)
+        }
+    }
+
+    func testTheShellReadsItsPagesBeforeTheFirstOneLoads() throws {
+        ShellViewController.serverURL = URL(string: "https://runway.example.com")
+        defer { ShellViewController.serverURL = nil }
+        let shell = ShellViewController()
+        shell.loadView()   // makes the web view; its first page loads in viewDidLoad
+        let webView = try XCTUnwrap(shell.webView)
+        XCTAssertTrue(webView.navigationDelegate is PageNavigation)
+        XCTAssertFalse(shell.pageLocation.allowed)
     }
 }
