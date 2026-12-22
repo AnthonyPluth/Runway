@@ -206,8 +206,10 @@ jobs:
         with:
           cache-name: sqlite
           python-version: "3.14"
+      # Pillow 13.0.0's crash in ImageMath's divide and modulo has no fixed release yet, and nothing here uses ImageMath
+      # (Pillow comes with amazon-orders). Remove the exception when a Pillow release fixes it.
       - name: Check dependencies for known vulnerabilities
-        run: poetry run pip-audit
+        run: poetry run pip-audit --ignore-vuln CVE-2026-137940
       - name: Lint (Python with ruff)
         run: poetry run ruff check .
       # Type-check (settings in pyproject.toml). mypy runs in the Poetry environment so it sees Runway's dependencies.
