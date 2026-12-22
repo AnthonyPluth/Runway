@@ -423,13 +423,18 @@ interface Look { url: string; used: string[]; embedded: string[]; links: string[
 const APP = "https://app.carta.com";
 
 // importCarta over a fake web view, with Runway's answers: the pages it opened, what it sent and the addresses it read.
-async function readCarta(pages: Record<string, CartaPage>, replies: Record<string, unknown>, answers: Record<string, { follow?: string[]; open?: string[] }>) {
+async function readCarta(pages: Record<string, CartaPage>, replies: Record<string, unknown>, answers: Record<string, { follow?: string[]; open?: string[] }>, failToOpen: string[] = []) {
   const opened: string[] = [], fetched: string[] = [], sent: { url: string; data: unknown }[] = [], calls: string[] = [];
   let at = "";
   const go = (url: string) => { opened.push(url); at = url; };
   const here = () => pages[at] ?? {};
   const page = {
-    navigate: async (url: string) => { go(w.storeUrl(url)); },
+    navigate: async (url: string) => {
+      const target = w.storeUrl(url);
+      opened.push(target);
+      if (failToOpen.includes(target)) throw new Error("The page didn't load.");
+      at = target;
+    },
     close: async () => { calls.push("close"); },
     run: async (cmd: string, url: string) => {
       if (cmd === "look") {
@@ -495,6 +500,19 @@ describe("importCarta", () => {
     expect(r.sent.map((s) => s.url)).toEqual([HOME, `${HOME}#embedded-0`, marketing]);
     expect(r.fetched).toEqual([]);
     expect(r.opened).toEqual([`${APP}/`, ACCOUNT]);
+  });
+
+  it("skips a page that won't load, reads the rest and still finishes", async () => {
+    const SECOND = `${APP}/investors/individual/5550003/portfolio/`;
+    const r = await readCarta({
+      [`${APP}/`]: { lands: HOME, embedded: [{}] },
+      [SECOND]: { lands: SECOND, embedded: [{ corporation_pk: 5550003 }] },
+    }, {}, { [`${HOME}#embedded-0`]: { open: [ACCOUNT, SECOND] } }, [ACCOUNT]);
+    expect(r.opened).toEqual([`${APP}/`, ACCOUNT, SECOND]);
+    expect(r.reported).toEqual([HOME, SECOND]);
+    expect(r.sent).toContainEqual({ url: `${SECOND}#embedded-0`, data: { corporation_pk: 5550003 } });
+    expect(r.calls.slice(-2)).toEqual(["close", "/api/ext/carta/finish"]);
+    expect(r.result).toEqual({ companies: 1, grants: 2, pages: 3 });
   });
 
   it("visits twelve pages at most, the ones Runway named included", async () => {

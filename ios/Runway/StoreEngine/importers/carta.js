@@ -47,7 +47,7 @@ async function importCarta(progress, Page) {
     for (let p = 0; p < pages.length && p < CARTA_MAX_PAGES; p++) {
       if (p > 0) {
         progress(`Reading Carta page ${p + 1}…`);
-        await page.navigate(pages[p]);
+        try { await page.navigate(pages[p]); } catch (_) { continue; }   // a page that won't load is skipped, so what was read is still kept
         await sleep(3500);
         look = await page.run("look");
       }
