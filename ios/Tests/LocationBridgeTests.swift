@@ -1,4 +1,5 @@
 import CoreLocation
+import Network
 import WebKit
 import XCTest
 @testable import Runway
@@ -285,20 +286,40 @@ final class LocationBridgeTests: XCTestCase {
     }
 }
 
-/// Answers every address with a page, sent with the `Permissions-Policy` its host names.
-@MainActor
-private final class Pages: NSObject, WKURLSchemeHandler {
-    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
-        guard let url = urlSchemeTask.request.url else { return }
-        var headers = ["Content-Type": "text/html; charset=utf-8"]
-        if url.host == "on" { headers["Permissions-Policy"] = allowing }
-        if url.host == "off" { headers["Permissions-Policy"] = refusing }
-        urlSchemeTask.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
-        urlSchemeTask.didReceive(Data("<!doctype html><title>x</title>".utf8))
-        urlSchemeTask.didFinish()
+/// A web server on this machine: `/on`, `/off` and any other path answer with a page, sent with the `Permissions-Policy` of the
+/// store lookup on, off, or none. Real HTTP, as Runway's pages come: for a scheme of the app's own (`WKURLSchemeHandler`) WebKit
+/// hands the delegate a response without its headers.
+private final class Pages {
+    private let listener: NWListener
+
+    init() throws {
+        listener = try NWListener(using: .tcp, on: .any)
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
+                guard let data, let request = String(data: data, encoding: .utf8) else { connection.cancel(); return }
+                let body = "<!doctype html><title>x</title>"
+                var head = ["HTTP/1.1 200 OK", "Content-Type: text/html; charset=utf-8", "Content-Length: \(body.utf8.count)",
+                            "Cache-Control: no-store", "Connection: close"]
+                if request.hasPrefix("GET /on ") { head.append("Permissions-Policy: \(allowing)") }
+                if request.hasPrefix("GET /off ") { head.append("Permissions-Policy: \(refusing)") }
+                let reply = head.joined(separator: "\r\n") + "\r\n\r\n" + body
+                connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.start(queue: .global())
     }
 
-    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+    /// Where it listens, once it does.
+    func address() async throws -> String {
+        for _ in 0..<500 {
+            if case .ready = listener.state, let port = listener.port { return "http://localhost:\(port.rawValue)" }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        throw URLError(.cannotConnectToHost)
+    }
+
+    func stop() { listener.cancel() }
 }
 
 /// Stands in for Capacitor's delegate.
@@ -308,6 +329,21 @@ private final class OwnDelegate: NSObject, WKNavigationDelegate {
     private(set) var finished = 0
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { started += 1 }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished += 1 }
+}
+
+/// Stands in for a delegate of Capacitor's that also decides about responses.
+@MainActor
+private final class DecidingDelegate: NSObject, WKNavigationDelegate {
+    var decision = WKNavigationResponsePolicy.allow
+    private(set) var asked = 0
+    private(set) var finished = 0
+    private(set) var failed = 0
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        asked += 1
+        return decision
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished += 1 }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed += 1 }
 }
 
 @MainActor
@@ -339,21 +375,48 @@ final class PageLocationTests: XCTestCase {
         XCTAssertFalse(page.allowed)
     }
 
+    /// Loads a page and waits until `done`.
+    private func load(_ address: String, in webView: WKWebView, until done: @MainActor () -> Bool) async throws {
+        webView.load(URLRequest(url: try XCTUnwrap(URL(string: address))))
+        for _ in 0..<1500 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+        let loaded = done()
+        XCTAssertTrue(loaded, "\(address) didn't load")
+    }
+
     func testTheWebViewsPagesAreReadAndCapacitorStillHearsOfThem() async throws {
+        let pages = try Pages()
+        defer { pages.stop() }
+        let address = try await pages.address()
         let page = PageLocation()
         let own = OwnDelegate()
         let navigation = PageNavigation(page: page, passingOnTo: own)
-        let configuration = WKWebViewConfiguration()
-        configuration.setURLSchemeHandler(Pages(), forURLScheme: "runway-test")
-        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100), configuration: configuration)
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         webView.navigationDelegate = navigation
-        for (index, (host, allowed)) in [("on", true), ("off", false), ("on", true), ("none", false)].enumerated() {
-            webView.load(URLRequest(url: try XCTUnwrap(URL(string: "runway-test://\(host)/"))))
-            for _ in 0..<1000 where own.finished <= index { try await Task.sleep(nanoseconds: 10_000_000) }
+        for (index, (path, allowed)) in [("on", true), ("off", false), ("on", true), ("none", false)].enumerated() {
+            try await load("\(address)/\(path)", in: webView) { own.finished > index }
             XCTAssertEqual(own.finished, index + 1)
             XCTAssertEqual(own.started, index + 1)
-            XCTAssertEqual(page.allowed, allowed, host)
+            XCTAssertEqual(page.allowed, allowed, path)
         }
+    }
+
+    func testCapacitorStillDecidesAboutAResponseWhenItHasASay() async throws {
+        let pages = try Pages()
+        defer { pages.stop() }
+        let address = try await pages.address()
+        let page = PageLocation()
+        let own = DecidingDelegate()
+        let navigation = PageNavigation(page: page, passingOnTo: own)
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        webView.navigationDelegate = navigation
+        try await load("\(address)/off", in: webView) { own.finished == 1 }
+        XCTAssertEqual(own.asked, 1)
+        XCTAssertFalse(page.allowed)
+        own.decision = .cancel
+        try await load("\(address)/on", in: webView) { own.failed == 1 }
+        XCTAssertEqual(own.asked, 2)
+        XCTAssertEqual(own.finished, 1)
+        XCTAssertFalse(page.allowed)   // refused, so the page showing is still the old one
     }
 
     func testTheShellReadsItsPagesBeforeTheFirstOneLoads() throws {
