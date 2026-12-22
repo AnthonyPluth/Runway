@@ -614,7 +614,7 @@ class MigrationTests(unittest.TestCase):
             charges("target|9|2026-10-10|-477", 60)                     # another store: not Runway's to touch here
             c.execute(insert(schema.retail_charges), rows)
         with db.engine(self.path).begin() as c:
-            command.upgrade(db.alembic_config(c), "head")
+            command.upgrade(db.alembic_config(c), "0049")   # (0059 removes more of them)
             left = {r[0] for r in c.execute(select(schema.retail_charges.c.id))}
         amazon = sorted(i for i in left if i.startswith("amazon"))
         self.assertEqual(amazon, ["amazon|111-1|2026-10-10|-477|1", "amazon|111-1|2026-10-10|-477|10",
@@ -622,10 +622,12 @@ class MigrationTests(unittest.TestCase):
                                   "amazon|111-1|2026-10-12|-500|1", "amazon|111-1|2026-10-12|-500|2",
                                   "amazon|111-1|2026-10-13|-100|1", "amazon|111-1|2026-10-13|-100|2"])
         self.assertEqual(len(left) - len(amazon), 60)
-        self.assertEqual(drift(self.path), [])
         with db.engine(self.path).begin() as c:   # and back down, nothing changes
             command.downgrade(db.alembic_config(c), "0048")
             self.assertEqual(c.execute(select(func.count()).select_from(schema.retail_charges)).scalar(), len(left))
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
 
     def test_0050_drops_the_plaid_refresh_switch_and_its_setting(self):
         from alembic import command
@@ -834,6 +836,72 @@ class MigrationTests(unittest.TestCase):
             command.downgrade(db.alembic_config(c), "0057")
             self.assertEqual(c.execute(select(func.count()).select_from(Setting).where(Setting.key == "carta_web_last_error")).scalar(), 0)
         self.assertEqual(upgraded(apps), sorted([*rest, ("carta_web_last_error", apps)]))   # the iPhone app's own stays
+
+    def test_0059_removes_repeated_amazon_charges_and_keeps_paired_ones(self):
+        from alembic import command
+        db.init(self.path)
+        orders = [("amazon", n) for n in ("paired", "unpaired", "said-not", "applied", "apart", "chain", "refund", "both", "one")]
+        orders += [("target", "9"), ("costco", "8"), ("receipt", "7")]
+        rows: list[dict] = []
+
+        def charges(order, day, numbers, amount=-4.77, **values):   # copies of one charge, numbered as an import numbers them
+            retailer = dict((n, r) for r, n in orders)[order]
+            rows.extend({"id": f"{retailer}|{order}|{day}|{round(amount * 100)}|{n}", "order_id": f"{retailer}:{order}", "date": day,
+                         "amount": amount, "payment": "Visa ****1234", "tx_id": None, "match_source": None, "not_tx": None,
+                         "applied": None, **values} for n in numbers)
+        charges("paired", "2026-10-10", [4], tx_id="t1", match_source="auto", applied='{"category": "Shopping"}')
+        charges("paired", "2026-10-10", [n for n in range(1, 12) if n != 4])   # 10 copies the same day, and 60 the next
+        charges("paired", "2026-10-11", range(1, 61))
+        charges("unpaired", "2026-10-10", range(1, 31))
+        charges("unpaired", "2026-10-12", range(1, 31), not_tx="[]")   # (a pairing you undid and made again leaves an empty list)
+        charges("said-not", "2026-10-10", [1], not_tx='["t2"]')
+        charges("said-not", "2026-10-12", [1, 2])
+        charges("applied", "2026-10-10", [2], applied='{"category": "Shopping"}')   # its transaction is gone
+        charges("applied", "2026-10-10", [1])
+        charges("apart", "2026-10-01", [1])      # 20 days apart: two charges
+        charges("apart", "2026-10-21", [1])
+        charges("chain", "2026-10-01", [1])      # each within 7 days of the next: copies of one
+        charges("chain", "2026-10-08", [1])
+        charges("chain", "2026-10-15", [1])
+        charges("chain", "2026-10-23", [1])      # 8 days after the last: another
+        charges("refund", "2026-10-10", [1])
+        charges("refund", "2026-10-11", [1], amount=4.77)
+        charges("refund", "2026-10-12", [1], amount=-4.78)
+        charges("both", "2026-10-10", [1], tx_id="t3", match_source="auto")   # each its own transaction: both stay
+        charges("both", "2026-10-12", [1], tx_id="t4", match_source="manual")
+        charges("both", "2026-10-13", [1])
+        charges("one", "2026-10-10", [1])
+        others = len(rows)
+        for order in ("9", "8", "7"):
+            charges(order, "2026-10-10", range(1, 4))
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0058")
+            c.execute(insert(schema.retail_orders), [{"id": f"{r}:{n}", "retailer": r, "order_number": n} for r, n in orders])
+            c.execute(insert(schema.retail_charges), rows)
+        read = lambda c: {r["id"]: dict(r) for r in c.execute(select(schema.retail_charges)).mappings()}
+        with db.engine(self.path).begin() as c:
+            command.upgrade(db.alembic_config(c), "head")
+            left = read(c)
+        self.assertEqual(sorted(left), sorted([
+            "amazon|paired|2026-10-10|-477|4",
+            "amazon|unpaired|2026-10-12|-477|1",
+            "amazon|said-not|2026-10-10|-477|1",
+            "amazon|applied|2026-10-10|-477|2",
+            "amazon|apart|2026-10-01|-477|1", "amazon|apart|2026-10-21|-477|1",
+            "amazon|chain|2026-10-15|-477|1", "amazon|chain|2026-10-23|-477|1",
+            "amazon|refund|2026-10-10|-477|1", "amazon|refund|2026-10-11|477|1", "amazon|refund|2026-10-12|-478|1",
+            "amazon|both|2026-10-10|-477|1", "amazon|both|2026-10-12|-477|1",
+            "amazon|one|2026-10-10|-477|1", *(r["id"] for r in rows[others:])]))
+        before = {r["id"]: r for r in rows}
+        self.assertEqual(left, {i: before[i] for i in left})   # what's left is as it was
+        self.assertEqual([i for i, r in before.items() if (r["tx_id"] or r["applied"] or r["not_tx"] not in (None, "[]"))
+                          and i not in left], [])
+        self.assertEqual(drift(self.path), [])
+        with db.engine(self.path).begin() as c:   # and back down, and up again, nothing changes
+            command.downgrade(db.alembic_config(c), "0058")
+            self.assertEqual(read(c), left)
+            command.upgrade(db.alembic_config(c), "head")
+            self.assertEqual(read(c), left)
 
     def test_0053_removes_the_browser_extensions_key_and_sign_in_notifications_and_keeps_the_rest(self):
         from alembic import command
