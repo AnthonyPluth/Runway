@@ -104,8 +104,10 @@ def _worth_saving(entry: dict) -> bool:
 
 
 def _holds_grant(entry: dict) -> bool:
+    """Also one that's no longer yours: finish() removes it."""
     try:
-        return bool(read([entry])["grants"])
+        found = read([entry])
+        return bool(found["grants"] or found["gone"])
     except (AttributeError, TypeError, ValueError):   # data the reader can't follow: once saved, it would stop finish() too
         return False
 
