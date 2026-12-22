@@ -366,6 +366,18 @@ class ImportTests(DbCase):
         carta_web.ingest(self.c, f"{PORTFOLIO}#embedded-0", PROFILE)
         self.assertEqual(self.capture(), [{"url": f"{PORTFOLIO}#embedded-0", "data": blank}])
 
+    def test_a_canceled_grant_in_a_pages_data_outside_investors_is_removed_from_equity(self):
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, HOLDINGS_URL, HOLDINGS)
+        carta_web.finish(self.c)
+        company = HOLDINGS["portfolio"]["holdings"][0]
+        canceled = {"securities": [{**company["option_grants"][0], "issuer_id": 42, "status": "CANCELED"}]}
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, HOLDINGS_URL, {"holdings": [{**company, "option_grants": []}]})
+        carta_web.ingest(self.c, "https://app.carta.com/my-equity/#embedded-0", canceled)   # nothing but the canceled one
+        self.assertEqual(carta_web.finish(self.c), {"companies": 1, "grants": 1, "pages": 2})
+        self.assertEqual(list(self.c.execute(select(EquityGrant.id)).scalars()), ["carta-web:shares:11"])
+
     def test_a_pages_data_the_reader_cant_follow_isnt_saved(self):
         odd = {"company": {"name": {"en": "Acme Robotics, Inc."}}, "corporation_pk": PK}
         carta_web.start(self.c)
