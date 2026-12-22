@@ -3,6 +3,7 @@
   import { app, boot, route, whenBooted } from "$lib/app.svelte";
   import MobileNav from "$lib/components/MobileNav.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
+  import { shownSection } from "$lib/components/settings/sections";
   import PhoneHeader from "$lib/components/shell/PhoneHeader.svelte";
   import ShellSheets from "$lib/components/shell/ShellSheets.svelte";
   import TopBar from "$lib/components/shell/TopBar.svelte";
@@ -78,8 +79,9 @@
         </Card.Root>
       {:else if app.state && loaded[current]}
         <!-- Cards & rewards' tabs (cards, benefits, bank bonuses) are one page's views of the same data, so they aren't redrawn;
-             nor is Transactions when a transaction's details open (#transactions/<id>): the list stays as it was under them. -->
-        {#key `${route.page}/${["cards", "transactions", "review"].includes(route.page) ? "" : route.sub}/${app.version}`}
+             nor is Transactions when a transaction's details open (#transactions/<id>): the list stays as it was under them.
+             Settings goes by the tab it shows, so #setup and #setup/services?order=<id> (an order's page) draw it once. -->
+        {#key `${route.page}/${route.page === "setup" ? shownSection(route.sub) : ["cards", "transactions", "review"].includes(route.page) ? "" : route.sub}/${app.version}`}
           {@const Page = loaded[current]}
           <Page page={route.page} sub={target[1]} />
         {/key}

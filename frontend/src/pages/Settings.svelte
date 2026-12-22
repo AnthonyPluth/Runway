@@ -1,8 +1,3 @@
-<script lang="ts" module>
-  // The tab you were on last, so #setup (the sidebar link) opens where you left off, like the classic app.
-  let lastSection = "";
-</script>
-
 <script lang="ts">
   import { loadAccounts } from "$lib/accounts";
   import { api } from "$lib/api";
@@ -15,7 +10,10 @@
   import NotificationsSection from "$lib/components/settings/NotificationsSection.svelte";
   import OptionalServices from "$lib/components/settings/OptionalServices.svelte";
   import RulesSection from "$lib/components/settings/RulesSection.svelte";
-  import { SECTIONS, resolveSection } from "$lib/components/settings/sections";
+  import OrderPage from "$lib/components/orders/OrderPage.svelte";
+  import { orderId } from "$lib/components/orders/orderPage.svelte";
+  import { SECTIONS, shownSection } from "$lib/components/settings/sections";
+  import { viewport } from "$lib/phone.svelte";
   import type { Rule, SettingsAccount } from "$lib/components/settings/types";
   import { linkCls } from "$lib/components/settings/ui";
   import { Button } from "$lib/components/ui/button";
@@ -23,9 +21,9 @@
 
   let { sub = "" }: { page?: string; sub?: string } = $props();
 
-  // svelte-ignore state_referenced_locally
-  lastSection = sub || lastSection;
-  const section = $derived(resolveSection(lastSection));
+  const section = $derived(shownSection(sub));
+  // On a phone a store order's page takes this one's place; this stays drawn under it, as it was.
+  const underOrder = $derived(!!orderId() && viewport.phone);
 
   // Each tab waits only for what it shows, so one request that fails (the rules, say) doesn't take the other tabs with
   // it: Rules the rules with the accounts and categories, Categories the categories. Services, Notifications and Data
@@ -50,6 +48,7 @@
   const version = $derived(app.state?.version && app.state.version !== "dev" ? app.state.version : "");
 </script>
 
+<div class:hidden={underOrder}>
 <h1 class="mb-4 text-[34px] leading-[1.05] font-extrabold tracking-[-0.035em]">Settings</h1>
 <SubTabs label="Settings" current={section}
   tabs={SECTIONS.map((s) => ({ ...s, href: `#setup/${s.id}`, badge: s.id === "rules" ? ruleCount : undefined }))} />
@@ -85,3 +84,6 @@
     href={`https://github.com/AnthonyPluth/Runway/releases/tag/${encodeURIComponent(version)}`}>What's new in {version}</a>
 </p>
 {/if}
+</div>
+
+<OrderPage />

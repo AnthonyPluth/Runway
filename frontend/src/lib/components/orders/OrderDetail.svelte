@@ -1,153 +1,122 @@
 <script lang="ts">
-  import AiButton from "$lib/components/AiButton.svelte";
-  import CategoryChip, { chipButton } from "$lib/components/CategoryChip.svelte";
-  import CategorySelect from "$lib/components/CategorySelect.svelte";
+  import { route } from "$lib/app.svelte";
+  import Amount from "$lib/components/redesign/Amount.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { Badge } from "$lib/components/ui/badge";
+  import { listHref, openDetail } from "$lib/components/transactions/detail.svelte";
   import { fmt, fmtDate } from "$lib/format";
-  import { isReceipt, orderHeading, orderLinkText, unlinkText, type RetailOrder } from "./retail";
-  import { chargePath, OrderView } from "./order.svelte";
   import { cn } from "$lib/utils";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import OrderItems from "./OrderItems.svelte";
+  import { isReceipt, storeName, unlinkText, type RetailOrder } from "./retail";
+  import { chargePath, OrderView } from "./order.svelte";
+  import { closeOrder } from "./orderPage.svelte";
 
-  // An Amazon, Target or Costco order, or an emailed receipt (named by its transaction's payee, with a link to the
-  // email): its items, each with a category you can change (remembered for the next time you buy it), and the card
-  // charges it was paid with. `onchange` runs after anything here changes a transaction.
+  // An Amazon, Target or Costco order, or an emailed receipt: the card charges it was paid with, then its items by
+  // category (OrderItems). `onchange` runs after anything here changes a transaction.
+  // `page`: the order's own page (OrderPage), headed by its store, date and total; under a row on Transactions the row
+  // says those. `family`: from a list filtered by a category, that category and its subcategories.
   // Call loadCategories() before showing it.
-  // `family`: from a list filtered by a category, that category and its subcategories. Only their items show (all of them
-  // a click away), with an estimate of their share of the tax and shipping, as the transaction's part counts it.
-  let { orderId, family, onchange }: { orderId: string; family?: string[]; onchange?: () => void } = $props();
-  let showAll = $state(false);
-  // Their share of the tax and shipping (less any discount): the order's total over its items, in proportion.
-  function extras(o: RetailOrder, sum: number): string {
-    if (o.total == null || !o.subtotal || o.subtotal <= 0) return "+ tax & shipping";
-    const share = sum * (o.total - o.subtotal) / o.subtotal;
-    return share >= 0.005 ? `+ ~${fmt(share)} tax & shipping` : "";
-  }
+  let { orderId, family, page = false, onchange }: { orderId: string; family?: string[]; page?: boolean; onchange?: () => void } = $props();
 
   const view = new OrderView(() => orderId, () => onchange);
   view.load();
-  const { post, undoablePost, suggest, useSuggestion, pick } = view;
-  const charge = chargePath;
-  const receipt = $derived(!!view.order && isReceipt(view.order));
-  // On a phone an emailed receipt's controls are 44 px tall (a store order's are as they were).
-  const tall = $derived(receipt ? "phone:min-h-11" : "");
+  const { post, undoablePost, pick } = view;
+  const surface = $derived(page ? "bg-card" : "bg-black/25");
+
+  type Charge = RetailOrder["charges"][number];
+  // What a charge's card says under its first line. With several charges, each starts with its own date and amount.
+  function says(o: RetailOrder, c: Charge): string {
+    const own = o.charges.length > 1 ? [fmtDate(c.date), `${fmt(Math.abs(c.amount))}${c.amount > 0 && !c.tx_id ? " refund" : ""}`] : [];
+    const rest = c.tx_id ? [c.account_name || "", c.applied === "split" ? "split by items" : c.applied ? "categorized by items" : ""]
+      : ["Not posted yet, or a card not in Runway"];
+    return [...own, ...rest].filter(Boolean).join(" · ");
+  }
+  const matched = (c: Charge) => `${c.amount > 0 ? "Refund matched" : "Matched"} to ${[c.payee || c.description || "a transaction", c.posted ? fmtDate(c.posted) : ""].filter(Boolean).join(", ")}`;
+  // The transaction's details: over the list when this is Transactions (keeping its filters), else their own address.
+  const onList = () => route.page === "transactions" || route.page === "review";
+  const txHref = (id: string) => (onList() ? listHref().replace(/(\?|$)/, `/${encodeURIComponent(id)}$1`) : `#transactions/${encodeURIComponent(id)}`);
+  function openTx(e: MouseEvent, id: string) {
+    if (!onList() || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    openDetail(id);
+  }
+  const link = "inline-flex min-h-9 cursor-pointer items-center rounded-lg px-1 text-[13px] font-medium text-link outline-none focus-visible:ring-2 focus-visible:ring-link phone:min-h-11";
 </script>
 
-<div class="flex flex-col gap-3 rounded-lg bg-muted/40 p-4 text-sm">
-  {#if view.failed && !view.order}
-    <p class="text-muted-foreground" role="alert">{view.failed} <Button variant="link" size="sm" class="h-auto p-0" onclick={view.load}>Retry</Button></p>
+<div class="flex min-w-0 flex-col gap-3.5 text-sm">
+  {#if view.missing}
+    <div class="flex flex-col items-center gap-3 py-6 text-center">
+      <p class="text-muted-foreground" role="status">This order isn’t here any more.</p>
+      {#if page}<Button variant="outline" onclick={closeOrder}>Back to Settings</Button>{/if}
+    </div>
+  {:else if view.failed && !view.order}
+    <p class="rounded-lg bg-muted/40 p-4 text-muted-foreground" role="alert">{view.failed} <Button variant="link" size="sm" class="h-auto p-0" onclick={view.load}>Retry</Button></p>
   {:else if !view.order}
     <div class="h-16 animate-pulse motion-reduce:animate-none rounded-md bg-muted" aria-busy="true"></div>
   {:else}
     {@const o = view.order}
     {#if view.failed}<p class="text-xs text-muted-foreground" role="alert">Couldn’t refresh this order · <Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={view.load}>Retry</Button></p>{/if}
-    {@const totals = [o.subtotal != null ? `items ${fmt(o.subtotal)}` : "", o.shipping ? `shipping ${fmt(o.shipping)}` : "",
-      o.tax != null ? `tax ${fmt(o.tax)}` : ""].filter(Boolean).join(" · ")}
-    {@const when = `${o.placed ? fmtDate(o.placed, { month: "short", day: "numeric", year: "numeric" }) : ""}${o.total != null ? ` · ${fmt(o.total)}` : ""}${totals ? ` (${totals})` : ""}${o.payment ? ` · ${o.payment}` : ""}`}
-    {#if receipt}
-      <!-- An emailed receipt: its payee, then where it came from on the line under it. Its controls are 44 px tall on a
-           phone. -->
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <div class="flex min-w-0 flex-col">
-          <b class="truncate">{orderHeading(o)}</b>
-          <span class="text-xs text-muted-foreground tabular-nums">From your email receipt{when ? ` · ${when.replace(/^ · /, "")}` : ""}</span>
+    {#if page}
+      <div class="flex items-center gap-3">
+        <span aria-hidden="true" class="flex size-12 shrink-0 items-center justify-center rounded-[12px] bg-card-2 text-lg font-semibold text-ink-2">{storeName(o).charAt(0).toUpperCase()}</span>
+        <div class="min-w-0 flex-1">
+          <h3 class="truncate text-[17px] font-semibold text-ink">{storeName(o)}</h3>
+          <p class="mt-0.5 text-sm text-ink-2 tabular-nums">{[o.placed ? fmtDate(o.placed, { month: "short", day: "numeric", year: "numeric" }) : "",
+            isReceipt(o) ? "From your email receipt" : o.channel === "store" ? "In store" : "", isReceipt(o) ? "" : o.payment || ""].filter(Boolean).join(" · ")}</p>
         </div>
-        {#if o.url}
-          <a class="ml-auto inline-flex items-center text-xs font-medium underline underline-offset-4 phone:min-h-11" href={o.url} target="_blank" rel="noopener noreferrer">
-            {orderLinkText(o)}</a>
-        {/if}
+        {#if o.total != null}<Amount value={o.total} signed={false} class="text-[22px] font-semibold text-ink" />{/if}
       </div>
-    {:else}
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <b>{orderHeading(o)}</b>
-        <span class="text-xs text-muted-foreground tabular-nums">{when}</span>
-        <a class="ml-auto text-xs font-medium underline underline-offset-4" href={o.url} target="_blank" rel="noopener">
-          {orderLinkText(o)}</a>
-      </div>
+    {:else if isReceipt(o)}
+      <p class="px-1 text-[13px] text-ink-2">From your email receipt</p>
     {/if}
 
-    {#if o.items.length}
-      {#if o.items.some((x) => !x.category)}
-        <div class="flex items-center gap-2">
-          <AiButton busy={view.asking} busyLabel="Suggesting…" label="Suggest categories" onclick={suggest}
-            title="For the items with no category; it can propose a new one" />
-        </div>
-      {/if}
-      {@const mine = family?.length ? o.items.filter((x) => x.category && family.includes(x.category)) : []}
-      {@const items = mine.length && !showAll ? mine : o.items}
-      <div class="flex flex-col">
-        {#each items as i (i.id)}
-          <!-- The item and its price are the line; the category is a small chip under the item (icon, then name; it opens the
-               picker), with a suggestion beside it when the AI has one. -->
-          <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 border-t border-border/50 py-1.5 first:border-t-0">
-            <span class="truncate font-medium text-foreground" title={i.title}>{#if i.quantity > 1}<span class="mr-0.5 font-normal text-muted-foreground tabular-nums">{i.quantity}×</span> {/if}{i.title}</span>
-            <span class="text-right font-medium tabular-nums">{fmt(i.amount)}</span>
-            <div class="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <CategorySelect value={i.category ?? ""} label={`Category for ${i.title}`} class={chipButton("receipt", receipt && "phone:min-h-11 items-center")}
-                onchange={(v) => v && undoablePost(`/api/retail/items/${i.id}`, `/api/retail/items/${i.id}/restore`, { category: v },
-                  (r) => `${i.title} → ${v}${(r.orders ?? 0) > 1 ? ` · ${r.orders} orders` : ""}`)}>
-                <CategoryChip category={i.category} size="receipt" />
-              </CategorySelect>
-              {#if !i.category && view.suggestions[i.id]}
-                {@const s = view.suggestions[i.id]}
-                <Button size="sm" variant="outline" class="h-auto py-0.5 text-xs whitespace-normal" aria-label={`${s.new_category ? `Create ${s.new_category.name} and use it` : `Use ${s.category}`} for ${i.title}`}
-                  onclick={() => useSuggestion(s)}>{s.new_category ? `New: ${s.new_category.name}` : `Use ${s.category}`}</Button>
-              {/if}
-            </div>
-          </div>
-        {/each}
-      </div>
-      <!-- One of the few lines spelled out: without it a pick here looks like it changes only this order. -->
-      <p class="text-xs text-muted-foreground">A category picked for an item applies to it in every order.</p>
-      {#if mine.length}
-        <div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-          {#if !showAll}<span class="tabular-nums">{extras(o, mine.reduce((n, x) => n + x.amount, 0))}</span>{/if}
-          {#if mine.length < o.items.length}
-            <Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={() => (showAll = !showAll)}>
-              {showAll ? `Only the ${family![0]} items` : `Show all ${o.items.length} items`}</Button>
-          {/if}
-        </div>
-      {/if}
-    {:else}
-      <p class="text-muted-foreground">{o.details ? "No items in this order." : "Runway hasn't read this order's items yet; they come with the next import."}</p>
-    {/if}
-
-    <div class="flex flex-col gap-2 border-t pt-3">
-      {#each o.charges as c (c.id)}
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span class="text-muted-foreground tabular-nums">{c.amount > 0 ? "Refund" : "Charged"} {fmtDate(c.date)} · {fmt(Math.abs(c.amount))}{c.payment ? ` · ${c.payment}` : ""}</span>
-          {#if c.tx_id}
-            <span>→ {c.payee || c.description || ""} {c.posted ? fmtDate(c.posted) : ""} <span class="text-muted-foreground">{c.account_name || ""}</span>
-              {#if c.applied}<Badge variant="secondary">{c.applied === "split" ? "split by items" : "categorized by items"}</Badge>{/if}</span>
-            <span class="ml-auto flex gap-4">
-              {#if c.amount < 0 && !c.applied && o.items.length}
-                <Button variant="link" size="sm" class={cn("h-auto p-0", tall)} title="Replace the category you set with the order's items"
-                  onclick={() => undoablePost(charge(c.id, "apply"), charge(c.id, "restore"), undefined, () => "Split by items")}>Split by items</Button>
-              {/if}
-              <Button variant="link" size="sm" class={cn("h-auto p-0", tall)} title={receipt ? "This receipt isn't that transaction's" : "This charge isn't that transaction"}
-                onclick={() => undoablePost(charge(c.id, "unlink"), charge(c.id, "restore"), undefined, () => "Unmatched, and the transaction is back as it was")}>{unlinkText(o)}</Button>
+    {#each o.charges as c (c.id)}
+      <div class="flex flex-col" data-charge>
+        {#if c.tx_id}
+          <a href={txHref(c.tx_id)} onclick={(e) => openTx(e, c.tx_id!)}
+            class={cn("flex min-h-[60px] items-center gap-3 rounded-2xl px-4 py-2.5 outline-none hover:bg-card-2/60 focus-visible:ring-2 focus-visible:ring-link", surface)}>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[15px] font-medium text-ink">{matched(c)}</span>
+              <span class="mt-0.5 block text-[13px] text-ink-2 tabular-nums">{says(o, c)}</span>
             </span>
-          {:else}
-            <span class="text-muted-foreground">not matched to a transaction</span>
-            <Button variant="link" size="sm" class="ml-auto h-auto p-0" disabled={!!view.picking[c.id]} onclick={() => pick(c.id)}>Pick one…</Button>
-          {/if}
-        </div>
-        {#if view.picking[c.id]}
-          {#await view.picking[c.id] then list}
-            <div class="flex flex-col items-start gap-1 pl-4">
-              {#each list as t (t.id)}
-                <Button variant="link" size="sm" class="h-auto p-0" onclick={() => post(charge(c.id, "link"), { tx_id: t.id }, "Matched")}>
-                  {fmtDate(t.posted)} · {t.payee || t.description} · {fmt(t.amount)} <span class="text-muted-foreground">{t.account_name}</span>
-                </Button>
-              {:else}
-                <span class="text-xs text-muted-foreground">No transactions near that date and amount.</span>
-              {/each}
+            <ChevronRight class="size-4 shrink-0 text-ink-3" aria-hidden="true" />
+          </a>
+          <div class="flex flex-wrap justify-end gap-x-4 px-1">
+            {#if c.amount < 0 && !c.applied && o.items.length}
+              <button type="button" class={link} title="Replace the category you set with the order's items"
+                onclick={() => undoablePost(chargePath(c.id, "apply"), chargePath(c.id, "restore"), undefined, () => "Split by items")}>Split by items</button>
+            {/if}
+            <button type="button" class={link} title={isReceipt(o) ? "This receipt isn't that transaction's" : "This charge isn't that transaction"}
+              onclick={() => undoablePost(chargePath(c.id, "unlink"), chargePath(c.id, "restore"), undefined, () => "Unmatched, and the transaction is back as it was")}>{unlinkText(o)}</button>
+          </div>
+        {:else}
+          <div class={cn("flex min-h-[60px] items-center gap-3 rounded-2xl py-2 pr-2 pl-4", surface)}>
+            <div class="min-w-0 flex-1">
+              <p class="flex items-center gap-2 text-[15px] font-medium text-ink"><span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-warning"></span>No matching transaction</p>
+              <p class="mt-0.5 pl-4 text-[13px] text-ink-2 tabular-nums">{says(o, c)}</p>
             </div>
-          {/await}
+            <button type="button" class="min-h-11 shrink-0 cursor-pointer rounded-[12px] bg-card-2 px-4 text-sm font-medium text-ink outline-none hover:bg-card-2/80 focus-visible:ring-2 focus-visible:ring-link disabled:cursor-default disabled:opacity-50"
+              disabled={!!view.picking[c.id]} onclick={() => pick(c.id)}>Pick one</button>
+          </div>
+          {#if view.picking[c.id]}
+            {#await view.picking[c.id] then list}
+              <div class="flex flex-col items-start px-4 pt-1">
+                {#each list as t (t.id)}
+                  <button type="button" class={cn(link, "max-w-full text-left break-words")} onclick={() => post(chargePath(c.id, "link"), { tx_id: t.id }, "Matched")}>
+                    <span class="min-w-0">{fmtDate(t.posted)} · {t.payee || t.description} · {fmt(t.amount)} <span class="text-ink-2">{t.account_name}</span></span>
+                  </button>
+                {:else}
+                  <span class="py-1 text-xs text-muted-foreground">No transactions near that date and amount.</span>
+                {/each}
+              </div>
+            {/await}
+          {/if}
         {/if}
-      {:else}
-        <p class="text-xs text-muted-foreground">No card charges for this order yet.</p>
-      {/each}
-    </div>
+      </div>
+    {:else}
+      <p class="px-1 text-xs text-muted-foreground">No card charges for this order yet.</p>
+    {/each}
+
+    <OrderItems {view} order={o} {family} {surface} />
   {/if}
 </div>

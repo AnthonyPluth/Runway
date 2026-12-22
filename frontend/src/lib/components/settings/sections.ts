@@ -17,3 +17,12 @@ export function resolveSection(wanted: string): string {
   const id = ALIASES[wanted] ?? wanted;
   return SECTIONS.some((s) => s.id === id) ? id : "services";
 }
+
+// The tab you were on last, so #setup (the sidebar link) opens where you left off, like the classic app.
+let lastSection = "";
+
+/** The tab a #setup/<sub> address shows. */
+export function shownSection(sub: string): string {
+  lastSection = sub || lastSection;
+  return resolveSection(lastSection);
+}
