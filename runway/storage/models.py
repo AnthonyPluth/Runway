@@ -128,6 +128,7 @@ class RetailOrder(Base):
     attempts: Mapped[int | None]
     raw: Mapped[str | None]
     updated: Mapped[str | None]
+    read_note: Mapped[str | None]
 
     items: Mapped[list[RetailItem]] = _rel("RetailItem", "foreign(RetailItem.order_id) == RetailOrder.id",
                                            order_by="(RetailItem.position, RetailItem.id)")

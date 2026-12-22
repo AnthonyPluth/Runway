@@ -132,6 +132,8 @@ retail_orders = Table(
     Column('attempts', Integer, server_default=text('0'), doc='times its details page could not be read'),
     Column('raw', Text, doc="Target, Costco: what its API sent (JSON), to troubleshoot or re-read later"),
     Column('updated', Text, server_default=now_text()),
+    Column('read_note', Text, doc="Amazon: why its items couldn't be read the last time, and what the page had (names and counts, "
+                                  "never its text); NULL once they are"),
     info={'doc': 'orders from Amazon, Target and Costco (online and in store), sent by Runway for iPhone'},
 )
 

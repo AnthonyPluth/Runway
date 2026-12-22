@@ -3,6 +3,7 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 
+from bs4 import BeautifulSoup, NavigableString
 from sqlalchemy import delete, func, insert, select, update
 
 from runway.domain import categorize, retail, splits
@@ -10,6 +11,7 @@ from runway.storage import db
 from runway import monitoring
 from runway.domain.retail import store
 from runway.storage.models import Account, AiLog, RetailCharge, RetailItem, RetailItemMemory, RetailOrder, Transaction
+from runway.server import mcp_server
 from runway.server.api import retail as api_retail
 from runway.server.api import transactions as api_tx
 from tests.shared import freeze_today
@@ -195,6 +197,96 @@ class AmazonPagesTests(Base):
         with mock.patch("amazonorders.transactions.TransactionsPage._parse_transaction_list", side_effect=AttributeError), \
                 self.assertRaises(retail.RetailError):   # an amazon-orders release without the method it reads with
             retail.amazon_transactions(self.c, "", data=data, page={"exclusiveStartKey": "k"})
+
+    # ------------------------------------------------------------------ why an order's page couldn't be read
+
+    SECRET = "Zebrafinch"   # on every page below, in all of its text and more: never in a note
+
+    def order_page(self, change=lambda page: None):
+        """The order's page with SECRET all over it, and with `change` made to it."""
+        page = BeautifulSoup(fixture(f"order-details-{ORDER}.html"), "html.parser")
+        change(page)
+        for text in [t for t in page.find_all(string=True) if type(t) is NavigableString and t.strip()]:
+            text.replace_with(f"{text} {self.SECRET}")
+        for tag in page.find_all(["div", "a", "img"]):
+            tag["title"] = tag["data-was"] = self.SECRET
+        page.body["class"] = page.body["id"] = self.SECRET
+        return str(page)
+
+    def without_items(self, page):
+        for part in page.select("[data-component='purchasedItems']"):
+            part.clear()
+
+    def encrypted(self, page):
+        for part in page.select("[data-component='purchasedItems'], [data-component='shippingAddress']"):
+            part.clear()
+            part.append(page.new_tag("div", attrs={"class": "csd-encrypted-sensitive"}, string=self.SECRET))
+
+    def with_links_to_nowhere(self, page):   # the library takes a link's address for granted: a KeyError
+        for link in page.select("[data-component='itemTitle'] a"):
+            del link["href"]
+
+    def note(self, number=ORDER):
+        return self.c.execute(select(RetailOrder.read_note)
+                              .where(RetailOrder.id == retail.order_key("amazon", number))).fetchone()[0]
+
+    def test_an_order_that_cant_be_read_notes_why_and_nothing_the_page_says(self):
+        def viewport(page):
+            page.head.append(page.new_tag("meta", attrs={"name": "Viewport", "content": self.SECRET}))
+            self.without_items(page)
+        pages = [("", "empty", "has none; items 0"),
+                 (" \n", "empty", "has none; items 0"),
+                 (f"<html><p>{self.SECRET}</p></html>", "no_details", "has none; items 0"),
+                 (self.order_page(lambda page: page.select_one("div#orderDetails").unwrap()), "no_details", "has none; items 4"),
+                 (self.order_page(self.without_items), "no_items", "has div#orderDetails; items 0"),
+                 (self.order_page(viewport), "no_items", "has div#orderDetails, viewport; items 0"),
+                 (self.order_page(self.encrypted), "encrypted", "has div#orderDetails, csd-encrypted-sensitive; items 0"),
+                 (self.order_page(self.with_links_to_nowhere), "error; KeyError", "has div#orderDetails; items 4")]
+        for final in (False, True):
+            for html, why, has in pages:
+                with self.subTest(why=why, has=has, final=final):
+                    self.assertEqual(retail.amazon_order(self.c, ORDER, html, final=final), {"read": False})
+                    size = len(html.encode())
+                    self.assertRegex(self.note(), f"^{why}; {size} bytes; {has}(, 0)*$")   # numbers and Runway's own names
+                    self.assertNotIn(self.SECRET.lower(), self.note().lower())
+                    self.assertIn(why.partition(";")[0], store.UNREAD_REASONS)
+
+    def test_an_error_is_noted_by_its_name_only(self):
+        from amazonorders.exception import AmazonOrdersError
+        parse = "amazonorders.orders.AmazonOrders.parse_order"
+        for error, page in ((AmazonOrdersError(self.SECRET), self.order_page()), (ValueError(self.SECRET), self.order_page()),
+                            (RecursionError(self.SECRET), f"<p>{self.SECRET}</p>")):
+            with self.subTest(error=type(error).__name__), mock.patch(parse, side_effect=error):
+                self.assertEqual(retail.amazon_order(self.c, ORDER, page), {"read": False})
+                self.assertTrue(self.note().startswith(f"error; {type(error).__name__}; {len(page.encode())} bytes; has "))
+                self.assertNotIn(self.SECRET, self.note())
+        # A page that can't be looked through at all, here for its size either (half a character, which JSON can carry).
+        with mock.patch(parse, side_effect=RecursionError(self.SECRET)), \
+                mock.patch("bs4.BeautifulSoup", side_effect=RecursionError(self.SECRET)):
+            retail.amazon_order(self.c, ORDER, "<p>\ud83d</p>")
+        self.assertEqual(self.note(), "error; RecursionError; 10 bytes")
+
+    def test_the_note_is_the_latest_reads_and_goes_once_the_items_are_read(self):
+        readable = fixture(f"order-details-{ORDER}.html")
+        for final in (False, True):   # a successful read of either kind clears it
+            retail.amazon_order(self.c, ORDER, self.order_page(self.without_items), final=False)
+            self.assertTrue(self.note().startswith("no_items; "))
+            retail.amazon_order(self.c, ORDER, "", final=True)
+            self.assertTrue(self.note().startswith("empty; "))
+            self.assertEqual(retail.amazon_order(self.c, ORDER, readable, final=final), {"read": True, "items": 4})
+            self.assertIsNone(self.note())
+            self.assertEqual(self.c.execute(select(func.count()).select_from(RetailItem)).scalar(), 4)
+            retail.amazon_order(self.c, ORDER, "")   # read already: nothing left to explain
+            self.assertIsNone(self.note())
+            self.c.execute(delete(RetailOrder))
+
+    def test_a_note_is_capped_and_a_sign_in_page_leaves_none(self):
+        oid = store.save_order(self.c, "amazon", ORDER)
+        with self.assertRaises(retail.RetailError):
+            retail.amazon_order(self.c, ORDER, '<html><form name="signIn" action="/ap/signin"></form></html>')
+        self.assertIsNone(self.note())
+        store.note_unread(self.c, oid, "no_items; " + "x" * 900)
+        self.assertEqual(self.note(), ("no_items; " + "x" * 900)[:500])
 
     def test_reads_back_to_amazon_orders_whose_details_never_came(self):
         self.since.stop()
@@ -827,7 +919,7 @@ class AppViewsTests(Base):
     def test_order_detail(self):
         o = retail.order_detail(self.c, self.oid)
         self.assertEqual(list(o), ["id", "retailer", "order_number", "channel", "placed", "total", "subtotal", "tax", "shipping",
-                                   "payment", "details", "items", "charges", "url"])
+                                   "payment", "details", "read_note", "items", "charges", "url"])
         self.assertEqual(o["items"][2], {"id": 3, "title": "The Crucible: A Play in Four Acts", "quantity": 1.0, "amount": 9.98,
                                          "department": None, "category": "Entertainment", "category_source": "ai",
                                          "confidence": 0.9})
@@ -843,6 +935,24 @@ class AppViewsTests(Base):
         self.assertEqual(t["charges"][0]["account_name"], None)   # not matched: nothing joined
         with self.assertRaises(retail.RetailError):
             retail.order_detail(self.c, "amazon:nope")
+
+    def test_the_api_says_why_orders_have_no_items(self):
+        numbers = [f"113-0000000-000000{n}" for n in range(1, 6)]
+        for number, html in zip(numbers, ("", "", "<html><p>Oat milk</p></html>", '<div id="orderDetails">Oat milk</div>'), strict=False):
+            retail.amazon_order(self.c, number, html)
+        last = store.save_order(self.c, "amazon", numbers[4])   # not tried yet: counted, with no reason
+        self.c.execute(update(RetailOrder).where(RetailOrder.id == last).values(details=None))
+        stores = api_retail.api_retail(self.c, {}, {})["stores"]
+        self.assertEqual({k: v["unread"] for k, v in stores.items()},
+                         {"amazon": {"count": 5, "reasons": {"empty": 2, "no_details": 1, "no_items": 1}},
+                          "target": {"count": 1, "reasons": {}}, "costco": {"count": 0, "reasons": {}}})
+        self.assertEqual(stores["amazon"]["orders"] - stores["amazon"]["read"], 5)
+        order = lambda number: api_retail.api_retail_order(self.c, {}, {}, retail.order_key("amazon", number))
+        self.assertEqual(order(numbers[3])["read_note"], "no_items; 37 bytes; has div#orderDetails; items 0, 0, 0, 0")
+        shown = mcp_server.order(lambda _path, _q: order(numbers[3]), {"order_id": f"amazon:{numbers[3]}"})
+        self.assertEqual(shown["read_note"], order(numbers[3])["read_note"])   # the assistants' get_order has it too
+        self.assertIsNone(order(numbers[4])["read_note"])
+        self.assertIsNone(order(ORDER)["read_note"])
 
     def test_an_emailed_receipts_detail_names_the_payee_and_links_the_message(self):
         from runway.storage.models import Mailbox, ReceiptLookup
@@ -880,9 +990,10 @@ class AppViewsTests(Base):
     def test_status_and_unmatched(self):
         st = retail.status(self.c)
         self.assertEqual(st["stores"]["target"], {"name": "Target", "last": None, "via": None, "orders": 1, "read": 0, "matched": 0,
-                                                  "unmatched": 0})
+                                                  "unmatched": 0, "unread": {"count": 1, "reasons": {}}})
         self.assertEqual({k: v for k, v in st["stores"]["amazon"].items() if k != "last"},
-                         {"name": "Amazon", "via": None, "orders": 1, "read": 1, "matched": 2, "unmatched": 0})
+                         {"name": "Amazon", "via": None, "orders": 1, "read": 1, "matched": 2, "unmatched": 0,
+                          "unread": {"count": 0, "reasons": {}}})
         self.assertEqual(st["recent"], [
             {"id": self.oid, "retailer": "amazon", "order_number": ORDER, "channel": "online", "placed": "2024-09-08",
              "total": 60.88, "details": 1, "items": 4, "charges": 1, "matched": 1},

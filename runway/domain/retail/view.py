@@ -11,7 +11,7 @@ from ...storage import db
 from ...storage import settings_keys as sk
 from ...storage.models import Account, Mailbox, ReceiptLookup, RetailCharge, RetailItem, RetailOrder, Transaction
 from .match import unmatched_count
-from .store import NAMES, RECEIPT, RETAILERS, RetailError
+from .store import NAMES, RECEIPT, RETAILERS, RetailError, unread
 
 
 def _item_count():
@@ -40,7 +40,7 @@ def for_transactions(conn, tx_ids: list[str]) -> dict[str, dict]:
 def order_detail(conn, oid: str) -> dict:
     ro, i, rc, t = RetailOrder, RetailItem, RetailCharge, Transaction
     o = conn.execute(select(ro.id, ro.retailer, ro.order_number, ro.channel, ro.placed, ro.total, ro.subtotal, ro.tax,
-                            ro.shipping, ro.payment, ro.details).where(ro.id == oid)).fetchone()
+                            ro.shipping, ro.payment, ro.details, ro.read_note).where(ro.id == oid)).fetchone()
     if not o:
         raise RetailError("Order not found")
     out = dict(o)
@@ -92,7 +92,7 @@ def status(conn) -> dict:
         out["stores"][r] = {"name": NAMES[r], "last": db.get_setting(conn, sk.retail_last(r)),
                             "via": db.get_setting(conn, sk.retail_last_via(r)),   # "app": Runway for iPhone did it
                             "orders": counts["orders"] or 0, "read": counts["read"] or 0, "matched": matched,
-                            "unmatched": unmatched_count(conn, r)}
+                            "unmatched": unmatched_count(conn, r), "unread": unread(conn, r)}
     def charge_count(*where):
         return select(func.count()).select_from(c).where(c.order_id == o.id, c.amount < 0, *where).scalar_subquery()
     out["recent"] = db.rows(conn.execute(

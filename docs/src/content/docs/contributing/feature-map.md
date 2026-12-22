@@ -7,7 +7,7 @@ description: Every API route, with its handler, the web app files that call it, 
 
 Where each feature lives. Every route in `runway/server/routes.py` is listed with its handler, the web app files that call it, the tests that exercise it and the docs page that describes it. The same data, for tools and agents, is in [`docs/feature-map.json`](https://github.com/AnthonyPluth/Runway/blob/main/docs/feature-map.json). `make feature-map` regenerates both; `make check` and CI fail when they are out of date, or when a route has no test and isn't on `tools/feature_map_allowlist.txt` (a list that only shrinks).
 
-185 routes; 26 have no test yet.
+185 routes; 25 have no test yet.
 
 A route counts as tested when a file in `tests/` names its handler, or calls its address (with its method, when the test writes one). A web app caller is an `api(` or `apiCall(` call with a literal address; one built in a variable isn't seen.
 
@@ -188,7 +188,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/mcp-settings/connections/{id}/revoke` | `mcp.py:api_mcp_revoke` | `lib/components/settings/McpCard.svelte` | `test_api_validation.py`, `test_mcp.py` | [using/mcp](/Runway/using/mcp/) |
 | `POST /api/retail/settings` | `retail.py:api_retail_settings` | `lib/components/settings/RetailCard.svelte` | `test_app_store_import.py`, `test_mcp.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/match` | `retail.py:api_retail_match` | `lib/components/settings/RetailCard.svelte` | `test_mcp.py` | [using/store-imports](/Runway/using/store-imports/) |
-| `GET /api/retail/orders/{id}` | `retail.py:api_retail_order` | `lib/components/orders/order.svelte.ts` | none (allowed) | [using/store-imports](/Runway/using/store-imports/) |
+| `GET /api/retail/orders/{id}` | `retail.py:api_retail_order` | `lib/components/orders/order.svelte.ts` | `test_retail.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/items/{id}` | `retail.py:api_retail_item` | `lib/components/orders/order.svelte.ts` | `test_retail.py`, `test_retail_stores.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/items/{id}/restore` | `retail.py:api_retail_item_restore` | - | `test_mcp.py`, `test_retail.py` | [using/store-imports](/Runway/using/store-imports/) |
 | `POST /api/retail/orders/{id}/suggest` | `retail.py:api_retail_suggest` | `lib/components/orders/order.svelte.ts` | none (allowed) | [using/store-imports](/Runway/using/store-imports/) |
