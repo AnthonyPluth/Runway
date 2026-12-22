@@ -22,7 +22,13 @@ A matched transaction has a receipt icon on Transactions (the **Has receipt** pi
   opens every page. It reads only; it never follows sign-out, exercise, accept or download links. Carta signs you out
   often, so you choose in the app how often it is read (every day, about once a week or about once a month); reading it
   less often means fewer sign-ins. When a read finds no grants, the message in Settings and on Equity ends with the
-  pages and addresses it read, their numbers blanked, to show where the read went.
+  pages it opened and the addresses it saved replies from, their numbers blanked, to show where the read went. Runway
+  saves the last read (encrypted) so you can download it when something is missing: only the replies that can hold your
+  grants or lead to them, not Carta's support chat or menus, and not the data that a page outside your holdings comes
+  with (the start page's is your profile) unless a grant is in it. "…" stands in for the value of anything Carta names
+  as an email, a support PIN or a sign-in token or key, also in the addresses in a reply. A read that an older version
+  of Runway saved is cleaned the same way when you download it. The file still holds your name, companies and grants,
+  and any email or token that Carta gives another name, so look through it before you share it.
 
 The app sends pages only to the Runway you're signed in to, and Runway never sees your store passwords.
 
