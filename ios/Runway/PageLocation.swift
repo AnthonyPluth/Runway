@@ -49,7 +49,9 @@ final class PageNavigation: NSObject, WKNavigationDelegate {
         if navigationResponse.isForMainFrame {
             page.answered((navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Permissions-Policy"))
         }
-        return navigationResponse.canShowMIMEType ? .allow : .cancel   // what WebKit does when nobody decides, as before
+        // Capacitor's delegate decides, if it has a say (8.6.0's doesn't); otherwise what WebKit does when nobody decides.
+        if let decision = await capacitor.webView?(webView, decidePolicyFor: navigationResponse) { return decision }
+        return navigationResponse.canShowMIMEType ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
