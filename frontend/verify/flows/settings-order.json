@@ -1,0 +1,19 @@
+{
+  "name": "settings-order",
+  "page": "setup",
+  "viewports": ["desktop"],
+  "inherits_page_baseline": true,
+  "steps": [
+    { "goto": "#setup/services" },
+    { "click": "summary:has-text('Store imports')" },
+    { "click": "summary:has-text('Recent orders')" },
+    { "click": "button[data-order^='costco:']" },
+    { "wait_for": "[data-order-page][role=dialog] [data-order-category]" },
+    { "screenshot": "order" },
+    { "press": { "selector": "[data-order-page]", "key": "Escape" } },
+    { "expect_focus": "button[data-order^='costco:']" },
+    { "click": "button[data-order^='target:']" },
+    { "wait_for": "[data-order-page][role=dialog] a:has-text('Matched to Target')" },
+    { "screenshot": "matched" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "settings-order-phone",
+  "page": "setup",
+  "viewports": ["phone"],
+  "inherits_page_baseline": true,
+  "steps": [
+    { "goto": "#setup/services" },
+    { "click": "summary:has-text('Store imports')" },
+    { "click": "summary:has-text('Recent orders')" },
+    { "scroll_to": "button[data-order^='costco:']" },
+    { "click": "button[data-order^='costco:']" },
+    { "wait_for": "[data-order-page] [data-order-category]" },
+    { "expect_text": { "selector": "main [data-testid=page-title]", "text": "Order" } },
+    { "screenshot": "order" },
+    { "click": "[data-order-category='Groceries'] button[aria-expanded=false]" },
+    { "wait_for": "[data-order-category='Groceries'] li" },
+    { "screenshot": "category" },
+    { "click": "button[aria-label='Back to Settings']" },
+    { "expect_focus": "button[data-order^='costco:']" }
+  ]
+}

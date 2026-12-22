@@ -56,13 +56,14 @@ describe("splitting a transaction", () => {
 
 describe("an order's items", () => {
   it("load on a phone", async () => {
-    vi.mocked(api).mockResolvedValue({ id: "x", retailer: "target", channel: "store", order_number: "1", placed: "2026-09-26", total: 10,
+    vi.mocked(api).mockResolvedValue({ id: "x", retailer: "target", channel: "online", order_number: "1", placed: "2026-09-26", total: 10,
       items: [], charges: [], url: "https://www.target.com/orders" } as never);
     viewport.phone = true;
     render(OrderDetail, { orderId: "x" });
     expect(await screen.findByRole("link", { name: "Open on target.com" })).toBeInTheDocument();
     expect(api).toHaveBeenCalledTimes(1);
     expect(api).toHaveBeenCalledWith("/api/retail/orders/x", { keep: true });
+    expect(screen.getByText("Order 1")).toBeInTheDocument();
     expect(screen.queryByTestId("desktop-only")).not.toBeInTheDocument();
   });
 });

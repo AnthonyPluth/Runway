@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", async (orig) => ({ ...(await orig()), api: vi.fn() }));
@@ -7,6 +8,7 @@ vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn
 vi.mock("$lib/app.svelte", () => ({ app: { state: {}, version: 0 }, refreshState: vi.fn() }));
 
 import { api } from "$lib/api";
+import { orderChanged } from "$lib/components/orders/orderPage.svelte";
 import RetailCard from "./RetailCard.svelte";
 
 const store = { name: "Amazon", orders: 0, matched: 0, unmatched: 0, last: null };
@@ -67,5 +69,27 @@ describe("each store's line", () => {
     expect((await screen.findByText(/^2 orders/)).textContent).toMatch(/· imported 2 hours ago with Runway for iPhone\s*$/);
     expect(screen.getByText(/^1 order /).textContent).toMatch(/· imported 2 hours ago\s*$/);
     expect(screen.getByText("not imported yet")).toBeInTheDocument();
+  });
+});
+
+describe("the recent orders", () => {
+  const recent = [{ id: "costco:77", retailer: "costco", channel: "store", order_number: "77", placed: "2026-09-26", total: 10, details: 1, items: 2, charges: 1, matched: 0 }];
+
+  it("opens an order at its own address, with nothing opened in place", async () => {
+    vi.mocked(api).mockResolvedValue(retail({ recent }) as never);
+    render(RetailCard);
+    await userEvent.click(await screen.findByRole("button", { name: /Costco in store · 2 items/ }));
+    expect(location.hash).toBe("#setup/services?order=costco%3A77");
+    expect(screen.getByRole("button", { name: /Costco in store/ })).not.toHaveAttribute("aria-expanded");
+    expect(vi.mocked(api).mock.calls.map(([path]) => path)).toEqual(["/api/retail"]);
+  });
+
+  it("counts the matches again after a change made on an order's page", async () => {
+    vi.mocked(api).mockResolvedValue(retail({ recent }) as never);
+    render(RetailCard);
+    expect(await screen.findByText("1 not matched")).toBeInTheDocument();
+    vi.mocked(api).mockResolvedValue(retail({ recent: [{ ...recent[0], matched: 1 }] }) as never);
+    orderChanged();
+    await waitFor(() => expect(screen.getByText("matched")).toBeInTheDocument());
   });
 });

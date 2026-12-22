@@ -189,7 +189,9 @@ def seed_ai_buttons(conn, today: date | None = None) -> None:
 def seed_receipt(conn, today: date | None = None) -> None:
     """Opt-in, on top of `seed` (`run.py demo --receipt`, which `make verify` passes): a store purchase on the card, matched
     to its receipt, so the Transactions page has a receipt to expand: a few items with categories (one bought twice, one
-    with a long name) and one with none, and the order's subtotal and tax."""
+    with a long name) and one with none, and the order's subtotal and tax. And a Costco one a few days before with no
+    transaction to match: the register's names (stock codes, one of them long), a warehouse receipt's 24-digit number, two
+    items in one category and one with none."""
     today = today or date.today()
     order, day = "target:900-0000-0000001", today.isoformat()
     items = [("Whole milk, 1 gal", 1, 3.89, "Groceries"), ("Sparkling water 12-pack, assorted flavors", 2, 11.98, "Groceries"),
@@ -208,6 +210,23 @@ def seed_receipt(conn, today: date | None = None) -> None:
                                       for n, (title, qty, amount, category) in enumerate(items)])
     conn.execute(insert(RetailCharge).values(id=f"{order}|1", order_id=order, date=day, amount=-total, payment="Visa 1234",
                                              tx_id="demo-card|demo-receipt", match_source="auto"))
+    _seed_warehouse_receipt(conn, today)
+
+
+def _seed_warehouse_receipt(conn, today: date) -> None:
+    order, day = "costco:210000000000000000000017", (today - timedelta(days=2)).isoformat()
+    items = [("KS ORGANIC EXTRA VIRGIN OLIVE OIL COLD PRESSED 2L P210 SL365", 1, 18.49, "Groceries"),
+             ("SPARKLING WTR 35/12OZ T9H6P120", 1, 14.99, "Groceries"), ("KS PAPER TOWEL 12PK P24", 1, 22.99, "Shopping"),
+             ("LED BULB 4PK C3", 2, 19.98, "Home Improvement"), ("SHELF BIN SET 3PC T12H4 P48", 1, 24.99, None)]
+    subtotal = round(sum(amount for _, _, amount, _ in items), 2)
+    tax = round(subtotal * 0.07, 2)
+    total = round(subtotal + tax, 2)
+    conn.execute(insert(RetailOrder).values(id=order, retailer="costco", order_number="210000000000000000000017", channel="store",
+                                            placed=day, total=total, subtotal=subtotal, tax=tax, details=1, payment="Visa 1234"))
+    conn.execute(insert(RetailItem), [{"order_id": order, "position": n, "title": title, "quantity": qty, "amount": amount,
+                                       "category": category, "category_source": "manual" if category else None}
+                                      for n, (title, qty, amount, category) in enumerate(items)])
+    conn.execute(insert(RetailCharge).values(id=f"{order}|1", order_id=order, date=day, amount=-total, payment="Visa 1234"))
 
 
 # The made-up Gmail mailbox `seed_mailbox` connects (example.com: nobody's address).
