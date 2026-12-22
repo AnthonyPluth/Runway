@@ -130,6 +130,7 @@
       "handler": "runway/server/api/equity.py:api_carta_capture",
       "web": [],
       "tests": [
+        "tests/test_carta_web.py",
         "tests/test_http_pinned.py"
       ],
       "docs": [

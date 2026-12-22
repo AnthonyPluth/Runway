@@ -7,6 +7,7 @@ from sqlalchemy import func, insert, select
 
 from runway.providers import carta, carta_web
 from runway.domain import equity
+from runway.server.api import equity as equity_api
 from runway.server.api import retail as retail_api
 from runway.storage import db
 from runway.storage import settings_keys as sk
@@ -74,6 +75,13 @@ def account(n: int | str, **kw) -> dict:
 
 def landing(n: int | str) -> str:
     return f"https://app.carta.com/api/profiles/landing-page-redirect/o/{n}/"
+
+
+PORTFOLIO = f"https://app.carta.com/investors/individual/{PK}/portfolio/"
+HOLDINGS_URL = "https://app.carta.com/api/portfolio/7/"
+# Made-up sign-in and support-chat details of the kind Carta's pages carry: none is ever saved.
+EMAIL, PIN, TOKEN = "pat.doe@example.com", "pin-made-up-0417", "tok-made-up-4f9a"
+CHAT = {"config": {"userToken": TOKEN, "apiKey": TOKEN}, "users": [{"email": EMAIL, "support_pin": PIN}]}
 
 
 class ReadTests(unittest.TestCase):
@@ -294,15 +302,14 @@ class ImportTests(DbCase):
 
     def test_nothing_found_names_what_was_read_by_path_only(self):
         carta_web.start(self.c)
-        home, email, token = "https://app.carta.com/home/", "pat.doe@example.com", "tok-made-up-4f9a"
-        carta_web.ingest(self.c, f"{home}#embedded-0", {"user": {"email": email}})
-        carta_web.ingest(self.c, f"{home}#embedded-1", {"chat": {"token": token}})
-        carta_web.ingest(self.c, f"{SWITCHER}?email={email}&token={token}", {"accounts": [account(5550002)], "token": token})
+        carta_web.ingest(self.c, f"{PORTFOLIO}#embedded-0", {"user": {"email": EMAIL}})
+        carta_web.ingest(self.c, f"{PORTFOLIO}#embedded-1", {"chat": {"token": TOKEN}})
+        carta_web.ingest(self.c, f"{SWITCHER}?email={EMAIL}&token={TOKEN}", {"accounts": [account(5550002)], "token": TOKEN})
         carta_web.finish(self.c)
         error = carta.settings(self.c)["web_error"]
-        self.assertTrue(error.endswith("so the reading can be fixed. Read: app.carta.com /home/ (embedded) x2, "
+        self.assertTrue(error.endswith("so the reading can be fixed. Read: app.carta.com /investors/individual/#/portfolio/ (embedded) x2, "
                                        "app.carta.com /api/fe-platform/account-switcher/"), error)
-        for value in (email, token, "Pat Doe", "5550002"):
+        for value in (EMAIL, TOKEN, "Pat Doe", "5550002"):
             self.assertNotIn(value, error)
         carta_web.start(self.c)   # nothing read at all: nothing to name
         carta_web.finish(self.c)
@@ -318,6 +325,88 @@ class ImportTests(DbCase):
         read = carta.settings(self.c)["web_error"].split(" Read: ")[1]
         self.assertEqual(read.split(", "), ["app.carta.com /investors/individual/#/portfolio/#/ x2",
                                             *(f"app.carta.com /api/{'x' * n}/#/" for n in range(1, 8))])
+
+    def capture(self) -> list:
+        """What a read saved, as the file Settings downloads has it."""
+        return json.loads(equity_api.api_carta_capture(self.c, {}, {}).body)
+
+    def test_saves_the_holdings_and_not_cartas_support_chat_or_your_profile(self):
+        sent = [("https://app.carta.com/home/#embedded-0", {"user": {"email": EMAIL, "support_pin": PIN, "access_token": TOKEN}}),
+                ("https://app.carta.com/api/support-hub/config/", CHAT), ("https://support-hub.app.carta.com/api/config/", CHAT),
+                (HOLDINGS_URL, HOLDINGS)]
+        carta_web.start(self.c)
+        for url, data in sent:
+            carta_web.ingest(self.c, url, data)
+        self.assertEqual(self.capture(), [{"url": HOLDINGS_URL, "data": HOLDINGS}])
+        self.assertEqual(carta_web.read(self.capture()), carta_web.read([{"url": url, "data": data} for url, data in sent]))
+        self.assertEqual(carta_web.finish(self.c), {"companies": 1, "grants": 2, "pages": 1})
+
+    def test_which_replies_are_saved(self):
+        app = "https://app.carta.com"
+        chrome = [f"{app}{path}" for path in (
+            "/api/support-hub/config/", "/api/fe-platform/pendo-config/", "/api/fe-platform/global-nav-config/?v=2",
+            "/api/communication-center/unread/", "/api/data-rooms/7/", "/api/tasks/", "/api/tasks", "/api/profiles/list_cached/")]
+        elsewhere = ["https://support-hub.app.carta.com/api/me/", "https://carta.com/api/portfolio/7/", "https://api.carta.com/v1/me/",
+                     "https://pat@app.carta.com/api/me/"]
+        embedded = [f"{app}/home/#embedded-0", f"{app}/home/#/start#embedded-1", f"{app}/home/?next=/investors/#embedded-0"]
+        saved = [HOLDINGS_URL, SWITCHER, f"{PORTFOLIO}#embedded-0", f"{app}/api/fe-platform/home-products/", f"{app}/api/profiles/profile/7/",
+                 # An address Runway doesn't know is saved, and so is one with a listed name in only a piece of its path, or in its query.
+                 f"{app}/api/something-new/", f"{app}/api/data-rooms-holdings/7/", f"{app}/api/investors/tasks/", f"{app}/api/me/?from=/support-hub/"]
+        carta_web.start(self.c)
+        for url in (*chrome, *elsewhere, *embedded, *saved):
+            carta_web.ingest(self.c, url, {"n": 1})
+        self.assertEqual([c["url"] for c in self.capture()], saved)
+
+    def test_a_saved_reply_has_no_emails_pins_or_tokens(self):
+        private = ("email", "user_email", "confirmed_extra_emails", "support_pin", "access_pin", "token", "userToken", "userKey", "apiKey",
+                   "licenseKey", "sierraUserAssertion", "chatToken", "refresh_token",
+                   "userEmail", "supportPin", "api_key")   # the same names, spelled Carta's other way
+        kept = {"id": 7, "name": "Acme Robotics, Inc.", "emails_sent": 2, "tokens": 3, "token_count": 4, "pinned": True, "key": "k", "none": None}
+        reply = {**kept, **dict.fromkeys(private, TOKEN), "deep": [[{"a": {"token": {"value": TOKEN}, "confirmed_extra_emails": [EMAIL], **kept}}]]}
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/api/me/", reply)
+        self.assertEqual(self.capture(), [{"url": "https://app.carta.com/api/me/", "data": {
+            **kept, **dict.fromkeys(private, "…"), "deep": [[{"a": {"token": "…", "confirmed_extra_emails": "…", **kept}}]]}}])
+        self.assertEqual(reply["token"], TOKEN)   # what was sent isn't changed
+
+    def test_a_saved_address_has_no_emails_or_tokens(self):
+        carta_web.start(self.c)
+        reply, page = "https://app.carta.com/api/portfolio/9/?page_token={}&email={}&size=2", "https://app.carta.com/home/?from=x#access_token={}"
+        for _ in range(2):   # saved once, as any address is
+            carta_web.ingest(self.c, reply.format(TOKEN, EMAIL), {"n": 1})
+            carta_web.ingest(self.c, page.format(TOKEN), {"page": True})
+        carta_web.ingest(self.c, reply.format(TOKEN + "-2", EMAIL), {"n": 2})   # the next part of the same list
+        self.assertEqual(self.capture(), [{"url": reply.format("…", "…"), "data": {"n": 1}}, {"url": page.format("…")},
+                                          {"url": reply.format("…", "…"), "data": {"n": 2}}])
+
+    def test_a_reply_that_isnt_saved_still_says_what_to_read_next(self):
+        carta_web.start(self.c)
+        companies = f"https://app.carta.com/api/investors/portfolio/fund/{PK}/list/"
+        self.assertEqual(carta_web.ingest(self.c, "https://app.carta.com/home/#embedded-0", {"corporation_pk": PK, "email": EMAIL}),
+                         {"follow": [companies], "open": []})
+        self.assertEqual(carta_web.ingest(self.c, "https://app.carta.com/api/tasks/", {"url": "/api/portfolio/7/fmv/"})["follow"],
+                         ["https://app.carta.com/api/portfolio/7/fmv/"])
+        self.assertEqual(self.capture(), [])
+
+    def test_an_account_list_that_isnt_saved_is_opened_once(self):
+        carta_web.start(self.c)
+        elsewhere = "https://api.carta.com/account-switcher/"
+        accounts = {"accounts": [account(1, accountType="company"), account(5550002)], "email": EMAIL}
+        self.assertEqual(carta_web.ingest(self.c, elsewhere, accounts)["open"], [landing(5550002)])
+        self.assertEqual(self.capture(), [{"url": elsewhere, "data": {"accounts": [{"url": landing(5550002)}]}}])   # nothing but what it opened
+        for url in (elsewhere, elsewhere + "?page=2", SWITCHER):
+            self.assertEqual(carta_web.ingest(self.c, url, accounts)["open"], [], url)
+
+    def test_nothing_found_counts_only_the_replies_that_were_saved(self):
+        carta_web.start(self.c)
+        carta_web.ingest(self.c, "https://app.carta.com/home/", {"page": True})
+        carta_web.ingest(self.c, "https://app.carta.com/home/#embedded-0", CHAT)
+        carta_web.ingest(self.c, "https://app.carta.com/api/support-hub/config/", CHAT)
+        for n in (7, 8):
+            carta_web.ingest(self.c, f"https://app.carta.com/api/profiles/profile/{n}/", {"city": "Somewhere"})
+        self.assertEqual(carta_web.finish(self.c), {"companies": 0, "grants": 0, "pages": 2})
+        error = carta.settings(self.c)["web_error"]
+        self.assertTrue(error.endswith(" Read: app.carta.com /home/, app.carta.com /api/profiles/profile/#/ x2"), error)
 
     def test_a_later_import_keeps_what_carta_left_out_and_drops_what_is_gone(self):
         from unittest import mock
