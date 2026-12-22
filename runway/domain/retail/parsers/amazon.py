@@ -10,7 +10,8 @@ import re
 import tempfile
 
 from .. import store
-from ..store import RetailError, need_details, save_charge, save_items, save_order, tried
+from ..store import (RetailError, join_redated, need_details, order_key, save_items, save_listed_charge, save_order,
+                     tried)
 from .common import read_day
 
 
@@ -50,9 +51,23 @@ AMAZON_ORDER = re.compile(r"^(?:\d{3}|D\d{2})-\d{7}-\d{7}$")
 
 def _page_key(txs, next_form) -> str:
     """What a page of transactions holds, so the same page sent twice in one import is known (Amazon answering a
-    request for the next page with the one it already gave)."""
+    request for the next page with the one it already gave). What to ask for the page after it with isn't part of it, as
+    Amazon gives the same rows again with a new one; only a page with no rows has nothing else to be known by."""
     rows = [(t.order_number, str(t.completed_date), t.grand_total, t.payment_method) for t in txs]
-    return "page|" + hashlib.sha256(json.dumps([rows, next_form], sort_keys=True, default=str).encode()).hexdigest()
+    page = [rows, None if rows else next_form]
+    return "page|" + hashlib.sha256(json.dumps(page, sort_keys=True, default=str).encode()).hexdigest()
+
+
+_LISTED = re.compile(r"(.+)\|(\d{4}-\d\d-\d\d)\|(-?\d+)")   # a charge's key in `seen`: order number, date, cents
+
+
+def _listed(seen: dict[str, int]) -> dict[tuple[str, int], dict[str, int]]:
+    """The charges this import has found so far: {(order id, cents): {date: how many}}."""
+    out: dict[tuple[str, int], dict[str, int]] = {}
+    for k, n in seen.items():
+        if m := _LISTED.fullmatch(k):
+            out.setdefault((order_key("amazon", m[1]), int(m[3])), {})[m[2]] = n
+    return out
 
 
 def amazon_transactions(conn, html: str, seen: dict | None = None, data: dict | None = None,
@@ -66,7 +81,8 @@ def amazon_transactions(conn, html: str, seen: dict | None = None, data: dict | 
     same page, or, when it has an `exclusiveStartKey`, sent to Amazon's transactions data address; None when this
     page reaches back past `since`), `orders`, the order numbers whose details it should send, `repeated` when this
     page was one already read (and nothing on it is saved again), and `seen`, which it sends back with the next page
-    (so the same charge twice across two pages is still two charges)."""
+    (so the same charge twice across two pages is still two charges, and a charge whose date Amazon has changed is
+    known once the import has read back past its old one: `store.join_redated`)."""
     # amazon-orders (and BeautifulSoup) are heavy: loaded only when an Amazon page comes in.
     from amazonorders.exception import AmazonOrdersError
     from amazonorders.transactions import TransactionsPage
@@ -94,21 +110,24 @@ def amazon_transactions(conn, html: str, seen: dict | None = None, data: dict | 
     start = store.since(conn, "amazon")
     numbers: list[str] = []
     oldest: str | None = None
+    last: str | None = None   # the date the page ends on, which the next one carries on from
     for t in txs:
         day = read_day(t.completed_date)
         oldest = min(oldest or day, day) if day else oldest
+        last = day or last
         number = (t.order_number or "").strip()
         if not day or not AMAZON_ORDER.match(number) or t.grand_total is None:
             continue   # a payment that isn't for an order (a gift card reload, a bank refund line, ...)
+        cents = round(t.grand_total * 100)
+        k = f"{number}|{day}|{cents}"
+        seen[k] = seen.get(k, 0) + 1   # the same amount twice on one day for one order: two charges
         if day < start:
             continue
-        oid = save_order(conn, "amazon", number)
-        k = f"{number}|{day}|{round(t.grand_total * 100)}"
-        seen[k] = seen.get(k, 0) + 1   # the same amount twice on one day for one order: two charges
-        pay = _payment(t.payment_method, t.payment_method_last_4)
-        save_charge(conn, f"amazon|{number}|{day}|{round(t.grand_total * 100)}|{seen[k]}", oid, day,
-                    float(t.grand_total), pay)
+        save_order(conn, "amazon", number)
+        save_listed_charge(conn, "amazon", number, day, cents, seen[k], _payment(t.payment_method, t.payment_method_last_4))
         numbers.append(number)
+    if last or not next_form:
+        join_redated(conn, _listed(seen), last if next_form else None)
     more = bool(next_form and oldest and oldest >= start)
     return {"next_form": next_form if more else None, "orders": need_details(conn, "amazon", numbers), "read": len(txs),
             "seen": seen, "repeated": False}
