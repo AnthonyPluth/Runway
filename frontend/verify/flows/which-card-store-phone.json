@@ -84,6 +84,16 @@
       "click": "[role=dialog][data-state=open] button:has-text('Try again')"
     },
     {
+      "wait_for": "[role=dialog][data-state=open] :text-is('Couldn’t get your location.')",
+      "timeout": 15000
+    },
+    {
+      "screenshot": "no-location"
+    },
+    {
+      "click": "[role=dialog][data-state=open] button:has-text('Try again')"
+    },
+    {
       "wait_for": "[role=dialog][data-state=open] [role=status]:has-text('Fresh Fields Market · Groceries')",
       "timeout": 15000
     },

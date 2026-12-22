@@ -5,7 +5,8 @@
 //
 // - The location (an init script, installFakeLocation): its permission starts at "prompt", as the first time on a phone.
 //   Asking for it then waits, as the browser's prompt does, until the next click anywhere on the page: a flow's stand-in
-//   for tapping Allow. From then on, until the page is opened again, it's "granted" and answered at once.
+//   for tapping Allow. From then on, until the page is opened again, it's "granted" and answered at once, except the
+//   second time it's asked for (LOST), which the browser answers at once with "can't find it" (code 2).
 // - Apple's script (MAPKIT_URL, the address storeLookup.ts loads) is answered with MAPKIT_STAND_IN: a `mapkit` with init,
 //   Coordinate and PointsOfInterestSearch, whose search asks SEARCH_URL with the token Runway signed. That request is
 //   answered with the next of REPLIES (nothing nearby, then one store clearly nearest, then a few close together), and
@@ -27,14 +28,19 @@ export const REPLIES = [
   { places: [place("Fresh Fields Market", "FoodMarket", 12), place("Corner Cafe", "Cafe", 16), place("Main St Fuel", "GasStation", 30)] },
 ];
 
+/** Which time the location is asked for it can't be found, counted from the page's opening. */
+export const LOST = 2;
+
 /** Run in the page before the app (an init script), so it stands alone: no imports, nothing from this file's scope. */
-export function installFakeLocation(spot) {
+export function installFakeLocation({ spot, lost }) {
+  let asked = 0;
   const status = Object.assign(new EventTarget(), { name: "geolocation", state: "prompt", onchange: null });
   const real = globalThis.navigator.permissions;
   const query = (d) => (d && d.name === "geolocation" ? Promise.resolve(status) : real.query(d));
   const answer = (ok) => ok({ timestamp: Date.now(), coords: { latitude: spot.latitude, longitude: spot.longitude, accuracy: 12,
     altitude: null, altitudeAccuracy: null, heading: null, speed: null } });
-  const getCurrentPosition = (ok) => {
+  const getCurrentPosition = (ok, fail) => {
+    if (++asked === lost) { setTimeout(() => fail({ code: 2, message: "Position unavailable" }), 0); return; }
     if (status.state === "granted") { setTimeout(() => answer(ok), 0); return; }
     // The browser's prompt is up: the next click on the page allows it (after this one, should a click have asked).
     setTimeout(() => globalThis.document.addEventListener("click", () => {
@@ -87,7 +93,7 @@ export function tokenProblem(token, origin) {
 
 /** Puts the stand-ins in a browser context (verify.mjs's prepareContext, and control.mjs's session for a fake_maps flow). */
 export async function installFakeMaps(ctx) {
-  await ctx.addInitScript(installFakeLocation, FAKE_SPOT);
+  await ctx.addInitScript(installFakeLocation, { spot: FAKE_SPOT, lost: LOST });
   const cors = { "Access-Control-Allow-Origin": "*" };
   let searches = 0;
   // Registered first, so the two after it (which Playwright tries first) answer what they know and this aborts the rest.

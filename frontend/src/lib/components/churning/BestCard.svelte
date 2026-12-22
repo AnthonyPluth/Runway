@@ -14,7 +14,7 @@
   import Chip from "./Chip.svelte";
   import { fullDate, isTravel } from "./churning";
   import { placeCategory, placeIcon } from "./placeCategory";
-  import { Blocked, TooMany, clearlyNearest, findPlaces, locationPermission, type Place } from "./storeLookup";
+  import { Blocked, NoLocation, TooMany, clearlyNearest, findPlaces, locationPermission, type Place } from "./storeLookup";
   import type { BestCard } from "./types";
   import { debounced, latestOnly } from "$lib/debounce";
 
@@ -71,17 +71,18 @@
   const owners = $derived(showOwner ?? new Set(ranked?.map((c) => c.owner)).size > 1);
 
   // The store lookup, per the mock signed off in #751. `mode` is what the sheet shows above (or around) the picker:
-  //   plain    today's picker (the lookup off, the location blocked, or "Pick a category instead")
-  //   offer    "Find the store I'm in": the browser would ask for the location, so only a tap on Use my location does
+  //   plain    today's picker (the lookup off, the location blocked, an iPhone app that can't give it, or "Pick a category instead")
+  //   offer    "Find the store I'm in": the browser (or the iPhone) would ask for the location, so only a tap on Use my location does
   //   looking  "Finding where you are…", the picker usable meanwhile
   //   found    one store clearly nearest: ranked for its category, with the others under "Wrong store?"
   //   unsure   a few places close by: "Where are you?", base rates until one is picked
-  //   none     nothing found, or the lookup failed: today's picker with "No store found nearby." and Try again
+  //   none     nothing found, or the search failed: today's picker with "No store found nearby." and Try again
+  //   nowhere  the location didn't come: the same, with "Couldn’t get your location."
   //   busy     Runway refused the token, this hour's lookups used up: today's picker with that said, and no Try again
   // A lookup's answer is used only while it's the latest thing asked: picking a category by hand, Try again or closing
   // the sheet leaves an older one unheard.
   type Spot = Place & { category: string | null };
-  type Mode = "plain" | "offer" | "looking" | "found" | "unsure" | "none" | "busy";
+  type Mode = "plain" | "offer" | "looking" | "found" | "unsure" | "none" | "nowhere" | "busy";
   let mode = $state<Mode>("plain");
   let places = $state<Spot[]>([]);
   let store = $state<Spot | null>(null);
@@ -92,13 +93,14 @@
 
   async function look(tapped: boolean) {
     const current = lookups.begin();
-    const { state, status } = await locationPermission();
-    if (!current()) return;
-    if (state === "denied") { mode = "plain"; return; }
-    if (state === "prompt" && !tapped) { mode = "offer"; return; }   // the browser's prompt only ever follows a tap
-    mode = "looking"; store = null;
-    if (tapped) tick().then(() => pin?.focus());   // Use my location (or Try again) is gone: the line that took its place
+    const looking = () => { mode = "looking"; store = null; };
+    if (tapped) { looking(); tick().then(() => pin?.focus()); }   // Use my location (or Try again) is gone: the line that took its place
     try {
+      const { state, status } = await locationPermission();
+      if (!current()) return;
+      if (state === "denied") { mode = "plain"; return; }
+      if (state === "prompt" && !tapped) { mode = "offer"; return; }   // the browser's prompt only ever follows a tap
+      looking();
       const found = await findPlaces({ granted: state === "granted", status });
       if (!current()) return;
       const list = categories.list.length ? categories.list : await loadCategories().then(() => categories.list, () => []);
@@ -109,7 +111,7 @@
       else { mode = "unsure"; category = ""; }
     } catch (e) {
       if (!current()) return;
-      mode = e instanceof Blocked ? "plain" : e instanceof TooMany ? "busy" : "none";
+      mode = e instanceof Blocked ? "plain" : e instanceof TooMany ? "busy" : e instanceof NoLocation ? "nowhere" : "none";
     }
   }
   $effect(() => {
@@ -134,6 +136,7 @@
   }
   // A category picked by hand replaces the store, and any lookup still running.
   function picked() {
+    if (mode === "plain") lookups.cancel();   // one that hasn't heard yet whether it may use the location
     if (mode === "looking" || mode === "unsure") { lookups.cancel(); store = null; mode = "plain"; }
   }
   const pinText = $derived(mode === "looking" ? "Finding where you are…"
@@ -229,9 +232,9 @@
     </div>
     <Button class="mt-3 w-full" onclick={() => look(true)}>Use my location</Button>
   </div>
-{:else if mode === "none"}
+{:else if mode === "none" || mode === "nowhere"}
   <p class="flex items-center justify-between gap-2 text-[13px] leading-[18px] text-ink-2" role="status">
-    No store found nearby.
+    {mode === "none" ? "No store found nearby." : "Couldn’t get your location."}
     <Button variant="link" size="sm" class="h-auto px-1" onclick={() => look(true)}>Try again</Button>
   </p>
 {:else if mode === "busy"}
