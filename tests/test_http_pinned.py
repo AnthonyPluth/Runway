@@ -176,12 +176,12 @@ class Pinned(unittest.TestCase):
 
     def test_carta_capture_download(self):
         with db.session() as conn:
-            db.set_setting(conn, sk.CARTA_WEB_CAPTURE, '[{"page": "x"}]')
+            db.set_setting(conn, sk.CARTA_WEB_CAPTURE, '[{"url": "https://app.carta.com/home/"}]')
         code, heads, data = self.send("GET", "/api/carta/capture")
-        self.assertEqual((code, data), (200, b'[{"page": "x"}]'))
+        self.assertEqual((code, data), (200, b'[{"url": "https://app.carta.com/home/"}]'))
         self.assertEqual(heads, [("Server", "Runway "), ("Content-Type", "application/json"),
                                  ("Content-Disposition", 'attachment; filename="runway-carta-read.json"'),
-                                 ("Content-Length", "15"), ("Cache-Control", "no-store"), *security()])
+                                 ("Content-Length", "40"), ("Cache-Control", "no-store"), *security()])
 
     def test_a_merchants_logo(self):
         with db.session() as c:

@@ -1,12 +1,12 @@
 """Equity (companies and grants you enter) and the Carta connection that can fill it in."""
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import select
 
-from ...providers import carta
-from ...storage import db
+from ...providers import carta, carta_web
 from ...domain import equity
-from ...storage import settings_keys as sk
 from ...storage.models import EquityGrant
 from ..common import ApiError, Response, download, public_address, text
 
@@ -90,5 +90,6 @@ def api_carta_disconnect(conn, _q, _b):
 
 
 def api_carta_capture(conn, _q, _b) -> Response:
-    """What Runway for iPhone last read from Carta, as a file, to see why something wasn't picked up."""
-    return download((db.get_setting(conn, sk.CARTA_WEB_CAPTURE) or "[]").encode(), "application/json", "runway-carta-read.json")
+    """What Runway for iPhone last read from Carta, as a file, to see why something wasn't picked up: without what isn't
+    saved any more, also when an older Runway saved it."""
+    return download(json.dumps(carta_web.last_read(conn)).encode(), "application/json", "runway-carta-read.json")

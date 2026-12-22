@@ -7,7 +7,7 @@ with the ones to open, where your holdings are. Carta's web app isn't documented
 object that looks like a security (an id and a quantity, plus an exercise price, an option type, a vesting schedule or a
 certificate) is a grant, and the nearest company around it is its company. What the app read is kept (Settings -> Accounts -> Store imports ->
 Carta -> download) so the reading can be improved when Carta's pages differ from what's expected: only the replies that
-can hold a grant or lead to one, without the emails, PINs and tokens in them (see _worth_saving and _private). A read with
+can hold a grant or lead to one, without the emails, PINs and tokens in them (see _saved). A read with
 pages that wouldn't open saves what it found, but isn't a full one: it keeps a warning and the day of the last full read.
 """
 from __future__ import annotations
@@ -36,9 +36,8 @@ NEVER = re.compile(r"logout|log-out|signout|sign-out|delete|remove|cancel|accept
 PAGE_CHROME = ("/support-hub/", "/fe-platform/pendo-config/", "/fe-platform/global-nav-config/", "/communication-center/",
                "/data-rooms/", "/api/tasks/", "/list_cached/")
 # Who you are to Carta and what signs you in, by key, written so that Carta's two spellings (userKey, user_key) are one:
-# their values are never saved, and neither is any key's that ends in "token".
-PRIVATE = frozenset({"email", "useremail", "confirmedextraemails", "supportpin", "accesspin", "userkey", "apikey", "licensekey",
-                     "sierrauserassertion"})
+# their values are never saved, and neither is any key's that has "email" in it or ends in "token".
+PRIVATE = frozenset({"supportpin", "accesspin", "userkey", "apikey", "licensekey", "sierrauserassertion"})
 BLANK = "…"
 MAX_CAPTURE = 6_000_000     # characters of replies kept per import
 MAX_FOLLOW = 60
@@ -90,29 +89,66 @@ def _capture(conn) -> list:
         return []
 
 
-def _worth_saving(url: str) -> bool:
-    """Whether a reply can hold a grant or lead to one: from Carta's app and not one of PAGE_CHROME. The data a page came
-    with is saved like any other reply, since where your holdings live in Carta isn't certain; _blanked takes the emails,
-    PINs and tokens out of it."""
-    u = urllib.parse.urlsplit(url)
-    return u.netloc.lower() == APP_HOST and not any(part in f"{u.path}/" for part in PAGE_CHROME)
+_EMBEDDED = re.compile(r"#embedded-\d+$")   # what the app adds to a page's address for the data the page came with
+_ADDRESS = re.compile(r"https?://|/", re.I)
+
+
+def _worth_saving(entry: dict) -> bool:
+    """Whether a reply can hold a grant or lead to one: from Carta's app and not one of PAGE_CHROME. The data a page outside
+    /investors/ came with (the start page's is your profile) is saved only when there's a grant in it: where your holdings
+    live in Carta isn't certain."""
+    u = urllib.parse.urlsplit(entry["url"])
+    if u.netloc.lower() != APP_HOST or any(part in f"{u.path}/" for part in PAGE_CHROME):
+        return False
+    return u.path.startswith("/investors/") or not _EMBEDDED.search(entry["url"]) or _holds_grant(entry)
+
+
+def _holds_grant(entry: dict) -> bool:
+    try:
+        return bool(read([entry])["grants"])
+    except (AttributeError, TypeError, ValueError):   # data the reader can't follow: once saved, it would stop finish() too
+        return False
 
 
 def _private(key: str) -> bool:
     flat = re.sub(r"[^a-z0-9]", "", key.lower())
-    return flat in PRIVATE or flat.endswith("token")
+    return flat in PRIVATE or "email" in flat or flat.endswith("token")
 
 
 def _blanked(data):
-    """A reply as it's saved: the value of every private key in it, at any depth, is blanked."""
+    """A reply as it's saved: the value of every private key in it, at any depth, is blanked, and so is one in the query of
+    an address in it."""
     if isinstance(data, dict):
         return {k: BLANK if _private(k) else _blanked(v) for k, v in data.items()}
-    return [_blanked(v) for v in data] if isinstance(data, list) else data
+    if isinstance(data, list):
+        return [_blanked(v) for v in data]
+    return _blanked_address(data) if isinstance(data, str) and _ADDRESS.match(data) else data
 
 
 def _blanked_address(url: str) -> str:
     """An address as it's saved: the same, for the private keys in its query (or after its #)."""
     return re.sub(r"([?&#]([^?&#=]+)=)[^&#]*", lambda m: m[1] + BLANK if _private(m[2]) else m[0], url)
+
+
+def _saved(url: str, data, opens: list[str]) -> dict | None:
+    """A reply as it's saved, or None when it isn't worth saving. A list of accounts that isn't leaves only the pages it
+    opens (`opens`), so another list doesn't open them again."""
+    entry = {"url": _blanked_address(url), "data": _blanked(data)}
+    if _worth_saving(entry):
+        return entry
+    return {**entry, "data": _blanked({"accounts": [{"url": u} for u in opens]})} if opens else None
+
+
+def clean(capture: list) -> list:
+    """A saved read as it would be saved now: one from before Runway left anything out has it all."""
+    entries = (_saved(c["url"], c["data"], _accounts(c["url"], c["data"])) if "data" in c else {"url": _blanked_address(c["url"])}
+               for c in capture)
+    return [e for e in entries if e]
+
+
+def last_read(conn) -> list:
+    """The pages and replies of the last read, for the file Settings downloads."""
+    return clean(_capture(conn))
 
 
 def _links(data, found: set) -> None:
@@ -177,15 +213,8 @@ def ingest(conn, url: str, data) -> dict:
     cap = _capture(conn)
     replies = [c for c in cap if "data" in c]
     opened = {u for c in replies for u in _accounts(c["url"], c["data"])}   # answered already, in this import
-    to_open = [u for u in _accounts(url, data) if u not in opened]
-    address = _blanked_address(url)
-    entry: dict | None = None
-    if page:
-        entry = {"url": address}
-    elif _worth_saving(url):
-        entry = {"url": address, "data": _blanked(data)}
-    elif to_open:   # a list of accounts that isn't worth saving: only the pages it opens, so another list doesn't open them again
-        entry = {"url": address, "data": {"accounts": [{"url": u} for u in to_open]}}
+    to_open = [u for u in _accounts(url, data) if _blanked_address(u) not in opened]
+    entry = {"url": _blanked_address(url)} if page else _saved(url, data, to_open)
     size = sum(len(json.dumps(c["data"])) for c in replies)
     # A page and a reply from the same address are both kept, and so are two replies whose addresses only a blanked part told apart.
     have = {(c["url"], "data" in c) for c in cap}
