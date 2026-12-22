@@ -8,7 +8,7 @@ from runway.storage import db, secretbox
 from runway.storage import settings_keys as sk
 from runway.domain import demo, forecast, networth, portfolio
 from runway.domain import retail
-from runway.storage.models import Account, Category, Mailbox, Recurring, RetailItem, RetailOrder, Transaction
+from runway.storage.models import Account, Category, Mailbox, Recurring, RetailCharge, RetailItem, RetailOrder, Transaction
 from tests.shared import DbCase
 
 
@@ -55,9 +55,16 @@ class DemoTests(DbCase):
         sources = self.c.execute(select(RetailItem.category_source).where(RetailItem.order_id == "target:900-0000-0000001", RetailItem.category.is_not(None))).fetchall()
         self.assertEqual({s for (s,) in sources}, {"manual"})
         tx = self.c.execute(select(Transaction.amount).where(Transaction.id == "demo-card|demo-receipt")).scalar()
-        total, subtotal, tax = self.c.execute(select(RetailOrder.total, RetailOrder.subtotal, RetailOrder.tax)).fetchone()
+        total, subtotal, tax = self.c.execute(select(RetailOrder.total, RetailOrder.subtotal, RetailOrder.tax)
+                                              .where(RetailOrder.id == "target:900-0000-0000001")).fetchone()
         self.assertAlmostEqual(-tx, total, places=2)
         self.assertAlmostEqual(subtotal + tax, total, places=2)
+        # A warehouse receipt with nothing to match it: a 24-digit number, two items in one category and one with none.
+        costco = "costco:210000000000000000000017"
+        self.assertEqual(self.c.execute(select(func.count()).select_from(RetailCharge)
+                                        .where(RetailCharge.order_id == costco, RetailCharge.tx_id.is_(None))).scalar(), 1)
+        categories = [c for (c,) in self.c.execute(select(RetailItem.category).where(RetailItem.order_id == costco)).fetchall()]
+        self.assertEqual((categories.count("Groceries"), categories.count(None)), (2, 1))
 
     def test_the_subcategories_are_opt_in_and_hold_transactions_and_receipt_items(self):
         from runway.domain import categories

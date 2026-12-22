@@ -16,6 +16,29 @@ from tests.shared import freeze_today
 from tests.retail_support import AI, ORDER, Base, fake_ai, fixture
 
 
+def paid(day, amount, number=ORDER, card="Visa"):
+    """A row of Amazon's newer Transactions page, as its data has it."""
+    return {"formattedDate": day, "formattedAmount": amount, "statementDescriptor": "AMZN Mktp US",
+            "orderData": [{"orderDisplayString": f"Order #{number}",
+                           "orderDetailsUrl": f"/gp/your-account/order-details?orderID={number}"}],
+            "paymentMethodDisplayStringData": {"paymentMethodName": card, "paymentMethodNumber": {"lastDigits": "1234"}}}
+
+
+def payments_page(*rows, key=None):
+    """Amazon's newer Transactions page with these rows, and more after `key`."""
+    state = {"props": {"pageProps": {
+        "token": "made-up-token", "request": {"locale": "en-US", "widgetName": "ViewTransactions"},
+        "state": {"transactionResponseState": {
+            "hasMore": bool(key), "lastEvaluatedPageKey": key,
+            "visibleTransactionResponse": {"transactionList": list(rows)}}}}}}
+    return f'<html><body><script id="__NEXT_DATA__" type="application/json">{json.dumps(state)}</script></body></html>'
+
+
+def payments_data(*rows, key=None):
+    """A further page of it: the data Amazon answers with."""
+    return {"displayResponse": {"transactionsList": list(rows), **({"lastEvaluatedKey": key} if key else {})}}
+
+
 class AmazonPagesTests(Base):
     def test_transactions_page(self):
         r = retail.amazon_transactions(self.c, fixture("transactions-page.html"))
@@ -89,11 +112,45 @@ class AmazonPagesTests(Base):
     def test_same_charge_on_two_pages_is_two_charges(self):
         page = fixture("transactions-page.html")
         r = retail.amazon_transactions(self.c, page)
+        self.assertIn("-CA$28.79", page)
+        nxt = page.replace("-CA$28.79", "-CA$31.20")   # a page of its own, with the $45.19 charge of the first one again
+        r = retail.amazon_transactions(self.c, nxt, r["seen"])
+        self.assertFalse(r["repeated"])
+        self.assertEqual([c["amount"] for c in self.c.execute(select(RetailCharge.amount).order_by(RetailCharge.amount))],
+                         [-45.19, -45.19, -31.20, -28.79])
+
+    def test_a_page_given_again_with_another_paging_state_is_read_once(self):
+        # Amazon answers "the next page" with the charges it already gave and a new paging state: the same page.
+        page = fixture("transactions-page.html")
+        r = retail.amazon_transactions(self.c, page)
         state = r["next_form"]["ppw-widgetState"]
         self.assertIn(state, page)
-        nxt = page.replace(state, state + "2")   # the next page: the same charges, but a page of its own
-        retail.amazon_transactions(self.c, nxt, r["seen"])
-        self.assertEqual(self.c.execute(select(func.count()).select_from(RetailCharge)).fetchone()[0], 4)
+        again = retail.amazon_transactions(self.c, page.replace(state, state + "2"), r["seen"])
+        self.assertTrue(again["repeated"])
+        self.assertEqual(again["next_form"], {**r["next_form"], "ppw-widgetState": state + "2"})   # as the page gave it
+        self.assertEqual((again["orders"], again["read"], again["seen"]), ([], 2, r["seen"]))
+        self.assertEqual(self.c.execute(select(func.count()).select_from(RetailCharge)).fetchone()[0], 2)
+
+    def test_a_data_page_given_again_with_another_key_is_read_once(self):
+        r = retail.amazon_transactions(self.c, payments_page(paid("March 20, 2026", "-$12.00"), key="key-1"))
+        rows = [paid("March 18, 2026", "-$9.50"), paid("March 17, 2026", "-$8.25")]
+        r = retail.amazon_transactions(self.c, "", r["seen"], data=payments_data(*rows, key="key-2"), page=r["next_form"])
+        self.assertFalse(r["repeated"])
+        again = retail.amazon_transactions(self.c, "", r["seen"], data=payments_data(*rows, key="key-3"), page=r["next_form"])
+        self.assertTrue(again["repeated"])
+        self.assertEqual((again["next_form"]["exclusiveStartKey"], again["orders"]), ("key-3", []))
+        self.assertEqual(self.c.execute(select(func.count()).select_from(RetailCharge)).fetchone()[0], 3)
+
+    def test_empty_pages_are_told_apart_by_their_paging_state(self):
+        def page(state):   # Amazon's page with no payments listed on it, and a next one
+            return ('<form action="/cpe/yourpayments/transactions" method="post"><input name="ppw-widgetState" type="hidden" '
+                    f'value="{state}" /><input name="ie" type="hidden" value="UTF-8" /><span class="a-button"><input '
+                    'name="ppw-widgetEvent:DefaultNextPageNavigationEvent:{}" type="submit" /></span></form>')
+        r = retail.amazon_transactions(self.c, page("one"))
+        self.assertEqual((r["read"], r["repeated"]), (0, False))
+        r = retail.amazon_transactions(self.c, page("two"), r["seen"])
+        self.assertFalse(r["repeated"])
+        self.assertTrue(retail.amazon_transactions(self.c, page("two"), r["seen"])["repeated"])
 
     def test_the_same_page_again_in_an_import_is_read_once(self):
         # Amazon answering the request for the next page with the page it already gave: read once, and the app
@@ -109,29 +166,17 @@ class AmazonPagesTests(Base):
         self.assertEqual(self.c.execute(select(func.count()).select_from(RetailCharge)).fetchone()[0], 2)
 
     def test_newer_transactions_page_and_its_data_pages(self):
-        def tx(day, amount, number, card="Visa"):
-            return {"formattedDate": day, "formattedAmount": amount, "statementDescriptor": "AMZN Mktp US",
-                    "orderData": [{"orderDisplayString": f"Order #{number}",
-                                   "orderDetailsUrl": f"/gp/your-account/order-details?orderID={number}"}],
-                    "paymentMethodDisplayStringData": {"paymentMethodName": card,
-                                                       "paymentMethodNumber": {"lastDigits": "1234"}}}
-        state = {"props": {"pageProps": {
-            "token": "made-up-token", "request": {"locale": "en-US", "widgetName": "ViewTransactions"},
-            "state": {"transactionResponseState": {
-                "hasMore": True, "lastEvaluatedPageKey": "key-1",
-                "visibleTransactionResponse": {"transactionList": [tx("October 11, 2024", "-$45.19", ORDER)]}}}}}}
-        html = f'<html><body><script id="__NEXT_DATA__" type="application/json">{json.dumps(state)}</script></body></html>'
+        html = payments_page(paid("October 11, 2024", "-$45.19"), key="key-1")
         r = retail.amazon_transactions(self.c, html)
         self.assertEqual(r["orders"], [ORDER])
         first = r["next_form"]
         self.assertEqual((first["exclusiveStartKey"], first["token"], first["locale"], first["widgetName"]),
                          ("key-1", "made-up-token", "en-US", "ViewTransactions"))
 
-        data = {"displayResponse": {"lastEvaluatedKey": "key-2",
-                                    "transactionsList": [tx("October 9, 2024", "-$28.79", ORDER, "Mastercard")]}}
+        data = payments_data(paid("October 9, 2024", "-$28.79", card="Mastercard"), key="key-2")
         r = retail.amazon_transactions(self.c, "", r["seen"], data=data, page=first)
         self.assertEqual(r["next_form"], {**first, "exclusiveStartKey": "key-2"})
-        last = {"displayResponse": {"transactionsList": [tx("October 2, 2024", "-$3.50", ORDER)]}}
+        last = payments_data(paid("October 2, 2024", "-$3.50"))
         r = retail.amazon_transactions(self.c, "", r["seen"], data=last, page=r["next_form"])
         self.assertIsNone(r["next_form"])   # Amazon has no more
         charges = self.c.execute(select(RetailCharge.date, RetailCharge.amount, RetailCharge.payment)
@@ -164,6 +209,173 @@ class AmazonPagesTests(Base):
             self.assertEqual(retail.since(self.c, "amazon"), usual)
         finally:
             self.since.start()
+
+
+class AmazonChangedDateTests(Base):
+    """Amazon lists a charge under one date, and a few days later under another: it's the same charge."""
+    OTHER = "113-0000000-0000000"   # another order, charged before all of these: a page with it reads back past them
+
+    def listed(self, *pages):
+        """An import that reads these pages, each a list of (day, amount) for ORDER; the last one ends the history."""
+        r = retail.amazon_transactions(self.c, payments_page(*pages[0], key="key-1" if len(pages) > 1 else None))
+        for n, rows in enumerate(pages[1:], 2):
+            data = payments_data(*rows, key=f"key-{n}" if n < len(pages) else None)
+            r = retail.amazon_transactions(self.c, "", r["seen"], data=data, page=r["next_form"])
+        return r
+
+    def earlier(self, day="March 1, 2026"):
+        return paid(day, "-$5.00", self.OTHER)
+
+    def charges(self):
+        c = RetailCharge
+        return [tuple(r) for r in self.c.execute(select(c.date, c.tx_id).where(c.order_id == retail.order_key("amazon", ORDER))
+                                                 .order_by(c.date, c.id))]
+
+    def pair(self, day, tid, **values):
+        """The charge on this day is this transaction."""
+        self.tx(tid, day, -60.88, "AMAZON MKTPL*2K3AB1")
+        self.c.execute(update(RetailCharge).where(RetailCharge.date == day).values(tx_id=tid, match_source="auto", **values))
+
+    def test_a_charge_whose_date_changes_stays_one_charge(self):
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t1", applied='{"category": "Shopping"}', not_tx='["t0"]')
+        c = RetailCharge
+        before = dict(self.c.execute(select(c).where(c.tx_id == "t1")).fetchone())
+        for _ in range(2):   # the import that finds the new date, and the next one
+            self.listed([paid("March 14, 2026", "-$60.88", card="Mastercard"), self.earlier()])
+            rows = db.rows(self.c.execute(select(c).where(c.order_id == before["order_id"])))
+            self.assertEqual(rows, [{**before, "date": "2026-03-14", "payment": "Mastercard ****1234"}])
+
+    def test_the_date_can_change_to_an_earlier_one(self):
+        self.listed([paid("March 14, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-14", "t1")
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.assertEqual(self.charges(), [("2026-03-12", "t1")])
+
+    def test_a_charge_on_each_date_in_one_import_is_two_charges(self):
+        rows = [paid("March 14, 2026", "-$60.88"), paid("March 12, 2026", "-$60.88"), self.earlier()]
+        self.listed(rows)
+        self.assertEqual(self.charges(), [("2026-03-12", None), ("2026-03-14", None)])
+        self.pair("2026-03-12", "t1")
+        for pages in ([rows], [rows[:1], rows[1:]]):   # on one page, or the older one on the next
+            self.listed(*pages)
+            self.assertEqual(self.charges(), [("2026-03-12", "t1"), ("2026-03-14", None)])
+
+    def test_the_older_date_is_looked_for_on_the_pages_after(self):
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t1")
+        r = retail.amazon_transactions(self.c, payments_page(paid("March 14, 2026", "-$60.88"), paid("March 12, 2026", "-$7.00"), key="key-1"))
+        two = [("2026-03-12", "t1"), ("2026-03-14", None)]
+        # The page ends on 12 March, so the charge could still be on the next one.
+        self.assertEqual([c for c in self.charges() if c != ("2026-03-12", None)], two)
+        retail.amazon_transactions(self.c, "", r["seen"], data=payments_data(self.earlier(), key="key-2"), page=r["next_form"])
+        self.assertEqual(self.charges(), [("2026-03-12", None), ("2026-03-14", "t1")])   # the first is the $7.00 one
+
+    def test_an_old_payment_above_the_newer_ones_doesnt_count_as_reading_back(self):
+        # One still in progress, say, listed first: the page still ends on 14 March, and 12 March is on the next.
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t1")
+        self.listed([self.earlier(), paid("March 14, 2026", "-$60.88")], [paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.assertEqual(self.charges(), [("2026-03-12", "t1"), ("2026-03-14", None)])
+
+    def test_a_date_before_what_is_read_is_still_a_date_amazon_listed(self):
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t1")
+        with mock.patch.object(store, "since", return_value="2026-03-13"):
+            self.listed([paid("March 14, 2026", "-$60.88"), paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.assertEqual(self.charges(), [("2026-03-12", "t1"), ("2026-03-14", None)])
+
+    def test_the_first_charge_of_all_has_nothing_before_it_to_read_back_to(self):
+        self.listed([paid("March 12, 2026", "-$60.88")])
+        self.pair("2026-03-12", "t1")
+        self.listed([paid("March 14, 2026", "-$60.88")])   # and Amazon has no more
+        self.assertEqual(self.charges(), [("2026-03-14", "t1")])
+
+    def test_an_import_that_stops_early_leaves_it_to_the_next(self):
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t1")
+        page = payments_page(paid("March 14, 2026", "-$60.88"), key="key-1")
+        r = retail.amazon_transactions(self.c, page)
+        self.assertTrue(retail.amazon_transactions(self.c, page, r["seen"])["repeated"])   # Amazon gives it again: it ends here
+        self.assertEqual(self.charges(), [("2026-03-12", "t1"), ("2026-03-14", None)])   # it could be two, so none is lost
+        self.listed([paid("March 14, 2026", "-$60.88"), self.earlier()])
+        self.assertEqual(self.charges(), [("2026-03-14", "t1")])
+
+    def test_what_a_charge_was_paired_with_is_never_lost(self):
+        # The new date's charge was the one paired (a sync ran between two pages, say): that one stays.
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        r = retail.amazon_transactions(self.c, payments_page(paid("March 14, 2026", "-$60.88"), key="key-1"))
+        self.pair("2026-03-14", "t2")
+        retail.amazon_transactions(self.c, "", r["seen"], data=payments_data(self.earlier()), page=r["next_form"])
+        self.assertEqual(self.charges(), [("2026-03-14", "t2")])
+        # Each paired with a transaction of its own: two charges, whatever Amazon lists now.
+        self.c.execute(delete(RetailCharge))
+        self.listed([paid("March 14, 2026", "-$60.88"), paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t3")
+        self.pair("2026-03-14", "t4")
+        self.listed([paid("March 14, 2026", "-$60.88"), self.earlier()])
+        self.assertEqual(self.charges(), [("2026-03-12", "t3"), ("2026-03-14", "t4")])
+
+    def test_a_charge_paired_while_it_was_being_looked_at_is_kept(self):
+        self.listed([paid("March 14, 2026", "-$60.88"), paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t1")
+        read = store._charges
+
+        def then_a_sync(conn, orders):   # pairs the other one, after it was read as unpaired
+            out = read(conn, orders)
+            self.pair("2026-03-14", "t2")
+            return out
+        with mock.patch.object(store, "_charges", then_a_sync):
+            store.join_redated(self.c, {(retail.order_key("amazon", ORDER), -6088): {"2026-03-14": 1}}, "2026-03-01")
+        self.assertEqual(self.charges(), [("2026-03-12", "t1"), ("2026-03-14", "t2")])
+
+    def test_two_charges_whose_date_changes_stay_two(self):
+        twice = lambda day: [paid(day, "-$60.88"), paid(day, "-$60.88"), self.earlier()]
+        self.listed(twice("March 12, 2026"))
+        c = RetailCharge
+        before = [r["id"] for r in self.c.execute(select(c.id).where(c.amount == -60.88).order_by(c.id))]
+        self.assertEqual(len(before), 2)
+        for _ in range(2):
+            self.listed(twice("March 14, 2026"))
+            self.assertEqual([tuple(r) for r in self.c.execute(select(c.id, c.date).where(c.amount == -60.88).order_by(c.id))],
+                             [(i, "2026-03-14") for i in before])
+
+    def test_one_of_two_charges_on_a_day_changes_date(self):
+        self.listed([paid("March 12, 2026", "-$60.88"), paid("March 12, 2026", "-$60.88"), self.earlier()])
+        for i, r in enumerate(self.c.execute(select(RetailCharge.id).where(RetailCharge.amount == -60.88)
+                                             .order_by(RetailCharge.id)).fetchall(), 1):
+            self.tx(f"t{i}", "2026-03-13", -60.88, "AMAZON MKTPL*2K3AB1")
+            self.c.execute(update(RetailCharge).where(RetailCharge.id == r["id"]).values(tx_id=f"t{i}"))
+        for _ in range(2):
+            self.listed([paid("March 14, 2026", "-$60.88"), paid("March 12, 2026", "-$60.88"), self.earlier()])
+            self.assertEqual(self.charges(), [("2026-03-12", "t1"), ("2026-03-14", "t2")])
+
+    def test_only_the_same_amount_within_a_week_is_the_same_charge(self):
+        for day, amount, dates in (("March 20, 2026", "-$60.88", ["2026-03-12", "2026-03-20"]),   # eight days on
+                                   ("March 19, 2026", "-$60.88", ["2026-03-19"]),                 # seven
+                                   ("March 14, 2026", "-$60.87", ["2026-03-12", "2026-03-14"]),
+                                   ("March 14, 2026", "$60.88", ["2026-03-12", "2026-03-14"])):   # its refund
+            with self.subTest(day=day, amount=amount):
+                self.c.execute(delete(RetailCharge))
+                self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+                self.listed([paid(day, amount), self.earlier()])
+                self.assertEqual([d for d, _ in self.charges()], dates)
+
+    def test_a_later_charge_on_the_old_date_is_a_charge_of_its_own(self):
+        # The first charge's id still has the date it was first listed under: a charge on that date doesn't take its place.
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.pair("2026-03-12", "t1")
+        self.listed([paid("March 14, 2026", "-$60.88"), self.earlier()])
+        for _ in range(2):
+            self.listed([paid("March 14, 2026", "-$60.88"), paid("March 12, 2026", "-$60.88"), self.earlier()])
+            self.assertEqual(self.charges(), [("2026-03-12", None), ("2026-03-14", "t1")])
+
+    def test_a_kept_copy_is_the_charge_whatever_its_number(self):
+        # Migration 0059 keeps the paired copy, which may be numbered 10: the charge listed once is that one.
+        oid = store.save_order(self.c, "amazon", ORDER)
+        store.save_charge(self.c, f"amazon|{ORDER}|2026-03-12|-6088|10", oid, "2026-03-12", -60.88, None)
+        self.listed([paid("March 12, 2026", "-$60.88"), self.earlier()])
+        self.assertEqual(self.charges(), [("2026-03-12", None)])
 
 
 class SplitTests(Base):

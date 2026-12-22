@@ -42,6 +42,9 @@ function serve(o: unknown, reply: unknown = {}) {
 }
 const lastToast = () => vi.mocked(toast).mock.calls.at(-1)!;
 const undo = () => (lastToast()[1] as unknown as { action: { onClick: () => Promise<void> } }).action.onClick();
+/** Each category's line in an order's list: its name and amount. */
+const parts = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>("[data-order-category]")]
+  .map((e) => `${e.dataset.orderCategory} ${e.querySelector("button")!.textContent!.match(/\$[\d.,]+/)![0]}`);
 const posts = (path: string) => vi.mocked(api).mock.calls.filter((c) => c[0] === path);
 
 beforeEach(() => {
@@ -57,13 +60,11 @@ describe("a transaction's receipt", () => {
     show(charged());
     const box = await screen.findByRole("region", { name: "Receipt from Gmail" });
     expect(within(box).getByText("Email receipt · Dec 14")).toBeInTheDocument();
-    const lines = within(within(box).getByRole("list", { name: "Items" })).getAllByRole("listitem");
-    expect(lines).toHaveLength(items.length + 2);
-    expect(lines[0]).toHaveTextContent("Bananas");
-    expect(lines[0]).toHaveTextContent("$2.49");
-    expect(within(box).getByRole("combobox", { name: /^Category for Kids’ rain jacket(:|$)/ })).toHaveTextContent("Clothing");
-    expect(lines.at(-2)).toHaveTextContent("Tax$5.80");
-    expect(lines.at(-1)).toHaveTextContent("Total$86.42");
+    expect(within(box).getByRole("button", { name: /^Groceries/ })).toHaveTextContent("$26.24");
+    await userEvent.click(within(box).getByRole("button", { name: /^Clothing/ }));
+    expect(within(box).getByRole("combobox", { name: /^Category for Kids’ rain jacket(:|$)/ })).toHaveAccessibleDescription("$34.00");
+    const totals = [...box.querySelector("[data-order-totals]")!.children].map((c) => c.textContent!.replace(/\s+/g, " ").trim());
+    expect(totals.slice(0, 3)).toEqual(["Items $80.62", "Tax $5.80", "Total $86.42"]);
     expect(within(box).getByRole("link", { name: "Open the email" })).toHaveAttribute("href", order().url);
     expect(within(box).getByRole("button", { name: "Not this receipt" })).toBeInTheDocument();
     expect(within(box).getByRole("button", { name: "Split by items" })).toBeEnabled();
@@ -106,14 +107,43 @@ describe("split by items", () => {
     expect(p.onchanged).toHaveBeenCalled();
     await rerender({ t: splitTx() });
     const split = await screen.findByRole("region", { name: "Split by receipt items" });
-    expect(within(split).getByRole("img")).toHaveAccessibleName(/^Split by receipt items: Clothing 42%, Groceries 33%, Household 25%$/);
-    const rows = within(split).getAllByRole("listitem");
-    expect(rows.map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual(["Clothing 1 item + tax −$36.45", "Groceries 4 items + tax −$28.13", "Household 2 items + tax −$21.84"]);
+    expect(within(split).getByRole("heading", { name: "Split by receipt items" })).toBeInTheDocument();
+    expect(within(split).getByText("Email receipt, Dec 14 · tax included")).toBeInTheDocument();
+    // One list, not the split above the receipt: each category's part, largest first.
+    expect(within(split).queryByRole("img")).not.toBeInTheDocument();
+    expect(parts(split)).toEqual(["Clothing $36.45", "Groceries $28.13", "Household $21.84"]);
     expect(within(split).getByRole("button", { name: "Edit split" })).toBeEnabled();
     expect(within(split).getByRole("button", { name: "Undo split" })).toBeInTheDocument();
+    expect(within(split).queryByRole("button", { name: "Not this receipt" })).not.toBeInTheDocument();
     // The receipt's own Edit split replaces the row's.
     expect(screen.getAllByRole("button", { name: /^(Edit split|Split)$/ })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Split by items" })).not.toBeInTheDocument();
+  });
+
+  it("ends each open category with its share of tax, so it adds up to its part of the charge to the cent", async () => {
+    serve(order({ charges: [charge({ applied: "split" })] }));
+    show(splitTx());
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    const cents = (e: Element) => Math.round(Number(e.textContent!.trim().match(/\$([\d.]+)$/)![1]) * 100);
+    let sum = 0;
+    for (const [name, part] of [["Clothing", 3645], ["Groceries", 2813], ["Household", 2184]] as const) {
+      await userEvent.click(within(split).getByRole("button", { name: new RegExp(`^${name}`) }));
+      const lines = within(within(split).getByRole("list", { name: `${name} items` })).getAllByRole("listitem");
+      expect(lines.at(-1)).toHaveTextContent(/^Share of tax/);
+      expect(lines.reduce((n, l) => n + cents(l), 0)).toBe(part);
+      sum += part;
+    }
+    expect(sum).toBe(8642);
+    expect(split.querySelector("[data-order-totals]")).toHaveTextContent(/Total\s*\$86\.42/);
+    expect(within(split).getByRole("button", { name: "Not this receipt" })).toBeInTheDocument();
+  });
+
+  it("keeps the separate section when the split's categories aren't the items'", async () => {
+    serve(order({ charges: [charge({ applied: "split" })] }));
+    show(charged({ is_split: 1, splits: [txSplit("Shopping", -36.45), txSplit("Groceries", -28.13, { id: 2 }), txSplit("Household", -21.84, { id: 3 })] }));
+    const split = await screen.findByRole("region", { name: "Split by receipt items" });
+    expect(within(split).getByRole("img")).toHaveAccessibleName(/^Split by receipt items: Shopping 42%/);
+    expect(screen.getByRole("region", { name: "Receipt from Gmail" })).toBeInTheDocument();
   });
 
   it("shows no item counts while an item has no category, since the server put it in a line it doesn't name", async () => {
@@ -144,21 +174,14 @@ describe("split by items", () => {
     expect(lines(within(split).getAllByRole("listitem"))).toEqual(["Clothing −$36.45", "Groceries −$28.13", "Household −$21.84"]);
   });
 
-  it("shows each line's count when one charge pays the whole order and every item has a category and a price", async () => {
+  it("keeps a split whose amounts were edited by hand in its own section, with each line's count and parts in one category added up", async () => {
     serve(order({ charges: [charge({ applied: "split" })] }));
-    show(splitTx());
-    const split = await screen.findByRole("region", { name: "Split by receipt items" });
-    expect(lines(within(split).getAllByRole("listitem"))).toEqual(["Clothing 1 item + tax −$36.45", "Groceries 4 items + tax −$28.13", "Household 2 items + tax −$21.84"]);
-  });
-
-  it("shows parts an edit left in one category as that category's one line, in the bar too", async () => {
-    serve(order({ charges: [charge({ applied: "split" })] }));
-    show(charged({ is_split: 1, splits: [txSplit("Clothing", -36.45), txSplit("Groceries", -28.03, { id: 2, note: "food" }),
+    show(charged({ is_split: 1, splits: [txSplit("Clothing", -37.45), txSplit("Groceries", -27.03, { id: 2, note: "food" }),
       txSplit("Household", -21.84, { id: 3 }), txSplit("Groceries", -0.1, { id: 4, note: "bag" })] }));
     const split = await screen.findByRole("region", { name: "Split by receipt items" });
-    expect(within(split).getByRole("img")).toHaveAccessibleName(/^Split by receipt items: Clothing 42%, Groceries 33%, Household 25%$/);
-    const rows = within(split).getAllByRole("listitem");
-    expect(rows.map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual(["Clothing 1 item + tax −$36.45", "Groceries 4 items + tax −$28.13", "Household 2 items + tax −$21.84"]);
+    expect(within(split).getByRole("img")).toHaveAccessibleName(/^Split by receipt items: Clothing 43%, Groceries 31%, Household 25%$/);
+    expect(lines(within(split).getAllByRole("listitem"))).toEqual(["Clothing 1 item + tax −$37.45", "Groceries 4 items + tax −$27.13", "Household 2 items + tax −$21.84"]);
+    expect(screen.getByRole("region", { name: "Receipt from Gmail" })).toBeInTheDocument();
   });
 
   it("Undo split puts back exactly what was there", async () => {
@@ -274,7 +297,7 @@ describe("not this receipt", () => {
   it("says a store's order is not this transaction's in its own words", async () => {
     serve(order({ retailer: "target", channel: "store", order_number: "900-1", payee: null, url: "https://www.target.com/orders", payment: "Visa 1234" }));
     show(charged({ retail: txOrder({ order_id: "receipt:m1", charge_id: "receipt|m1", retailer: "target" }) }));
-    const box = await screen.findByRole("region", { name: "Target purchase 900-1" });
+    const box = await screen.findByRole("region", { name: "Target" });
     expect(within(box).getByText("Visa 1234 · Dec 14")).toBeInTheDocument();
     expect(within(box).getByRole("button", { name: "Not this transaction" })).toBeInTheDocument();
     expect(within(box).getByRole("link", { name: "Open on target.com" })).toBeInTheDocument();

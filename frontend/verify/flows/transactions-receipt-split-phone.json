@@ -28,6 +28,25 @@
       }
     },
     {
+      "click": "[data-tx-detail] [data-needs-category] button:has-text('Choose category')"
+    },
+    {
+      "click": "[role=option][data-value='Shopping']"
+    },
+    {
+      "wait_for": "[data-tx-detail] [data-receipt-split] [data-order-category='Shopping']"
+    },
+    {
+      "click": "[data-tx-detail] [data-order-category='Shopping'] button[aria-expanded=false]"
+    },
+    {
+      "wait_for": "[data-tx-detail] [data-order-category='Shopping'] li:has-text('Share of tax')"
+    },
+    {
+      "wait_for": "body:not(:has([data-sonner-toast]))",
+      "timeout": 20000
+    },
+    {
       "screenshot": "split"
     },
     {
@@ -35,6 +54,9 @@
     },
     {
       "wait_for": "[data-tx-detail] [data-receipt] button:has-text('Split by items')"
+    },
+    {
+      "click": "main [data-testid=page-title]"
     },
     {
       "wait_for": "body:not(:has([data-sonner-toast]))",

@@ -1,11 +1,9 @@
 <script lang="ts">
   import { act } from "$lib/act";
   import { api } from "$lib/api";
-  import AiButton from "$lib/components/AiButton.svelte";
-  import CategoryChip, { chipButton } from "$lib/components/CategoryChip.svelte";
-  import CategorySelect from "$lib/components/CategorySelect.svelte";
   import { chargePath, OrderView, type Undoable } from "$lib/components/orders/order.svelte";
-  import { isReceipt, orderHeading, orderLinkText, unlinkText } from "$lib/components/orders/retail";
+  import OrderItems from "$lib/components/orders/OrderItems.svelte";
+  import { isReceipt, storeName, unlinkText } from "$lib/components/orders/retail";
   import Amount from "$lib/components/redesign/Amount.svelte";
   import StackedBar, { BLUES } from "$lib/components/redesign/StackedBar.svelte";
   import { Button } from "$lib/components/ui/button";
@@ -16,12 +14,13 @@
   import { toast } from "svelte-sonner";
   import type { Tx } from "./types";
 
-  // A transaction's receipt in its details (TxDetail), as the signed-off mock draws it: when the charge is split by the
-  // receipt's items, that split first (a bar, then each category with its items' count and its part of the charge, and
-  // Edit split, plus Undo split right after splitting it here); then the receipt itself (an emailed one from Gmail, or a
-  // store's order) with its items, each with a category you can change, the tax and the total, "Not this receipt" (with
-  // an Undo) and Split by items. Gmail is only read. A transaction with no receipt never shows this.
-  // The order's other charges (an order paid in several) are listed under it, as Settings lists them.
+  // A transaction's receipt in its details (TxDetail), as the signed-off design draws it. Split by the receipt's items
+  // and still as they make it, one list: each category with its part of the charge, then Edit split and "Not this
+  // transaction" (Undo split in its place right after splitting here). Otherwise the receipt (an emailed one from Gmail,
+  // or a store's order): its items by category (OrderItems), Split by items and "Not this receipt" (with an Undo); and a
+  // split that's no longer what the items make it (a bar, then each category and its part, with Edit split) above it.
+  // Gmail is only read. A transaction with no receipt never shows this.
+  // The order's other charges (an order paid in several) are listed under it, as the order lists them.
   // `stale`: the transaction couldn't be read again, so nothing here splits it. `onCard`: drawn on a card (the panel
   // beside the list), so the receipt sits on a darker inset; on a page it takes the card's colour instead.
   // `onedit`: open the split editor (with the button to give focus back to). `showsSplit` is set while the split by
@@ -33,7 +32,6 @@
 
   const view = new OrderView(() => t.retail.order_id ?? "", () => onchanged);
   view.load();
-  let showAll = $state(false);
 
   const o = $derived(view.order);
   const email = $derived(!!o && isReceipt(o));
@@ -64,11 +62,23 @@
     const n = (o?.items ?? []).filter((x) => x.category === category).length;
     return n ? `${n} item${n === 1 ? "" : "s"}${extra}` : undefined;
   }
+  // The split is still what the items make it: every item is counted (countsKnown), the split has their categories and
+  // each part is its items' share of the charge to the cent (the server rounds each down or up to add up: split.py).
+  const merged = $derived.by(() => {
+    if (!o || !splitParts.length || !countsKnown) return false;
+    const own = new Map<string, number>();
+    for (const x of o.items) own.set(x.category!, (own.get(x.category!) ?? 0) + Math.round(x.amount * 100));
+    const all = [...own.values()].reduce((n, c) => n + c, 0);
+    const charge = Math.abs(Math.round(t.amount * 100));
+    return own.size === splitParts.length && splitParts.every((p) => {
+      const c = own.get(p.category ?? "");
+      return c !== undefined && Math.abs(Math.abs(p.amount) * 100 - charge * c / all) <= 1;
+    });
+  });
   const when = $derived(o?.placed ? fmtDate(o.placed, { month: "short", day: "numeric" }) : "");
   const sub = $derived(!o ? "" : [email ? "Email receipt" : o.payment || "", when, mine?.applied === "category" ? "categorized by its items" : ""]
     .filter(Boolean).join(" · "));
-  const mineFamily = $derived(family?.length && o ? o.items.filter((x) => x.category && family.includes(x.category)) : []);
-  const items = $derived(!o ? [] : mineFamily.length && !showAll ? mineFamily : o.items);
+  const surface = $derived(onCard ? "bg-black/25" : "bg-card");
 
   // Split by items: what failed is said here, with a retry; the transaction stays as it was (the server splits it in one
   // go or not at all). `was` is kept while the details are open, for Undo split.
@@ -100,9 +110,21 @@
     view.undoablePost(chargePath(mine.id, "unlink"), chargePath(mine.id, "restore"), undefined, () => "Unmatched, and the transaction is back as it was");
   }
   const staleTitle = "Refresh this transaction first";
-  const btn = "min-h-10 flex-1 rounded-[10px] bg-card-2 px-3.5 text-sm font-medium text-ink hover:bg-card-2/80 phone:min-h-11";
+  const btn = "min-h-10 flex-1 cursor-pointer rounded-[12px] bg-card-2 px-3.5 text-sm font-medium text-ink outline-none hover:bg-card-2/80 focus-visible:ring-2 focus-visible:ring-link disabled:cursor-default disabled:opacity-50 phone:min-h-11";
   const link = "inline-flex min-h-9 items-center rounded-lg px-1 text-[13px] font-medium text-link outline-none focus-visible:ring-2 focus-visible:ring-link disabled:opacity-50 phone:min-h-11";
 </script>
+
+{#snippet editSplit()}
+  <button type="button" bind:this={editButton} class={btn} disabled={stale} title={stale ? staleTitle : undefined}
+    onclick={() => onedit?.(editButton)}>Edit split</button>
+{/snippet}
+{#snippet undoButton()}
+  <button type="button" class={btn} onclick={undoSplit}>Undo split</button>
+{/snippet}
+{#snippet notThisButton()}
+  <button type="button" class={btn} title={email ? "This receipt isn't this transaction's" : "This charge isn't this transaction"}
+    onclick={notThis}>{unlinkText(o!)}</button>
+{/snippet}
 
 <div class="flex flex-col gap-4" data-receipt>
   {#if view.failed && !o}
@@ -111,7 +133,7 @@
   {:else if !o}
     <div class="h-24 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" role="status" aria-busy="true"><span class="sr-only">Loading the receipt…</span></div>
   {:else}
-    {#if splitParts.length}
+    {#if splitParts.length && !merged}
       <section aria-labelledby={`split-${t.id}`} data-receipt-split>
         <h4 id={`split-${t.id}`} class="text-[13px] leading-[18px] font-medium text-ink">Split by receipt items</h4>
         <StackedBar label="Split by receipt items" height={12}
@@ -128,85 +150,57 @@
           {/each}
         </ul>
         <div class="mt-2.5 flex gap-2">
-          <button type="button" bind:this={editButton} class={cn(btn, "outline-none focus-visible:ring-2 focus-visible:ring-link disabled:opacity-50")}
-            disabled={stale} title={stale ? staleTitle : undefined} onclick={() => onedit?.(editButton)}>Edit split</button>
-          {#if was}
-            <button type="button" class={cn(btn, "outline-none focus-visible:ring-2 focus-visible:ring-link")} onclick={undoSplit}>Undo split</button>
-          {/if}
+          {@render editSplit()}
+          {#if was}{@render undoButton()}{/if}
         </div>
       </section>
     {/if}
 
-    <section class={cn("rounded-xl p-3", onCard ? "bg-black/25" : "bg-card")} aria-label={email ? "Receipt from Gmail" : orderHeading(o)}>
-      <div class="flex items-center gap-2">
-        <span class="text-ink-2">{#if email}<Mail class="size-4" aria-hidden="true" />{:else}<Receipt class="size-4" aria-hidden="true" />{/if}</span>
-        <span class="min-w-0 flex-1 text-[13px]">
-          <b class="block truncate font-medium text-ink">{email ? "Receipt from Gmail" : orderHeading(o)}</b>
-          {#if sub}<span class="block truncate leading-[18px] text-ink-2 tabular-nums">{sub}</span>{/if}
-        </span>
-        {#if mine}
-          <button type="button" class={link} title={email ? "This receipt isn't this transaction's" : "This charge isn't this transaction"}
-            onclick={notThis}>{unlinkText(o)}</button>
-        {/if}
-      </div>
-      {#if view.failed}<p class="mt-1 text-xs text-ink-2" role="alert">Couldn’t refresh this receipt · <Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={view.load}>Retry</Button></p>{/if}
-
-      {#if o.items.length}
-        {#if o.items.some((x) => !x.category)}
-          <div class="mt-2"><AiButton busy={view.asking} busyLabel="Suggesting…" label="Suggest categories" onclick={view.suggest}
-            title="For the items with no category; it can propose a new one" /></div>
-        {/if}
-        <ul class="mt-1.5 flex flex-col [&>*+*]:shadow-[inset_0_1px_0_var(--border)]" aria-label="Items">
-          {#each items as i (i.id)}
-            <li class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 py-1">
-              <span class="min-w-0 flex-1 truncate text-sm text-ink" title={i.title}>{#if i.quantity > 1}<span class="mr-0.5 text-ink-3 tabular-nums">{i.quantity}×</span> {/if}{i.title}</span>
-              <CategorySelect value={i.category ?? ""} label={`Category for ${i.title}`} class={chipButton("receipt", "items-center phone:min-h-11")}
-                onchange={(v) => v && view.setItemCategory(i, v)}>
-                <CategoryChip category={i.category} size="receipt" />
-              </CategorySelect>
-              <Amount value={i.amount} signed={false} class="w-16 text-right text-sm font-medium" />
-              {#if !i.category && view.suggestions[i.id]}
-                {@const s = view.suggestions[i.id]}
-                <Button size="sm" variant="outline" class="h-auto basis-full justify-start py-0.5 text-xs whitespace-normal" aria-label={`${s.new_category ? `Create ${s.new_category.name} and use it` : `Use ${s.category}`} for ${i.title}`}
-                  onclick={() => view.useSuggestion(s)}>{s.new_category ? `New: ${s.new_category.name}` : `Use ${s.category}`}</Button>
-              {/if}
-            </li>
-          {/each}
-          {#if o.shipping}
-            <li class="flex min-h-9 items-center gap-3"><span class="flex-1 text-sm text-ink-2">Shipping</span><Amount value={o.shipping} signed={false} class="text-sm text-ink-2" /></li>
-          {/if}
-          {#if o.tax != null}
-            <li class="flex min-h-9 items-center gap-3"><span class="flex-1 text-sm text-ink-2">Tax</span><Amount value={o.tax} signed={false} class="text-sm text-ink-2" /></li>
-          {/if}
-          {#if o.total != null}
-            <li class="flex min-h-9 items-center gap-3"><span class="flex-1 text-sm font-medium text-ink">Total</span><Amount value={o.total} signed={false} class="text-sm font-medium" /></li>
-          {/if}
-        </ul>
-        {#if mineFamily.length < o.items.length && mineFamily.length}
-          <button type="button" class={link} onclick={() => (showAll = !showAll)}>{showAll ? `Only the ${family![0]} items` : `Show all ${o.items.length} items`}</button>
-        {/if}
-        <!-- One of the few lines spelled out: without it a pick here looks like it changes only this order. -->
-        <p class="mt-1 text-xs text-ink-3">A category picked for an item applies to it in every order.</p>
-      {:else}
-        <p class="mt-2 text-sm text-ink-2">{o.details ? "No items on this receipt." : "Runway hasn't read this order's items yet; they come with the next import."}</p>
+    <section class="flex flex-col gap-3" aria-label={merged ? "Split by receipt items" : email ? "Receipt from Gmail" : storeName(o)}
+      data-receipt-split={merged ? "" : undefined}>
+      {#if !merged}
+        <div class="flex items-center gap-2 px-1">
+          <span class="text-ink-2">{#if email}<Mail class="size-4" aria-hidden="true" />{:else}<Receipt class="size-4" aria-hidden="true" />{/if}</span>
+          <span class="min-w-0 flex-1 text-[13px]">
+            <b class="block truncate font-medium text-ink">{email ? "Receipt from Gmail" : storeName(o)}</b>
+            {#if sub}<span class="block truncate leading-[18px] text-ink-2 tabular-nums">{sub}</span>{/if}
+          </span>
+        </div>
       {/if}
+      {#if view.failed}<p class="px-1 text-xs text-ink-2" role="alert">Couldn’t refresh this receipt · <Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={view.load}>Retry</Button></p>{/if}
 
-      <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-        {#if mine && mine.amount < 0 && !mine.applied && o.items.length}
-          <button type="button" class={link} disabled={stale || applying} title={stale ? staleTitle : "Replace the category you set with the receipt's items"}
-            onclick={splitByItems}>{applying ? "Splitting…" : "Split by items"}</button>
-        {/if}
-        {#if o.url}
-          <a class={cn(link, "ml-auto")} href={o.url} target="_blank" rel="noopener noreferrer">{orderLinkText(o)}</a>
-        {/if}
-      </div>
+      {#if merged}
+        <OrderItems {view} order={o} {family} {surface} parts={splitParts}>
+          {#snippet head()}
+            <div class="px-4 pt-3.5 pb-1.5">
+              <h4 class="text-[15px] font-semibold text-ink">Split by receipt items</h4>
+              <p class="mt-0.5 text-[13px] text-ink-2">{[`${email ? "Email receipt" : storeName(o!)}${when ? `, ${when}` : ""}`,
+                o!.shipping ? "tax & shipping included" : o!.tax ? "tax included" : ""].filter(Boolean).join(" · ")}</p>
+            </div>
+          {/snippet}
+          {#snippet actions()}
+            {@render editSplit()}
+            {#if was}{@render undoButton()}{:else if mine}{@render notThisButton()}{/if}
+          {/snippet}
+        </OrderItems>
+      {:else}
+        <OrderItems {view} order={o} {family} {surface}>
+          {#snippet actions()}
+            {#if mine && mine.amount < 0 && !mine.applied && o!.items.length}
+              <button type="button" class={btn} disabled={stale || applying} title={stale ? staleTitle : "Replace the category you set with the receipt's items"}
+                onclick={splitByItems}>{applying ? "Splitting…" : "Split by items"}</button>
+            {/if}
+            {#if mine}{@render notThisButton()}{/if}
+          {/snippet}
+        </OrderItems>
+      {/if}
       {#if applyError}
-        <p class="mt-1 text-xs text-destructive" role="alert">Couldn’t split it by items, so it’s as it was: {applyError}
+        <p class="px-1 text-xs text-destructive" role="alert">Couldn’t split it by items, so it’s as it was: {applyError}
           <Button variant="link" size="sm" class="h-auto p-0 text-xs" disabled={stale} onclick={splitByItems}>Retry</Button></p>
       {/if}
 
       {#if others.length}
-        <div class="mt-3 flex flex-col gap-2 border-t pt-2 text-[13px]">
+        <div class={cn("flex flex-col gap-2 rounded-2xl px-4 py-3 text-[13px]", surface)}>
           <span class="text-ink-2">Other charges for this order</span>
           {#each others as c (c.id)}
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
