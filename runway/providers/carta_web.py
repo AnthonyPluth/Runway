@@ -2,9 +2,10 @@
 
 Carta's API needs Carta to approve each app, so instead Runway for iPhone (ios/) opens Carta out of sight,
 notes the data requests Carta's own pages make, fetches the same addresses again (reads only, same site), and sends
-the replies here. Carta's web app isn't documented, so everything is read loosely: any object that looks like a
-security (an id and a quantity, plus an exercise price, an option type, a vesting schedule or a certificate) is a
-grant, and the nearest company around it is its company. What the app read is kept (Settings -> Accounts -> Store imports ->
+the replies here, with the address of each page it opened. Carta's start page only names your accounts: Runway answers
+with the ones to open, where your holdings are. Carta's web app isn't documented, so everything is read loosely: any
+object that looks like a security (an id and a quantity, plus an exercise price, an option type, a vesting schedule or a
+certificate) is a grant, and the nearest company around it is its company. What the app read is kept (Settings -> Accounts -> Store imports ->
 Carta -> download) so the reading can be improved when Carta's pages differ from what's expected.
 """
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.parse
+from collections import Counter
 from datetime import date
 
 from sqlalchemy import delete, insert, select, update
@@ -28,6 +30,8 @@ FOLLOW = re.compile(r"portfolio|holding|securit|grant|option|certificate|vest|fm
 NEVER = re.compile(r"logout|log-out|signout|sign-out|delete|remove|cancel|accept|exercise|sign|consent|download|export|upload|\.pdf", re.I)
 MAX_CAPTURE = 6_000_000     # characters of replies kept per import
 MAX_FOLLOW = 60
+MAX_OPEN = 3    # accounts opened from one list of them
+MAX_NAMED = 8   # addresses named when a read found nothing
 
 _COMPANY_NAME = ("issuerName", "companyName", "legalName", "corporationName", "issuerLegalName", "organizationName")
 _COMPANY_ID = ("issuerId", "companyId", "corporationId", "organizationId")
@@ -44,6 +48,22 @@ class CartaWebError(ValueError):
 def carta_url(url: str) -> bool:
     u = urllib.parse.urlsplit(url or "")
     return u.scheme == "https" and bool(CARTA_HOSTS.search((u.hostname or "").lower()))
+
+
+def _app_address(text) -> str | None:
+    """An address in a reply (a relative one is the app's own) as a full one, if it's on app.carta.com and not one never to
+    touch: the rest of carta.com is Carta's public site, with nothing of yours on it."""
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        url = urllib.parse.urljoin(START_URL, text)
+        u = urllib.parse.urlsplit(url)
+    except ValueError:   # not an address
+        return None
+    # The whole of it, so not one with a user name or a port either.
+    if u.scheme != "https" or u.netloc.lower() != "app.carta.com" or NEVER.search(url):
+        return None
+    return url.split("#")[0]
 
 
 def start(conn) -> dict:
@@ -67,9 +87,9 @@ def _links(data, found: set) -> None:
         for v in data[:500]:
             _links(v, found)
     elif isinstance(data, str) and len(data) < 400 and data.startswith(("http://", "https://", "/api/")):
-        url = data if data.startswith("http") else urllib.parse.urljoin(START_URL, data)
-        if carta_url(url) and FOLLOW.search(url) and not NEVER.search(url):
-            found.add(url.split("#")[0])
+        url = _app_address(data)
+        if url and FOLLOW.search(data):
+            found.add(url)
 
 
 # Where carta.com's portfolio pages read your companies, each company's securities and its fair market value. Pages
@@ -98,20 +118,39 @@ def _known(url: str, data, found: set) -> None:
                 found.add(urllib.parse.urljoin(START_URL, f"/api/issuers/v1/{cid}/fair-market-value/portfolio/{pk}/"))
 
 
+def _accounts(url: str, data) -> list[str]:
+    """The pages to open, from Carta's list of the accounts you can switch to: the ones it calls a portfolio (an
+    investor's holdings), or all of them when it calls none that."""
+    if "/account-switcher/" not in urllib.parse.urlsplit(url).path or not isinstance(data, dict):
+        return []
+    listed = data.get("accounts")
+    accounts = [a for a in listed if isinstance(a, dict)] if isinstance(listed, list) else []
+    accounts = [a for a in accounts if a.get("accountType") == "portfolio"] or accounts
+    pages = [page for a in accounts if (page := _app_address(a.get("url")))]
+    return list(dict.fromkeys(pages))[:MAX_OPEN]
+
+
 def ingest(conn, url: str, data) -> dict:
-    """One reply the app read from Carta. Returns more Carta addresses worth reading."""
+    """One reply the app read from Carta, or one page it opened (`{"page": true}`, kept as its address alone, with no
+    "data"). Returns more Carta addresses worth reading (`follow`) and pages worth opening (`open`)."""
     if not carta_url(url):
         raise CartaWebError("Only replies from carta.com are read")
+    page = isinstance(data, dict) and len(data) == 1 and data.get("page") is True
     cap = _capture(conn)
-    size = sum(len(json.dumps(c["data"])) for c in cap)
-    blob = json.dumps(data)
-    if size + len(blob) <= MAX_CAPTURE and not any(c["url"] == url for c in cap):
-        cap.append({"url": url, "data": data})
+    replies = [c for c in cap if "data" in c]
+    opened = {u for c in replies for u in _accounts(c["url"], c["data"])}   # answered already, in this import
+    size = sum(len(json.dumps(c["data"])) for c in replies)
+    have = {(c["url"], "data" in c) for c in cap}   # a page and a reply from the same address are both kept
+    kept = (url, not page) not in have and size + len(json.dumps(data)) <= MAX_CAPTURE
+    if kept:
+        cap.append({"url": url} if page else {"url": url, "data": data})
         db.set_setting(conn, sk.CARTA_WEB_CAPTURE, json.dumps(cap))
     found: set = set()
     _links(data, found)
     _known(url, data, found)
-    return {"follow": sorted(found - {c["url"] for c in cap})[:20]}
+    return {"follow": sorted(found - {c["url"] for c in cap if "data" in c})[:20],
+            # Only from a list that was kept: the ones already opened are read back from there.
+            "open": [u for u in _accounts(url, data) if u not in opened] if kept else []}
 
 
 # ------------------------------------------------------------------------------------------------ reading
@@ -220,14 +259,29 @@ def read(capture: list) -> dict:
             "gone": sorted(gone - set(grants))}
 
 
+def _named(capture: list) -> str:
+    """Where a read went, for the sentence that says it found nothing: each address's host and path only (no query, and
+    nothing of the replies), with every number (an account's, a company's) blanked. The pages it opened come first."""
+    names: Counter[str] = Counter()
+    for c in sorted(capture, key=lambda c: "data" in c):
+        u = urllib.parse.urlsplit(c.get("url") or "")
+        embedded = " (embedded)" if u.fragment.startswith("embedded-") else ""
+        names[re.sub(r"\d+", "#", f"{u.hostname} {u.path or '/'}") + embedded] += 1
+    return ", ".join(name if n == 1 else f"{name} x{n}" for name, n in list(names.items())[:MAX_NAMED])
+
+
 def finish(conn, today: date | None = None, via: str | None = None) -> dict:
     """Save what was read: Carta's companies and grants replace the ones Carta sent before. A read that found grants
     also notes what did it (`via`: "app" for Runway for iPhone; None was the browser extension), for Settings."""
-    found = read(_capture(conn))
+    capture = _capture(conn)
+    replies = sum("data" in c for c in capture)
+    found = read(capture)
     if not found["grants"]:
+        named = _named(capture)
         db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, "Runway didn't find any grants in what it read from Carta. Download what "
-                                                      "it read (Settings → Services → Store imports → Carta) so the reading can be fixed.")
-        return {"companies": 0, "grants": 0, "pages": len(_capture(conn))}
+                                                      "it read (Settings → Services → Store imports → Carta) so the reading can be fixed."
+                                                      + (f" Read: {named}" if named else ""))
+        return {"companies": 0, "grants": 0, "pages": replies}
     today = today or date.today()
     today_iso = today.isoformat()
     for c in found["companies"]:
@@ -249,4 +303,4 @@ def finish(conn, today: date | None = None, via: str | None = None) -> dict:
     db.set_setting(conn, sk.CARTA_WEB_LAST, today_iso)
     db.set_setting(conn, sk.CARTA_WEB_LAST_VIA, via)
     db.set_setting(conn, sk.CARTA_WEB_LAST_ERROR, None)
-    return {"companies": len(found["companies"]), "grants": len(found["grants"]), "pages": len(_capture(conn))}
+    return {"companies": len(found["companies"]), "grants": len(found["grants"]), "pages": replies}
