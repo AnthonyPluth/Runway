@@ -129,6 +129,20 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Expects to see:** `Runway doesn’t see or save it.`, `Find the store I’m in`, `Wrong store?`, `Fresh Fields Market · Groceries`, `Anything (base rates)`, `Where are you?`.
 - **Drive it:** `tools/control flow which-card-store`; or `make verify PAGES="which-card-store"`.
 
+#### `which-card-top-phone`
+
+- **Starts at:** `#overview`; goes to: `#cards/cards`, `#dashboard`.
+- **Widths:** phone.
+- **Touches:** `Add a card`, `Points per dollar everywhere else`, `Add`, `Which card to use`.
+- **Drive it:** `tools/control flow which-card-top-phone`; or `make verify PAGES="which-card-top-phone"`.
+
+#### `which-card-top`
+
+- **Starts at:** `#overview`; goes to: `#cards/cards`, `#dashboard`.
+- **Widths:** desktop.
+- **Touches:** `Add a card`, `Points per dollar everywhere else`, `Add`, `Which card?`.
+- **Drive it:** `tools/control flow which-card-top`; or `make verify PAGES="which-card-top"`.
+
 ## Transactions (`transactions`)
 
 - **What exists:** The transaction list, review, categories, rules, splits and receipts. Docs: [Transactions](../../../../docs/src/content/docs/using/transactions.md).
