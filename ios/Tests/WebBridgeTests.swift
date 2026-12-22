@@ -54,7 +54,7 @@ final class OriginBoundBridgeTests: XCTestCase {
     func testTheShellRegistersItsBridgesAndTheUnauthorizedReport() {
         ShellViewController.serverURL = server
         let shellBridges = ShellViewController.bridges
-        ShellViewController.bridges = { [EchoBridge()] }
+        ShellViewController.bridges = { _ in [EchoBridge()] }
         defer {
             ShellViewController.serverURL = nil
             ShellViewController.bridges = shellBridges

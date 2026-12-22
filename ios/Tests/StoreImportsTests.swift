@@ -789,7 +789,7 @@ final class StoreImportsTests: XCTestCase {
 @MainActor
 final class StoresBridgeTests: XCTestCase {
     func testTheShellRegistersTheStoresBridge() {
-        XCTAssertEqual(ShellViewController.bridges().map(\.name), ["runwayStores"])
+        XCTAssertEqual(ShellViewController.bridges(PageLocation()).map(\.name), ["runwayStores", "runwayLocation"])
     }
 
     func testItAnswersWithTheStatus() async throws {

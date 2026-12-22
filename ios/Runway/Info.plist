@@ -44,6 +44,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Runway connects to the server you enter, which may be on your home network.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Which card? uses your location to find the store you’re in. It goes to Apple Maps, never to your Runway server.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

@@ -248,10 +248,11 @@ describe("the store lookup", () => {
   let observer: MutationObserver;
 
   /** The browser and Apple, as each test needs them. `permission`: the location's permission as the page opens.
-   *  `error`: the location's error code (1: refused). `hold`: the location waits for fake.release(). `script`: Apple's
-   *  script loads, fails to load, or never answers. `reply`: what the search answers ("never": nothing; an Error: fails). */
-  function install({ permission = "granted" as PermissionState, accuracy = 10, error = 0, hold = false, script = "load" as "load" | "fail" | "stall",
-    reply = AROUND as Reply } = {}) {
+   *  `error`: the location's error code (1: refused). `hold`: the location waits for fake.release(). `silent`: allowing it
+   *  at the prompt leaves the permission at "prompt" with no event (as Safari may). `script`: Apple's script loads, fails
+   *  to load, or never answers. `reply`: what the search answers ("never": nothing; an Error: fails). */
+  function install({ permission = "granted" as PermissionState, accuracy = 10, error = 0, hold = false, silent = false,
+    script = "load" as "load" | "fail" | "stall", reply = AROUND as Reply } = {}) {
     observer?.disconnect();
     const status = Object.assign(new EventTarget(), { state: permission });
     const query = vi.fn(async () => status);
@@ -259,7 +260,7 @@ describe("the store lookup", () => {
     fake.locate.mockImplementation((ok: PositionCallback, fail: PositionErrorCallback) => {
       const answer = () => {
         if (error) { fail({ code: error } as GeolocationPositionError); return; }
-        if (status.state === "prompt") { status.state = "granted"; status.dispatchEvent(new Event("change")); }   // allowed at the prompt
+        if (status.state === "prompt" && !silent) { status.state = "granted"; status.dispatchEvent(new Event("change")); }   // allowed at the prompt
         ok({ coords: { ...AT, accuracy } } as GeolocationPosition);
       };
       if (hold) fake.release = answer; else queueMicrotask(answer);
@@ -310,6 +311,7 @@ describe("the store lookup", () => {
     document.querySelectorAll(SCRIPT).forEach((s) => s.remove());
     forgetMapKit();
     for (const k of ["permissions", "geolocation"]) delete (navigator as unknown as Record<string, unknown>)[k];
+    delete (window as unknown as { webkit?: unknown }).webkit;
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -343,7 +345,7 @@ describe("the store lookup", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Use my location" }));
     expect(fake.locate).toHaveBeenCalledTimes(1);
-    expect(fake.locate.mock.calls[0][2]).toEqual({ enableHighAccuracy: true, timeout: 5000, maximumAge: 0 });
+    expect(fake.locate.mock.calls[0][2]).toEqual({ enableHighAccuracy: true, timeout: 30_000, maximumAge: 0 });   // the prompt may count in it
     expect(await screen.findByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
     expect(screen.queryByText("Find the store I’m in")).toBeNull();
     expect(navigator.geolocation.watchPosition).not.toHaveBeenCalled();
@@ -378,6 +380,7 @@ describe("the store lookup", () => {
     expect(fake.tokens).toEqual(["made-up-token"]);
     expect(calls(/maptoken/)).toHaveLength(1);
     expect(fake.locate).toHaveBeenCalledTimes(1);
+    expect(fake.locate.mock.calls[0][2]).toEqual({ enableHighAccuracy: true, timeout: 5000, maximumAge: 0 });
   });
 
   it("Wrong store? re-ranks for the store tapped, and Pick a category instead goes back to the picker at base rates", async () => {
@@ -460,14 +463,14 @@ describe("the store lookup", () => {
     expect(await screen.findByText("Everyday Card")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 20));
     expect(fake.locate).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Find the store|No store found|Finding where/)).toBeNull();
+    expect(screen.queryByText(/Find the store|No store found|Finding where|Couldn’t get/)).toBeNull();
     unmount();
 
     install({ permission: "prompt", error: 1 });   // refused at the browser's prompt
     render(BestCard, { person: "", version: 0, lookup: true });
     await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
     await waitFor(() => expect(screen.queryByText("Finding where you are…")).toBeNull());
-    expect(screen.queryByText(/Find the store|No store found/)).toBeNull();
+    expect(screen.queryByText(/Find the store|No store found|Couldn’t get/)).toBeNull();
     expect(picker()).toBeInTheDocument();
     expect(document.querySelector(SCRIPT)).toBeNull();
     expect(calls(/maptoken/)).toHaveLength(0);
@@ -609,6 +612,83 @@ describe("the store lookup", () => {
     expect(screen.getByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
   });
 
+  // Taps Use my location with fake timers on, once Which card? offers it.
+  const tapUseMyLocation = async () => {
+    render(BestCard, { person: "", version: 0, lookup: true });
+    await vi.advanceTimersByTimeAsync(0);
+    screen.getByRole("button", { name: "Use my location" }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+  };
+  const settle = async () => { await vi.advanceTimersByTimeAsync(0); await vi.advanceTimersByTimeAsync(0); };
+  const expectNoLocation = () => {
+    expect(screen.queryByText("Finding where you are…")).toBeNull();
+    expect(screen.getByText("Couldn’t get your location.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByText("No store found nearby.")).toBeNull();
+    expect(picker()).toBeInTheDocument();
+  };
+
+  it("gives up 30 seconds after the tap when the location is neither allowed nor refused, and Try again asks again", async () => {
+    vi.useFakeTimers();
+    install({ permission: "prompt", hold: true });   // never released: a prompt nobody answers, or that never came up
+    await tapUseMyLocation();
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(1);
+    expectNoLocation();
+    expect(document.querySelector(SCRIPT)).toBeNull();
+    expect(calls(/maptoken/)).toHaveLength(0);
+    screen.getByRole("button", { name: "Try again" }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.locate).toHaveBeenCalledTimes(2);
+    fake.release();
+    await settle();
+    expect(screen.getByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
+    expect(screen.queryByText("Couldn’t get your location.")).toBeNull();
+  });
+
+  it("holds that limit, and still finds the store, in a browser that never says the location was allowed", async () => {
+    vi.useFakeTimers();
+    install({ permission: "prompt", hold: true, silent: true });
+    await tapUseMyLocation();
+    await vi.advanceTimersByTimeAsync(10_000);
+    fake.release();
+    await settle();
+    expect(screen.getByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
+  });
+
+  it("gives up 6 seconds after the location is allowed when it never comes", async () => {
+    vi.useFakeTimers();
+    install({ permission: "prompt", hold: true });
+    await tapUseMyLocation();
+    await vi.advanceTimersByTimeAsync(10_000);
+    fake.status.state = "granted";
+    fake.status.dispatchEvent(new Event("change"));
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(1);
+    expectNoLocation();
+  });
+
+  it("allowed already, says Couldn’t get your location. when the browser can't find it, or never answers", async () => {
+    for (const error of [2, 3]) {   // POSITION_UNAVAILABLE, TIMEOUT
+      install({ error });
+      const { unmount } = render(BestCard, { person: "", version: 0, lookup: true });
+      expect(await screen.findByText("Couldn’t get your location.")).toBeInTheDocument();
+      expectNoLocation();
+      expect(fake.searches).toHaveLength(0);
+      unmount();
+    }
+    vi.useFakeTimers();
+    install({ hold: true });
+    render(BestCard, { person: "", version: 0, lookup: true });
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(1);
+    expectNoLocation();
+  });
+
   it("doesn't count the time the browser's prompt is up against those 6 seconds", async () => {
     vi.useFakeTimers();
     install({ permission: "prompt", hold: true });
@@ -653,5 +733,149 @@ describe("the store lookup", () => {
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
     expect(document.cookie).toBe(cookie);
+  });
+
+  // In the iPhone app the location comes over its native bridge (locationBridge.ts), never from WebKit's own.
+  describe("in the iPhone app", () => {
+    const HERE = { ...AT, accuracy: 10 };
+    const never = () => new Promise<unknown>(() => { /* iOS's prompt is up, or the app never answers */ });
+    /** The app's bridges: `status` and `locate` answer runwayLocation's two messages; `location: false` is a build without it. */
+    function installApp({ status = async () => ({ state: "granted" }) as unknown, locate = async () => HERE as unknown, location = true } = {}) {
+      const post = vi.fn((m: { op: string }) => (m.op === "status" ? status() : locate()));
+      (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { runwayStores: { postMessage: vi.fn(never) },
+        ...(location ? { runwayLocation: { postMessage: post } } : {}) } };
+      return { post, located: () => post.mock.calls.filter(([m]) => m.op === "locate").length };
+    }
+    const expectWebKitUnasked = () => { expect(fake.locate).not.toHaveBeenCalled(); expect(fake.query).not.toHaveBeenCalled(); };
+
+    it("allowed already, looks on opening with the app's location", async () => {
+      install();
+      const app = installApp();
+      render(BestCard, { person: "", version: 0, lookup: true });
+      expect(await screen.findByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
+      expect(app.post.mock.calls).toEqual([[{ op: "status" }], [{ op: "locate" }]]);
+      expect(fake.searches[0].center).toMatchObject(AT);
+      expectWebKitUnasked();
+    });
+
+    it("not asked yet, offers to find the store and asks only on a tap", async () => {
+      install();
+      const app = installApp({ status: async () => ({ state: "prompt" }) });
+      render(BestCard, { person: "", version: 0, lookup: true });
+      const use = await screen.findByRole("button", { name: "Use my location" });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(app.located()).toBe(0);
+      expect(document.querySelector(SCRIPT)).toBeNull();
+      await userEvent.click(use);
+      expect(await screen.findByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
+      expect(app.located()).toBe(1);
+      expectWebKitUnasked();
+    });
+
+    it("refused, now or before, shows today's picker and adds nothing", async () => {
+      install();
+      const before = installApp({ status: async () => ({ state: "denied" }) });
+      const { unmount } = render(BestCard, { person: "", version: 0, lookup: true });
+      expect(await screen.findByText("Everyday Card")).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(before.located()).toBe(0);
+      expect(screen.queryByText(/Find the store|No store found|Finding where|Couldn’t get/)).toBeNull();
+      unmount();
+
+      installApp({ status: async () => ({ state: "prompt" }), locate: async () => ({ error: "denied" }) });
+      render(BestCard, { person: "", version: 0, lookup: true });
+      await userEvent.click(await screen.findByRole("button", { name: "Use my location" }));
+      await waitFor(() => expect(screen.queryByText("Finding where you are…")).toBeNull());
+      expect(screen.queryByText(/Find the store|No store found|Couldn’t get/)).toBeNull();
+      expect(picker()).toBeInTheDocument();
+      expect(document.querySelector(SCRIPT)).toBeNull();
+      expectWebKitUnasked();
+    });
+
+    it("says Couldn’t get your location. when the app has none, refuses or answers nonsense, and Try again asks it again", async () => {
+      install();
+      const refuse = async () => { throw new Error("Not available here."); };
+      for (const how of [{ locate: async () => ({ error: "unavailable" }) }, { locate: refuse }, { locate: async () => null }, { locate: async () => ({ ...HERE, latitude: "0" }) },
+        { status: refuse }, { status: async () => ({ state: "always" }) }]) {
+        installApp(how);
+        const { unmount } = render(BestCard, { person: "", version: 0, lookup: true });
+        expect(await screen.findByText("Couldn’t get your location.")).toBeInTheDocument();
+        expectNoLocation();
+        expect(screen.queryByText(/Not available here/)).toBeNull();
+        installApp();
+        await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(await screen.findByText("Fresh Fields Market · Groceries")).toBeInTheDocument();
+        unmount();
+      }
+      expectWebKitUnasked();
+    });
+
+    it("gives up on an app that never answers: 30 seconds at iOS's prompt, 6 once allowed or when it won't even say", async () => {
+      vi.useFakeTimers();
+      install();
+      installApp({ status: async () => ({ state: "prompt" }), locate: never });
+      await tapUseMyLocation();
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(1);
+      expectNoLocation();
+
+      installApp({ locate: never });
+      screen.getByRole("button", { name: "Try again" }).click();
+      await vi.advanceTimersByTimeAsync(5999);
+      expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(1);
+      expectNoLocation();
+
+      installApp({ status: never });
+      screen.getByRole("button", { name: "Try again" }).click();
+      await vi.advanceTimersByTimeAsync(5999);
+      expect(screen.getByText("Finding where you are…")).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(1);
+      expectNoLocation();
+      expectWebKitUnasked();
+    });
+
+    it("never lets an app slow to say whether it may look replace a category picked by hand meanwhile", async () => {
+      install();
+      let say!: (v: unknown) => void;
+      const app = installApp({ status: () => new Promise((resolve) => { say = resolve; }) });
+      render(BestCard, { person: "", version: 0, lookup: true });
+      await pickCategory(picker()!, "Travel");
+      expect(await screen.findByText("Travel Card")).toBeInTheDocument();
+      say({ state: "granted" });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(app.located()).toBe(0);
+      expect(screen.getByText("Travel Card")).toBeInTheDocument();
+      expect(lastAsked().get("category")).toBe("Travel");
+    });
+
+    it("in a build that can't give the location, offers nothing and asks for no location", async () => {
+      install({ permission: "prompt" });
+      installApp({ location: false });
+      render(BestCard, { person: "", version: 0, lookup: true });
+      expect(await screen.findByText("Everyday Card")).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 20));
+      expectWebKitUnasked();
+      expect(screen.queryByText(/Find the store|No store found|Finding where|Couldn’t get/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Use my location" })).toBeNull();
+      expect(picker()).toBeInTheDocument();
+      expect(calls(/maptoken/)).toHaveLength(0);
+      expect(document.querySelector(SCRIPT)).toBeNull();
+    });
+
+    it("sends Runway's server neither the app's location nor the places", async () => {
+      const set = vi.spyOn(Storage.prototype, "setItem");
+      install();
+      installApp();
+      render(BestCard, { person: "", version: 0, lookup: true });
+      await screen.findByText("Fresh Fields Market · Groceries");
+      await screen.findByText("Grocery Card");
+      const sent = JSON.stringify(vi.mocked(api).mock.calls);
+      for (const said of ["Fresh Fields", "FoodMarket", String(AT.latitude), String(AT.longitude), "0.012", "0.045", "latitude", "accuracy"])
+        expect(sent).not.toContain(said);
+      expect(calls(/maptoken/)).toEqual([["/api/churning/maptoken", { keep: true }]]);
+      expect(set).not.toHaveBeenCalled();
+    });
   });
 });
