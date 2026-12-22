@@ -90,16 +90,12 @@ def _capture(conn) -> list:
         return []
 
 
-_EMBEDDED = re.compile(r"#embedded-\d+$")   # what the app adds to a page's address for the data the page came with
-
-
 def _worth_saving(url: str) -> bool:
-    """Whether a reply can hold a grant or lead to one: from Carta's app, not one of PAGE_CHROME, and not the data a page
-    came with unless it's a page of your holdings (the start page comes with your profile)."""
+    """Whether a reply can hold a grant or lead to one: from Carta's app and not one of PAGE_CHROME. The data a page came
+    with is saved like any other reply, since where your holdings live in Carta isn't certain; _blanked takes the emails,
+    PINs and tokens out of it."""
     u = urllib.parse.urlsplit(url)
-    if u.netloc.lower() != APP_HOST or any(part in f"{u.path}/" for part in PAGE_CHROME):
-        return False
-    return u.path.startswith("/investors/") or not _EMBEDDED.search(url)
+    return u.netloc.lower() == APP_HOST and not any(part in f"{u.path}/" for part in PAGE_CHROME)
 
 
 def _private(key: str) -> bool:

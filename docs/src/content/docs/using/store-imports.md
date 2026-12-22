@@ -24,7 +24,7 @@ A matched transaction has a receipt icon on Transactions (the **Has receipt** pi
   less often means fewer sign-ins. When a read finds no grants, the message in Settings and on Equity ends with the
   pages it opened and the addresses it saved replies from, their numbers blanked, to show where the read went. Runway
   saves the last read (encrypted) so you can download it when something is missing: only the replies that can hold your
-  grants or lead to them, not Carta's support chat, menus or start-page profile, and with "…" in place of what Carta
+  grants or lead to them, not Carta's support chat or menus (the data a page came with is saved too, since where your holdings live in Carta can change), and with "…" in place of what Carta
   labels as an email, a support PIN or a sign-in token or key. It still holds your name, companies and grants, so look
   through the file before you share it.
 
