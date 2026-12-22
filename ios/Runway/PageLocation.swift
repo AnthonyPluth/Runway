@@ -45,13 +45,15 @@ final class PageNavigation: NSObject, WKNavigationDelegate {
         capacitor.webView?(webView, didStartProvisionalNavigation: navigation)
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+    // Not the async form: Swift 6.4 crashes compiling an awaited call to an optional delegate method.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         if navigationResponse.isForMainFrame {
             page.answered((navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Permissions-Policy"))
         }
         // Capacitor's delegate decides, if it has a say (8.6.0's doesn't); otherwise what WebKit does when nobody decides.
-        if let decision = await capacitor.webView?(webView, decidePolicyFor: navigationResponse) { return decision }
-        return navigationResponse.canShowMIMEType ? .allow : .cancel
+        let asked: Void? = capacitor.webView?(webView, decidePolicyFor: navigationResponse, decisionHandler: decisionHandler)
+        if asked == nil { decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel) }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

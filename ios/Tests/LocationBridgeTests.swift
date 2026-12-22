@@ -293,7 +293,9 @@ private final class Pages {
     private let listener: NWListener
 
     init() throws {
-        listener = try NWListener(using: .tcp, on: .any)
+        let loopback = NWParameters.tcp
+        loopback.requiredInterfaceType = .loopback   // nobody else on the network can reach it
+        listener = try NWListener(using: loopback, on: .any)
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
@@ -409,13 +411,16 @@ final class PageLocationTests: XCTestCase {
         let navigation = PageNavigation(page: page, passingOnTo: own)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         webView.navigationDelegate = navigation
-        try await load("\(address)/off", in: webView) { own.finished == 1 }
+        try await load("\(address)/on", in: webView) { own.finished == 1 }
         XCTAssertEqual(own.asked, 1)
+        XCTAssertTrue(page.allowed)
+        try await load("\(address)/off", in: webView) { own.finished == 2 }
+        XCTAssertEqual(own.asked, 2)
         XCTAssertFalse(page.allowed)
         own.decision = .cancel
         try await load("\(address)/on", in: webView) { own.failed == 1 }
-        XCTAssertEqual(own.asked, 2)
-        XCTAssertEqual(own.finished, 1)
+        XCTAssertEqual(own.asked, 3)
+        XCTAssertEqual(own.finished, 2)
         XCTAssertFalse(page.allowed)   // refused, so the page showing is still the old one
     }
 
