@@ -879,3 +879,43 @@ describe("the store lookup", () => {
     });
   });
 });
+
+describe("the top three", () => {
+  const row = (id: number, product: string, over = {}) => ({ id, owner: "Alex", product, issuer: "chase", multiplier: 2, currency: "points", cents: 1, return_pct: 2, value: null,
+    bonus: null, needs_portal: false, portal_name: null, portal_option: null, note: null, ...over });
+  const five = (fourth = {}) => [row(5, "Summit"), row(2, "Lantern"), row(4, "Orchard"), row(1, "Harbor", fourth), row(3, "Meadow")];
+  const shown = () => screen.getAllByRole("listitem").map((li) => li.textContent);
+
+  it("shows only the first three of five cards, in the server's order", async () => {
+    vi.mocked(api).mockResolvedValue({ cards: five() } as never);
+    render(BestCard, { person: "", version: 0, showOwner: false });
+    await screen.findByText("Summit");
+    expect(shown()).toHaveLength(3);
+    ["Summit", "Lantern", "Orchard"].forEach((p, i) => expect(shown()[i]).toContain(p));
+    expect(screen.queryByText("Harbor")).not.toBeInTheDocument();
+  });
+
+  it("still names a card short of its bonus when it's ranked fourth", async () => {
+    vi.mocked(api).mockResolvedValue({ cards: five({ bonus: { remaining: 500, deadline: "2026-09-01" } }) } as never);
+    render(BestCard, { person: "", version: 0, showOwner: false });
+    expect(await screen.findByText("Harbor")).toBeInTheDocument();
+    expect(screen.getByText("Harbor").closest("p")).toHaveTextContent("to hit its bonus");
+    expect(shown()).toHaveLength(3);
+  });
+
+  it("still offers the portal when only a fourth-ranked card has a portal-only rate", async () => {
+    vi.mocked(api).mockImplementation((async (path: string) => ({ cards: five(path.includes("category=Trips")
+      ? { portal_option: { multiplier: 10, return_pct: 10, portal_name: "Some Travel", value: null, note: "" } } : {}) })) as never);
+    render(BestCard, { person: "", version: 0, showOwner: false });
+    await screen.findByText("Summit");
+    await pickCategory(screen.getByLabelText(/^Category of the purchase(:|$)/), "Trips");
+    expect(await screen.findByLabelText("I'll book through the issuer's travel portal")).toBeInTheDocument();
+  });
+
+  it("still shows owners when the second person's card is ranked fourth", async () => {
+    vi.mocked(api).mockResolvedValue({ cards: five({ owner: "Sam" }) } as never);
+    render(BestCard, { person: "", version: 0 });
+    await screen.findByText("Summit");
+    expect(shown()[0]).toContain("· Alex");
+  });
+});

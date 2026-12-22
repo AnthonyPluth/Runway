@@ -19,7 +19,7 @@
   import { debounced, latestOnly } from "$lib/debounce";
 
   // Which card to use for a purchase: pick a category (and an amount, if you like) and the open cards are ranked by
-  // what they return. A card still short of its sign-up bonus says so: spending there may be worth more.
+  // what they return, the top three shown. A card still short of its sign-up bonus says so: spending there may be worth more.
   // showOwner left out (the shell's Which card? sheet, which ranks everyone's cards): the owner shows once the cards ranked
   // belong to more than one person, as Cards & rewards shows it when more than one person is included. It is asked once,
   // at the open category ("Anything (base rates)"); `today` is the server's day, for the bonus's date.
@@ -197,7 +197,7 @@
       </p>
     {/if}
     <ol class={cn("mt-3 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
-      {#each ranked as c, i (c.id)}
+      {#each ranked.slice(0, 3) as c, i (c.id)}
         {@const detail = `${c.multiplier}x ${c.currency} at ${c.cents}¢${c.bonus ? ` · bonus: ${fmt(c.bonus.remaining)} to go` : ""}`}
         <li class={cn(i === 0 ? "rounded-2xl bg-[linear-gradient(135deg,#2a3a63,#1a2236)] p-4" : "py-2.5", i > 1 && "border-t border-border")} data-best={i === 0 || undefined}>
           {#if i === 1}<span class="mb-1 block text-[13px] font-semibold text-ink-2">Next best</span>{/if}
