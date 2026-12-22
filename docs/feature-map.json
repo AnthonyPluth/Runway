@@ -2601,7 +2601,9 @@
       "web": [
         "frontend/src/lib/components/orders/order.svelte.ts"
       ],
-      "tests": [],
+      "tests": [
+        "tests/test_retail.py"
+      ],
       "docs": [
         "using/store-imports"
       ]

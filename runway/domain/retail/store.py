@@ -23,6 +23,10 @@ FIRST_IMPORT_DAYS = 180      # how far back the first import reads
 OVERLAP_DAYS = 30            # later imports start this long before the last one (orders ship, charges post)
 MAX_ATTEMPTS = 3             # stop asking for an order's details page after this many that couldn't be read
 REDATED_DAYS = 7             # a charge listed again under another date is at most this many days from the first
+# Why an Amazon order's page couldn't be read, the first word of its note (retail_orders.read_note): the app sent no page,
+# the page has no order details, it has them but no items, Amazon sent its fields encrypted, or reading it failed.
+UNREAD_REASONS = ("empty", "no_details", "no_items", "encrypted", "error")
+NOTE_MAX = 500               # the longest a note may be
 
 
 class RetailError(ValueError):
@@ -182,6 +186,29 @@ def tried(conn, oid: str, final: bool) -> dict:
         conn.execute(update(RetailOrder).where(RetailOrder.id == oid)
                      .values(attempts=func.coalesce(RetailOrder.attempts, 0) + 1))
     return {"read": False}
+
+
+def note_unread(conn, oid: str, note: str | None) -> None:
+    """Keep why an order's details couldn't be read this time, in place of what the read before it left, or (None) nothing
+    now that they have been. An order whose items are read already takes no note: there's nothing left to explain."""
+    o = RetailOrder
+    q = update(o).where(o.id == oid)
+    if note is not None:
+        q, note = q.where(func.coalesce(o.details, 0) == 0), note[:NOTE_MAX]
+    conn.execute(q.values(read_note=note))
+
+
+def unread(conn, retailer: str) -> dict:
+    """How many of a store's orders have no items yet and, of those with a note, how many for each reason."""
+    o = RetailOrder
+    count, reasons = 0, dict.fromkeys(UNREAD_REASONS, 0)
+    for r in conn.execute(select(o.read_note, func.count().label("orders"))
+                          .where(o.retailer == retailer, func.coalesce(o.details, 0) == 0).group_by(o.read_note)):
+        count += r["orders"]
+        reason = (r["read_note"] or "").partition(";")[0]
+        if reason in reasons:
+            reasons[reason] += r["orders"]
+    return {"count": count, "reasons": {k: n for k, n in reasons.items() if n}}
 
 
 def orders_of(conn, tx_ids: list[str], refunds: bool = True) -> dict[str, list[str]]:

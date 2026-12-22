@@ -143,7 +143,7 @@ class BackupTests(unittest.TestCase):
         self.assertEqual({t: rows(now[t], p["columns"]) for t, p in then.items()},
                          {t: rows(p, p["columns"]) for t, p in then.items()})
         added = {(t, c) for t, p in now.items() if t in then for c in p["columns"] if c not in then[t]["columns"]}
-        self.assertEqual(added, {("recurring", "category"), ("transactions", "channel")})
+        self.assertEqual(added, {("recurring", "category"), ("retail_orders", "read_note"), ("transactions", "channel")})
         self.assertEqual({v for t, c in added for (v,) in rows(now[t], [c])}, {None})   # columns added since: empty
         self.assertEqual({t: rows(p, p["columns"]) for t, p in now.items() if t not in then},
                          {"budget_months": [], "deleted_charges": [], "mailboxes": [], "receipt_lookups": []})   # tables added since: empty

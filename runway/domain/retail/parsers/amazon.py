@@ -10,8 +10,8 @@ import re
 import tempfile
 
 from .. import store
-from ..store import (RetailError, join_redated, need_details, order_key, save_items, save_listed_charge, save_order,
-                     tried)
+from ..store import (RetailError, join_redated, need_details, note_unread, order_key, save_items, save_listed_charge,
+                     save_order, tried)
 from .common import read_day
 
 
@@ -151,11 +151,44 @@ def _data_page(cfg, data: dict, page: dict | None):
     return txs, ({**page, "exclusiveStartKey": last} if last and txs else None)
 
 
+ENCRYPTED = "csd-encrypted-sensitive"   # the class of what Amazon sends encrypted, for the page's own scripts to decrypt
+# What else a page that couldn't be read is checked for: {its name in the note: how it's found}.
+PAGE_MARKS = {ENCRYPTED: f".{ENCRYPTED}", "viewport": 'meta[name="viewport" i]', "signIn": 'form[name="signIn"], #ap_email'}
+
+
+def _unread_note(cfg, html: str, error: Exception | None = None) -> str:
+    """Why an order's page couldn't be read (one of store.UNREAD_REASONS, and an error's class name), then what the page
+    was like: its size, which of the library's order-details sections and of PAGE_MARKS it has, and how many items each
+    of the library's item selectors finds anywhere on it, in the library's order. For example:
+    "no_items; 34012 bytes; has div#orderDetails, viewport; items 0, 0, 0, 0".
+
+    The page says who bought what and where it went, so nothing from it is kept, an error's message included (it can
+    quote the page): the note is made only of numbers and of names written here and in the library."""
+    from amazonorders.exception import AmazonOrdersError
+    from bs4 import BeautifulSoup
+    size = f"{len(html.encode('utf-8', 'surrogatepass'))} bytes"   # (JSON can carry half of a character)
+    try:
+        page = BeautifulSoup(html, cfg.bs4_parser)
+        sections = [css for css in cfg.selectors.ORDER_DETAILS_ENTITY_SELECTOR if page.select_one(css)]
+        marks = [name for name, css in PAGE_MARKS.items() if page.select_one(css)]
+        items = [len(page.select(css)) for css in cfg.selectors.ITEM_ENTITY_SELECTOR]
+    except Exception as e:   # the page can't even be looked through
+        return f"error; {type(error or e).__name__}; {size}"
+    if not html.strip():
+        reason = "empty"
+    elif error and (sections or not isinstance(error, AmazonOrdersError)):   # (its own error is how it says "no section")
+        reason = f"error; {type(error).__name__}"
+    elif ENCRYPTED in marks:   # (or only one field was, on a page with something else wrong too: the counts help tell)
+        reason = "encrypted"
+    else:
+        reason = "no_items" if sections else "no_details"
+    return f"{reason}; {size}; has {', '.join(sections + marks) or 'none'}; items {', '.join(map(str, items))}"
+
+
 def amazon_order(conn, number: str, html: str, final: bool = True) -> dict:
-    """An Amazon order's details page: its items and totals. A sign-in or robot-check page raises (with its code)
-    without using up one of the order's tries."""
-    from amazonorders.exception import AmazonOrdersError   # heavy: loaded only when an Amazon page comes in
-    from amazonorders.orders import AmazonOrders
+    """An Amazon order's details page: its items and totals. A page that can't be read leaves a note on the order of why.
+    A sign-in or robot-check page raises (with its code) without using up one of the order's tries."""
+    from amazonorders.orders import AmazonOrders   # heavy: loaded only when an Amazon page comes in
     number = (number or "").strip()
     if not AMAZON_ORDER.match(number):
         raise RetailError("That isn't an Amazon order number")
@@ -163,17 +196,21 @@ def amazon_order(conn, number: str, html: str, final: bool = True) -> dict:
     if blocked:
         raise blocked
     oid = save_order(conn, "amazon", number)
+    cfg = _amazon_config()
     try:
-        order = AmazonOrders.parse_order(html, _amazon_config(), order_number=number)
+        order = AmazonOrders.parse_order(html, cfg, order_number=number)
         items = [{"title": " ".join((i.title or "").split()) or "Item", "quantity": i.quantity or 1,
                   "amount": (i.price or 0) * (i.quantity or 1)} for i in order.items]
-    except (AmazonOrdersError, AttributeError, TypeError, ValueError):
+    except Exception as e:   # whatever the library makes of a page it doesn't know (a KeyError, say): the note says which
+        note_unread(conn, oid, _unread_note(cfg, html, e))
         return tried(conn, oid, final)
     if not items:
+        note_unread(conn, oid, _unread_note(cfg, html))
         return tried(conn, oid, final)
     pay = _payment(order.payment_method, order.payment_method_last_4)
     save_order(conn, "amazon", number, channel="online", placed=read_day(order.order_placed_date),
                total=order.grand_total, subtotal=order.subtotal, tax=order.estimated_tax,
                shipping=order.shipping_total, payment=pay, details=1)
     save_items(conn, oid, items)
+    note_unread(conn, oid, None)
     return {"read": True, "items": len(items)}

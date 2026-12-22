@@ -7,7 +7,6 @@ GET /api/month_pace
 GET /api/recurring/missed
 GET /api/reports/transactions
 GET /api/retail/charges/{id}/candidates
-GET /api/retail/orders/{id}
 POST /api/ai/suggest
 POST /api/assets
 POST /api/assets/{id}/remove

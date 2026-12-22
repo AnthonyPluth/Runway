@@ -2,6 +2,7 @@
 import json
 import os
 import unittest
+from datetime import date, timedelta
 from unittest import mock
 
 import sqlalchemy as sa
@@ -940,6 +941,52 @@ class MigrationTests(unittest.TestCase):
         with db.engine(self.path).begin() as c:   # and back down, nothing comes back
             command.downgrade(db.alembic_config(c), "0051")
             self.assertEqual(c.execute(select(func.count()).select_from(Setting).where(Setting.key.like("retail_token_%"))).scalar(), 0)
+
+    def test_0060_adds_the_read_note_and_asks_again_for_recent_amazon_orders_without_items(self):
+        from alembic import command
+        db.init(self.path)
+        ago = lambda days: (date.today() - timedelta(days=days)).isoformat()
+        # {order: (details, attempts, placed, its charges' dates, attempts after)}
+        orders = {"amazon:recent": (0, 3, None, [ago(5), ago(10)], 0),
+                  "amazon:null": (None, 3, None, [ago(10)], 0),
+                  "amazon:placed": (0, 2, ago(59), [], 0),
+                  "amazon:old": (0, 3, None, [ago(90)], 3),
+                  "amazon:still-charged": (0, 3, None, [ago(62), ago(10)], 3),      # its first charge is what counts
+                  "amazon:placed-long-ago": (0, 3, ago(90), [ago(10)], 3),          # and only when it has no placed date
+                  "amazon:undated": (0, 3, None, [], 3),
+                  "amazon:read": (1, 2, ago(12), [ago(10)], 2),
+                  "target:recent": (0, 3, ago(10), [ago(10)], 3),
+                  "costco:recent": (0, 3, ago(10), [ago(10)], 3)}
+        cols = lambda c: [col["name"] for col in sa.inspect(c).get_columns("retail_orders")]
+        with db.engine(self.path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0059")
+        with db.engine(self.path).begin() as c:
+            self.assertNotIn("read_note", cols(c))
+            for oid, (details, attempts, placed, charges, _) in orders.items():
+                retailer, number = oid.split(":")
+                c.execute(insert(schema.retail_orders).values(id=oid, retailer=retailer, order_number=number, details=details,
+                                                              attempts=attempts, placed=placed, updated="2026-01-02 03:04:05"))
+                for n, day in enumerate(charges):
+                    c.execute(insert(schema.retail_charges).values(id=f"{oid}|{n}", order_id=oid, date=day, amount=-4.77))
+            c.execute(insert(schema.retail_items).values(order_id="amazon:read", title="Desk lamp", amount=4.77))
+        rows = "SELECT id, details, attempts, placed, updated FROM retail_orders ORDER BY id"
+        with db.engine(self.path).begin() as c:
+            before = c.exec_driver_sql(rows).fetchall()
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(self.path), [])
+        after = [(oid, details, orders[oid][4], placed, updated) for oid, details, _, placed, updated in before]
+        kept = lambda c: [c.execute(select(func.count()).select_from(t)).scalar() for t in (schema.retail_charges, schema.retail_items)]
+        with db.engine(self.path).begin() as c:
+            self.assertEqual(cols(c)[-1], "read_note")
+            self.assertEqual([tuple(r) for r in c.exec_driver_sql(rows)], after)
+            self.assertEqual(c.exec_driver_sql("SELECT DISTINCT read_note FROM retail_orders").fetchall(), [(None,)])
+            children = kept(c)
+            self.assertEqual(children, [sum(len(o[3]) for o in orders.values()), 1])
+        with db.engine(self.path).begin() as c:   # and back down: the column goes, the rest stays (the attempts too)
+            command.downgrade(db.alembic_config(c), "0059")
+            self.assertNotIn("read_note", cols(c))
+            self.assertEqual([tuple(r) for r in c.exec_driver_sql(rows)], after)
+            self.assertEqual(kept(c), children)
 
     def test_0054_adds_where_a_purchase_was_made_and_the_transactions_already_there_have_none(self):
         from alembic import command
