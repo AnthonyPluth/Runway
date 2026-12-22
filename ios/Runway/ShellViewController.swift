@@ -7,8 +7,8 @@ final class ShellViewController: CAPBridgeViewController {
     static var serverURL: URL?
 
     /// The native bridges the web app can call (`WebBridge`), each answering only the main frame of `serverURL`: the Stores
-    /// card's `runwayStores` (`StoresBridge`).
-    @MainActor static var bridges: () -> [WebBridge] = { [StoresBridge()] }
+    /// card's `runwayStores` (`StoresBridge`) and Which card?'s `runwayLocation` (`LocationBridge`).
+    @MainActor static var bridges: () -> [WebBridge] = { [StoresBridge(), LocationBridge(source: PhoneLocation())] }
 
     /// Cancels off-server navigations once the page has reported its Sign out, instead of Capacitor opening them in Safari.
     let navigationGuard = NavigationGuard()

@@ -67,7 +67,7 @@ The signing and upload path has not run for Runway yet.
 | `SignedOutView.swift` | The screen shown after sign-out; its button goes back to the connect screen. |
 | `ShellViewController.swift` | `CAPBridgeViewController` that loads the person's server instead of bundled files, lets only the server's host navigate in the web view, and registers the 401 report and the native bridges. The web view runs under the status bar and home indicator (`ignoresSafeArea()`, and `ios.contentInset` is `never` in `capacitor.config.json`); the web app pads itself once with `env(safe-area-inset-*)` (`viewport-fit=cover` in `frontend/index.html`). |
 | `NavigationGuard.swift` | A Capacitor plugin with no methods that, once the page has reported its Sign out, cancels main-frame navigations off the server's host instead of Capacitor opening them in Safari. |
-| `WebBridge.swift` | The seam for native bridges: a `WebBridge` answers a `postMessage` request from the web app with a reply; `OriginBoundBridge` registers it as a `WKScriptMessageHandlerWithReply` that answers only the main frame of the server the shell loaded, while it is still the signed-in one (`BridgeOrigin`). The shell registers `StoresBridge` (`ShellViewController.bridges`). |
+| `WebBridge.swift` | The seam for native bridges: a `WebBridge` answers a `postMessage` request from the web app with a reply; `OriginBoundBridge` registers it as a `WKScriptMessageHandlerWithReply` that answers only the main frame of the server the shell loaded, while it is still the signed-in one (`BridgeOrigin`). The shell registers `StoresBridge` and `LocationBridge` (`ShellViewController.bridges`). |
 | `WebDataStores.swift` | A persistent `WKWebsiteDataStore` per store (`store.amazon` and so on), named and stable across launches, never the main web view's. |
 | `StoreRules.swift` | The stores (`StoreID`: name, site, where Sign in starts, its data store's name) and the address rules the importers share with the app: `storeUrl` (`storeURL`), a store's own site (`onSite`) and `signedInAt` (`signedIn(at:)`). `Tests/StoreURLCases.json` holds the cases both the importers' and the app's checks are tested against. |
 | `StoreImports.swift` | The store imports' state and schedule (see "Store imports"): set up, needs sign-in, importing, the last result; one import at a time, only in the foreground; which store is due; store sign-ins tied to the Runway they were made for. Kept in `UserDefaults` (never a page, cookie or credential). |
@@ -75,10 +75,12 @@ The signing and upload path has not run for Runway yet.
 | `StoreEngine/engine.html`, `engine.js` | The engine page and the adapter that gives the importers `runway`, `store` and a `Page` (`AppPage`). The importers themselves are in `StoreEngine/importers/`. |
 | `StoreSignIn.swift` | The native sign-in sheet ("Sign in to <store>", the page's host, Close, back and forward) and its presenter. |
 | `StoresBridge.swift` | The `runwayStores` bridge for the web app's Stores card (`status`, `signIn`, `import`, `signOut`, `setCartaEvery`) and the `runway-stores` event the shell sends it on every change. |
+| `LocationBridge.swift` | The `runwayLocation` bridge for the web app's Which card?, which finds the store the person is in (see "Location"): `status` (never prompts) and `locate` (iOS's prompt if it hasn't been answered, then one location). `PhoneLocation` is Core Location behind it. |
 | `Keychain.swift`, `PKCE.swift` | Helpers. |
 | `Tests/RunwayTests.swift` | PKCE (RFC 7636 vector), address normalising, sign-in reply checks, the ephemeral sheet, endpoint binding, web data scope, pending revocations, single-flight, local network retries, the 401 report, the safe-area inset setting. |
 | `Tests/LaunchTests.swift` | An unreadable Keychain is not "no server", the launch gate and decision, the launch with a fake `ServerAPI` (cookie installed, renewal first, a 401 or refused renewal signs out and clears the web data, other errors keep the sign-in, one renewal for overlapping callers), and the server's replies (cookie, tokens, `invalid_grant`, the no-sign-in probe, the client's id). |
 | `Tests/StoreImportsTests.swift` | The address rules against the shared cases, each store kept to its site, the engine's refusals (other addresses, page commands, Runway paths), the engine page's files and navigation, a store page's separate data store with no Runway script or bridge, the Runway call (token, header, no other address, no redirect), and the schedule (one at a time, needs sign-in then resumed, background stops and resumes, due, resume limit, sign-out, a different Runway). |
+| `Tests/LocationBridgeTests.swift` | The location bridge with a fake location: `status` never prompts, `locate` allowed, not asked yet, refused, and with no location in time, overlapping calls, unknown requests refused; which of Core Location's answers count; the `Info.plist` line that says what the location is for. |
 | `Tests/WebBridgeTests.swift` | Which origins a bridge answers, bridges refusing after sign-out or a change of server, the shell registering its scripts, which navigations are cancelled after the web app's Sign out, and separate data stores. |
 
 ## How sign-in works
@@ -103,6 +105,17 @@ The app runs the importers for Amazon, Target, Costco and Carta itself, signed i
 - **When imports run.** Only in the foreground (no background modes, no entitlements): five seconds after the web app shows or comes back, each set-up store whose last import is more than 20 hours old (Carta: the Carta choice), one at a time; **Import now** adds one. Going to the background stops the running import, which goes back to the front of the queue. A sign-in sheet stays up (the person may be fetching a code from another app).
 - **Store sign-ins and Runway's.** They belong to the Runway they were made for: a sign-out and back in to the same Runway keeps them; **Use another Runway**, or signing in to a different one, deletes every store's data store and record. A deletion WebKit refuses (a web view still holds the store) stays pending, and is tried again when the app comes to the front and before that store's sign-in opens, so a new sign-in never finds the old account.
 - **Nothing is logged.** No page, reply or address is written to the log, and the web views are not inspectable.
+
+## Location
+
+The app asks for the location for one thing only: finding the store the person is in, for Which card? with the store lookup on (off by default). `Info.plist`'s `NSLocationWhenInUseUsageDescription` says so on iOS's prompt; without that line iOS shows no prompt and never answers.
+
+- **A bridge rather than WebKit's own geolocation.** That would put a second prompt, for the site, on top of iOS's, and the public way for an app to answer it needs iOS 27. The web app uses the bridge in place of `navigator.geolocation` whenever it is there (`frontend/src/lib/locationBridge.ts`), and in an older build without it offers no store lookup.
+- **`status`** answers `{"state": "granted" | "prompt" | "denied"}` and never shows a prompt. **`locate`** asks iOS for When In Use permission if the person hasn't answered yet, then answers `{"latitude", "longitude", "accuracy"}` or `{"error": "denied" | "unavailable"}`. Location Services switched off counts as denied. Calls that overlap share one request.
+- **Time.** It gives up 5 seconds after the location is allowed: a location good to 50 m is answered at once, otherwise the best one found by then. It listens to Core Location's updates for that time and then stops them, since `requestLocation()` can take longer than 5 seconds. The time iOS's prompt is up isn't counted; the page gives up after 30 seconds.
+- **Nothing kept.** No location is logged or stored, and there is no background location and no Always permission. The page sends it to Apple Maps, never to the Runway server.
+
+Not tried on a phone yet.
 
 ## Not built yet
 
