@@ -31,28 +31,39 @@ describe("an emailed receipt", () => {
     items: [{ id: 1, title: "Trail socks", quantity: 1, amount: 12.5, category: "Shopping" }],
     charges: [{ id: "receipt|m1", amount: -12.5, date: "2026-09-26", tx_id: "t1", payee: "Fernhill Outfitters", posted: "2026-09-26", account_name: "Visa", applied: "category" }] };
 
+  const open = async () => userEvent.click(await screen.findByRole("button", { name: /Shopping/ }));
+
   it("is headed by the payee, says it came from your email, links the email and is unpaired with Not this receipt", async () => {
     vi.mocked(api).mockResolvedValue(receipt as never);
-    render(OrderDetail, { orderId: "receipt:m1" });
-    expect(await screen.findByText("Fernhill Outfitters", { selector: "b" })).toBeInTheDocument();
-    expect(screen.getByText(/^From your email receipt · Sep 26, 2026 · \$12\.50/)).toBeInTheDocument();
+    render(OrderDetail, { orderId: "receipt:m1", page: true });
+    expect(await screen.findByRole("heading", { name: "Fernhill Outfitters" })).toBeInTheDocument();
+    expect(screen.getByText("Sep 26, 2026 · From your email receipt")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the email" })).toHaveAttribute("href", receipt.url);
-    expect(screen.getByRole("combobox", { name: "Category for Trail socks" })).toBeInTheDocument();
+    await open();
+    expect(screen.getByRole("combobox", { name: /^Category for Trail socks/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not this receipt" })).toBeInTheDocument();
-    expect(screen.queryByText(/receipt order|Open on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(Receipt|Order) m1|Open on/)).not.toBeInTheDocument();
+  });
+
+  it("keeps From your email receipt under a row, with no store header", async () => {
+    vi.mocked(api).mockResolvedValue(receipt as never);
+    render(OrderDetail, { orderId: "receipt:m1" });
+    expect(await screen.findByText("From your email receipt")).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
 
   it("has no link once its mailbox is gone", async () => {
     vi.mocked(api).mockResolvedValue({ ...receipt, url: null } as never);
     render(OrderDetail, { orderId: "receipt:m1" });
-    await screen.findByText("Fernhill Outfitters", { selector: "b" });
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    await screen.findByText("From your email receipt");
+    expect(screen.queryByRole("link", { name: /Open/ })).not.toBeInTheDocument();
   });
 
   it("leaves a store order's wording as it was", async () => {
     vi.mocked(api).mockResolvedValue({ ...receipt, id: "x", retailer: "amazon", channel: "online", order_number: "111-1", payee: undefined, url: "https://www.amazon.com" } as never);
-    render(OrderDetail, { orderId: "x" });
-    expect(await screen.findByText("Amazon order 111-1")).toBeInTheDocument();
+    render(OrderDetail, { orderId: "x", page: true });
+    expect(await screen.findByText("Order 111-1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Amazon" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open on amazon.com" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not this transaction" })).toBeInTheDocument();
     expect(screen.queryByText(/From your email receipt/)).not.toBeInTheDocument();
@@ -68,6 +79,7 @@ describe("a receipt opened from a category filter", () => {
     render(OrderDetail, { orderId: "x", family: ["Groceries"] });
     expect(await screen.findByText("Tea")).toBeInTheDocument();
     expect(screen.queryByText("Lamp")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Shopping/ })).not.toBeInTheDocument();
     expect(screen.getByText("+ ~$3.00 tax & shipping")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Show all 2 items" }));
     expect(screen.getByText("Lamp")).toBeInTheDocument();
@@ -97,7 +109,7 @@ describe("changing something in an order", () => {
     await waitFor(() => expect(onchange).toHaveBeenCalled());
     await waitFor(() => expect(vi.mocked(api).mock.calls.filter((c) => String(c[0]).startsWith("/api/retail/orders/"))).toHaveLength(2));
     expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
-    expect(screen.getByText(/Costco purchase 77/)).toBeInTheDocument();
+    expect(screen.getByText("Receipt 77")).toBeInTheDocument();
     reload({ ...order, charges: [] });
     expect(await screen.findByText("No card charges for this order yet.")).toBeInTheDocument();
   });
@@ -117,9 +129,11 @@ describe("the AI's suggestions for an order's items", () => {
       return {};
     }) as never);
     render(OrderDetail, { orderId: "x" });
-    await userEvent.click(await screen.findByRole("button", { name: "Suggest categories" }));
-    expect(await screen.findByRole("button", { name: "Use Groceries for BANANAS" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Create Paper Goods and use it for KS PAPER TOWEL" }));
+    expect(await screen.findByText("2 items need a category")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Suggest categories" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Suggest categories" }));
+    expect(await screen.findByRole("button", { name: "Use Groceries for Bananas" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create Paper Goods and use it for KS Paper Towel" }));
     await waitFor(() => expect(vi.mocked(api).mock.calls.some((c) => c[0] === "/api/retail/items/2")).toBe(true));
     const call = vi.mocked(api).mock.calls.find((c) => c[0] === "/api/retail/items/2")!;
     expect((call[1] as { body: unknown }).body).toEqual({ new_category: { name: "Paper Goods", parent: "Groceries" } });
@@ -129,7 +143,7 @@ describe("the AI's suggestions for an order's items", () => {
   it("doesn't offer to suggest when every item has a category", async () => {
     vi.mocked(api).mockResolvedValue(order([item(1, "MILK", "Groceries")]) as never);
     render(OrderDetail, { orderId: "x" });
-    await screen.findByText("MILK");
+    await screen.findByRole("button", { name: /Groceries/ });
     expect(screen.queryByRole("button", { name: "Suggest categories" })).not.toBeInTheDocument();
   });
 });
@@ -144,36 +158,10 @@ describe("undo and failures", () => {
     return {};
   }) as never);
 
-  it("shows each item's name and price as the line, with the category as a small chip (icon, then name) and no chevron", async () => {
-    vi.mocked(api).mockResolvedValue({ ...order, items: [
-      { id: 7, title: "Tea", quantity: 2, amount: 10, category: "Groceries", category_source: "manual" },
-      { id: 8, title: "Lamp", quantity: 1, amount: 20, category: "Shopping", category_source: "memory" },
-      { id: 9, title: "Mug", quantity: 1, amount: 5, category: "Shopping", category_source: "ai" },
-      { id: 10, title: "Bag", quantity: 1, amount: 2, category: null, category_source: null }] } as never);
-    render(OrderDetail, { orderId: "x" });
-    expect(await screen.findByText("Tea")).toBeInTheDocument();
-    for (const label of [/you picked/, /as before/, /^AI$/, /store's department/, /uses the transaction's category/])
-      expect(screen.queryByText(label)).not.toBeInTheDocument();
-    expect(screen.getByText("2×")).toBeInTheDocument();
-    expect(screen.getByText("$10.00")).toBeInTheDocument();
-    const chip = screen.getByRole("combobox", { name: /^Category for Tea(:|$)/ });
-    expect(chip).toHaveTextContent("🛒 Groceries");
-    expect(within(chip).getByText("🛒")).toHaveAttribute("aria-hidden", "true");
-    expect(chip.querySelector("svg")).toBeNull();
-    // The pill is 24px in a receipt (28px on a row), with a hit area that grows to 44px on a phone.
-    expect(chip.firstElementChild).toHaveClass("h-6");
-    expect(chip.className).toContain("phone:before:-inset-y-2.5");
-    const name = screen.getByText("Tea");
-    expect(name.className).toContain("font-medium");
-    expect(name.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: /^Category for Mug(:|$)/ })).toHaveTextContent("Shopping");
-    expect(screen.getByRole("combobox", { name: /^Category for Bag(:|$)/ })).toHaveTextContent("Choose category");
-  });
-
   it("says a picked category applies to the item in every order", async () => {
     serveOrder({});
     render(OrderDetail, { orderId: "x" });
-    expect(await screen.findByText("A category picked for an item applies to it in every order.")).toBeInTheDocument();
+    expect(await screen.findByText("Tap an item to change its category. It applies in every order.")).toBeInTheDocument();
   });
 
   it("undoes Not this transaction with what the server sent back", async () => {
@@ -209,5 +197,59 @@ describe("undo and failures", () => {
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Tea")).toBeInTheDocument();
+  });
+
+  it("says an order that isn't there any more isn't, with a way back on its page", async () => {
+    vi.mocked(api).mockRejectedValue(Object.assign(new Error("Order not found"), { status: 404 }));
+    render(OrderDetail, { orderId: "nope", page: true });
+    expect(await screen.findByText("This order isn’t here any more.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+});
+
+describe("an order's card charges", () => {
+  const charge = (extra: object) => ({ id: "c1", amount: -20, date: "2026-09-26", payment: "Visa", tx_id: null, ...extra });
+  const order = (charges: object[]) => ({ id: "x", retailer: "costco", channel: "store", order_number: "77", placed: "2026-09-26", total: 30, details: 1,
+    payment: "Visa", url: "https://www.costco.com", items: [{ id: 1, title: "TEA T1H2", quantity: 1, amount: 30, category: "Groceries" }], charges });
+  const paid = { tx_id: "t1", payee: "Costco", posted: "2026-09-27", account_name: "Rewards Visa", applied: "split" };
+
+  it("is headed by the store, the date, In store and how it was paid", async () => {
+    vi.mocked(api).mockResolvedValue(order([]) as never);
+    render(OrderDetail, { orderId: "x", page: true });
+    expect(await screen.findByRole("heading", { name: "Costco" })).toBeInTheDocument();
+    expect(screen.getByText("Sep 26, 2026 · In store · Visa")).toBeInTheDocument();
+    expect(screen.getByText("No card charges for this order yet.")).toBeInTheDocument();
+  });
+
+  it("opens a matched charge's transaction, and leaves its date and amount out while it's the only one", async () => {
+    vi.mocked(api).mockResolvedValue(order([charge(paid)]) as never);
+    render(OrderDetail, { orderId: "x" });
+    const card = await screen.findByRole("link", { name: /Matched to Costco, Sep\s27/ });
+    expect(card).toHaveAttribute("href", "#transactions/t1");
+    expect(within(card).getByText("Rewards Visa · split by items")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Split by items" })).not.toBeInTheDocument();
+  });
+
+  it("starts each card with its own date and amount when there are several, and offers candidates for the unmatched one", async () => {
+    vi.mocked(api).mockImplementation((async (path: string, opts?: { method?: string }) => {
+      if (opts?.method === "POST") return {};
+      if (path.endsWith("/candidates")) return [{ id: "t9", posted: "2026-09-28", amount: -10, payee: "Costco Gas", account_name: "Checking" }];
+      return order([charge({ ...paid, applied: "category" }), charge({ id: "c2", amount: -10 })]);
+    }) as never);
+    render(OrderDetail, { orderId: "x" });
+    expect(await screen.findByText(/^Sep\s26 · \$20\.00 · Rewards Visa · categorized by items$/)).toBeInTheDocument();
+    expect(screen.getByText("No matching transaction")).toBeInTheDocument();
+    expect(screen.getByText(/^Sep\s26 · \$10\.00 · Not posted yet, or a card not in Runway$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Pick one" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Costco Gas/ }));
+    expect(api).toHaveBeenCalledWith("/api/retail/charges/c2/link", { method: "POST", body: { tx_id: "t9" } });
+  });
+
+  it("says a refund was matched", async () => {
+    vi.mocked(api).mockResolvedValue(order([charge(paid), charge({ ...paid, id: "r1", amount: 5, tx_id: "t2", applied: null, posted: "2026-09-29" })]) as never);
+    render(OrderDetail, { orderId: "x" });
+    expect(await screen.findByRole("link", { name: /Refund matched to Costco, Sep\s29/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Split by items" })).not.toBeInTheDocument();
   });
 });

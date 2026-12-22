@@ -1,14 +1,14 @@
 <script lang="ts">
   import { api } from "$lib/api";
   import { app, refreshState } from "$lib/app.svelte";
-  import OrderDetail from "$lib/components/orders/OrderDetail.svelte";
+  import { openOrder, orderChanges } from "$lib/components/orders/orderPage.svelte";
   import { orderLabel } from "$lib/components/orders/retail";
   import { Button } from "$lib/components/ui/button";
   import { fmt, fmtDate, relTime } from "$lib/format";
   import { cn } from "$lib/utils";
   import { toast } from "svelte-sonner";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import ServiceRow from "./ServiceRow.svelte";
   import type { RecentOrder, RetailStatus } from "./types";
   import { checkCls, helpCls, linkCls, warnText } from "./ui";
@@ -16,22 +16,21 @@
 
   // Store imports: what Runway for iPhone has imported from each store (`children` adds Carta's row to that list; an
   // import the app did says so, one from before it doesn't), where to read how to set the app up, and the recent
-  // orders, each opening to its items and charges. Its row under Accounts is On once a store has been imported, and
+  // orders, each opening its own page (orders/OrderPage.svelte). Its row under Accounts is On once a store has been imported, and
   // needs attention (`problem`) when Carta's last read went wrong.
   let { children, problem = false, carta = false }: { children?: Snippet; problem?: boolean; carta?: boolean } = $props();
   let data = $state<RetailStatus | null>(null);
   let error = $state("");
-  let opened = $state(new Set<string>());
   let matching = $state(false);
 
   async function load() {
     try { data = await api<RetailStatus>("/api/retail"); error = ""; } catch (err) { error = errMsg(err); }
   }
   load();
-  // Anything you change here but the counts closes the open orders, as the classic card did when it redrew.
-  async function again() { opened = new Set(); await load(); }
-  // A match you make (or undo) in an open order: update the counts, leaving the order open.
+  // A change made on an order's page: update the counts, leaving the list as it is.
   async function recount() { try { data = await api<RetailStatus>("/api/retail", { keep: true }); } catch { /* keep what's shown */ } }
+  let counted = orderChanges.count;
+  $effect(() => { if (orderChanges.count !== counted) { counted = orderChanges.count; untrack(recount); } });
 
   async function setAi(e: Event) {
     await act(async () => { await api("/api/retail/settings", { method: "POST", body: { ai: (e.currentTarget as HTMLInputElement).checked } }); toast.success("Saved"); });
@@ -41,14 +40,9 @@
     await act(async () => {
       const out = await api<{ matched: number; split: number; category: number }>("/api/retail/match", { method: "POST" });
       toast.success(`${out.matched} newly matched · ${out.split} split · ${out.category} categorized`);
-      refreshState(); await again();
+      refreshState(); await load();
     });
     matching = false;
-  }
-  function toggle(id: string) {
-    const next = new Set(opened);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    opened = next;
   }
   const orderState = (o: RecentOrder) => !o.details ? "items not read" : !o.charges ? "no charge" : o.matched === o.charges ? "matched" : `${o.charges - (o.matched ?? 0)} not matched`;
   // `carta`: Carta has been read (its row is in this list too), so a Runway that only imports Carta is On as well.
@@ -95,15 +89,14 @@
           {#each r.recent as o (o.id)}
             {@const st = orderState(o)}
             <div class="border-b last:border-b-0">
-              <button type="button" class="grid w-full cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-1 py-2 text-left text-sm hover:bg-muted/50 sm:grid-cols-[4.5rem_1fr_6rem_8rem_auto]"
-                aria-expanded={opened.has(o.id)} onclick={() => toggle(o.id)}>
+              <button type="button" data-order={o.id} class="grid w-full cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-1 py-2 text-left text-sm hover:bg-muted/50 sm:grid-cols-[4.5rem_1fr_6rem_8rem_auto]"
+                onclick={() => openOrder(o.id)}>
                 <span class="text-xs text-muted-foreground">{o.placed ? fmtDate(o.placed) : ""}</span>
                 <span class="min-w-0 truncate">{orderLabel(o)} <span class="text-xs text-muted-foreground">{o.order_number}</span></span>
                 <span class="text-right tabular-nums">{o.total != null ? fmt(o.total) : ""}</span>
                 <span class={cn("text-xs max-sm:col-start-2", o.charges && o.matched === o.charges ? "text-muted-foreground" : warnText)}>{st}</span>
-                <ChevronRight class={cn("size-4 text-muted-foreground transition-transform max-sm:hidden", opened.has(o.id) && "rotate-90")} aria-hidden="true" />
+                <ChevronRight class="size-4 text-muted-foreground max-sm:hidden" aria-hidden="true" />
               </button>
-              {#if opened.has(o.id)}<div class="pb-3"><OrderDetail orderId={o.id} onchange={recount} /></div>{/if}
             </div>
           {/each}
         </div>

@@ -20,6 +20,8 @@ export const chargePath = (id: string, what: string) => `/api/retail/charges/${e
 export class OrderView {
   order = $state<RetailOrder | null>(null);
   failed = $state("");
+  /** There's no such order (it was deleted, or the address was never one). */
+  missing = $state(false);
   picking = $state<Record<string, Promise<Candidate[]> | undefined>>({});
   suggestions = $state<Record<number, Suggestion>>({});
   asking = $state(false);
@@ -27,8 +29,14 @@ export class OrderView {
   constructor(private id: () => string, private onchange: () => (() => void) | undefined) {}
 
   load = async () => {
-    try { this.order = await api<RetailOrder>(`/api/retail/orders/${encodeURIComponent(this.id())}`, { keep: true }); this.failed = ""; }
-    catch (err) { this.failed = errMsg(err); }
+    try {
+      this.order = await api<RetailOrder>(`/api/retail/orders/${encodeURIComponent(this.id())}`, { keep: true });
+      this.failed = ""; this.missing = false;
+    } catch (err) {
+      this.failed = errMsg(err);
+      this.missing = (err as { status?: number }).status === 404;
+      if (this.missing) this.order = null;
+    }
   };
 
   changed = () => { this.onchange()?.(); this.picking = {}; this.load(); };

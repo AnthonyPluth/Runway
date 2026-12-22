@@ -20,13 +20,14 @@
   // the parent out ("Public Transit"). The open list leads each row with the emoji and indents a child under its parent;
   // typing flattens it, a child written "Child · Parent". The button's accessible name carries the choice: "Category
   // for Lyft: Public Transit, in Travel".
+  // `describedby`: what else to read with the button (the price of the item whose row it covers).
   // `repick`: picking the category it already has still counts (Review: keeping a suggested category accepts it).
   // `children`: what the closed button shows instead of the category's name (a row's chip).
   let { value = $bindable(""), blank = "Choose…", canHoldChildren = false, exclude, ghost = false, short = false,
-    label = "Category", class: className, disabled = false, onchange, extra, repick = false, children }: {
+    label = "Category", class: className, disabled = false, onchange, extra, repick = false, describedby, children }: {
     value?: string; blank?: string | false; canHoldChildren?: boolean; exclude?: (c: Category) => boolean; ghost?: boolean;
     short?: boolean; label?: string; class?: string; disabled?: boolean; onchange?: (value: string) => void;
-    extra?: PickOption[]; repick?: boolean; children?: Snippet;
+    extra?: PickOption[]; repick?: boolean; describedby?: string; children?: Snippet;
   } = $props();
 
   const uid = $props.id();
@@ -133,7 +134,7 @@
   function oninput(e: Event) { query = (e.currentTarget as HTMLInputElement).value; active = 0; }
 </script>
 
-<button bind:this={trigger} type="button" role="combobox" aria-label={triggerName} aria-haspopup="listbox" aria-expanded={open}
+<button bind:this={trigger} type="button" role="combobox" aria-label={triggerName} aria-describedby={describedby} aria-haspopup="listbox" aria-expanded={open}
   aria-controls={open ? listId : undefined} data-category-trigger data-value={value} {disabled}
   class={children ? cn("cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed", className) : cn(
     "relative inline-flex h-9 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-transparent bg-transparent py-1 pr-8 pl-2.5 text-left text-base outline-none transition-[color,box-shadow] dark:bg-input md:text-sm",
