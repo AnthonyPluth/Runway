@@ -73,7 +73,7 @@ final class StoreEngine: NSObject, ImportRunning {
 
     func discardSignInPage(_ store: StoreID) { signInPages.removeValue(forKey: store)?.close() }
 
-    /// The page a store's import stopped on for its sign-in, for the sign-in sheet to show.
+    /// The page a store's import stopped on for its sign-in, for the sign-in sheet (which shows it, or opens a phone page instead).
     func takeSignInPage(_ store: StoreID) -> StorePage? { signInPages.removeValue(forKey: store) }
 
     /// Deletes a store's website data (its sign-in). Its pages are closed first: WebKit refuses while a web view still uses it.
@@ -177,11 +177,11 @@ final class StoreEngine: NSObject, ImportRunning {
         case .runway(let path, let body):
             return try await RunwayExt.call(path: path, body: body)
         case .open(let url):
-            let page = StorePage(store: store)
+            let page = StorePage(store: store, for: .importer)
             nextPage += 1
             let id = nextPage
             pages[id] = page
-            OffscreenHost.add(page.webView)
+            page.goOffscreen()
             try await page.load(url)
             return ["page": id, "url": page.address]
         case .run(let id, let command, let args):
@@ -481,10 +481,41 @@ final class RedirectRefuser: NSObject, URLSessionTaskDelegate {
 
 // MARK: - A store's page
 
+/// What a store's web view is for: the pages the store's importer loads, out of sight, or the person's sign-in, in the sheet.
+enum StorePagePurpose: CaseIterable { case importer, signIn }
+
+/// How a store's pages are asked for and laid out. Amazon's phone pages have none of the order details Runway can read, so its
+/// importer opens Amazon as a desktop browser would: WebKit's desktop content mode (with WebKit's own user agent for it), in a
+/// web view as wide as a desktop window. Its sign-in is a phone page like every other store's: a desktop page squeezed on to a
+/// phone isn't a sign-in people can use. A web view keeps one layout for as long as it lives, so an importer's desktop page is
+/// never the one in the sheet (`StoreSignInPresenter.page`).
+enum StoreLayout {
+    case phone, desktop
+
+    static func of(_ store: StoreID, for purpose: StorePagePurpose) -> StoreLayout {
+        store == .amazon && purpose == .importer ? .desktop : .phone
+    }
+
+    /// The web view's size while it is out of sight; in the sheet it has the sheet's.
+    var size: CGSize {
+        switch self {
+        case .phone: return CGSize(width: 390, height: 844)
+        case .desktop: return CGSize(width: 1280, height: 800)
+        }
+    }
+
+    /// Asks WebKit for this layout in one navigation. `.recommended` is what WebKit does unasked: the phone page, on an iPhone.
+    @MainActor
+    func ask(_ preferences: WKWebpagePreferences) {
+        preferences.preferredContentMode = self == .desktop ? .desktop : .recommended
+    }
+}
+
 /// One store page: a web view with the store's own website data store, kept to the store's site.
 @MainActor
 final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     let store: StoreID
+    let layout: StoreLayout
     let webView: WKWebView
     /// Called after each page load finishes (the sign-in sheet watches for the page past the sign-in).
     var onLoad: ((URL?) -> Void)?
@@ -498,15 +529,17 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     try { if (location.hostname === "www.target.com") performance.setResourceTimingBufferSize(2000); } catch (_) {}
     """
 
-    init(store: StoreID) {
+    init(store: StoreID, for purpose: StorePagePurpose = .importer) {
         self.store = store
+        layout = StoreLayout.of(store, for: purpose)
         let configuration = WebDataStores.configuration(named: store.dataStoreName)
         if store == .target {
             configuration.userContentController.addUserScript(WKUserScript(
                 source: Self.longerRequestList, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: StoreEngine.importWorld))
         }
-        // The store sees an ordinary Safari on iPhone: WebKit's own user agent, nothing of Runway's in it.
-        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        // The store sees an ordinary Safari, on an iPhone or (Amazon's importer) a Mac: WebKit's own user agent for the layout
+        // each navigation asks for, nothing of Runway's in it.
+        webView = WKWebView(frame: CGRect(origin: .zero, size: layout.size), configuration: configuration)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -515,6 +548,9 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     var address: String { webView.url?.absoluteString ?? "" }
+
+    /// Puts the page out of sight in the app's window for the importer to work in, at its layout's size.
+    func goOffscreen() { OffscreenHost.add(webView, size: layout.size) }
 
     func load(_ url: URL) async throws {
         guard StoreRules.storeURL(url.absoluteString, for: store) != nil else { throw EngineRefusal("Runway won't open that address.") }
@@ -557,10 +593,15 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     // The store's own site only, in the main frame: a link or redirect anywhere else is not followed. Frames inside a store's
-    // page (a robot check, a payment form) are the store's business.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        StoreNavigation.allows(navigationAction.request.url, mainFrame: navigationAction.targetFrame?.isMainFrame ?? true,
-                               download: navigationAction.shouldPerformDownload, store: store) ? .allow : .cancel
+    // page (a robot check, a payment form) are the store's business. Each navigation is asked for in the page's layout, a
+    // redirect or a link too (WebKit ignores that for a frame). WebKit calls this one instead of the delegate method without
+    // `preferences`, so there is only this one.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        layout.ask(preferences)
+        let allowed = StoreNavigation.allows(navigationAction.request.url, mainFrame: navigationAction.targetFrame?.isMainFrame ?? true,
+                                             download: navigationAction.shouldPerformDownload, store: store)
+        return (allowed ? .allow : .cancel, preferences)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
@@ -678,22 +719,23 @@ func withDeadline<T>(_ seconds: TimeInterval, _ work: @escaping @MainActor () as
 }
 
 /// Where the engine and the stores' pages live while they work: in the app's window (WebKit slows a web view that isn't),
-/// out of sight to the left of the screen, not touchable and hidden from VoiceOver.
+/// out of sight to the left of the screen, not touchable and hidden from VoiceOver. A page wider than the container (a desktop
+/// one) reaches past it, still far off the screen.
 @MainActor
 enum OffscreenHost {
     static let container: UIView = {
-        let view = UIView(frame: CGRect(x: -10_000, y: 0, width: 390, height: 844))
+        let view = UIView(frame: CGRect(origin: CGPoint(x: -10_000, y: 0), size: StoreLayout.phone.size))
         view.isUserInteractionEnabled = false
         view.accessibilityElementsHidden = true
         return view
     }()
 
-    static func add(_ view: UIView) {
+    static func add(_ view: UIView, size: CGSize = StoreLayout.phone.size) {
         if container.window == nil, let window = keyWindow {
             window.addSubview(container)
             window.sendSubviewToBack(container)
         }
-        view.frame = container.bounds
+        view.frame = CGRect(origin: .zero, size: size)
         container.addSubview(view)
     }
 

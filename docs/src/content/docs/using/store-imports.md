@@ -9,7 +9,8 @@ Amazon, Target and Costco don't offer an API for your own order history, so [Run
 A matched transaction has a receipt icon on Transactions (the **Has receipt** pill lists them all): click it to see what was in the order, category by category. Under Settings → Services → Store imports, pressing an order in **Recent orders** opens it on a page of its own (a sheet on a computer or tablet): its card charges, then one row per category, largest first, with that category's items inside. Items with no category are listed first, with **Choose category** (and **Suggest**, when AI is set up). Press an item to change its category; it applies to that item in every order. **Split by items**, **Not this transaction** and an item's category can each be undone from their message. The transaction's details show the order too, with **Split by items** and, once split, the split by category (see [Splits and receipts](/Runway/using/transactions/#splits-and-receipts)).
 
 - **Amazon:** your Payments → Transactions pages (every card charge, with its order number; Amazon charges each
-  shipment separately) and each order's details page.
+  shipment separately) and each order's details page. Runway opens these as a desktop browser would, because the phone
+  layout has no order details it can read; Amazon's sign-in stays a phone page.
 - **Target:** online orders and in-store purchases linked to your Target account (Target Circle, the Wallet barcode,
   a saved card or your phone number at the register).
 - **Costco:** your warehouse, gas station and car wash receipts, as costco.com's Orders & Purchases page lists them,
