@@ -153,7 +153,22 @@ class ServerTests(ServerCase):
             code, _h, body = self.open("/carta/callback?code=x&state=y")
         self.assertEqual(code, 400)   # a proxy (Cloudflare) shows its own page for a 502, hiding what Carta said
         self.assertIn(b"refused", body)
+        self.assertIn(b"Carta wasn&#x27;t connected", body)
+        self.assertNotIn(b"Carta is connected", body)
         self.assertIn(back, body)
+
+    def test_carta_is_connected_when_only_its_first_read_failed(self):
+        for reason in ("Carta answered 500 for portfolios", "Carta is limiting how fast Runway reads. Wait a minute, then press Sync."):
+            with self.subTest(reason=reason):
+                with mock.patch.object(carta, "finish_authorize"), \
+                        mock.patch.object(carta, "sync", side_effect=carta.CartaError(reason)) as sync:
+                    code, _h, body = self.open("/carta/callback?code=x&state=y")
+                self.assertEqual(code, 200)
+                self.assertIn(b"<h1 style=\"margin-top:12px\">Carta is connected</h1>", body)
+                self.assertNotIn(b"wasn&#x27;t connected", body)
+                self.assertIn(f"{reason.rstrip('.')}. Press Sync on the Carta card to read your equity.".encode(), body)
+                self.assertIn(b'href="/#setup/services">Back to Settings', body)
+                self.assertEqual(sync.call_args.kwargs, {"wait": 25})   # the page is loading, maybe behind Cloudflare
 
     def test_a_header_is_never_split(self):
         # Any header with a line break in it is refused: the request fails cleanly (500), and nothing of the half-built

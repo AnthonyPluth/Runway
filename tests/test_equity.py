@@ -6,13 +6,16 @@ import unittest
 import urllib.error
 import urllib.parse
 from datetime import date
+from email.message import Message
+from email.utils import formatdate
+from unittest import mock
 
 from sqlalchemy import func, select, update
 
 from runway.providers import carta
 from runway.storage import db
 from runway.domain import equity, networth
-from runway.storage.models import EquityGrant, Setting
+from runway.storage.models import EquityCompany, EquityGrant, Setting
 from tests.shared import DbCase
 
 TODAY = date(2026, 9, 27)   # not shared.TODAY, the 27th: its grant and vesting dates are written around it
@@ -128,7 +131,38 @@ class FakeCarta:
         return io.BytesIO(json.dumps(self.data[path]).encode())
 
 
-class CartaTests(Base):
+class FakeTime:
+    """The clock and the sleep carta.py paces its requests with: a sleep moves the clock, and is kept."""
+
+    def __init__(self):
+        self.now, self.slept = 1000.0, []
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, secs):
+        self.slept.append(secs)
+        self.now += secs
+
+    @property
+    def waits(self):
+        """The sleeps that weren't only the gap between two requests."""
+        return [s for s in self.slept if s > carta.MIN_GAP]
+
+
+class CartaBase(Base):
+    """Carta's API with a clock of its own, so nothing here really waits."""
+
+    def setUp(self):
+        super().setUp()
+        self.time = FakeTime()
+        for name, fake in (("_clock", self.time.clock), ("_sleep", self.time.sleep), ("_next_request", 0.0)):
+            p = mock.patch.object(carta, name, fake)
+            p.start()
+            self.addCleanup(p.stop)
+
+
+class CartaTests(CartaBase):
     def test_sign_in_and_sync(self):
         api = FakeCarta()
         carta.save_settings(self.c, {"env": "production", "client_id": "cid", "client_secret": "sec"})
@@ -136,6 +170,8 @@ class CartaTests(Base):
         qs = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
         self.assertTrue(url.startswith("https://login.app.carta.com/o/authorize/"))
         self.assertEqual((qs["client_id"], qs["scope"]), ("cid", carta.SCOPES))
+        self.assertEqual(set(qs["scope"].split(" ")), {"read_portfolio_info", "read_portfolio_securities",
+                                                       "read_portfolio_issuervaluations"})
         with self.assertRaises(carta.CartaError):
             carta.finish_authorize(self.c, "code-1", "not-the-state", opener=api)
         carta.authorize_url(self.c, "https://runway.example.com/carta/callback")
@@ -207,6 +243,149 @@ class CartaTests(Base):
         self.assertEqual(carta._schedule("1/48 monthly, 1 year cliff"), (48, 12, 1))
         self.assertEqual(carta._schedule("4 years quarterly, 12 month cliff"), (48, 12, 3))
         self.assertEqual(carta._schedule(None), (None, None, 1))
+
+
+FMV = "portfolios/p1/issuers/42/fairMarketValues"
+CERTIFICATES = "portfolios/p1/issuers/42/certificates"
+SYNCED = {"companies": 1, "grants": 2}
+
+
+class CartaLimitTests(CartaBase):
+    """Carta's rate limit (10 requests a second, 300 a minute), and an address the sign-in may not read."""
+
+    def setUp(self):
+        super().setUp()
+        carta.save_settings(self.c, {"env": "playground", "client_id": "pg-cid", "client_secret": "pg-sec"})
+        db.set_setting(self.c, "carta_access_token", "at-1")
+        self.c.commit()
+        self.api = FakeCarta()
+        self.refusals = {}   # path -> the (status, headers) to answer first, one for each request, before the data
+        self.sent = []       # (when, path) of every request
+
+    def carta(self, req):
+        path = urllib.parse.urlsplit(req.full_url).path.split("/v1alpha1/", 1)[1]
+        self.sent.append((self.time.now, path))
+        if self.refusals.get(path):
+            status, headers = self.refusals[path].pop(0)
+            msg = Message()
+            for k, v in headers.items():
+                msg[k] = v
+            raise urllib.error.HTTPError(req.full_url, status, "no", msg, io.BytesIO(b'{"message": "API rate limit exceeded"}'))
+        return self.api(req)
+
+    def sync(self, **kw):
+        return carta.sync(self.c, opener=self.carta, today=TODAY, **kw)
+
+    def last_error(self):
+        return db.get_setting(self.c, "carta_last_error")
+
+    def assert_limited(self, **kw):
+        with self.assertRaises(carta.CartaError) as e:
+            self.sync(**kw)
+        self.c.rollback()
+        self.assertEqual(str(e.exception), "Carta is limiting how fast Runway reads. Wait a minute, then press Sync.")
+        self.assertEqual(self.last_error(), str(e.exception))
+
+    def test_waits_as_long_as_carta_says(self):
+        """The header, then the number of seconds the read waits before it asks again."""
+        for headers, wait in (({"RateLimit-Reset": "3"}, 3), ({"RateLimit-Reset": "3", "Retry-After": "9"}, 3),
+                              ({"Retry-After": "7"}, 7), ({"RateLimit-Reset": "soon", "Retry-After": "7"}, 7),
+                              ({"RateLimit-Reset": "600"}, 30), ({"RateLimit-Reset": "0"}, 1),
+                              ({"RateLimit-Reset": "1.5"}, 2), ({"Retry-After": "Wed, 01 Jan 2020 00:00:00 GMT"}, 1),
+                              ({"Retry-After": "Wed, 01 Jan 99999 00:00:00 GMT"}, 2), ({"Retry-After": "later"}, 2)):
+            for status in (429, 503):
+                with self.subTest(headers=headers, status=status):
+                    self.time.slept.clear()
+                    self.refusals = {FMV: [(status, headers)]}
+                    self.assertEqual(self.sync(), SYNCED)
+                    self.assertEqual(self.time.waits, [wait])
+                    self.assertIsNone(self.last_error())
+
+    def test_retry_after_can_be_a_date(self):
+        self.refusals = {FMV: [(429, {"Retry-After": formatdate(time.time() + 20, usegmt=True)})]}
+        self.assertEqual(self.sync(), SYNCED)
+        self.assertEqual(len(self.time.waits), 1)
+        self.assertTrue(10 < self.time.waits[0] <= 20, self.time.waits)
+
+    def test_waits_longer_each_time_when_carta_gives_no_time(self):
+        self.refusals = {CERTIFICATES: [(429, {}), (429, {})]}
+        self.assertEqual(self.sync(), SYNCED)
+        self.assertEqual(self.time.waits, [2, 4])
+
+    def test_gives_up_after_four_more_tries(self):
+        self.refusals = {CERTIFICATES: [(429, {"RateLimit-Reset": "2"})] * 9}
+        self.assert_limited()
+        self.assertEqual(self.time.waits, [2, 2, 2, 2])
+        self.assertEqual([p for _, p in self.sent].count(CERTIFICATES), 5)
+
+    def test_one_sync_waits_a_minute_in_all(self):
+        """Shared by its requests, and less when the caller has less time; a wait that doesn't fit isn't started."""
+        busy = lambda *resets: [(429, {"RateLimit-Reset": r} if r else {}) for r in resets]
+        for refusals, wait, waited in (
+                ({"portfolios": busy("25"), FMV: busy("25"), CERTIFICATES: busy("25")}, {}, [25, 25]),
+                ({FMV: busy("30", "30", "30")}, {}, [30, 30]),
+                ({FMV: busy(None, None, None, None)}, {"wait": 25}, [2, 4, 8]),
+                ({"portfolios": busy("45")}, {"wait": 25}, [])):
+            with self.subTest(wait=wait, waited=waited):
+                self.time.slept.clear()
+                self.refusals = refusals
+                self.assert_limited(**wait)
+                self.assertEqual(self.time.waits, waited)
+        self.refusals = {FMV: busy("30", "30")}   # the whole minute, and Carta answers after it
+        self.assertEqual(self.sync(), SYNCED)
+
+    def test_requests_are_a_quarter_second_apart(self):
+        """Also the first of a sync right after another one; a request that took longer than that adds no wait."""
+        self.sync()
+        self.sync()
+        gaps = [b - a for (a, _), (b, _) in zip(self.sent, self.sent[1:], strict=False)]
+        self.assertGreater(len(gaps), 10)
+        self.assertEqual(set(gaps), {0.25})
+        self.time.slept.clear()
+
+        def slow(req):
+            self.time.now += 1
+            return self.api(req)
+        self.time.now += 1
+        carta.sync(self.c, opener=slow, today=TODAY)
+        self.assertEqual(self.time.slept, [])
+
+    def test_nothing_is_saved_while_it_waits(self):
+        """A save under way would keep the rest of Runway from writing (SQLite takes one writer at a time)."""
+        self.refusals = {CERTIFICATES: [(429, {"RateLimit-Reset": "3"})]}
+        saved, sleep = [], self.time.sleep
+
+        def look(secs):
+            sleep(secs)
+            saved.append(self.c.execute(select(func.count()).select_from(EquityCompany)).fetchone()[0])
+        with mock.patch.object(carta, "_sleep", look):
+            self.assertEqual(self.sync(), SYNCED)
+        self.assertEqual(self.time.waits, [3])
+        self.assertEqual(set(saved), {0})
+        self.assertEqual(self.c.execute(select(func.count()).select_from(EquityCompany)).fetchone()[0], 1)
+
+    def test_a_refused_price_keeps_the_one_it_has(self):
+        self.sync()
+        self.api.data[CERTIFICATES]["certificates"][0]["quantity"] = 750
+        self.refusals = {FMV: [(403, {})]}
+        self.assertEqual(self.sync(), {**SYNCED, "prices": False})
+        acme = equity.overview(self.c, TODAY)["companies"][0]
+        self.assertEqual((acme["share_price"], acme["price_as_of"]), (4.25, "2026-03-01"))
+        self.assertEqual(next(g for g in acme["grants"] if g["kind"] == "shares")["quantity"], 750)
+        self.assertEqual(db.get_setting(self.c, "carta_last_sync"), TODAY.isoformat())
+        self.assertIn("connect it again", self.last_error())   # what the Carta card and Equity show
+        self.assertEqual(self.sync(), SYNCED)
+        self.assertIsNone(self.last_error())
+
+    def test_any_other_refusal_still_stops_the_sync(self):
+        for path, status in ((CERTIFICATES, 403), ("portfolios", 403), (FMV, 401)):
+            with self.subTest(path=path, status=status):
+                self.refusals = {path: [(status, {})]}
+                with self.assertRaisesRegex(carta.CartaError, "^Carta refused access"):
+                    self.sync()
+                self.c.rollback()
+                self.assertIn("refused access", self.last_error())
+                self.assertEqual(self.c.execute(select(func.count()).select_from(EquityCompany)).fetchone()[0], 0)
 
 
 if __name__ == "__main__":
