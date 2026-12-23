@@ -168,6 +168,242 @@ final class EnginePageTests: XCTestCase {
     }
 }
 
+// MARK: - Desktop pages for Amazon's importer
+
+/// Counts the pages a web view has loaded. It decides nothing about them, so WebKit loads what it is asked to, as the web view's
+/// configuration says.
+@MainActor
+private final class Loads: NSObject, WKNavigationDelegate {
+    private(set) var finished = 0
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished += 1 }
+}
+
+/// Amazon's importer opens desktop pages; its sign-in, and everything of every other store's, is a phone page.
+@MainActor
+final class StoreLayoutTests: XCTestCase {
+    /// Every store's page for every purpose, and whether it is a desktop one.
+    private let cases = StoreID.allCases.flatMap { store in
+        StorePagePurpose.allCases.map { (store: store, purpose: $0, desktop: store == .amazon && $0 == .importer) }
+    }
+
+    func testOnlyAmazonsImporterPagesAreDesktopOnes() {
+        XCTAssertEqual(cases.count, 8)
+        XCTAssertEqual(StoreLayout.of(.amazon, for: .importer), .desktop)
+        XCTAssertEqual(StoreLayout.of(.amazon, for: .signIn), .phone)
+        for (store, purpose, desktop) in cases where store != .amazon {
+            XCTAssertFalse(desktop)
+            XCTAssertEqual(StoreLayout.of(store, for: purpose), .phone, "\(store) \(purpose)")
+        }
+    }
+
+    func testTheDesktopLayoutAsksWebKitForDesktopPagesAndThePhoneOneForWhatItDoesUnasked() {
+        let preferences = WKWebpagePreferences()
+        let unasked = preferences.preferredContentMode
+        StoreLayout.phone.ask(preferences)
+        XCTAssertEqual(preferences.preferredContentMode, unasked)
+        StoreLayout.desktop.ask(preferences)
+        XCTAssertEqual(preferences.preferredContentMode, .desktop)
+    }
+
+    func testAnImportersPageIsItsLayoutsSizeOffScreen() {
+        for store in StoreID.allCases {
+            let page = StorePage(store: store, for: .importer)
+            defer { page.close() }
+            page.goOffscreen()
+            XCTAssertTrue(page.webView.superview === OffscreenHost.container)
+            XCTAssertLessThan(OffscreenHost.container.frame.minX + page.webView.frame.maxX, 0, "out of sight")
+            if store == .amazon {
+                XCTAssertGreaterThanOrEqual(page.webView.frame.width, 1280)
+                XCTAssertGreaterThanOrEqual(page.webView.frame.height, 800)
+            } else {
+                XCTAssertEqual(page.webView.frame, CGRect(x: 0, y: 0, width: 390, height: 844), store.name)
+            }
+        }
+    }
+
+    func testTheSheetGivesAmazonsSignInItsOwnSizeAndTheNextImportIsDesktopAgain() {
+        let importing = StorePage(store: .amazon, for: .importer)
+        importing.goOffscreen()
+        let page = StoreSignInPresenter.page(for: .amazon, kept: importing)
+        importing.close()
+        let sheet = StoreSignInController(page: page) { _ in }
+        sheet.view.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+        sheet.view.layoutIfNeeded()
+        XCTAssertTrue(page.webView.superview === sheet.view)
+        XCTAssertEqual(page.webView.frame, sheet.view.safeAreaLayoutGuide.layoutFrame)
+        XCTAssertEqual(page.webView.frame.width, 390)
+        page.close()
+        let next = StorePage(store: .amazon, for: .importer)
+        defer { next.close() }
+        next.goOffscreen()
+        XCTAssertEqual(next.webView.frame.size, StoreLayout.desktop.size)
+    }
+
+    func testTheSheetShowsThePageTheImportStoppedOnUnlessItIsADesktopOne() {
+        for store in StoreID.allCases {
+            let kept = StorePage(store: store, for: .importer)
+            defer { kept.close() }
+            let shown = StoreSignInPresenter.page(for: store, kept: kept)
+            defer { shown.close() }
+            XCTAssertEqual(shown === kept, store != .amazon, store.name)
+            XCTAssertEqual(shown.layout, .phone, store.name)
+            // The same sign-in either way: the store's own cookies.
+            XCTAssertEqual(shown.webView.configuration.websiteDataStore.identifier, kept.webView.configuration.websiteDataStore.identifier)
+            let new = StoreSignInPresenter.page(for: store, kept: nil)
+            defer { new.close() }
+            XCTAssertEqual(new.layout, .phone, store.name)
+        }
+    }
+
+    func testEachPagesWebViewIsSetToItsLayoutForEveryLoad() {
+        let unasked = WKWebViewConfiguration().defaultWebpagePreferences.preferredContentMode
+        XCTAssertNotEqual(unasked, .desktop)
+        for (store, purpose, desktop) in cases {
+            let page = StorePage(store: store, for: purpose)
+            defer { page.close() }
+            let mode = page.webView.configuration.defaultWebpagePreferences.preferredContentMode
+            XCTAssertEqual(mode, desktop ? .desktop : unasked, "\(store) \(purpose)")
+        }
+    }
+
+    /// WebKit's own user agent for the layout: a Mac's for a desktop page, an iPhone's for a phone one.
+    private func assertUserAgent(_ agent: String, isDesktop desktop: Bool, _ name: String, line: UInt = #line) {
+        XCTAssertEqual(agent.contains("Macintosh"), desktop, "\(name): \(agent)", line: line)
+        XCTAssertEqual(agent.contains("iPhone"), !desktop, "\(name): \(agent)", line: line)
+        XCTAssertFalse(agent.contains("Runway"), "\(name): \(agent)", line: line)
+    }
+
+    /// The user agent a page finds in WebKit, with none set by the app: a made-up page at the store's own address, let through by
+    /// the app's own delegate, with no store asked for anything. Not `about:blank`: when that is a web view's first load, WebKit
+    /// doesn't wait for the answer that carries the layout.
+    func testWebKitLoadsEachPageInItsLayout() async throws {
+        for (store, purpose, desktop) in cases {
+            let name = "\(store) \(purpose)"
+            let page = StorePage(store: store, for: purpose)
+            defer { page.close() }
+            var loaded = false
+            page.onLoad = { _ in loaded = true }
+            page.webView.loadHTMLString("<!doctype html><title>x</title>", baseURL: store.signInStart)
+            try await waitUntil { loaded }
+            XCTAssertTrue(loaded, "\(name) didn't load")
+            let answer = try await page.webView.callAsyncJavaScript("return navigator.userAgent;", arguments: [:], in: nil, contentWorld: .page)
+            assertUserAgent(try XCTUnwrap(answer as? String), isDesktop: desktop, name)
+            XCTAssertEqual(page.webView.customUserAgent ?? "", "", name)
+        }
+    }
+
+    /// The user agent a store is sent, which is what it chooses its layout by: read from the requests a web server on this machine
+    /// gets. The app's delegate lets a store's web view load only the store's own site, so the test's stands in for it here.
+    func testAStoreIsAskedForEachPageInItsLayout() async throws {
+        let server = try LoopbackServer()
+        defer { server.stop() }
+        let address = try await server.address()
+        for (store, purpose, desktop) in cases {
+            let name = "\(store) \(purpose)"
+            let path = "/\(store)/\(purpose)"
+            let page = StorePage(store: store, for: purpose)
+            defer { page.close() }
+            let loads = Loads()
+            page.webView.navigationDelegate = loads
+            page.webView.load(URLRequest(url: try XCTUnwrap(URL(string: address + path))))
+            try await waitUntil { loads.finished == 1 }
+            // And one the page goes on to by itself, as a store's link or script does.
+            _ = try await page.webView.callAsyncJavaScript("location.href = next;", arguments: ["next": path + "/next"], in: nil,
+                                                           contentWorld: .page)
+            try await waitUntil { loads.finished == 2 }
+            for asked in [path, path + "/next"] {
+                assertUserAgent(try XCTUnwrap(server.userAgent(askingFor: asked), "\(asked) wasn't asked for"), isDesktop: desktop, name)
+            }
+        }
+    }
+
+    func testARobotCheckAtAnAddressPastTheSignInDoesNotCloseTheSheet() {
+        let payments = StoreID.amazon.signInStart
+        let signIn = URL(string: "https://www.amazon.com/ap/signin")
+        // The import stopped on the sign-in page: past it, the person is through.
+        var watch = SignInWatch(stoppedAt: signIn)
+        XCTAssertFalse(watch.looksAtThePage)
+        XCTAssertFalse(watch.isThrough(signIn))
+        XCTAssertTrue(watch.isThrough(payments))
+        // It stopped on a robot check at the payments page's own address: that page loading in the sheet may be the check again.
+        watch = SignInWatch(stoppedAt: payments)
+        XCTAssertTrue(watch.looksAtThePage)
+        XCTAssertFalse(watch.isThrough(payments, asking: true))
+        XCTAssertFalse(watch.isThrough(payments, asking: true), "a wrong answer: the check again")
+        XCTAssertFalse(watch.isThrough(payments, asking: nil), "a page that couldn't say")
+        XCTAssertTrue(watch.isThrough(payments, asking: false), "answered")
+        // Or Amazon asks for the sign-in first.
+        XCTAssertFalse(watch.isThrough(signIn, asking: true))
+        XCTAssertFalse(watch.isThrough(signIn, asking: false))
+        // The person tapped Sign in with no import behind it, or the sheet shows the import's own page.
+        for watch in [SignInWatch(), SignInWatch(stoppedAt: nil)] {
+            XCTAssertFalse(watch.looksAtThePage)
+            XCTAssertTrue(watch.isThrough(payments))
+        }
+    }
+
+    // Made-up pages, shown at Amazon's payments address without asking Amazon for anything.
+    private static let robotCheck = #"""
+    <html><head><title>Robot Check</title></head><body><form action="/errors/validateCaptcha"><input id="captchacharacters"></form></body></html>
+    """#
+    private static let signInForm = #"""
+    <html><body><form name="signIn" method="post" action="https://www.amazon.com/ap/signin"><input id="ap_email"></form></body></html>
+    """#
+    private static let paymentsPage = #"""
+    <html><head><title>Your Payments</title></head><body><a href="https://www.amazon.com/ap/signin">Switch accounts</a></body></html>
+    """#
+
+    private func show(_ html: String, in page: StorePage) {
+        page.webView.loadHTMLString(html, baseURL: StoreID.amazon.signInStart)
+    }
+
+    private func waitUntil(_ done: () -> Bool) async throws {
+        for _ in 0..<1500 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    func testAmazonsRobotCheckAndSignInFormAreKnownAtAnAddressPastTheSignIn() async throws {
+        for (html, expected) in [(Self.robotCheck, true), (Self.signInForm, true), (Self.paymentsPage, false)] {
+            let page = StorePage(store: .amazon, for: .signIn)
+            defer { page.close() }
+            var loaded = false
+            page.onLoad = { _ in loaded = true }
+            show(html, in: page)
+            try await waitUntil { loaded }
+            XCTAssertTrue(StoreRules.signedIn(at: page.webView.url), "the address says signed in")
+            let asking = await page.isAsking()
+            XCTAssertEqual(asking, expected, html)
+        }
+    }
+
+    func testTheSheetClosesWhenItsFirstPageAfterARobotCheckIsAlreadySignedIn() async throws {
+        var ended: StoreSignInController.End?
+        let page = StorePage(store: .amazon, for: .signIn)
+        let sheet = StoreSignInController(page: page, watch: SignInWatch(stoppedAt: StoreID.amazon.signInStart)) { ended = $0 }
+        defer { sheet.finish(.closed(loadFailed: false)) }
+        sheet.loadViewIfNeeded()
+        show(Self.paymentsPage, in: page)
+        try await waitUntil { ended != nil }
+        XCTAssertEqual(ended, .signedIn)
+    }
+
+    func testTheSheetStaysOnARobotCheckAndClosesOnThePagePastIt() async throws {
+        var ended: StoreSignInController.End?
+        let page = StorePage(store: .amazon, for: .signIn)
+        let sheet = StoreSignInController(page: page, watch: SignInWatch(stoppedAt: StoreID.amazon.signInStart)) { ended = $0 }
+        defer { sheet.finish(.closed(loadFailed: false)) }
+        sheet.loadViewIfNeeded()
+        show(Self.robotCheck, in: page)
+        try await Task.sleep(nanoseconds: 2 * StoreSignInController.settle)
+        let asking = await page.isAsking()
+        XCTAssertEqual(asking, true, "the check has loaded")
+        XCTAssertTrue(StoreRules.signedIn(at: page.webView.url), "at an address that says signed in")
+        XCTAssertNil(ended, "not answered yet")
+        show(Self.paymentsPage, in: page)
+        try await waitUntil { ended != nil }
+        XCTAssertEqual(ended, .signedIn)
+    }
+}
+
 // MARK: - Runway
 
 final class RunwayExtTests: XCTestCase {

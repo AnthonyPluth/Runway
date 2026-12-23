@@ -2,9 +2,9 @@ import UIKit
 import WebKit
 
 /// Shows a store's sign-in in a sheet: the store's own page, in its own web view (its own data store), where the person types
-/// their password into the store's page as in Safari. The app never reads the page's fields; it only watches the address,
-/// and once the page is past the sign-in (`StoreRules.signedIn(at:)`, the importers' `signedInAt`) the sheet closes itself
-/// and the store's import starts again.
+/// their password into the store's page as in Safari. The app never reads the page's fields; it watches the address (and, after
+/// a robot check, asks the page whether it is one: `SignInWatch`), and once the page is past the sign-in
+/// (`StoreRules.signedIn(at:)`, the importers' `signedInAt`) the sheet closes itself and the store's import starts again.
 @MainActor
 final class StoreSignInPresenter: SignInPresenting {
     static let shared = StoreSignInPresenter()
@@ -14,14 +14,15 @@ final class StoreSignInPresenter: SignInPresenting {
 
     func present(_ store: StoreID) {
         guard showing == nil, let top = Self.topController() else { return }
-        let page: StorePage
-        if let kept = StoreEngine.shared.takeSignInPage(store) {
-            page = kept
-        } else {
-            page = StorePage(store: store)
+        let kept = StoreEngine.shared.takeSignInPage(store)
+        let page = Self.page(for: store, kept: kept)
+        var watch = SignInWatch()
+        if page !== kept {
+            watch = SignInWatch(stoppedAt: kept?.webView.url)
             page.webView.load(URLRequest(url: store.signInStart))
+            kept?.close()
         }
-        let controller = StoreSignInController(page: page) { [weak self] end in
+        let controller = StoreSignInController(page: page, watch: watch) { [weak self] end in
             self?.showing = nil
             switch end {
             case .signedIn: StoreImports.shared.signedIn(store)
@@ -35,6 +36,14 @@ final class StoreSignInPresenter: SignInPresenting {
         top.present(navigation, animated: true)
     }
 
+    /// The page the sheet shows: the one the store's import stopped on, or a new one (which starts at the store's sign-in). An
+    /// Amazon import stops on a desktop page, which the sheet never shows: Amazon is asked for its sign-in, or its robot check,
+    /// again as a phone page, in a web view of the sheet's own with the same cookies.
+    static func page(for store: StoreID, kept: StorePage?) -> StorePage {
+        if let kept, kept.layout == StoreLayout.of(store, for: .signIn) { return kept }
+        return StorePage(store: store, for: .signIn)
+    }
+
     func dismiss() {
         (sheet as? UINavigationController)?.viewControllers.compactMap { $0 as? StoreSignInController }.first?.finish(.closed(loadFailed: false))
     }
@@ -43,6 +52,23 @@ final class StoreSignInPresenter: SignInPresenting {
         var top = OffscreenHost.keyWindow?.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         return top
+    }
+}
+
+/// Which page loaded in the sheet means the person is through the store's sign-in: the first past it (`StoreRules.signedIn(at:)`).
+/// A robot check (or a sign-in form) can stand at the address of the page it holds back, though. When the import stopped on an
+/// address past the sign-in and the sheet asks for that page again, it may get the check again, or the page itself straight away
+/// (with no later load to wait for). The address can't tell them apart, so each page is asked (`StorePage.isAsking`).
+struct SignInWatch {
+    /// Whether a page past the sign-in has to be asked before it counts.
+    let looksAtThePage: Bool
+
+    init() { looksAtThePage = false }
+    init(stoppedAt url: URL?) { looksAtThePage = StoreRules.signedIn(at: url) }
+
+    /// `asking`: what the page at `url` answered; nil if it wasn't asked, or couldn't say (then the next page decides).
+    func isThrough(_ url: URL?, asking: Bool? = nil) -> Bool {
+        StoreRules.signedIn(at: url) && (!looksAtThePage || asking == false)
     }
 }
 
@@ -61,6 +87,7 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
     }
 
     private let page: StorePage
+    private let watch: SignInWatch
     private let completion: (End) -> Void
     private var finished = false
     private var loadFailed = false
@@ -75,8 +102,9 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
         self?.page.webView.goForward()
     })
 
-    init(page: StorePage, completion: @escaping (End) -> Void) {
+    init(page: StorePage, watch: SignInWatch = SignInWatch(), completion: @escaping (End) -> Void) {
         self.page = page
+        self.watch = watch
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
     }
@@ -177,7 +205,10 @@ final class StoreSignInController: UIViewController, UIAdaptivePresentationContr
         guard StoreRules.signedIn(at: url) else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.settle)
-            guard let self, !self.page.webView.isLoading, StoreRules.signedIn(at: self.page.webView.url) else { return }
+            guard let self, !self.page.webView.isLoading else { return }
+            var asking: Bool?
+            if self.watch.looksAtThePage { asking = await self.page.isAsking() }
+            guard !self.page.webView.isLoading, self.watch.isThrough(self.page.webView.url, asking: asking) else { return }
             self.finish(.signedIn)
         }
     }
