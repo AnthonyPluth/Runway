@@ -255,7 +255,7 @@ class CartaLimitTests(CartaBase):
 
     def setUp(self):
         super().setUp()
-        carta.save_settings(self.c, {"env": "playground", "client_id": "pg-cid", "client_secret": "pg-sec"})
+        carta.save_settings(self.c, {"env": "production", "client_id": "cid", "client_secret": "sec"})
         db.set_setting(self.c, "carta_access_token", "at-1")
         self.c.commit()
         self.api = FakeCarta()
@@ -386,6 +386,77 @@ class CartaLimitTests(CartaBase):
                 self.c.rollback()
                 self.assertIn("refused access", self.last_error())
                 self.assertEqual(self.c.execute(select(func.count()).select_from(EquityCompany)).fetchone()[0], 0)
+
+
+class CartaPlaygroundTests(CartaBase):
+    """Carta's Playground: its sample companies are read, which tries the sign-in, and never saved into Equity."""
+
+    def read(self, env, api=None):
+        """A sync in an environment that's just been connected: its result, and the addresses it read."""
+        api = api or FakeCarta()
+        carta.save_settings(self.c, {"env": env, "client_id": "cid", "client_secret": "sec"})
+        db.set_setting(self.c, "carta_access_token", "at-1")
+        self.c.commit()
+        out = carta.sync(self.c, opener=api, today=TODAY)
+        return out, [path for path, _ in api.calls]
+
+    def saved(self):
+        """Every column of every company, then of every grant."""
+        return [[tuple(r) for r in self.c.execute(select(*t.__table__.columns).order_by(t.id))] for t in (EquityCompany, EquityGrant)]
+
+    def test_playground_reads_everything_and_saves_nothing(self):
+        """Not into an empty Equity, and not over what's there, even a company and a grant with the sample data's ids."""
+        out, read = self.read("playground")
+        self.assertEqual(out, {**SYNCED, "saved": False})
+        self.assertEqual(self.saved(), [[], []])
+        self.assertIsNone(db.get_setting(self.c, "carta_last_sync"))
+        self.assertIsNone(db.get_setting(self.c, "carta_last_error"))
+
+        cid = equity.save_company(self.c, {"name": "Beta Kites", "share_price": 2})
+        equity.save_grant(self.c, cid, {"kind": "rsu", "quantity": 10})
+        self.assertEqual(self.read("production"), (SYNCED, read))
+        before = self.saved()
+        self.assertEqual([len(rows) for rows in before], [2, 3])
+        db.set_setting(self.c, "carta_last_sync", "2026-08-01")
+        other = FakeCarta()
+        other.data["portfolios/p1/issuers"]["issuers"][0]["legalName"] = "Sample Company 1"
+        other.data[FMV]["fairMarketValues"][1]["value"] = {"amount": "99"}
+        other.data[CERTIFICATES]["certificates"][0]["quantity"] = 7
+        self.assertEqual(self.read("playground", other), ({**SYNCED, "saved": False}, read))
+        self.assertEqual(self.saved(), before)
+        self.assertEqual(db.get_setting(self.c, "carta_last_sync"), "2026-08-01")
+
+    def test_the_other_environments_save(self):
+        for env in ("mock", "production"):
+            with self.subTest(env=env):
+                for co in self.saved()[0]:
+                    equity.remove_company(self.c, co[0])
+                db.set_setting(self.c, "carta_last_sync", None)
+                self.assertEqual(self.read(env)[0], SYNCED)
+                self.assertEqual([len(rows) for rows in self.saved()], [1, 2])
+                self.assertEqual(db.get_setting(self.c, "carta_last_sync"), TODAY.isoformat())
+
+    def test_playground_still_says_what_carta_refused(self):
+        """What the sign-in may read is what a Playground connection is for trying."""
+        def refuse(path, status):
+            api = FakeCarta()
+
+            def answer(req):
+                if urllib.parse.urlsplit(req.full_url).path.endswith(path):
+                    raise urllib.error.HTTPError(req.full_url, status, "no", {}, io.BytesIO(b"{}"))
+                return api(req)
+            return answer
+        self.read("playground")
+        out = carta.sync(self.c, opener=refuse("/fairMarketValues", 403), today=TODAY)
+        self.assertEqual(out, {**SYNCED, "prices": False, "saved": False})
+        self.assertEqual(db.get_setting(self.c, "carta_last_error"), carta.NO_PRICES)
+        self.read("playground")
+        self.assertIsNone(db.get_setting(self.c, "carta_last_error"))
+        with self.assertRaisesRegex(carta.CartaError, "^Carta refused access"):
+            carta.sync(self.c, opener=refuse("/certificates", 403), today=TODAY)
+        self.c.rollback()
+        self.assertIn("refused access", db.get_setting(self.c, "carta_last_error"))
+        self.assertEqual(self.saved(), [[], []])
 
 
 if __name__ == "__main__":

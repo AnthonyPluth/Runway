@@ -1828,6 +1828,7 @@
       ],
       "tests": [
         "tests/test_app_store_import.py",
+        "tests/test_hardening.py",
         "tests/test_migrations.py"
       ],
       "docs": [

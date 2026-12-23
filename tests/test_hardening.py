@@ -170,6 +170,32 @@ class ServerTests(ServerCase):
                 self.assertIn(b'href="/#setup/services">Back to Settings', body)
                 self.assertEqual(sync.call_args.kwargs, {"wait": 25})   # the page is loading, maybe behind Cloudflare
 
+    def test_carta_playground_says_it_saves_nothing(self):
+        # On the page after signing in, whether or not the first read worked, and in what the web app gets.
+        own_database(self)
+        note = "Playground reads Carta's sample data and doesn't save it."
+        shown = note.replace("'", "&#x27;").encode()
+        limited = carta.CartaError("Carta is limiting how fast Runway reads. Wait a minute, then press Sync.")
+        for env, connected in (("playground", 200), ("mock", 302), ("production", 302)):
+            with self.subTest(env=env):
+                with db.session() as c:
+                    db.set_setting(c, "carta_env", env)
+                self.assertEqual(json.loads(self.open("/api/equity")[2])["carta"]["note"], note if env == "playground" else None)
+                with mock.patch.object(carta, "finish_authorize"), mock.patch.object(carta, "sync") as sync:
+                    code, h, body = self.open("/carta/callback?code=x&state=y")
+                    self.assertEqual(code, connected)
+                    if env == "playground":
+                        self.assertIn(b"<h1 style=\"margin-top:12px\">Carta is connected</h1>", body)
+                        self.assertIn(b">" + shown + b"</p>", body)
+                        self.assertIn(b'href="/#setup/services">Back to Settings', body)
+                    else:
+                        self.assertEqual(h["Location"], "/#networth")
+                    sync.side_effect = limited
+                    code, _h, body = self.open("/carta/callback?code=x&state=y")
+                    self.assertEqual(code, 200)
+                    self.assertIn(b"then press Sync. Press Sync on the Carta card to read your equity.", body)
+                    self.assertEqual(shown in body, env == "playground")
+
     def test_a_header_is_never_split(self):
         # Any header with a line break in it is refused: the request fails cleanly (500), and nothing of the half-built
         # answer (not the 200, not the injected cookie) goes out.

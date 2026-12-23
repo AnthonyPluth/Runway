@@ -38,8 +38,8 @@ from ..storage.models import EquityCompany, EquityGrant
 ENVS: dict[str, dict[str, Any]] = {
     "production": {"api": "https://api.carta.com", "authorize": "https://login.app.carta.com/o/authorize/",
                    "token": "https://login.app.carta.com/o/access_token/"},
-    # Apps made in Carta's developer portal start here: Carta's Playground, with its own sign-in and dummy data. They
-    # work against production only once Carta grants the app production access.
+    # Apps made in Carta's developer portal start here: Carta's Playground, with its own sign-in and dummy data (which
+    # sync() reads but never saves). They work against production only once Carta grants the app production access.
     "playground": {"api": "https://api.playground.carta.team", "authorize": "https://login.playground.carta.team/o/authorize/",
                    "token": "https://login.playground.carta.team/o/access_token/"},
     "mock": {"api": "https://mock-api.carta.com", "authorize": None, "token": None},
@@ -60,6 +60,7 @@ LIMITED = "Carta is limiting how fast Runway reads. Wait a minute, then press Sy
 # A sign-in made before SCOPES had the valuations gets this until Carta is connected again.
 NO_PRICES = ("Carta didn't let Runway read share prices, so each company keeps the one it has. To allow it, disconnect "
              "Carta's API in Settings and connect it again.")
+PLAYGROUND_NOTE = "Playground reads Carta's sample data and doesn't save it."
 
 
 class CartaError(Exception):
@@ -71,7 +72,9 @@ class CartaForbidden(CartaError):
 
 
 def settings(conn) -> dict:
-    return {"env": db.get_setting(conn, sk.CARTA_ENV) or "production", "client_id": db.get_setting(conn, sk.CARTA_CLIENT_ID),
+    env = db.get_setting(conn, sk.CARTA_ENV) or "production"
+    return {"env": env, "client_id": db.get_setting(conn, sk.CARTA_CLIENT_ID),
+            "note": PLAYGROUND_NOTE if env == "playground" else None,   # what to know about this environment
             "has_secret": bool(db.get_setting(conn, sk.CARTA_CLIENT_SECRET)),
             "connected": bool(db.get_setting(conn, sk.CARTA_ACCESS_TOKEN)) or (db.get_setting(conn, sk.CARTA_ENV) == "mock"
                                                                                and bool(db.get_setting(conn, sk.CARTA_MOCK_ON))),
@@ -399,12 +402,19 @@ def _read(conn, waits: _Waits, opener=None) -> tuple[list[tuple], bool]:
 def sync(conn, opener=None, today: date | None = None, wait: float = SYNC_WAIT) -> dict:
     """Read every portfolio's companies and securities, and save them (replacing what Carta sent last time). `wait` is how
     many seconds it may wait in all when Carta says it's asked too often. The result has "prices": False when Carta
-    refused the fair market values: the rest is saved, and each company keeps the price it has."""
+    refused the fair market values: the rest is saved, and each company keeps the price it has. In Carta's Playground the
+    same is read, but its sample companies are only counted: Equity stays as it is, and the result has "saved": False."""
     today = today or date.today()
+    save = settings(conn)["env"] != "playground"   # asked before reading: it can be changed in Settings meanwhile
     out = {"companies": 0, "grants": 0}
     try:
         found, prices = _read(conn, _Waits(wait), opener)
         for iid, issuer, price, when, securities in found:
+            grants = [(g, item) for hint, item in securities if (g := _grant(item, hint))]
+            out["companies"] += 1
+            out["grants"] += len(grants)
+            if not save:
+                continue
             cid = f"carta:{iid}"
             name = _pick(issuer, "legalName", "name", "doingBusinessAsName", "displayName") or "Company"
             raw = json.dumps(issuer, separators=(",", ":"))[:MAX_RAW]
@@ -417,15 +427,14 @@ def sync(conn, opener=None, today: date | None = None, wait: float = SYNC_WAIT) 
             else:
                 conn.execute(insert(EquityCompany).values(id=cid, name=name, share_price=price, price_as_of=as_of,
                                                           source="carta", raw=raw))
-            out["companies"] += 1
-            for hint, item in securities:
-                g = _grant(item, hint)
-                if g:
-                    _save_grant(conn, cid, g, item, today)
-                    out["grants"] += 1
+            for g, item in grants:
+                _save_grant(conn, cid, g, item, today)
         if not prices:
             out["prices"] = False
-        db.set_setting(conn, sk.CARTA_LAST_SYNC, today.isoformat())
+        if save:
+            db.set_setting(conn, sk.CARTA_LAST_SYNC, today.isoformat())
+        else:
+            out["saved"] = False
         db.set_setting(conn, sk.CARTA_LAST_ERROR, None if prices else NO_PRICES)
     except CartaError as e:
         conn.rollback()   # none of a half-read sync, but the error is kept (the caller's session rolls back too)
