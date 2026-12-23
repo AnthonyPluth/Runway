@@ -10,6 +10,7 @@ vi.mock("$lib/phone.svelte", () => ({ viewport: phone, isPhone: () => phone.phon
 vi.mock("$lib/app.svelte", () => ({ app: { state: { brands: {}, connected: true }, version: 0 }, refreshState: vi.fn(), reload: vi.fn(), syncNow: vi.fn() }));
 
 import { api } from "$lib/api";
+import { toast } from "svelte-sonner";
 import Accounts from "../../../pages/Accounts.svelte";
 import Investments from "../../../pages/Investments.svelte";
 
@@ -247,6 +248,30 @@ describe("Investments › Equity's states", () => {
     expect(problems[0]).toHaveTextContent("Carta answered 500 for /portfolios");
     expect(problems[1]).toHaveTextContent("Couldn’t read Carta through Runway for iPhone");
     for (const p of problems) expect(within(p).getByRole("link", { name: "Fix in Settings" })).toHaveAttribute("href", "#setup/services");
+  });
+
+  describe("Sync from Carta", () => {
+    const syncing = (reply: object) => vi.mocked(api).mockImplementation((async (path: string) => {
+      if (path === "/api/networth") return nw;
+      if (path === "/api/equity") return equity;
+      if (path === "/api/carta/sync") return reply;
+      return { ok: true };
+    }) as never);
+
+    it("counts what was read and saved", async () => {
+      syncing({ companies: 1, grants: 2, saved: true });
+      render(Investments, { sub: "equity" });
+      await userEvent.setup().click(await screen.findByRole("button", { name: "Sync from Carta" }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith("Carta: 1 company, 2 grants"));
+    });
+
+    it("says a read that saved nothing was a test read", async () => {
+      syncing({ companies: 1, grants: 2, saved: false });
+      render(Investments, { sub: "equity" });
+      await userEvent.setup().click(await screen.findByRole("button", { name: "Sync from Carta" }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith("Carta test read: 1 company, 2 grants (not saved)"));
+      expect(toast).not.toHaveBeenCalledWith("Carta: 1 company, 2 grants");
+    });
   });
 
   it("draws every company: past four, the smaller ones as Other", async () => {
