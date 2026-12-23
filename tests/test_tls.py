@@ -4,9 +4,11 @@ import io
 import os
 import ssl
 import sys
+import threading
 import unittest
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 from runway.providers import carta, finnhub, prices, simplefin
@@ -68,6 +70,32 @@ class TlsTests(unittest.TestCase):
         self.assertEqual([u for u, _ in seen], ["https://carta.invalid/token", "https://idp.invalid/.well-known/openid-configuration",
                                                 "http://idp.lan/.well-known/openid-configuration", "https://example.com/"])
         self.assertTrue(all(ctx is tls.ssl_context() for _, ctx in seen))
+
+    def test_every_request_says_it_is_runway(self):
+        """Some services refuse urllib's own name: Carta's sign-in answers Python-urllib with a 403 (Cloudflare's error
+        1010). The Carta requests set no User-Agent, so they get Runway's; one a request sets itself stays."""
+        got = []
+
+        class Service(BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append(self.headers.get("User-Agent"))
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"access_token": "made-up"}')
+
+            def log_message(self, *args):
+                pass
+        server = HTTPServer(("127.0.0.1", 0), Service)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}/token"
+        carta._post_form(url, {"code": "made-up"}, "id", "secret",
+                         opener=lambda req: tls.urlopen(req, timeout=5, allow_http=True))
+        tls.urlopen(urllib.request.Request(url, data=b"", headers={"User-Agent": "Mine/1"}), timeout=5, allow_http=True).close()
+        self.assertEqual(got, [tls.USER_AGENT, "Mine/1"])
+        self.assertTrue(tls.USER_AGENT.startswith("Runway/"))
 
     def test_http_only_where_you_set_the_address(self):
         """Prices (like Plaid and Realie) take http only from their RUNWAY_*_URL override, a server standing in for the
