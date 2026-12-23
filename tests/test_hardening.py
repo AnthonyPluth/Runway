@@ -151,7 +151,8 @@ class ServerTests(ServerCase):
         self.assertIn(back, body)
         with mock.patch.object(carta, "finish_authorize", side_effect=carta.CartaError("refused")):
             code, _h, body = self.open("/carta/callback?code=x&state=y")
-        self.assertEqual(code, 502)
+        self.assertEqual(code, 400)   # a proxy (Cloudflare) shows its own page for a 502, hiding what Carta said
+        self.assertIn(b"refused", body)
         self.assertIn(back, body)
 
     def test_a_header_is_never_split(self):
