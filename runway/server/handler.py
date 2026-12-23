@@ -584,7 +584,8 @@ class Handler(BaseHTTPRequestHandler):
             with db.session() as conn:
                 carta.sync(conn)
         except carta.CartaError as e:
-            return self._page(502, "Carta wasn't connected", str(e), ("/#setup/services", "Back to Settings"))
+            # Not a 502: Cloudflare in front of Runway replaces a 502's page with its own, and the reason is lost.
+            return self._page(400, "Carta wasn't connected", str(e), ("/#setup/services", "Back to Settings"))
         self._redirect("/#networth")
 
     def _ext_caller(self) -> tuple[ExtCaller | None, dict | None]:
