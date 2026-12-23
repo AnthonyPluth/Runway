@@ -16,6 +16,11 @@ import urllib.parse
 import urllib.request
 
 
+# What a request is sent as when it doesn’t set its own User-Agent. urllib’s own ("Python-urllib/3.x") is refused by some
+# services, Carta’s sign-in among them.
+USER_AGENT = "Runway/0.1"
+
+
 @functools.cache
 def ssl_context() -> ssl.SSLContext:
     """Certificates checked against the system's, plus certifi's when it's installed. Made once: loading the
@@ -61,6 +66,7 @@ def opener(*handlers: urllib.request.BaseHandler, allow_http: bool = False) -> u
              urllib.request.HTTPRedirectHandler, urllib.request.HTTPErrorProcessor, urllib.request.HTTPSHandler,
              urllib.request.HTTPHandler)
     director = urllib.request.OpenerDirector()
+    director.addheaders = [("User-agent", USER_AGENT)]   # only for a request that has none
     for default in defaults:
         kind = next(k for k in kinds if isinstance(default, k))
         if not any(isinstance(h, kind) for h in handlers):
