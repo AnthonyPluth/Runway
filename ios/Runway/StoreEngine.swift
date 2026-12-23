@@ -529,6 +529,14 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     try { if (location.hostname === "www.target.com") performance.setResourceTimingBufferSize(2000); } catch (_) {}
     """
 
+    /// Whether the page is Amazon's robot check or its sign-in form, whatever its address: by the marks Runway knows them by in
+    /// the pages an import sends it (`_amazon_blocked` in runway/domain/retail/parsers/amazon.py; change them together).
+    static let askingPage = #"""
+    const html = document.documentElement.outerHTML.slice(0, 200000);
+    return /\/errors\/validateCaptcha|captchacharacters|<title>[^<]*Robot Check/i.test(html)
+        || /<form[^>]+name=['"]signIn['"]|id=['"]ap_email['"]/.test(html);
+    """#
+
     init(store: StoreID, for purpose: StorePagePurpose = .importer) {
         self.store = store
         layout = StoreLayout.of(store, for: purpose)
@@ -578,6 +586,15 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
         } catch {
             // The page went elsewhere while it worked (a redirect, a sign-in), or the function itself failed.
             throw EngineRefusal("The store's page moved on.")
+        }
+    }
+
+    /// Whether Amazon is still asking the person something here (`askingPage`), nil if the page can't say. Only the answer
+    /// leaves the page.
+    func isAsking() async -> Bool? {
+        let view = webView
+        return try? await withDeadline(StoreEngine.pageCallTimeout) { () async throws -> Bool? in
+            try await view.callAsyncJavaScript(Self.askingPage, arguments: [:], in: nil, contentWorld: StoreEngine.importWorld) as? Bool
         }
     }
 

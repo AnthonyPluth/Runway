@@ -273,21 +273,85 @@ final class StoreLayoutTests: XCTestCase {
         let signIn = URL(string: "https://www.amazon.com/ap/signin")
         // The import stopped on the sign-in page: past it, the person is through.
         var watch = SignInWatch(stoppedAt: signIn)
+        XCTAssertFalse(watch.looksAtThePage)
         XCTAssertFalse(watch.isThrough(signIn))
         XCTAssertTrue(watch.isThrough(payments))
         // It stopped on a robot check at the payments page's own address: that page loading in the sheet may be the check again.
         watch = SignInWatch(stoppedAt: payments)
-        XCTAssertFalse(watch.isThrough(payments))
-        XCTAssertTrue(watch.isThrough(payments), "answered")
+        XCTAssertTrue(watch.looksAtThePage)
+        XCTAssertFalse(watch.isThrough(payments, asking: true))
+        XCTAssertFalse(watch.isThrough(payments, asking: true), "a wrong answer: the check again")
+        XCTAssertFalse(watch.isThrough(payments, asking: nil), "a page that couldn't say")
+        XCTAssertTrue(watch.isThrough(payments, asking: false), "answered")
         // Or Amazon asks for the sign-in first.
-        watch = SignInWatch(stoppedAt: payments)
-        XCTAssertFalse(watch.isThrough(signIn))
-        XCTAssertTrue(watch.isThrough(payments))
+        XCTAssertFalse(watch.isThrough(signIn, asking: true))
+        XCTAssertFalse(watch.isThrough(signIn, asking: false))
         // The person tapped Sign in with no import behind it, or the sheet shows the import's own page.
-        watch = SignInWatch()
-        XCTAssertTrue(watch.isThrough(payments))
-        watch = SignInWatch(stoppedAt: nil)
-        XCTAssertTrue(watch.isThrough(payments))
+        for watch in [SignInWatch(), SignInWatch(stoppedAt: nil)] {
+            XCTAssertFalse(watch.looksAtThePage)
+            XCTAssertTrue(watch.isThrough(payments))
+        }
+    }
+
+    // Made-up pages, shown at Amazon's payments address without asking Amazon for anything.
+    private static let robotCheck = #"""
+    <html><head><title>Robot Check</title></head><body><form action="/errors/validateCaptcha"><input id="captchacharacters"></form></body></html>
+    """#
+    private static let signInForm = #"""
+    <html><body><form name="signIn" method="post" action="https://www.amazon.com/ap/signin"><input id="ap_email"></form></body></html>
+    """#
+    private static let paymentsPage = #"""
+    <html><head><title>Your Payments</title></head><body><a href="https://www.amazon.com/ap/signin">Switch accounts</a></body></html>
+    """#
+
+    private func show(_ html: String, in page: StorePage) {
+        page.webView.loadHTMLString(html, baseURL: StoreID.amazon.signInStart)
+    }
+
+    private func waitUntil(_ done: () -> Bool) async throws {
+        for _ in 0..<1500 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    func testAmazonsRobotCheckAndSignInFormAreKnownAtAnAddressPastTheSignIn() async throws {
+        for (html, expected) in [(Self.robotCheck, true), (Self.signInForm, true), (Self.paymentsPage, false)] {
+            let page = StorePage(store: .amazon, for: .signIn)
+            defer { page.close() }
+            var loaded = false
+            page.onLoad = { _ in loaded = true }
+            show(html, in: page)
+            try await waitUntil { loaded }
+            XCTAssertTrue(StoreRules.signedIn(at: page.webView.url), "the address says signed in")
+            let asking = await page.isAsking()
+            XCTAssertEqual(asking, expected, html)
+        }
+    }
+
+    func testTheSheetClosesWhenItsFirstPageAfterARobotCheckIsAlreadySignedIn() async throws {
+        var ended: StoreSignInController.End?
+        let page = StorePage(store: .amazon, for: .signIn)
+        let sheet = StoreSignInController(page: page, watch: SignInWatch(stoppedAt: StoreID.amazon.signInStart)) { ended = $0 }
+        defer { sheet.finish(.closed(loadFailed: false)) }
+        sheet.loadViewIfNeeded()
+        show(Self.paymentsPage, in: page)
+        try await waitUntil { ended != nil }
+        XCTAssertEqual(ended, .signedIn)
+    }
+
+    func testTheSheetStaysOnARobotCheckAndClosesOnThePagePastIt() async throws {
+        var ended: StoreSignInController.End?
+        let page = StorePage(store: .amazon, for: .signIn)
+        let sheet = StoreSignInController(page: page, watch: SignInWatch(stoppedAt: StoreID.amazon.signInStart)) { ended = $0 }
+        defer { sheet.finish(.closed(loadFailed: false)) }
+        sheet.loadViewIfNeeded()
+        show(Self.robotCheck, in: page)
+        try await Task.sleep(nanoseconds: 2 * StoreSignInController.settle)
+        let asking = await page.isAsking()
+        XCTAssertEqual(asking, true, "the check has loaded")
+        XCTAssertTrue(StoreRules.signedIn(at: page.webView.url), "at an address that says signed in")
+        XCTAssertNil(ended, "not answered yet")
+        show(Self.paymentsPage, in: page)
+        try await waitUntil { ended != nil }
+        XCTAssertEqual(ended, .signedIn)
     }
 }
 
