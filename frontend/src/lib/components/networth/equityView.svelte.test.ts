@@ -34,6 +34,7 @@ const nw = {
 
 beforeEach(() => {
   phone.phone = false;
+  vi.mocked(toast).mockClear();
   vi.mocked(api).mockReset();
   vi.mocked(api).mockImplementation((async (path: string) => {
     if (path === "/api/networth") return nw;
