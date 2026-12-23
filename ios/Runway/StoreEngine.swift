@@ -504,7 +504,7 @@ enum StoreLayout {
         }
     }
 
-    /// Asks WebKit for this layout in one navigation. `.recommended` is what WebKit does unasked: the phone page, on an iPhone.
+    /// Asks WebKit for this layout. `.recommended` is what WebKit does unasked: the phone page, on an iPhone.
     @MainActor
     func ask(_ preferences: WKWebpagePreferences) {
         preferences.preferredContentMode = self == .desktop ? .desktop : .recommended
@@ -545,8 +545,10 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
             configuration.userContentController.addUserScript(WKUserScript(
                 source: Self.longerRequestList, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: StoreEngine.importWorld))
         }
-        // The store sees an ordinary Safari, on an iPhone or (Amazon's importer) a Mac: WebKit's own user agent for the layout
-        // each navigation asks for, nothing of Runway's in it.
+        // Set on the web view, not in each navigation, so every page it loads is in its layout, a redirect or a link too. The
+        // store sees WebKit's own user agent for that layout (an iPhone's or, for Amazon's importer, a Mac's), nothing of
+        // Runway's in it.
+        layout.ask(configuration.defaultWebpagePreferences)
         webView = WKWebView(frame: CGRect(origin: .zero, size: layout.size), configuration: configuration)
         super.init()
         webView.navigationDelegate = self
@@ -610,15 +612,10 @@ final class StorePage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     // The store's own site only, in the main frame: a link or redirect anywhere else is not followed. Frames inside a store's
-    // page (a robot check, a payment form) are the store's business. Each navigation is asked for in the page's layout, a
-    // redirect or a link too (WebKit ignores that for a frame). WebKit calls this one instead of the delegate method without
-    // `preferences`, so there is only this one.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
-        layout.ask(preferences)
-        let allowed = StoreNavigation.allows(navigationAction.request.url, mainFrame: navigationAction.targetFrame?.isMainFrame ?? true,
-                                             download: navigationAction.shouldPerformDownload, store: store)
-        return (allowed ? .allow : .cancel, preferences)
+    // page (a robot check, a payment form) are the store's business.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        StoreNavigation.allows(navigationAction.request.url, mainFrame: navigationAction.targetFrame?.isMainFrame ?? true,
+                               download: navigationAction.shouldPerformDownload, store: store) ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {

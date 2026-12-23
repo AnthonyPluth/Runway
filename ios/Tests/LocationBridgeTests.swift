@@ -1,5 +1,4 @@
 import CoreLocation
-import Network
 import WebKit
 import XCTest
 @testable import Runway
@@ -286,42 +285,14 @@ final class LocationBridgeTests: XCTestCase {
     }
 }
 
-/// A web server on this machine: `/on`, `/off` and any other path answer with a page, sent with the `Permissions-Policy` of the
-/// store lookup on, off, or none. Real HTTP, as Runway's pages come: for a scheme of the app's own (`WKURLSchemeHandler`) WebKit
-/// hands the delegate a response without its headers.
-private final class Pages {
-    private let listener: NWListener
-
-    init() throws {
-        let loopback = NWParameters.tcp
-        loopback.requiredInterfaceType = .loopback   // nobody else on the network can reach it
-        listener = try NWListener(using: loopback, on: .any)
-        listener.newConnectionHandler = { connection in
-            connection.start(queue: .global())
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
-                guard let data, let request = String(data: data, encoding: .utf8) else { connection.cancel(); return }
-                let body = "<!doctype html><title>x</title>"
-                var head = ["HTTP/1.1 200 OK", "Content-Type: text/html; charset=utf-8", "Content-Length: \(body.utf8.count)",
-                            "Cache-Control: no-store", "Connection: close"]
-                if request.hasPrefix("GET /on ") { head.append("Permissions-Policy: \(allowing)") }
-                if request.hasPrefix("GET /off ") { head.append("Permissions-Policy: \(refusing)") }
-                let reply = head.joined(separator: "\r\n") + "\r\n\r\n" + body
-                connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
-            }
-        }
-        listener.start(queue: .global())
+/// A web server on this machine: `/on` and `/off` answer with the `Permissions-Policy` of the store lookup on and off, any other path
+/// with none.
+private func pagesWithAPolicy() throws -> LoopbackServer {
+    try LoopbackServer { request in
+        if request.hasPrefix("GET /on ") { return ["Permissions-Policy: \(allowing)"] }
+        if request.hasPrefix("GET /off ") { return ["Permissions-Policy: \(refusing)"] }
+        return []
     }
-
-    /// Where it listens, once it does.
-    func address() async throws -> String {
-        for _ in 0..<500 {
-            if case .ready = listener.state, let port = listener.port { return "http://localhost:\(port.rawValue)" }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        throw URLError(.cannotConnectToHost)
-    }
-
-    func stop() { listener.cancel() }
 }
 
 /// Stands in for Capacitor's delegate.
@@ -386,7 +357,7 @@ final class PageLocationTests: XCTestCase {
     }
 
     func testTheWebViewsPagesAreReadAndCapacitorStillHearsOfThem() async throws {
-        let pages = try Pages()
+        let pages = try pagesWithAPolicy()
         defer { pages.stop() }
         let address = try await pages.address()
         let page = PageLocation()
@@ -403,7 +374,7 @@ final class PageLocationTests: XCTestCase {
     }
 
     func testCapacitorStillDecidesAboutAResponseWhenItHasASay() async throws {
-        let pages = try Pages()
+        let pages = try pagesWithAPolicy()
         defer { pages.stop() }
         let address = try await pages.address()
         let page = PageLocation()

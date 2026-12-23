@@ -170,6 +170,14 @@ final class EnginePageTests: XCTestCase {
 
 // MARK: - Desktop pages for Amazon's importer
 
+/// Counts the pages a web view has loaded. It decides nothing about them, so WebKit loads what it is asked to, as the web view's
+/// configuration says.
+@MainActor
+private final class Loads: NSObject, WKNavigationDelegate {
+    private(set) var finished = 0
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished += 1 }
+}
+
 /// Amazon's importer opens desktop pages; its sign-in, and everything of every other store's, is a phone page.
 @MainActor
 final class StoreLayoutTests: XCTestCase {
@@ -247,8 +255,27 @@ final class StoreLayoutTests: XCTestCase {
         }
     }
 
-    /// The layout reaches WebKit in a real navigation (to a blank page: no store is asked for anything), and so does the user
-    /// agent WebKit has for it, with none set by the app.
+    func testEachPagesWebViewIsSetToItsLayoutForEveryLoad() {
+        let unasked = WKWebViewConfiguration().defaultWebpagePreferences.preferredContentMode
+        XCTAssertNotEqual(unasked, .desktop)
+        for (store, purpose, desktop) in cases {
+            let page = StorePage(store: store, for: purpose)
+            defer { page.close() }
+            let mode = page.webView.configuration.defaultWebpagePreferences.preferredContentMode
+            XCTAssertEqual(mode, desktop ? .desktop : unasked, "\(store) \(purpose)")
+        }
+    }
+
+    /// WebKit's own user agent for the layout: a Mac's for a desktop page, an iPhone's for a phone one.
+    private func assertUserAgent(_ agent: String, isDesktop desktop: Bool, _ name: String, line: UInt = #line) {
+        XCTAssertEqual(agent.contains("Macintosh"), desktop, "\(name): \(agent)", line: line)
+        XCTAssertEqual(agent.contains("iPhone"), !desktop, "\(name): \(agent)", line: line)
+        XCTAssertFalse(agent.contains("Runway"), "\(name): \(agent)", line: line)
+    }
+
+    /// The user agent a page finds in WebKit, with none set by the app: a made-up page at the store's own address, let through by
+    /// the app's own delegate, with no store asked for anything. Not `about:blank`: when that is a web view's first load, WebKit
+    /// doesn't wait for the answer that carries the layout.
     func testWebKitLoadsEachPageInItsLayout() async throws {
         for (store, purpose, desktop) in cases {
             let name = "\(store) \(purpose)"
@@ -256,15 +283,37 @@ final class StoreLayoutTests: XCTestCase {
             defer { page.close() }
             var loaded = false
             page.onLoad = { _ in loaded = true }
-            page.webView.load(URLRequest(url: try XCTUnwrap(URL(string: "about:blank"))))
-            for _ in 0..<1500 where !loaded { try await Task.sleep(nanoseconds: 10_000_000) }
+            page.webView.loadHTMLString("<!doctype html><title>x</title>", baseURL: store.signInStart)
+            try await waitUntil { loaded }
             XCTAssertTrue(loaded, "\(name) didn't load")
             let answer = try await page.webView.callAsyncJavaScript("return navigator.userAgent;", arguments: [:], in: nil, contentWorld: .page)
-            let agent = try XCTUnwrap(answer as? String)
-            XCTAssertEqual(agent.contains("Macintosh"), desktop, "\(name): \(agent)")
-            XCTAssertEqual(agent.contains("iPhone"), !desktop, "\(name): \(agent)")
-            XCTAssertFalse(agent.contains("Runway"), name)
+            assertUserAgent(try XCTUnwrap(answer as? String), isDesktop: desktop, name)
             XCTAssertEqual(page.webView.customUserAgent ?? "", "", name)
+        }
+    }
+
+    /// The user agent a store is sent, which is what it chooses its layout by: read from the requests a web server on this machine
+    /// gets. The app's delegate lets a store's web view load only the store's own site, so the test's stands in for it here.
+    func testAStoreIsAskedForEachPageInItsLayout() async throws {
+        let server = try LoopbackServer()
+        defer { server.stop() }
+        let address = try await server.address()
+        for (store, purpose, desktop) in cases {
+            let name = "\(store) \(purpose)"
+            let path = "/\(store)/\(purpose)"
+            let page = StorePage(store: store, for: purpose)
+            defer { page.close() }
+            let loads = Loads()
+            page.webView.navigationDelegate = loads
+            page.webView.load(URLRequest(url: try XCTUnwrap(URL(string: address + path))))
+            try await waitUntil { loads.finished == 1 }
+            // And one the page goes on to by itself, as a store's link or script does.
+            _ = try await page.webView.callAsyncJavaScript("location.href = next;", arguments: ["next": path + "/next"], in: nil,
+                                                           contentWorld: .page)
+            try await waitUntil { loads.finished == 2 }
+            for asked in [path, path + "/next"] {
+                assertUserAgent(try XCTUnwrap(server.userAgent(askingFor: asked), "\(asked) wasn't asked for"), isDesktop: desktop, name)
+            }
         }
     }
 
