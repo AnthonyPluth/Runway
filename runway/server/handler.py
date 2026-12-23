@@ -590,9 +590,15 @@ class Handler(BaseHTTPRequestHandler):
             with db.session() as conn:
                 note = carta.settings(conn)["note"]
                 carta.sync(conn, wait=CARTA_CALLBACK_WAIT)
+        except carta.CartaNotConnected as e:   # disconnected, or another environment chosen, while it was reading
+            return self._page(400, "Carta wasn't connected", str(e), back)
         except carta.CartaError as e:   # the sign-in is saved: only this first read failed
-            reason = f"{str(e).rstrip('.')}. Press Sync on the Carta card to read your equity."
-            return self._page(200, "Carta is connected", f"{reason} {note}" if note else reason, back)
+            said = [f"{str(e).rstrip('.')}."]
+            if isinstance(e, carta.CartaTemporary):   # after refused access, Sync would only be refused again
+                said.append("Press Sync on the Carta card to read your equity.")
+            if note:
+                said.append(note)
+            return self._page(200, "Carta is connected", " ".join(said), back)
         if note:
             return self._page(200, "Carta is connected", note, back)
         self._redirect("/#networth")

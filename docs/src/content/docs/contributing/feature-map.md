@@ -173,7 +173,7 @@ A route counts as tested when a file in `tests/` names its handler, or calls its
 | `POST /api/churning/bank/{id}/remove` | `churning.py:api_bank_bonus_remove` | `lib/components/churning/BankForm.svelte` | `test_churning_api.py` | [using/churning](/Runway/using/churning/) |
 | `POST /api/carta/settings` | `equity.py:api_carta_settings` | `lib/components/settings/CartaCard.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/carta/connect` | `equity.py:api_carta_connect` | `lib/components/settings/CartaCard.svelte` | `test_mcp.py` | [using/net-worth](/Runway/using/net-worth/) |
-| `POST /api/carta/sync` | `equity.py:api_carta_sync` | `lib/components/networth/EquityView.svelte`, `lib/components/settings/CartaCard.svelte` | `test_routes.py` | [using/net-worth](/Runway/using/net-worth/) |
+| `POST /api/carta/sync` | `equity.py:api_carta_sync` | `lib/components/networth/EquityView.svelte`, `lib/components/settings/CartaCard.svelte` | `test_hardening.py`, `test_routes.py` | [using/net-worth](/Runway/using/net-worth/) |
 | `POST /api/carta/disconnect` | `equity.py:api_carta_disconnect` | `lib/components/settings/CartaCard.svelte` | none (allowed) | [using/net-worth](/Runway/using/net-worth/) |
 | `GET /api/mailboxes` | `mailboxes.py:api_mailboxes` | `lib/components/settings/ReceiptsCard.svelte` | `test_gmail.py`, `test_mcp.py` | [reference/configuration](/Runway/reference/configuration/) |
 | `POST /api/mailboxes/settings` | `mailboxes.py:api_mailbox_settings` | `lib/components/settings/ReceiptsCard.svelte` | `test_gmail.py`, `test_mcp.py` | [using/settings](/Runway/using/settings/) |

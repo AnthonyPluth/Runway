@@ -279,18 +279,18 @@ class CartaLimitTests(CartaBase):
     def last_error(self):
         return db.get_setting(self.c, "carta_last_error")
 
-    def assert_limited(self, **kw):
-        with self.assertRaises(carta.CartaError) as e:
+    def assert_limited(self, why="Carta is limiting how fast Runway reads", asked="a minute", **kw):
+        with self.assertRaises(carta.CartaTemporary) as e:
             self.sync(**kw)
         self.c.rollback()
-        self.assertEqual(str(e.exception), "Carta is limiting how fast Runway reads. Wait a minute, then press Sync.")
+        self.assertEqual(str(e.exception), f"{why}. Wait {asked}, then press Sync.")
         self.assertEqual(self.last_error(), str(e.exception))
 
     def test_waits_as_long_as_carta_says(self):
         """The header, then the number of seconds the read waits before it asks again."""
         for headers, wait in (({"RateLimit-Reset": "3"}, 3), ({"RateLimit-Reset": "3", "Retry-After": "9"}, 3),
                               ({"Retry-After": "7"}, 7), ({"RateLimit-Reset": "soon", "Retry-After": "7"}, 7),
-                              ({"RateLimit-Reset": "600"}, 30), ({"RateLimit-Reset": "0"}, 1),
+                              ({"RateLimit-Reset": "30"}, 30), ({"RateLimit-Reset": "0"}, 1),
                               ({"RateLimit-Reset": "1.5"}, 2), ({"Retry-After": "Wed, 01 Jan 2020 00:00:00 GMT"}, 1),
                               ({"Retry-After": "Wed, 01 Jan 99999 00:00:00 GMT"}, 2), ({"Retry-After": "later"}, 2)):
             for status in (429, 503):
@@ -300,6 +300,21 @@ class CartaLimitTests(CartaBase):
                     self.assertEqual(self.sync(), SYNCED)
                     self.assertEqual(self.time.waits, [wait])
                     self.assertIsNone(self.last_error())
+
+    def test_never_asks_again_before_carta_said_to(self):
+        """More than one wait may take stops the sync at once, and the error says how long Carta asked for."""
+        for headers, wait in (({"RateLimit-Reset": "31"}, "a minute"), ({"RateLimit-Reset": "60"}, "a minute"),
+                              ({"RateLimit-Reset": "61"}, "2 minutes"), ({"RateLimit-Reset": "600"}, "10 minutes"),
+                              ({"Retry-After": "7000"}, "117 minutes"), ({"Retry-After": "7201"}, "3 hours"),
+                              ({"Retry-After": formatdate(time.time() + 890, usegmt=True)}, "15 minutes")):
+            for status, why in ((429, "Carta is limiting how fast Runway reads"), (503, "Carta's API isn't available right now")):
+                with self.subTest(headers=headers, status=status):
+                    self.time.slept.clear()
+                    self.sent.clear()
+                    self.refusals = {FMV: [(status, headers)]}
+                    self.assert_limited(why, wait)
+                    self.assertEqual(self.time.waits, [])
+                    self.assertEqual([p for _, p in self.sent].count(FMV), 1)
 
     def test_retry_after_can_be_a_date(self):
         self.refusals = {FMV: [(429, {"Retry-After": formatdate(time.time() + 20, usegmt=True)})]}
@@ -317,6 +332,54 @@ class CartaLimitTests(CartaBase):
         self.assert_limited()
         self.assertEqual(self.time.waits, [2, 2, 2, 2])
         self.assertEqual([p for _, p in self.sent].count(CERTIFICATES), 5)
+
+    def test_an_unavailable_carta_is_not_called_a_rate_limit(self):
+        self.refusals = {CERTIFICATES: [(503, {})] * 9}
+        self.assert_limited("Carta's API isn't available right now")
+        self.assertEqual(self.time.waits, [2, 4, 8, 16])
+
+    def test_a_busy_token_address_is_not_a_refused_sign_in(self):
+        """Neither when Runway renews the sign-in, where Sync tries again, nor when you connect, where it can't."""
+        for status, why in ((429, "Carta is limiting how often Runway signs in"), (503, "Carta's API isn't available right now")):
+            def busy(req, status=status):
+                self.assertEqual(req.get_method(), "POST")
+                raise urllib.error.HTTPError(req.full_url, status, "no", {"Retry-After": "120"}, io.BytesIO(b'{"message": "no"}'))
+            with self.subTest(status=status):
+                db.set_setting(self.c, "carta_refresh_token", "rt-0")
+                db.set_setting(self.c, "carta_token_expires", str(int(time.time()) - 10))
+                self.c.commit()
+                with self.assertRaises(carta.CartaTemporary) as e:
+                    carta.sync(self.c, opener=busy, today=TODAY)
+                self.c.rollback()
+                self.assertEqual(str(e.exception), f"{why}. Wait 2 minutes, then press Sync.")
+                self.assertEqual(self.last_error(), str(e.exception))
+                self.assertEqual(db.get_setting(self.c, "carta_refresh_token"), "rt-0")
+                carta.authorize_url(self.c, "https://runway.example.com/carta/callback")
+                state = db.get_setting(self.c, "carta_oauth_state").split(" ")[0]
+                with self.assertRaises(carta.CartaTemporary) as e:
+                    carta.finish_authorize(self.c, "code-1", state, opener=busy)
+                self.assertEqual(str(e.exception), f"{why}. Wait 2 minutes, then connect again from Settings.")
+
+    def test_one_sync_at_a_time(self):
+        """A second one doesn't start (which isn't a failed sync), and the next may, also after one that failed."""
+        self.refusals = {FMV: [(429, {"RateLimit-Reset": "3"})]}
+        second, sleep = [], self.time.sleep
+
+        def press_sync_again(secs):
+            sleep(secs)
+            if secs == 3:
+                with db.session() as c, self.assertRaises(carta.CartaSyncing) as e:
+                    carta.sync(c, opener=self.fail, today=TODAY)
+                second.append((str(e.exception), self.last_error()))
+        with mock.patch.object(carta, "_sleep", press_sync_again):
+            self.assertEqual(self.sync(), SYNCED)
+        self.assertEqual(second, [("A Carta sync is already running. Wait for it to finish.", None)])
+        self.assertIsNone(self.last_error())
+        self.refusals = {FMV: [(500, {})]}
+        with self.assertRaises(carta.CartaTemporary):
+            self.sync()
+        self.c.rollback()
+        self.assertEqual(self.sync(), SYNCED)
 
     def test_one_sync_waits_a_minute_in_all(self):
         """Shared by its requests, and less when the caller has less time; a wait that doesn't fit isn't started."""
@@ -381,11 +444,90 @@ class CartaLimitTests(CartaBase):
         for path, status in ((CERTIFICATES, 403), ("portfolios", 403), (FMV, 401)):
             with self.subTest(path=path, status=status):
                 self.refusals = {path: [(status, {})]}
-                with self.assertRaisesRegex(carta.CartaError, "^Carta refused access"):
+                with self.assertRaisesRegex(carta.CartaError, "^Carta refused access") as e:
                     self.sync()
+                self.assertNotIsInstance(e.exception, carta.CartaTemporary)   # pressing Sync again won't help
                 self.c.rollback()
                 self.assertIn("refused access", self.last_error())
                 self.assertEqual(self.c.execute(select(func.count()).select_from(EquityCompany)).fetchone()[0], 0)
+
+
+class CartaSwitchTests(CartaBase):
+    """Another environment chosen in Settings, and connected, while a sync is running: from another connection to the
+    database, as another request of the web app's would."""
+    APIS = {"production": "api.carta.com", "playground": "api.playground.carta.team", "mock": "mock-api.carta.com"}
+
+    def start(self, env, expires=3600):
+        carta.save_settings(self.c, {"env": env, "client_id": f"{env}-cid", "client_secret": f"{env}-sec"})
+        for k, v in (("access_token", f"{env}-at"), ("refresh_token", f"{env}-rt"), ("token_expires", str(int(time.time()) + expires)),
+                     ("last_sync", None), ("last_error", None)):
+            db.set_setting(self.c, f"carta_{k}", v)
+        self.c.commit()
+        self.api, self.sent = FakeCarta(), []   # sent: (host, Authorization) of every request
+
+    def switch(self, env):
+        with db.session() as c:
+            carta.save_settings(c, {"env": env, "client_id": f"{env}-cid", "client_secret": f"{env}-sec"})
+            db.set_setting(c, "carta_access_token", f"{env}-at")
+            db.set_setting(c, "carta_refresh_token", f"{env}-rt")
+            db.set_setting(c, "carta_token_expires", str(int(time.time()) + 3600))
+
+    def answer(self, req):
+        self.sent.append((urllib.parse.urlsplit(req.full_url).netloc, req.get_header("Authorization")))
+        return self.api(req)
+
+    def assert_stopped(self, old, new, opener):
+        """The sync says why it stopped; nothing it read is saved, and the new environment's sign-in is as it was."""
+        with self.assertRaisesRegex(carta.CartaNotConnected, "environment was changed in Settings"):
+            carta.sync(self.c, opener=opener, today=TODAY)
+        self.c.rollback()
+        for t in (EquityCompany, EquityGrant):
+            self.assertEqual(self.c.execute(select(func.count()).select_from(t)).fetchone()[0], 0)
+        kept = db.get_settings(self.c, [f"carta_{k}" for k in ("env", "access_token", "refresh_token", "last_sync", "last_error")])
+        self.assertEqual(list(kept.values()), [new, f"{new}-at", f"{new}-rt", None, carta.SWITCHED])
+        self.assertEqual({(h, a) for h, a in self.sent if h in self.APIS.values()} - {(self.APIS[old], f"Bearer {old}-at")}, set())
+
+    def test_a_switch_during_a_wait(self):
+        """Nothing goes to the other environment, whose sample grants mustn't be saved as real ones, or the other way."""
+        for old, new in (("production", "playground"), ("playground", "production"), ("production", "mock")):
+            with self.subTest(old=old, new=new):
+                self.start(old)
+                sleep = self.time.sleep
+
+                def switch_in_settings(secs, sleep=sleep, new=new):
+                    sleep(secs)
+                    if secs == 3:
+                        self.switch(new)
+
+                def limited_once(req):
+                    if req.full_url.split("?")[0].endswith(FMV) and not self.time.waits:
+                        self.sent.append((urllib.parse.urlsplit(req.full_url).netloc, req.get_header("Authorization")))
+                        raise urllib.error.HTTPError(req.full_url, 429, "no", {"RateLimit-Reset": "3"}, io.BytesIO(b"{}"))
+                    return self.answer(req)
+                self.time.slept.clear()
+                with mock.patch.object(carta, "_sleep", switch_in_settings):
+                    self.assert_stopped(old, new, limited_once)
+                self.assertEqual(self.time.waits, [3])
+                self.assertEqual(len(self.sent), 3)   # the portfolios, their companies and the refused price: no retry
+
+    def test_a_switch_during_the_last_request(self):
+        """Once everything is read, before it's saved."""
+        def switch_at_the_end(req):
+            if req.full_url.split("?")[0].endswith(CERTIFICATES):
+                self.switch("playground")
+            return self.answer(req)
+        self.start("production")
+        self.assert_stopped("production", "playground", switch_at_the_end)
+
+    def test_a_switch_while_the_sign_in_is_renewed(self):
+        """The renewed token isn't kept: it would be the old environment's, sent to the new one's addresses."""
+        def switch_and_renew(req):
+            if req.get_method() == "POST":
+                self.switch("playground")
+            return self.answer(req)
+        self.start("production", expires=-10)
+        self.assert_stopped("production", "playground", switch_and_renew)
+        self.assertEqual([h for h, _ in self.sent], ["login.app.carta.com"])
 
 
 class CartaPlaygroundTests(CartaBase):

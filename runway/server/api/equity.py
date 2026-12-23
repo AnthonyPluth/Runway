@@ -80,6 +80,8 @@ def api_carta_connect(conn, _q, body):
 def api_carta_sync(conn, _q, _b):
     try:
         return carta.sync(conn)
+    except carta.CartaSyncing as e:
+        raise ApiError(str(e), 409) from e
     except carta.CartaError as e:
         raise ApiError(str(e), 502) from e
 

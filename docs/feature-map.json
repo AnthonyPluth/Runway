@@ -2384,6 +2384,7 @@
         "frontend/src/lib/components/settings/CartaCard.svelte"
       ],
       "tests": [
+        "tests/test_hardening.py",
         "tests/test_routes.py"
       ],
       "docs": [
