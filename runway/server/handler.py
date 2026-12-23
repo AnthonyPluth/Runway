@@ -594,11 +594,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(400, "Carta wasn't connected", str(e), back)
         except carta.CartaError as e:   # the sign-in is saved: only this first read failed
             said = [f"{str(e).rstrip('.')}."]
-            if isinstance(e, carta.CartaTemporary):   # after refused access, Sync would only be refused again
+            temporary = isinstance(e, carta.CartaTemporary)   # after refused access, Sync would only be refused again
+            if temporary and "press Sync" not in said[0]:   # a rate limit's message already says it
                 said.append("Press Sync on the Carta card to read your equity.")
             if note:
                 said.append(note)
-            return self._page(200, "Carta is connected", " ".join(said), back)
+            return self._page(200, "Carta is connected" if temporary else "Carta didn't allow the read", " ".join(said), back)
         if note:
             return self._page(200, "Carta is connected", note, back)
         self._redirect("/#networth")

@@ -159,7 +159,9 @@ class ServerTests(ServerCase):
 
     def test_carta_is_connected_when_only_its_first_read_failed(self):
         press_sync = b"Press Sync on the Carta card to read your equity."
-        for reason in ("Carta answered 500 for portfolios", "Carta is limiting how fast Runway reads. Wait a minute, then press Sync."):
+        limited = "Carta is limiting how fast Runway reads. Wait a minute, then press Sync."
+        for reason, said in (("Carta answered 500 for portfolios", f"Carta answered 500 for portfolios. {press_sync.decode()}"),
+                             (limited, limited)):   # a rate limit's own message already says to press Sync
             with self.subTest(reason=reason):
                 with mock.patch.object(carta, "finish_authorize"), \
                         mock.patch.object(carta, "sync", side_effect=carta.CartaTemporary(reason)) as sync:
@@ -167,7 +169,8 @@ class ServerTests(ServerCase):
                 self.assertEqual(code, 200)
                 self.assertIn(b"<h1 style=\"margin-top:12px\">Carta is connected</h1>", body)
                 self.assertNotIn(b"wasn&#x27;t connected", body)
-                self.assertIn(f"{reason.rstrip('.')}. ".encode() + press_sync, body)
+                self.assertIn(said.encode(), body)
+                self.assertEqual(body.count(b"ress Sync"), 1)
                 self.assertIn(b'href="/#setup/services">Back to Settings', body)
                 self.assertEqual(sync.call_args.kwargs, {"wait": 25})   # the page is loading, maybe behind Cloudflare
         for error in (carta.CartaError(carta.REFUSED), carta.CartaForbidden(carta.REFUSED)):   # Sync would be refused again
@@ -175,7 +178,8 @@ class ServerTests(ServerCase):
                     mock.patch.object(carta, "sync", side_effect=error):
                 code, _h, body = self.open("/carta/callback?code=x&state=y")
                 self.assertEqual(code, 200)
-                self.assertIn(b">Carta is connected</h1>", body)
+                self.assertIn(b"<h1 style=\"margin-top:12px\">Carta didn&#x27;t allow the read</h1>", body)
+                self.assertNotIn(b"Carta is connected", body)
                 self.assertIn(b"Carta refused access. Connect again from Settings", body)
                 self.assertNotIn(b"Press Sync", body)
 
@@ -216,7 +220,8 @@ class ServerTests(ServerCase):
                     sync.side_effect = limited
                     code, _h, body = self.open("/carta/callback?code=x&state=y")
                     self.assertEqual(code, 200)
-                    self.assertIn(b"then press Sync. Press Sync on the Carta card to read your equity.", body)
+                    self.assertIn(b"Wait a minute, then press Sync.", body)
+                    self.assertEqual(body.count(b"ress Sync"), 1)
                     self.assertEqual(shown in body, env == "playground")
 
     def test_a_header_is_never_split(self):
