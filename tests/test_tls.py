@@ -63,7 +63,7 @@ class TlsTests(unittest.TestCase):
                          next(h for h in self.handlers if isinstance(h, urllib.request.HTTPSHandler))._context))
             return io.BytesIO(b"{}")
         with mock.patch.object(urllib.request.OpenerDirector, "open", open_):
-            carta._post_form("https://carta.invalid/token", {}, "id", "secret")
+            carta._post_form("https://carta.invalid/token", {}, "id", "secret", "connect again from Settings")
             oidc._get_json("https://idp.invalid/.well-known/openid-configuration")
             oidc._get_json("http://idp.lan/.well-known/openid-configuration")
             tls.urlopen("https://example.com/", timeout=1)
@@ -91,7 +91,7 @@ class TlsTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
         url = f"http://127.0.0.1:{server.server_port}/token"
-        carta._post_form(url, {"code": "made-up"}, "id", "secret",
+        carta._post_form(url, {"code": "made-up"}, "id", "secret", "connect again from Settings",
                          opener=lambda req: tls.urlopen(req, timeout=5, allow_http=True))
         tls.urlopen(urllib.request.Request(url, data=b"", headers={"User-Agent": "Mine/1"}), timeout=5, allow_http=True).close()
         self.assertEqual(got, [tls.USER_AGENT, "Mine/1"])
