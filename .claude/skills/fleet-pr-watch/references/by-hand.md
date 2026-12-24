@@ -1,4 +1,4 @@
-<!-- vendored from fleet v8.0.0 (plugins/fleet/skills/pr-watch/references/by-hand.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
+<!-- vendored from fleet v8.0.1 (plugins/fleet/skills/pr-watch/references/by-hand.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
 # Watching without fleet's commands
 
 `tools/fleet ci-why`, `pr-answer` and `prepush` arrive with a fleet release; a repository pinned to an older fleet answers that each is an invalid choice, and a repository without the shim has no `tools/fleet` at all. Do the same by hand, keeping to as few calls as you can:
