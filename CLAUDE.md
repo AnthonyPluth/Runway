@@ -1,6 +1,8 @@
 # Claude Code notes
 
-Repo conventions, commands and layout are in [AGENTS.md](AGENTS.md); read it first.
+Repo conventions, commands and layout are in [AGENTS.md](AGENTS.md), imported below.
+
+@AGENTS.md
 
 ## Model routing
 
