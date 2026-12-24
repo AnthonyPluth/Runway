@@ -87,6 +87,8 @@ export interface CartaStatus {
   env: string; client_id?: string | null; has_secret: boolean; connected: boolean; last_sync?: string | null; last_error?: string | null;
   /** `web_via` "app": that last read (`web_last`) was Runway for iPhone's; nothing: one from before it (the browser extension's). */
   web_last?: string | null; web_via?: "app" | null; web_error?: string | null; web_capture?: boolean;
+  /** What to know about this environment (Playground: its sample data isn't saved); null in production and the sample data. */
+  note?: string | null;
 }
 
 /** A Gmail mailbox connected read-only for Email receipts (GET /api/mailboxes): never its token. "reconnect": Google

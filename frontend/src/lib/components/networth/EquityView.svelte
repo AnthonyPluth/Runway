@@ -12,6 +12,7 @@
   import { Button } from "$lib/components/ui/button";
   import { Input } from "$lib/components/ui/input";
   import { barWidth, fmt, fmt0, fmtDate, isoDay, pct, shortMoney } from "$lib/format";
+  import { cartaSyncMessage, type CartaSyncResult } from "$lib/carta";
   import { commas } from "$lib/commas";
   import { viewport } from "$lib/phone.svelte";
   import { cn } from "$lib/utils";
@@ -87,8 +88,8 @@
   async function sync() {
     syncing = true;
     await act(async () => {
-      const r = await api<{ companies: number; grants: number }>("/api/carta/sync", { method: "POST" });
-      toast(`Carta: ${r.companies} compan${r.companies === 1 ? "y" : "ies"}, ${r.grants} grant${r.grants === 1 ? "" : "s"}`);
+      const r = await api<CartaSyncResult>("/api/carta/sync", { method: "POST" });
+      toast(cartaSyncMessage(r));
     });
     syncing = false;
     await load();

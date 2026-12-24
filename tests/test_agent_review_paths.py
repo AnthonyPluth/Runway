@@ -9,12 +9,13 @@ The tracing of secret settings is a heuristic drift check over the common forms,
 exact-file list in the workflow is the control. It follows reads and writes through db.get_setting, get_settings and
 set_setting with a key named as `sk.X`, imported by name, written as the string, reached through a module-level
 tuple, or the whole of `settings_keys.SECRETS`; arguments by position or keyword; and functions that return a secret
-(directly, through a local variable or through another such function). It does not follow a key held in a variable
-or built by a function, a secret put in a tuple, dict or object before it is returned or passed on, a secret handed
-to another module as an argument (PLAINTEXT_RECEIVERS names those by hand), a class's attributes, `getattr` or
-`from module import *`, or a read that goes around the accessors (reads_settings_rows catches a select of the
-settings table). It also misses an accessor imported under another name (`from ..storage.db import get_setting as
-gs`): the check matches the accessors by their names, and no module does this today, so the gap is accepted."""
+(directly, through local variables, taken out of the dict get_settings returns (`s[sk.X]`, `s.get(sk.X)`), or through
+another such function). It does not follow a key held in a variable or built by a function, a secret put in a tuple,
+dict or object before it is returned or passed on, a secret handed to another module as an argument
+(PLAINTEXT_RECEIVERS names those by hand), a class's attributes, `getattr` or `from module import *`, or a read that
+goes around the accessors (reads_settings_rows catches a select of the settings table). It also misses an accessor
+imported under another name (`from ..storage.db import get_setting as gs`): the check matches the accessors by their
+names, and no module does this today, so the gap is accepted."""
 import ast
 import re
 import unittest
@@ -141,15 +142,27 @@ def _reads_secret(call: ast.Call, bindings) -> bool:
     return any(_secret_keys(arg, bindings) for arg in _arg(call, 1, "key", "keys"))
 
 
+def _taken_out(expr: ast.AST) -> tuple[ast.expr, ast.expr] | None:
+    """The dict and the key of `s[key]`, `s.get(key)` or `s.get(key, default)`; None for anything else."""
+    if isinstance(expr, ast.Subscript):
+        return expr.value, expr.slice
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute) and expr.func.attr == "get" and expr.args:
+        return expr.func.value, expr.args[0]
+    return None
+
+
 def _plain_reads(expr: ast.AST, bindings, held: frozenset[str] = frozenset(), wrappers: frozenset[str] = frozenset()) -> bool:
-    """Whether the expression is a secret read itself, or `read or default` / `a if c else read`: the setting comes back
-    as it is (`bool(read)`, a comparison or `json.loads(read)` doesn't hand the secret on)."""
+    """Whether the expression is a secret read itself, `read or default` / `a if c else read`, or a secret key's value
+    taken out of the dict such a read gave (`s[sk.X]`; another key's value isn't a secret): the setting comes back as it
+    is (`bool(read)`, a comparison or `json.loads(read)` doesn't hand the secret on)."""
     if isinstance(expr, ast.BoolOp):
         return any(_plain_reads(v, bindings, held, wrappers) for v in expr.values)
     if isinstance(expr, ast.IfExp):
         return _plain_reads(expr.body, bindings, held, wrappers) or _plain_reads(expr.orelse, bindings, held, wrappers)
     if isinstance(expr, ast.Name):
         return expr.id in held
+    if (taken := _taken_out(expr)) and _secret_keys(taken[1], bindings) and _plain_reads(taken[0], bindings, held, wrappers):
+        return True
     return isinstance(expr, ast.Call) and (_reads_secret(expr, bindings) or _called_name(expr) in wrappers)
 
 
@@ -164,21 +177,32 @@ def _writes_secret(call: ast.Call, bindings) -> bool:
             and any(_secret_keys(k, bindings) for k in _arg(call, 1, "key")))
 
 
+def _held(fn: ast.AST, bindings, wrappers: frozenset[str]) -> frozenset[str]:
+    """The local names a function gives a secret it read, or a dict of settings with one in it, also through each other
+    (`s = db.get_settings(...)`, `tok = s[sk.X]`): repeated until no more turn up, as ast.walk isn't in source order."""
+    assigned = [(t.id, node.value) for node in ast.walk(fn) if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+                for t in (node.targets if isinstance(node, ast.Assign) else [node.target]) if isinstance(t, ast.Name)]
+    held: frozenset[str] = frozenset()
+    while True:
+        more = held | {name for name, value in assigned if _plain_reads(value, bindings, held, wrappers)}
+        if more == held:
+            return held
+        held = more
+
+
 def secret_returning_functions(source: str, known: frozenset[str] = frozenset()) -> set[str]:
     """Functions that hand back a secret setting they read (`return db.get_setting(conn, sk.FINNHUB_API_KEY) or None`,
-    or `key = db.get_setting(...)` and later `return key`): whoever calls one gets the plaintext too. Not followed: a
-    secret that is put in a tuple, dict or object before it is returned, passed on through another function, or handed
-    to a caller as an argument (PLAINTEXT_RECEIVERS names those by hand). `known` are wrappers already found: a function
-    that returns one's result is a wrapper too (secret_wrappers repeats until no more turn up)."""
+    or `key = db.get_setting(...)` and later `return key`, or `s = db.get_settings(...)` and later `return s[sk.X]`):
+    whoever calls one gets the plaintext too. Not followed: a secret that is put in a tuple, dict or object before it is
+    returned, passed on through another function, or handed to a caller as an argument (PLAINTEXT_RECEIVERS names those
+    by hand). `known` are wrappers already found: a function that returns one's result is a wrapper too (secret_wrappers
+    repeats until no more turn up)."""
     tree = ast.parse(source)
     bindings = _bindings(tree)
     names = set()
     for fn in ast.walk(tree):
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            held = frozenset(   # `key = db.get_setting(...)`, returned further down
-                t.id for node in ast.walk(fn) if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
-                and _plain_reads(node.value, bindings, wrappers=known) for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
-                if isinstance(t, ast.Name))
+            held = _held(fn, bindings, known)   # `key = db.get_setting(...)`, returned further down
             if any(isinstance(node, ast.Return) and node.value is not None and _plain_reads(node.value, bindings, held, known)
                    for node in ast.walk(fn)):
                 names.add(fn.name)
@@ -379,6 +403,34 @@ class ReadsSecretSetting(unittest.TestCase):
         self.assertTrue(reads_secret_setting("key = api_key(conn)\n", frozenset(names)))
         self.assertFalse(reads_secret_setting("key = prices.server(conn)\n", frozenset(names)))
         self.assertFalse(reads_secret_setting("key = prices.api_key(conn)\n"))
+
+    def test_a_secret_taken_out_of_a_settings_dict_is_followed(self):
+        top = "from ..storage import settings_keys as sk\nfrom ..storage.settings_keys import PLAID_SECRET\n"
+        both = "db.get_settings(conn, (sk.CARTA_ENV, sk.CARTA_ACCESS_TOKEN))"
+        for body in [
+            f"    s = {both}\n    tok = s[sk.CARTA_ACCESS_TOKEN]\n    if not tok:\n        tok = new['t']\n    return tok\n",   # carta._token
+            f"    s = {both}\n    return s[sk.CARTA_ACCESS_TOKEN]\n",
+            f"    s = {both}\n    return s.get(sk.CARTA_ACCESS_TOKEN) or None\n",
+            f"    s = {both}\n    return s.get(sk.CARTA_ACCESS_TOKEN, '')\n",
+            f"    s: dict = {both}\n    a = s['carta_access_token']\n    b = a\n    return b\n",   # the string itself, two locals on
+            f"    return {both}[sk.CARTA_ACCESS_TOKEN]\n",
+            "    s = get_settings(conn, keys=[PLAID_SECRET])\n    return s[PLAID_SECRET] if s else None\n",
+        ]:
+            with self.subTest(body=body):
+                self.assertEqual(secret_returning_functions(f"{top}def f(conn):\n{body}"), {"f"})
+        for body in [
+            f"    s = {both}\n    return s[sk.CARTA_ENV]\n",   # read beside a secret, but isn't one
+            f"    s = {both}\n    return s.get(sk.CARTA_ENV)\n",
+            f"    s = {both}\n    return bool(s[sk.CARTA_ACCESS_TOKEN])\n",   # a derived value isn't the secret
+            f"    s = {both}\n    has = s.get(sk.CARTA_ACCESS_TOKEN) is not None\n    return has\n",
+            "    s = db.get_settings(conn, (sk.CARTA_ENV, sk.OLLAMA_MODEL))\n    return s[sk.OLLAMA_MODEL]\n",
+            "    s = labels()\n    return s[sk.CARTA_ACCESS_TOKEN]\n",   # not a dict of settings
+        ]:
+            with self.subTest(body=body):
+                self.assertEqual(secret_returning_functions(f"{top}def f(conn):\n{body}"), set())
+        whole = f"{top}def saved(conn):\n    return {both}\n"
+        self.assertEqual(secret_wrappers([f"{top}def tok(conn):\n    s = saved(conn)\n    return s[sk.CARTA_ACCESS_TOKEN]\n", whole]),
+                         {"saved", "tok"})   # out of a dict another function read
 
     def test_wrappers_are_found_through_other_wrappers(self):
         direct = "from ..storage import settings_keys as sk\ndef key(conn):\n    return db.get_setting(conn, sk.REALIE_API_KEY)\n"

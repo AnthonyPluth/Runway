@@ -1,0 +1,18 @@
+{
+  "name": "settings-carta-playground",
+  "page": "overview",
+  "inherits_page_baseline": true,
+  "steps": [
+    { "goto": "#setup/services" },
+    { "click": "summary:has-text('Store imports')" },
+    { "click": "summary:has-text(\"Carta's API instead\")" },
+    { "press": { "selector": "select:has(option[value=playground])", "key": "ArrowDown" } },
+    { "wait_for": "[data-testid=carta-note]" },
+    { "expect_text": { "selector": "[data-testid=carta-note]", "text": "Playground reads Carta's sample data and doesn't save it." } },
+    { "scroll_to": "[data-testid=carta-note]" },
+    { "screenshot": "note" },
+    { "click": "summary:has-text(\"Carta's API instead\")" },
+    { "press": { "selector": "select:has(option[value=playground])", "key": "ArrowUp" } },
+    { "goto": "#overview" }
+  ]
+}

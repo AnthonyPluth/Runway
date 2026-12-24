@@ -63,6 +63,14 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone.
 - **Drive it:** `tools/control flow overview-tight-phone`; or `make verify PAGES="overview-tight-phone"`.
 
+#### `settings-carta-playground`
+
+- **Starts at:** `#overview`; goes to: `#setup/services`.
+- **Widths:** phone, desktop.
+- **Touches:** `Store imports`, `Carta's API instead`.
+- **Expects to see:** `Playground reads Carta's sample data and doesn't save it.`.
+- **Drive it:** `tools/control flow settings-carta-playground`; or `make verify PAGES="settings-carta-playground"`.
+
 #### `settings-stores`
 
 - **Starts at:** `#overview`; goes to: `#setup/services`.

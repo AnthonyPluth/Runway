@@ -10,6 +10,7 @@
   import type { CartaStatus } from "./types";
   import { fieldCls, inputCls, linkCls, rowCls, selectCls } from "./ui";
   import { act, errMsg } from "$lib/act";
+  import { cartaSyncMessage, type CartaSyncResult } from "$lib/carta";
 
   // Carta (stock options, RSUs and shares) as a row of the store imports' list: read by Runway for iPhone, or through
   // Carta's Portfolio API (which needs Carta to approve your app), or Carta's sample data. `onproblem` tells the
@@ -39,8 +40,8 @@
   async function sync() {
     syncing = true;
     await act(async () => {
-      const r = await api<{ companies: number; grants: number }>("/api/carta/sync", { method: "POST" });
-      toast.success(`Carta: ${r.companies} compan${r.companies === 1 ? "y" : "ies"}, ${r.grants} grant${r.grants === 1 ? "" : "s"}`);
+      const r = await api<CartaSyncResult>("/api/carta/sync", { method: "POST" });
+      toast.success(cartaSyncMessage(r));
     });
     syncing = false;
     load();
@@ -58,6 +59,7 @@
       {c.web_last ? `last read ${fmtDate(c.web_last)}${c.web_via === "app" ? " with Runway for iPhone" : ""}` : "not read yet"}
       {#if c.web_capture}{" · "}<a class={linkCls} href="/api/carta/capture" download>Download what the app read</a> (to see why something's missing){/if}
     </span>
+    {#if c.note}<span class="basis-full text-xs text-muted-foreground" data-testid="carta-note">{c.note}</span>{/if}
   </div>
   {#if c.web_error}<ProblemNote class="my-2" text="Runway for iPhone couldn’t read Carta last time." detail={c.web_error} />{/if}
   <details class="group mt-1" open={c.connected || !!c.client_id}>

@@ -13,14 +13,19 @@ with each company and grant, so a field this doesn't pick up yet can be added la
 from __future__ import annotations
 
 import base64
+import contextlib
+import itertools
 import json
+import math
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date
+from email.utils import mktime_tz, parsedate_tz
 from typing import Any
 
 from sqlalchemy import insert, select, update
@@ -34,24 +39,60 @@ from ..storage.models import EquityCompany, EquityGrant
 ENVS: dict[str, dict[str, Any]] = {
     "production": {"api": "https://api.carta.com", "authorize": "https://login.app.carta.com/o/authorize/",
                    "token": "https://login.app.carta.com/o/access_token/"},
-    # Apps made in Carta's developer portal start here: Carta's Playground, with its own sign-in and dummy data. They
-    # work against production only once Carta grants the app production access.
+    # Apps made in Carta's developer portal start here: Carta's Playground, with its own sign-in and dummy data (which
+    # sync() reads but never saves). They work against production only once Carta grants the app production access.
     "playground": {"api": "https://api.playground.carta.team", "authorize": "https://login.playground.carta.team/o/authorize/",
                    "token": "https://login.playground.carta.team/o/access_token/"},
     "mock": {"api": "https://mock-api.carta.com", "authorize": None, "token": None},
 }
-SCOPES = "read_portfolio_info read_portfolio_securities"
+SCOPES = "read_portfolio_info read_portfolio_securities read_portfolio_issuervaluations"
 VERSION = "v1alpha1"
 MAX_RAW = 50_000
 MAX_PAGES = 50
+# Carta takes 10 requests a second and 300 a minute, and answers 429 past either
+# (https://docs.carta.com/api-platform/guides/references/rate-limiting/).
+MIN_GAP = 0.25       # seconds between two requests, so 240 a minute at most
+MAX_RETRIES = 4      # more tries of one request after a 429 (or a 503)
+MAX_PAUSE = 30.0     # the longest wait before one of them, in seconds: when Carta asks for more, the sync stops
+SYNC_WAIT = 60.0     # and all of one sync's waits together
+
+REFUSED = "Carta refused access. Connect again from Settings (or ask Carta to enable your app's portfolio scopes)."
+SWITCHED = "Carta's environment was changed in Settings while Runway was reading, so nothing was saved. Connect Carta again."
+SYNCING = "A Carta sync is already running. Wait for it to finish."
+# A sign-in made before SCOPES had the valuations gets this until Carta is connected again.
+NO_PRICES = ("Carta didn't let Runway read share prices, so each company keeps the one it has. To allow it, disconnect "
+             "Carta's API in Settings and connect it again.")
+PLAYGROUND_NOTE = "Playground reads Carta's sample data and doesn't save it."
 
 
 class CartaError(Exception):
     pass
 
 
+class CartaForbidden(CartaError):
+    """A 403: the sign-in is good, but not for this address (a scope it doesn't have)."""
+
+
+class CartaNotConnected(CartaError):
+    """There's no sign-in to read with: none was made, or it went (another environment was chosen) during the sync."""
+
+
+class CartaTemporary(CartaError):
+    """The same request may work later: Carta's rate limit, a failure of its own, or no answer."""
+
+
+class CartaSyncing(CartaTemporary):
+    """Another sync is running, so this one didn't start."""
+
+
+def _env(conn) -> str:
+    return db.get_setting(conn, sk.CARTA_ENV) or "production"
+
+
 def settings(conn) -> dict:
-    return {"env": db.get_setting(conn, sk.CARTA_ENV) or "production", "client_id": db.get_setting(conn, sk.CARTA_CLIENT_ID),
+    env = _env(conn)
+    return {"env": env, "client_id": db.get_setting(conn, sk.CARTA_CLIENT_ID),
+            "note": PLAYGROUND_NOTE if env == "playground" else None,   # what to know about this environment
             "has_secret": bool(db.get_setting(conn, sk.CARTA_CLIENT_SECRET)),
             "connected": bool(db.get_setting(conn, sk.CARTA_ACCESS_TOKEN)) or (db.get_setting(conn, sk.CARTA_ENV) == "mock"
                                                                                and bool(db.get_setting(conn, sk.CARTA_MOCK_ON))),
@@ -63,10 +104,10 @@ def settings(conn) -> dict:
 
 
 def save_settings(conn, body: dict) -> None:
-    env = body.get("env") or db.get_setting(conn, sk.CARTA_ENV) or "production"
+    env = body.get("env") or _env(conn)
     if env not in ENVS:
         raise CartaError("Environment is production, playground or mock")
-    if env != (db.get_setting(conn, sk.CARTA_ENV) or "production"):
+    if env != _env(conn):
         disconnect(conn)
     db.set_setting(conn, sk.CARTA_ENV, env)
     if "client_id" in body:
@@ -78,6 +119,63 @@ def save_settings(conn, body: dict) -> None:
 def disconnect(conn) -> None:
     for k in (sk.CARTA_ACCESS_TOKEN, sk.CARTA_REFRESH_TOKEN, sk.CARTA_TOKEN_EXPIRES, sk.CARTA_MOCK_ON, sk.CARTA_OAUTH_STATE):
         db.set_setting(conn, k, None)
+
+
+# ------------------------------------------------------------------------------------------------ requests
+
+_clock, _sleep = time.monotonic, time.sleep   # what the requests are paced with (the tests replace them)
+_pace_lock = threading.Lock()
+_next_request = 0.0   # when, on _clock, the next request may go out
+
+
+def _open(req: urllib.request.Request, opener=None):
+    """Send a request to Carta, at least MIN_GAP after the one before it. There's one clock for the whole process, so
+    syncs that run at once, or right after each other, keep to it together."""
+    global _next_request
+    with _pace_lock:
+        now = _clock()
+        at = max(now, _next_request)
+        _next_request = at + MIN_GAP
+    if at > now:
+        _sleep(at - now)
+    return opener(req) if opener else tls.urlopen(req, timeout=30)
+
+
+class _Run:
+    """One sync: the environment it started in, which every address it asks and every token it sends is for, and how many
+    seconds it may still wait because Carta said it's asking too fast (MIN_GAP's aren't counted)."""
+    def __init__(self, env: str, left: float):
+        self.env, self.left = env, left
+
+
+def _same_env(conn, env: str) -> None:
+    """Stop when Settings has another environment than the sync's: what was read, and its token, aren't that one's."""
+    if _env(conn) != env:
+        raise CartaNotConnected(SWITCHED)
+
+
+def _pause(headers, tried: int) -> float:
+    """How long to wait after a 429 or a 503: the seconds Carta gives (RateLimit-Reset, else Retry-After, which may be a
+    date instead), however many, or 2, 4, 8, 16 when it gives none. At least 1: a 0 is a limit with part of a second
+    left."""
+    reset, after = ((headers.get(k) or "").strip() if headers else "" for k in ("RateLimit-Reset", "Retry-After"))
+    secs = float(2 ** (tried + 1))
+    said = next((v for v in (reset, after) if re.fullmatch(r"[0-9]{1,9}", v)), None)
+    if said is not None:
+        secs = float(said)
+    elif when := parsedate_tz(after):
+        with contextlib.suppress(ValueError, OverflowError):   # a date no calendar has
+            secs = mktime_tz(when) - time.time()
+    return max(secs, 1.0)
+
+
+def _later(status: int, secs: float, limited: str = "how fast Runway reads", then: str = "press Sync") -> CartaTemporary:
+    """What a 429 or a 503 that isn't waited out says: which of the two it was, and how long to wait, as long as Carta
+    asked for and at least a minute."""
+    mins = math.ceil(secs / 60)
+    wait = "a minute" if mins <= 1 else f"{mins} minutes" if mins < 120 else f"{math.ceil(mins / 60)} hours"
+    why = f"Carta is limiting {limited}" if status == 429 else "Carta's API isn't available right now"
+    return CartaTemporary(f"{why}. Wait {wait}, then {then}.")
 
 
 # ------------------------------------------------------------------------------------------------ OAuth
@@ -98,20 +196,22 @@ def authorize_url(conn, redirect_uri: str) -> str:
         {"response_type": "code", "client_id": client_id, "redirect_uri": redirect_uri, "scope": SCOPES, "state": state})
 
 
-def _post_form(url: str, data: dict, client_id: str, secret: str, opener=None) -> dict:
+def _post_form(url: str, data: dict, client_id: str, secret: str, then: str, opener=None) -> dict:
+    """Ask Carta for a token. `then` is what to do when Carta says to come back later."""
     body = urllib.parse.urlencode(data).encode()
     auth = base64.b64encode(f"{client_id}:{secret}".encode()).decode()
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "Authorization": f"Basic {auth}"})
     try:
-        resp = opener(req) if opener else tls.urlopen(req, timeout=30)
-        with resp:
+        with _open(req, opener) as resp:
             return json.loads(resp.read().decode() or "{}")
     except urllib.error.HTTPError as e:
+        if e.code in (429, 503):   # neither says anything about the sign-in itself
+            raise _later(e.code, _pause(e.headers, 0), "how often Runway signs in", then) from e
         detail = e.read().decode(errors="replace")[:200]
         raise CartaError(f"Carta refused the sign-in ({e.code}): {detail}") from e
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise CartaError(f"Couldn't reach Carta: {e}") from e
+        raise CartaTemporary(f"Couldn't reach Carta: {e}") from e
 
 
 def _store_token(conn, tok: dict) -> None:
@@ -131,51 +231,67 @@ def finish_authorize(conn, code: str, state: str, opener=None) -> None:
         raise CartaError("That Carta sign-in expired or didn't start here. Connect again from Settings.")
     env = ENVS[settings(conn)["env"]]
     tok = _post_form(env["token"], {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri},
-                     db.get_setting(conn, sk.CARTA_CLIENT_ID) or "", db.get_setting(conn, sk.CARTA_CLIENT_SECRET) or "", opener)
+                     db.get_setting(conn, sk.CARTA_CLIENT_ID) or "", db.get_setting(conn, sk.CARTA_CLIENT_SECRET) or "",
+                     "connect again from Settings", opener)
     _store_token(conn, tok)
 
 
-def _token(conn, opener=None) -> str:
-    env = settings(conn)["env"]
+def _token(conn, env: str, opener=None) -> str:
+    """The access token for `env`, the environment the sync started in, renewed when it's about to run out. Stops the
+    sync when Settings has another environment by now: its token must never go to this one's addresses."""
+    # One query, so the tokens are the ones of the environment read with them.
+    s = db.get_settings(conn, (sk.CARTA_ENV, sk.CARTA_ACCESS_TOKEN, sk.CARTA_REFRESH_TOKEN, sk.CARTA_TOKEN_EXPIRES,
+                               sk.CARTA_CLIENT_ID, sk.CARTA_CLIENT_SECRET))
+    if (s[sk.CARTA_ENV] or "production") != env:
+        raise CartaNotConnected(SWITCHED)
     if env == "mock":
         return "mock-token"   # the mock API takes any token
-    tok = db.get_setting(conn, sk.CARTA_ACCESS_TOKEN)
+    tok = s[sk.CARTA_ACCESS_TOKEN]
     if not tok:
-        raise CartaError("Connect Carta in Settings first.")
-    if int(db.get_setting(conn, sk.CARTA_TOKEN_EXPIRES) or 0) - 60 < time.time() and db.get_setting(conn, sk.CARTA_REFRESH_TOKEN):
-        _store_token(conn, _post_form(ENVS[env]["token"], {"grant_type": "refresh_token",
-                                                            "refresh_token": db.get_setting(conn, sk.CARTA_REFRESH_TOKEN)},
-                                      db.get_setting(conn, sk.CARTA_CLIENT_ID) or "", db.get_setting(conn, sk.CARTA_CLIENT_SECRET) or "",
-                                      opener))
+        raise CartaNotConnected("Connect Carta in Settings first.")
+    if int(s[sk.CARTA_TOKEN_EXPIRES] or 0) - 60 < time.time() and s[sk.CARTA_REFRESH_TOKEN]:
+        new = _post_form(ENVS[env]["token"], {"grant_type": "refresh_token", "refresh_token": s[sk.CARTA_REFRESH_TOKEN]},
+                         s[sk.CARTA_CLIENT_ID] or "", s[sk.CARTA_CLIENT_SECRET] or "", "press Sync", opener)
+        _store_token(conn, new)
+        _same_env(conn, env)   # asked once the token is written: a switch waits for that write, or is seen here
         conn.commit()   # Carta may have rotated the refresh token: keep the new one even if the sync then fails
-        tok = db.get_setting(conn, sk.CARTA_ACCESS_TOKEN) or tok   # _store_token refused a reply without one
+        tok = new["access_token"]   # _store_token refused a reply without one
     return tok
 
 
-def _get(conn, path: str, params: dict | None = None, opener=None):
-    """GET from the Portfolio API. Returns the JSON, or None for a 404 (an endpoint this account doesn't have)."""
-    base = ENVS[settings(conn)["env"]]["api"]
-    url = f"{base}/{VERSION}/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {_token(conn, opener)}", "Accept": "application/json"})
-    try:
-        resp = opener(req) if opener else tls.urlopen(req, timeout=30)
-        with resp:
-            return json.loads(resp.read().decode() or "null")
-    except urllib.error.HTTPError as e:
-        if e.code in (404, 405):
-            return None
-        if e.code in (401, 403):
-            raise CartaError("Carta refused access. Connect again from Settings (or ask Carta to enable your app's portfolio scopes).") from e
-        raise CartaError(f"Carta answered {e.code} for {path}") from e
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        raise CartaError(f"Couldn't reach Carta: {e}") from e
+def _get(conn, path: str, run: _Run, params: dict | None = None, opener=None):
+    """GET from the Portfolio API. Returns the JSON, or None for a 404 (an endpoint this account doesn't have). When Carta
+    says it's asked too often (429), or that it's unavailable (503), waits and asks again, for as long as `run` allows."""
+    url = f"{ENVS[run.env]['api']}/{VERSION}/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
+    for tried in itertools.count():
+        # The token is asked for at every try: it can run out during a wait, or the environment can be changed.
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {_token(conn, run.env, opener)}", "Accept": "application/json"})
+        try:
+            with _open(req, opener) as resp:
+                return json.loads(resp.read().decode() or "null")
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 405):
+                return None
+            if e.code in (401, 403):
+                raise (CartaForbidden if e.code == 403 else CartaError)(REFUSED) from e
+            if e.code not in (429, 503):
+                raise (CartaTemporary if e.code >= 500 else CartaError)(f"Carta answered {e.code} for {path}") from e
+            pause = _pause(e.headers, tried)
+            # Asking sooner than Carta said would only be refused again, so a wait that's too long isn't cut short.
+            if tried >= MAX_RETRIES or pause > min(MAX_PAUSE, run.left):
+                raise _later(e.code, pause) from e
+            e.close()
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise CartaTemporary(f"Couldn't reach Carta: {e}") from e
+        run.left -= pause
+        _sleep(pause)
 
 
-def _list(conn, path: str, opener=None) -> list[dict]:
+def _list(conn, path: str, run: _Run, opener=None) -> list[dict]:
     """Every item of a list endpoint, following page tokens."""
     out, token = [], None
     for _ in range(MAX_PAGES):
-        data = _get(conn, path, {"pageSize": 100, **({"pageToken": token} if token else {})}, opener)
+        data = _get(conn, path, run, {"pageSize": 100, **({"pageToken": token} if token else {})}, opener)
         if data is None:
             break
         out += _items(data)
@@ -289,56 +405,96 @@ def _grant(item: dict, kind_hint: str) -> dict | None:
     }
 
 
-def _latest_price(conn, pid: str, iid: str, issuer: dict, opener=None) -> tuple[float | None, str | None]:
-    """The company's latest fair market value per share: on the issuer, or from its FMV history."""
+def _latest_price(conn, pid: str, iid: str, issuer: dict, run: _Run, opener=None) -> tuple[float | None, str | None]:
+    """The company's latest fair market value per share: on the issuer, or from its FMV history (CartaForbidden when the
+    sign-in may not read that)."""
     price = _num(_pick(issuer, "latestFairMarketValue", "fairMarketValue", "fmv", "sharePrice", "pricePerShare"))
     when = _day(_pick(issuer, "fairMarketValueDate", "fmvDate", "effectiveDate"))
     if price:
         return price, when
     for path in (f"portfolios/{pid}/issuers/{iid}/fairMarketValues", f"portfolios/{pid}/issuers/{iid}/fmvs"):
-        items = _list(conn, path, opener)
+        items = _list(conn, path, run, opener)
         if items:
             best = max(items, key=lambda x: _day(_pick(x, "effectiveDate", "date", "valuationDate")) or "")
             return _num(_pick(best, "value", "fairMarketValue", "pricePerShare", "price")), _day(_pick(best, "effectiveDate", "date", "valuationDate"))
     return None, None
 
 
-def sync(conn, opener=None, today: date | None = None) -> dict:
-    """Read every portfolio's companies and securities, and save them (replacing what Carta sent last time)."""
-    today = today or date.today()
+def _read(conn, run: _Run, opener=None) -> tuple[list[tuple], bool]:
+    """Every portfolio's companies as Carta sends them, (id, company, price, its date, [(kind of security, security)]),
+    and whether Carta let Runway read the prices. Nothing is saved here: with the waits this can take a minute or more,
+    and a save under way would keep everything else that writes to the database waiting too."""
+    found, prices = [], True
+    for p in _list(conn, "portfolios", run, opener):
+        pid = _pick(p, "id", "portfolioId")
+        if not pid:
+            continue
+        for issuer in _list(conn, f"portfolios/{pid}/issuers", run, opener):
+            iid = _pick(issuer, "id", "issuerId")
+            if not iid:
+                continue
+            try:
+                price, when = _latest_price(conn, pid, iid, issuer, run, opener)
+            except CartaForbidden:   # the grants are still worth reading
+                price, when, prices = None, None, False
+            securities = [(hint, item) for path, hint in (("optionGrants", "option"), ("rsuAwards", "rsu"), ("rsus", "rsu"),
+                                                          ("certificates", "shares"))
+                          for item in _list(conn, f"portfolios/{pid}/issuers/{iid}/{path}", run, opener)]
+            found.append((iid, issuer, price, when, securities))
+    return found, prices
+
+
+_syncing = threading.Lock()   # held by the sync that's running
+
+
+def sync(conn, opener=None, today: date | None = None, wait: float = SYNC_WAIT) -> dict:
+    """Read every portfolio's companies and securities, and save them (replacing what Carta sent last time). `wait` is how
+    many seconds it may wait in all when Carta says it's asked too often. The result has "prices": False when Carta
+    refused the fair market values: the rest is saved, and each company keeps the price it has. In Carta's Playground the
+    same is read, but its sample companies are only counted: Equity stays as it is, and the result has "saved": False.
+    One sync runs at a time (CartaSyncing when there's one already, which isn't kept as Carta's last error)."""
+    if not _syncing.acquire(blocking=False):
+        raise CartaSyncing(SYNCING)
+    try:
+        return _sync(conn, opener, today or date.today(), wait)
+    finally:
+        _syncing.release()
+
+
+def _sync(conn, opener, today: date, wait: float) -> dict:
+    run = _Run(_env(conn), wait)   # asked once, before reading: it can be changed in Settings meanwhile
+    save = run.env != "playground"
     out = {"companies": 0, "grants": 0}
     try:
-        portfolios = _list(conn, "portfolios", opener)
-        for p in portfolios:
-            pid = _pick(p, "id", "portfolioId")
-            if not pid:
+        found, prices = _read(conn, run, opener)
+        _same_env(conn, run.env)
+        for iid, issuer, price, when, securities in found:
+            grants = [(g, item) for hint, item in securities if (g := _grant(item, hint))]
+            out["companies"] += 1
+            out["grants"] += len(grants)
+            if not save:
                 continue
-            for issuer in _list(conn, f"portfolios/{pid}/issuers", opener):
-                iid = _pick(issuer, "id", "issuerId")
-                if not iid:
-                    continue
-                cid = f"carta:{iid}"
-                name = _pick(issuer, "legalName", "name", "doingBusinessAsName", "displayName") or "Company"
-                price, when = _latest_price(conn, pid, iid, issuer, opener)
-                raw = json.dumps(issuer, separators=(",", ":"))[:MAX_RAW]
-                as_of = when or (today.isoformat() if price else None)
-                if conn.execute(select(EquityCompany.id).where(EquityCompany.id == cid)).fetchone():
-                    # COALESCE(new, old), decided here: a value Carta didn't send leaves the stored one
-                    conn.execute(update(EquityCompany).where(EquityCompany.id == cid).values(
-                        name=name, share_price=EquityCompany.share_price if price is None else price,
-                        price_as_of=EquityCompany.price_as_of if as_of is None else as_of, raw=raw, source="carta"))
-                else:
-                    conn.execute(insert(EquityCompany).values(id=cid, name=name, share_price=price, price_as_of=as_of,
-                                                              source="carta", raw=raw))
-                out["companies"] += 1
-                for path, hint in (("optionGrants", "option"), ("rsuAwards", "rsu"), ("rsus", "rsu"), ("certificates", "shares")):
-                    for item in _list(conn, f"portfolios/{pid}/issuers/{iid}/{path}", opener):
-                        g = _grant(item, hint)
-                        if g:
-                            _save_grant(conn, cid, g, item, today)
-                            out["grants"] += 1
-        db.set_setting(conn, sk.CARTA_LAST_SYNC, today.isoformat())
-        db.set_setting(conn, sk.CARTA_LAST_ERROR, None)
+            cid = f"carta:{iid}"
+            name = _pick(issuer, "legalName", "name", "doingBusinessAsName", "displayName") or "Company"
+            raw = json.dumps(issuer, separators=(",", ":"))[:MAX_RAW]
+            as_of = when or (today.isoformat() if price else None)
+            if conn.execute(select(EquityCompany.id).where(EquityCompany.id == cid)).fetchone():
+                # COALESCE(new, old), decided here: a value Carta didn't send leaves the stored one
+                conn.execute(update(EquityCompany).where(EquityCompany.id == cid).values(
+                    name=name, share_price=EquityCompany.share_price if price is None else price,
+                    price_as_of=EquityCompany.price_as_of if as_of is None else as_of, raw=raw, source="carta"))
+            else:
+                conn.execute(insert(EquityCompany).values(id=cid, name=name, share_price=price, price_as_of=as_of,
+                                                          source="carta", raw=raw))
+            for g, item in grants:
+                _save_grant(conn, cid, g, item, today)
+        if not prices:
+            out["prices"] = False
+        if save:
+            db.set_setting(conn, sk.CARTA_LAST_SYNC, today.isoformat())
+        else:
+            out["saved"] = False
+        db.set_setting(conn, sk.CARTA_LAST_ERROR, None if prices else NO_PRICES)
     except CartaError as e:
         conn.rollback()   # none of a half-read sync, but the error is kept (the caller's session rolls back too)
         db.set_setting(conn, sk.CARTA_LAST_ERROR, monitoring.public_text(str(e))[:300])

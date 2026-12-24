@@ -153,7 +153,76 @@ class ServerTests(ServerCase):
             code, _h, body = self.open("/carta/callback?code=x&state=y")
         self.assertEqual(code, 400)   # a proxy (Cloudflare) shows its own page for a 502, hiding what Carta said
         self.assertIn(b"refused", body)
+        self.assertIn(b"Carta wasn&#x27;t connected", body)
+        self.assertNotIn(b"Carta is connected", body)
         self.assertIn(back, body)
+
+    def test_carta_is_connected_when_only_its_first_read_failed(self):
+        press_sync = b"Press Sync on the Carta card to read your equity."
+        limited = "Carta is limiting how fast Runway reads. Wait a minute, then press Sync."
+        for reason, said in (("Carta answered 500 for portfolios", f"Carta answered 500 for portfolios. {press_sync.decode()}"),
+                             (limited, limited)):   # a rate limit's own message already says to press Sync
+            with self.subTest(reason=reason):
+                with mock.patch.object(carta, "finish_authorize"), \
+                        mock.patch.object(carta, "sync", side_effect=carta.CartaTemporary(reason)) as sync:
+                    code, _h, body = self.open("/carta/callback?code=x&state=y")
+                self.assertEqual(code, 200)
+                self.assertIn(b"<h1 style=\"margin-top:12px\">Carta is connected</h1>", body)
+                self.assertNotIn(b"wasn&#x27;t connected", body)
+                self.assertIn(said.encode(), body)
+                self.assertEqual(body.count(b"ress Sync"), 1)
+                self.assertIn(b'href="/#setup/services">Back to Settings', body)
+                self.assertEqual(sync.call_args.kwargs, {"wait": 25})   # the page is loading, maybe behind Cloudflare
+        for error in (carta.CartaError(carta.REFUSED), carta.CartaForbidden(carta.REFUSED)):   # Sync would be refused again
+            with self.subTest(error=error), mock.patch.object(carta, "finish_authorize"), \
+                    mock.patch.object(carta, "sync", side_effect=error):
+                code, _h, body = self.open("/carta/callback?code=x&state=y")
+                self.assertEqual(code, 200)
+                self.assertIn(b"<h1 style=\"margin-top:12px\">Carta didn&#x27;t allow the read</h1>", body)
+                self.assertNotIn(b"Carta is connected", body)
+                self.assertIn(b"Carta refused access. Connect again from Settings", body)
+                self.assertNotIn(b"Press Sync", body)
+
+    def test_carta_is_not_connected_when_its_sign_in_went_during_the_first_read(self):
+        with mock.patch.object(carta, "finish_authorize"), \
+                mock.patch.object(carta, "sync", side_effect=carta.CartaNotConnected(carta.SWITCHED)):
+            code, _h, body = self.open("/carta/callback?code=x&state=y")
+        self.assertEqual(code, 400)
+        self.assertIn(b"Carta wasn&#x27;t connected</h1>", body)
+        self.assertIn(b"environment was changed in Settings", body)
+        self.assertNotIn(b"Carta is connected", body)
+
+    def test_a_second_carta_sync_is_refused(self):
+        with carta._syncing:
+            code, _h, body = self.open("/api/carta/sync", "POST", b"{}", {"X-Runway": "1", "Content-Type": "application/json"})
+        self.assertEqual((code, json.loads(body)["error"]), (409, "A Carta sync is already running. Wait for it to finish."))
+
+    def test_carta_playground_says_it_saves_nothing(self):
+        # On the page after signing in, whether or not the first read worked, and in what the web app gets.
+        own_database(self)
+        note = "Playground reads Carta's sample data and doesn't save it."
+        shown = note.replace("'", "&#x27;").encode()
+        limited = carta.CartaTemporary("Carta is limiting how fast Runway reads. Wait a minute, then press Sync.")
+        for env, connected in (("playground", 200), ("mock", 302), ("production", 302)):
+            with self.subTest(env=env):
+                with db.session() as c:
+                    db.set_setting(c, "carta_env", env)
+                self.assertEqual(json.loads(self.open("/api/equity")[2])["carta"]["note"], note if env == "playground" else None)
+                with mock.patch.object(carta, "finish_authorize"), mock.patch.object(carta, "sync") as sync:
+                    code, h, body = self.open("/carta/callback?code=x&state=y")
+                    self.assertEqual(code, connected)
+                    if env == "playground":
+                        self.assertIn(b"<h1 style=\"margin-top:12px\">Carta is connected</h1>", body)
+                        self.assertIn(b">" + shown + b"</p>", body)
+                        self.assertIn(b'href="/#setup/services">Back to Settings', body)
+                    else:
+                        self.assertEqual(h["Location"], "/#networth")
+                    sync.side_effect = limited
+                    code, _h, body = self.open("/carta/callback?code=x&state=y")
+                    self.assertEqual(code, 200)
+                    self.assertIn(b"Wait a minute, then press Sync.", body)
+                    self.assertEqual(body.count(b"ress Sync"), 1)
+                    self.assertEqual(shown in body, env == "playground")
 
     def test_a_header_is_never_split(self):
         # Any header with a line break in it is refused: the request fails cleanly (500), and nothing of the half-built

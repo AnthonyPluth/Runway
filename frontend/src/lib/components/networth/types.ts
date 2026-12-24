@@ -103,6 +103,7 @@ interface CartaSettings {
   web_last: string | null;
   web_error: string | null;
   web_capture: boolean;
+  note?: string | null;
 }
 /** GET /api/equity */
 export interface Equity {

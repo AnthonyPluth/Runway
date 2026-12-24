@@ -42,6 +42,7 @@ REQUEST_TIMEOUT = 60                 # seconds a client may stall while sending 
 HEADER_DEADLINE = 30                 # seconds to send the request line and headers in all, however it's trickled in
 MIN_BODY_RATE = 16 * 1024            # bytes a second a request body must average, on top of REQUEST_TIMEOUT
 MAX_CONCURRENT_REQUESTS = 64
+CARTA_CALLBACK_WAIT = 25             # seconds the first read after connecting Carta may wait out Carta's limit (a page is loading)
 # An OAuth access token in an /api/ext/ call: the only kind taken there, checked as Runway for iPhone's (_ext_caller)
 APP_BEARER = re.compile(rf"Bearer\s+{re.escape(mcp_oauth.ACCESS_PREFIX)}\S*", re.I)
 
@@ -566,10 +567,12 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, result, etag=method == "GET")
 
     def _carta_callback(self, url) -> None:
-        """Back from approving Runway at Carta: trade the code for a token, read your equity, and go to Net worth."""
+        """Back from approving Runway at Carta: trade the code for a token, read your equity, and go to Net worth (from
+        Carta's Playground there's nothing new there, so a page says so instead)."""
         q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+        back = ("/#setup/services", "Back to Settings")
         if q.get("error"):
-            return self._page(400, "Carta wasn't connected", q.get("error_description") or q["error"], ("/#setup/services", "Back to Settings"))
+            return self._page(400, "Carta wasn't connected", q.get("error_description") or q["error"], back)
         try:
             with db.session() as conn:
                 if q.get("mock"):
@@ -577,15 +580,28 @@ class Handler(BaseHTTPRequestHandler):
                     # mustn't be able to start a sync.
                     if (db.get_setting(conn, sk.CARTA_ENV) != "mock"
                             or (self.headers.get("Sec-Fetch-Site") or "").lower() == "cross-site"):
-                        return self._page(400, "Carta wasn't connected", "Connect Carta from Settings.",
-                                          ("/#setup/services", "Back to Settings"))
+                        return self._page(400, "Carta wasn't connected", "Connect Carta from Settings.", back)
                 else:
                     carta.finish_authorize(conn, q.get("code", ""), q.get("state", ""))
-            with db.session() as conn:
-                carta.sync(conn)
         except carta.CartaError as e:
             # Not a 502: Cloudflare in front of Runway replaces a 502's page with its own, and the reason is lost.
-            return self._page(400, "Carta wasn't connected", str(e), ("/#setup/services", "Back to Settings"))
+            return self._page(400, "Carta wasn't connected", str(e), back)
+        try:
+            with db.session() as conn:
+                note = carta.settings(conn)["note"]
+                carta.sync(conn, wait=CARTA_CALLBACK_WAIT)
+        except carta.CartaNotConnected as e:   # disconnected, or another environment chosen, while it was reading
+            return self._page(400, "Carta wasn't connected", str(e), back)
+        except carta.CartaError as e:   # the sign-in is saved: only this first read failed
+            said = [f"{str(e).rstrip('.')}."]
+            temporary = isinstance(e, carta.CartaTemporary)   # after refused access, Sync would only be refused again
+            if temporary and "press Sync" not in said[0]:   # a rate limit's message already says it
+                said.append("Press Sync on the Carta card to read your equity.")
+            if note:
+                said.append(note)
+            return self._page(200, "Carta is connected" if temporary else "Carta didn't allow the read", " ".join(said), back)
+        if note:
+            return self._page(200, "Carta is connected", note, back)
         self._redirect("/#networth")
 
     def _ext_caller(self) -> tuple[ExtCaller | None, dict | None]:
