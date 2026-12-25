@@ -181,12 +181,12 @@ screenshots: frontend/node_modules frontend-build
 	$(PYTHON) tools/sync_screenshots.py
 
 # Checks that replaced instructions, run by fleet (AnthonyPluth/fleet) at the version .fleet/version names, through the
-# tools/fleet shim (uvx), with Runway's values in pyproject.toml's [tool.fleet] and its own checks in tools/app_checks.py:
-# one Alembic head, a test for each new migration, the workflows' conventions, the skills and the generated verify-runway
-# references, the a11y baseline, and on your commits since main (as CI checks a pull request's) the Co-Authored-By
-# trailer, no test removed or skipped without a Removes-Test or Skips-Test trailer, and images only where they belong.
-# Then fleet drift: fleet's blocks in AGENTS.md and CLAUDE.md and the vendored files are byte for byte fleet's at that
-# version.
+# tools/fleet shim (uvx), with Runway's values in pyproject.toml's [tool.fleet] and its own checks in
+# tools/app_checks.py: one Alembic head, a test for each new migration, the workflows' conventions, the skills and the
+# generated verify-runway references, the a11y baseline, AGENTS.md's size, and on your commits since main (as CI checks
+# a pull request's) the Co-Authored-By trailer, no test removed or skipped without a Removes-Test or Skips-Test trailer,
+# and images only where they belong. Then fleet drift: fleet's blocks in AGENTS.md and CLAUDE.md and the vendored files
+# are byte for byte fleet's at that version.
 fleet-checks:
 	tools/fleet checks --commits origin/main..HEAD
 	tools/fleet drift
