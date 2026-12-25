@@ -1,4 +1,4 @@
-name: Merge gate (threads)
+name: Merge gate threads
 
 # A new review or review comment (a reviewer's P1 can land after the other checks went green) starts no workflow the
 # merge gate listens to, so this one asks for the gate to decide the pull request again (fleet's merge-gate.sh fails it

@@ -4,7 +4,7 @@ Runway is a self-hosted personal finance app: a Python backend in `runway/` (the
 
 ## Private data here
 
-The repository is public. Private data is anything read from a real instance: balances, amounts, merchants or payees, account and card names, lenders, budgets, income, dates of real transactions and people's names. It would land in tests, fixtures, screenshots and other images, docs, code comments, commit messages and pull request descriptions. Everything committed uses made-up figures and names: `tests/` builds its cases from `tests/forecast_support.py`'s `card_setup` and the helpers in `tests/shared.py`, and the demo data every screenshot shows is `runway/domain/demo.py`. Anything that looks like a real instance's figures, names or dates rather than that demo data is a blocking finding ("Personal financial data in the repo").
+The repository is public. Private data is anything read from a real instance: balances, amounts, merchants or payees, account and card names, lenders, budgets, income, dates of real transactions and people's names. It would land in tests, fixtures, screenshots and other images, docs, code comments, commit messages and pull request descriptions. Everything committed uses made-up figures and names: `tests/` builds its cases from `tests/forecast_support.py`'s `card_setup` and the helpers in `tests/shared.py`, and the demo data every screenshot shows is `runway/domain/demo.py`. Anything that looks like a real instance's figures, names or dates rather than that demo data is a blocking finding ("Personal data in the repository").
 
 ## Generated files and the checks that cover them
 

@@ -254,6 +254,7 @@ image-homes = ["runway/static/"]   # where an image belongs besides the screensh
 skills = ".claude/skills"
 feature-maps = ["tools/user_feature_map.py"]   # the verify-runway skill's references/feature-map.md (make user-feature-map)
 extra-checks = "tools.app_checks:CHECKS"
+agents-md-max-bytes = 32768   # Codex reads AGENTS.md up to here and drops the rest. Never raise it to let a change through.
 
 # `tools/fleet prepush` (make pre-push), the quick checks before each push: after fleet's checks on the branch's commits
 # and `fleet drift`, these (the Makefile says what each runs), about a minute in all.

@@ -1,7 +1,9 @@
-# The checks to run before you push: `make check` runs ruff, mypy, import-linter, Runway's own Semgrep rules, the fleet
-# checks (tools/fleet, fleet at .fleet/version), the feature map's and the API contract's checks, the Python tests (in parallel, as CI does), the web app's
-# type-check, ESLint, Vitest tests and build, and the docs site's build, each once. The other targets run one part of it. The security scans (Semgrep's registry packs, Trivy, zizmor, pip-audit, npm audit, CodeQL)
-# run only in CI, on the pull requests they can affect.
+# The checks: `make check`, the full suite, which CI runs on the pull request (before a push, run the tests your change
+# touches and `make pre-push`), runs ruff, mypy, import-linter, Runway's own Semgrep rules, the fleet checks
+# (tools/fleet, fleet at .fleet/version), the feature map's and the API contract's checks, the Python tests (in
+# parallel, as CI does), the web app's type-check, ESLint, Vitest tests and build, and the docs site's build, each once.
+# The other targets run one part of it. The security scans (Semgrep's registry packs, Trivy, zizmor, pip-audit, npm
+# audit, CodeQL) run only in CI, on the pull requests they can affect.
 # Python commands go through Poetry, as in docs/src/content/docs/contributing/development.md.
 
 PYTHON ?= poetry run python
@@ -183,18 +185,20 @@ screenshots: frontend/node_modules frontend-build
 # one Alembic head, a test for each new migration, the workflows' conventions, the skills and the generated verify-runway
 # references, the a11y baseline, and on your commits since main (as CI checks a pull request's) the Co-Authored-By
 # trailer, no test removed or skipped without a Removes-Test or Skips-Test trailer, and images only where they belong.
-# Then fleet drift: fleet's blocks in AGENTS.md and the vendored .claude/ files are byte for byte fleet's at that version.
+# Then fleet drift: fleet's blocks in AGENTS.md and CLAUDE.md and the vendored files are byte for byte fleet's at that
+# version.
 fleet-checks:
 	tools/fleet checks --commits origin/main..HEAD
 	tools/fleet drift
 
-# Brings fleet's content (the AGENTS.md blocks, the vendored .claude/ files, tools/fleet, .fleet/version) to the version
-# the workflow pins carry (`uses: AnthonyPluth/fleet/.github/workflows/<name>.yml@<sha>   # vX.Y.Z`), as
-# .github/workflows/fleet-sync.yml does after a pin bump (fleet's docs/adopting.md, step 4). It doesn't go through
-# tools/fleet: that runs fleet at .fleet/version's commit, the content's current one, and `fleet sync --to vX.Y.Z`
-# refuses unless the running fleet is the commit the workflow pins carry at that version. So this runs fleet at the
-# pins' commit, and there is no version override: another version has no commit to name here. It fails when the pins
-# don't all carry the same commit and version. uv is installed the way tools/fleet does when it's missing.
+# Brings fleet's content (the AGENTS.md and CLAUDE.md blocks, the vendored .claude/ files and .github/ templates,
+# tools/fleet, .fleet/version) to the version the workflow pins carry (`uses:
+# AnthonyPluth/fleet/.github/workflows/<name>.yml@<sha>   # vX.Y.Z`), as .github/workflows/fleet-sync.yml does after a
+# pin bump (fleet's docs/adopting.md, step 4). It doesn't go through tools/fleet: that runs fleet at .fleet/version's
+# commit, the content's current one, and `fleet sync --to vX.Y.Z` refuses unless the running fleet is the commit the
+# workflow pins carry at that version. So this runs fleet at the pins' commit, and there is no version override: another
+# version has no commit to name here. It fails when the pins don't all carry the same commit and version. uv is
+# installed the way tools/fleet does when it's missing.
 fleet-sync:
 	@set -eu; \
 	pins=$$(grep -rhoE 'AnthonyPluth/fleet/\.github/workflows/[A-Za-z0-9_.-]+\.yml@[0-9a-f]{40} +# v[0-9]+\.[0-9]+\.[0-9]+' .github/workflows \
