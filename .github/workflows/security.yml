@@ -39,7 +39,7 @@ jobs:
       security-events: write   # the SARIF uploads
       actions: read            # Scorecard
       id-token: write          # Scorecard publishes its results
-    uses: AnthonyPluth/fleet/.github/workflows/security.yml@05c264f960a1f98f703bd87d2da406eed85de04f   # v8.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/security.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
     with:
       code-paths: ^(runway|frontend/src|ios/Runway/StoreEngine|\.semgrep)/
       semgrep-paths: runway run.py frontend/src ios/Runway/StoreEngine

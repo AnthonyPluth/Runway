@@ -1,1 +1,2 @@
+# vendored from fleet v9.0.0 (templates/github/ISSUE_TEMPLATE/config.yml) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 blank_issues_enabled: true

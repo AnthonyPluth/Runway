@@ -1,22 +1,27 @@
 name: Sync fleet content
 
-# Keeps fleet's content in this repository (the AGENTS.md blocks between the fleet markers, the vendored .claude/ files,
-# tools/fleet and .fleet/version) at the version the workflow pins carry. Dependabot bumps the pins (the `fleet` group
-# in .github/dependabot.yml; the merge gate merges such a pull request once it passes, `automerge-fleet-bumps` in
-# merge-gate.yml, the owner's decision in #590, and then starts this workflow, since its merge starts no `push`
-# workflow); fleet's reusable workflow (AnthonyPluth/fleet, .github/workflows/sync.yml) at the commit pinned below then
-# reads every fleet pin here (they must agree), compares with .fleet/version and, when the pins are newer in the same
-# major, runs `fleet sync --to <pin>` from fleet at that tag and opens, or updates, the pull request `chore: fleet
-# content vX.Y.Z` from the branch `fleet/sync`, with the CHANGELOG entries in between in its body. Pins at a newer major
-# open an issue instead, "fleet vN needs a migration: see CHANGELOG", for a person to do by hand.
+# Keeps fleet's content in this repository (the AGENTS.md and CLAUDE.md blocks between the fleet markers, the vendored
+# .claude/ files and .github/ templates, tools/fleet and .fleet/version) at the version the workflow pins carry.
+# Dependabot bumps the pins (the `fleet` group in .github/dependabot.yml; the merge gate merges such a pull request once
+# it passes, `automerge-fleet-bumps` in merge-gate.yml, the owner's decision in #590, and then starts this workflow,
+# since its merge starts no `push` workflow); fleet's reusable workflow (AnthonyPluth/fleet, .github/workflows/sync.yml)
+# at the commit pinned below then reads every fleet pin here (they must agree), compares with .fleet/version and, when
+# the pins are newer in the same major, runs `fleet sync --to <pin>` from fleet at that tag and opens, or updates, the
+# pull request `chore: fleet content vX.Y.Z` from the branch `fleet/sync`, with the CHANGELOG entries in between in its
+# body. Pins at a newer major open an issue instead, "fleet vN needs a migration: see CHANGELOG", for a person to do by
+# hand.
 #
 # A pull request opened with a workflow's own token starts no workflows, so nothing would check it: the sync pushes and
 # opens its pull request with the fleet-bot GitHub App's installation token (the FLEET_BOT_APP_ID variable and the
 # FLEET_BOT_PRIVATE_KEY secret, passed by name), minted for this repository alone, narrowed to contents and pull
 # requests, and revoked when the job ends. The App has no Workflows permission and the sync writes nothing under
 # .github/workflows/. Its pull request doesn't merge by itself (the merge gate merges only Dependabot's): the gate
-# decides and the owner merges it by hand. It runs on a push to main that touches the workflows (a pin bump merged by
-# hand), when the merge gate starts it after merging a fleet bump, weekly (a run that failed) and by hand.
+# decides and the owner merges it by hand. That gate waits for Codex, which answers a person and no App or workflow, so
+# the sync comments `@codex review` there with CODEX_TRIGGER_TOKEN, a person's token (fine-grained, this repository
+# alone, pull requests read and write) that only that step gets. While the secret is unset the pull request opens all
+# the same and the run says that no review was asked for: comment by hand then. It runs on a push to main that touches
+# the workflows (a pin bump merged by hand), when the merge gate starts it after merging a fleet bump, weekly (a run
+# that failed) and by hand.
 on:
   push:
     branches: [main]
@@ -45,9 +50,10 @@ jobs:
     permissions:
       contents: read           # the checkout; the pull request is pushed with the App token
       issues: write            # the migration issue
-    uses: AnthonyPluth/fleet/.github/workflows/sync.yml@05c264f960a1f98f703bd87d2da406eed85de04f   # v8.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/sync.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
     with:
       app-id: ${{ vars.FLEET_BOT_APP_ID }}
       dry-run: ${{ inputs.dry-run || false }}
     secrets:
       FLEET_BOT_PRIVATE_KEY: ${{ secrets.FLEET_BOT_PRIVATE_KEY }}
+      CODEX_TRIGGER_TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}   # optional: unset, no review is asked for

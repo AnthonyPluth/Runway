@@ -1,12 +1,12 @@
 ---
-# vendored from fleet v8.0.1 (plugins/fleet/skills/verify-change/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.0.0 (plugins/fleet/skills/verify-change/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: fleet-verify-change
 description: Use before a pull request is marked ready for review (the merge gate marks a passing draft ready by itself), in a repository whose pyproject.toml sets [tool.fleet.verification]. Lists the change's dimensions (each user-visible behaviour, failure path, migration, permission and invariant), verifies each with the verification guides for the changed paths where the repository has them and the app's own tools and verify skills, and writes the Verification block into the pull request's description - every dimension verified with evidence from this session, or not verified with the reason.
 ---
 
 # Verify the change and record it
 
-The pull request's description says, one dimension at a time, what was verified, how, and on what evidence, and names what couldn't be verified and why. "Testing" says what was run (`make check`, specific tests); the Verification block says, per behaviour the change touches, whether it was checked. Reviews read it, `fleet checks` parses it, and the monthly report counts the gaps that keep coming back, so the block is a record, not a claim.
+The pull request's description says, one dimension at a time, what was verified, how, and on what evidence, and names what couldn't be verified and why. "Testing" says what was run (the tests the change touches); the Verification block says, per behaviour the change touches, whether it was checked. Reviews read it, `fleet checks` parses it, and the monthly report counts the gaps that keep coming back, so the block is a record, not a claim.
 
 ## When this applies
 

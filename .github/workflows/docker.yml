@@ -245,14 +245,15 @@ jobs:
   # Checks that replaced instructions agents kept getting wrong, run by fleet's reusable workflow (AnthonyPluth/fleet,
   # .github/workflows/checks.yml) at the commit pinned below: `fleet checks` with pyproject.toml's [tool.fleet] and
   # Runway's own tools/app_checks.py (one Alembic head, a test for each new migration, the workflows' conventions, the
-  # skills and the generated verify-runway references, the a11y baseline and, on a pull request, each agent commit's
-  # Co-Authored-By trailer, no test removed or skipped without a trailer saying why, and images only where they belong),
-  # then `fleet drift` (the AGENTS.md blocks and the vendored .claude/ files are fleet's at .fleet/version). The tools come
-  # from fleet at the pinned commit, never from a ref the pull request names.
+  # skills and the generated verify-runway references, the a11y baseline, AGENTS.md's size and, on a pull request, each
+  # agent commit's Co-Authored-By trailer, no test removed or skipped without a trailer saying why, and images only
+  # where they belong), then `fleet drift` (fleet's blocks in AGENTS.md and CLAUDE.md and the vendored files, the pull
+  # request and issue templates among them, are fleet's at .fleet/version). The tools come from fleet at the pinned
+  # commit, never from a ref the pull request names.
   fleet-checks:
     permissions:
       contents: read
-    uses: AnthonyPluth/fleet/.github/workflows/checks.yml@05c264f960a1f98f703bd87d2da406eed85de04f   # v8.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/checks.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
 
   # The web app (frontend/): type-check and lint it (the lint covers the store importers too), run its unit tests with
   # coverage, and build it (reporting its bundle sizes to Codecov).
@@ -332,7 +333,7 @@ jobs:
     permissions:
       contents: write          # the ceiling every job of the called workflow is checked against; fleet's build job takes contents: read (docker.yml:117)
       packages: write
-    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@05c264f960a1f98f703bd87d2da406eed85de04f   # v8.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
     with:
       image: runway
       smoke-env: |
@@ -347,7 +348,7 @@ jobs:
     permissions:
       contents: write          # create the tag and the release
       packages: write          # publish to ghcr.io, and delete the untagged leftovers
-    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@05c264f960a1f98f703bd87d2da406eed85de04f   # v8.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
     with:
       image: runway
       publish: true
