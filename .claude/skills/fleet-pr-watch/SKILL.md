@@ -1,5 +1,5 @@
 ---
-# vendored from fleet v8.0.0 (plugins/fleet/skills/pr-watch/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v8.0.1 (plugins/fleet/skills/pr-watch/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: fleet-pr-watch
 description: Use right after opening a pull request, or when asked to watch or babysit one until it merges. Hands the watch to a small child session where create_session and send_message exist, says what to do where they don't, and holds the Watcher rules for the session that watches - quiet on events that need nothing, tools/fleet ci-why, pr-answer and prepush, one message to the parent when it merges, closes or needs a person.
 ---
