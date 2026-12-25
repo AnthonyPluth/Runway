@@ -49,7 +49,7 @@ jobs:
     name: Verify flows
     permissions:
       contents: read
-    uses: AnthonyPluth/fleet/.github/workflows/verify.yml@05c264f960a1f98f703bd87d2da406eed85de04f   # v8.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/verify.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
     with:
       make-target: verify-flows
       poetry-install-args: --only main

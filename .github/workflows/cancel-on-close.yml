@@ -23,6 +23,6 @@ defaults:
 
 jobs:
   cancel:
-    uses: AnthonyPluth/fleet/.github/workflows/cancel-on-close.yml@05c264f960a1f98f703bd87d2da406eed85de04f   # v8.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/cancel-on-close.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
     with:
       groups: '["docker-image-refs/pull/{0}/merge", "security-refs/pull/{0}/merge", "verify-{0}"]'   # docker.yml, security.yml, verify.yml

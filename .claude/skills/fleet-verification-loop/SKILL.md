@@ -1,5 +1,5 @@
 ---
-# vendored from fleet v8.0.1 (plugins/fleet/skills/verification-loop/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.0.0 (plugins/fleet/skills/verification-loop/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: fleet-verification-loop
 description: Use in a repository whose pyproject.toml sets guides under [tool.fleet.verification], to close one verification gap - an issue whose title starts with "Verification gap", a dimension that keeps coming back as not verified, changed paths no guide covers, or a gap the user names. Works it in iterations of one change, one run against the real app and one decision-log row, keeping a change only when the run shows progress, until a fake, flow, fixture or guide step verifies the gap (every new step run once in this session) and the guides checks pass, or it stops after three iterations in a row without progress and says why. One draft pull request per gap.
 ---
@@ -92,7 +92,7 @@ Only the app's own verification tooling:
 
 What is particular to the app (the service a fake stands in for, its flows, its fixtures) stays there, in the app's guides and its verify skill's `SKILL.md`. Never edit:
 
-- fleet's vendored files (`.claude/skills/fleet-*`, `.claude/agents/fleet-*`, `.claude/hooks/fleet-*`, `tools/fleet`) or the text between the `fleet:begin` and `fleet:end` markers in `AGENTS.md`: `fleet drift` fails on any change to them, and a fix there is made in fleet;
+- fleet's vendored files (`.claude/skills/fleet-*`, `.claude/agents/fleet-*`, `.claude/hooks/fleet-*`, `tools/fleet`) or the text between the `fleet:begin` and `fleet:end` markers in `AGENTS.md` and `CLAUDE.md`: `fleet drift` fails on any change to them, and a fix there is made in fleet;
 - the invariants: `.github/agent-review/invariants.md`, whatever `AGENTS.md` calls an invariant, and the checks and tests that hold them;
 - the app's code outside its tests, its dependencies, its workflows or its configuration (`pyproject.toml`, `.claude/settings.json`). A gap that needs one of those (a seam so a fake can stand in, a new package, a CI job) stops the loop, and the write-up names the change for the owner to decide.
 
@@ -114,10 +114,10 @@ Each cell is one line, and a pipe in it is written `\|`. The table starts at the
 
 ## Open the pull request
 
-One pull request for the gap, opened as a draft, the way `AGENTS.md`'s "Git and PRs" says (`make check` before pushing, and the review it asks for once the draft is open). Its description:
+One pull request for the gap, opened as a draft, the way `AGENTS.md`'s "Git and PRs" says (the tests the change touches before pushing, and the review it asks for once the draft is open). Its description:
 
 - **What**: the gap's four lines in short, what now verifies it, and `Closes #N` for the issue when the finish condition holds (`Refs #N` when the loop stopped);
-- **Testing**: `make check`'s result, and the finish condition's commands with what they printed;
+- **Testing**: the tests you ran and their result, and the finish condition's commands with what they printed;
 - **Verification**: the block, written with the `fleet-verify-change` skill: the gap as a dimension, `verified`, its How naming the guide's new step and its Evidence what that step printed in this session; then a row for each other behaviour the pull request touches (the fake, the flow);
 - **Decision log**: the log.
 
