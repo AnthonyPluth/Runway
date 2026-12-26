@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Runway signs you in through your OpenID Connect provider (Authentik, Authelia, Keycloak, Pocket ID, Google, Microsoft Entra, …). The image holds Python, Runway's dependencies and Runway itself; it keeps its data in SQLite under `/data`, or in Postgres if you set `DATABASE_URL`.
+Runway signs you in through your OpenID Connect provider (Authentik, Authelia, Keycloak, Pocket ID, Google, Microsoft Entra, …). The image holds Python, Runway's dependencies, Runway itself and the Infisical CLI (used only for [secrets from Infisical](#secrets-from-infisical)); it keeps its data in SQLite under `/data`, or in Postgres if you set `DATABASE_URL`.
 
 ## 1. Register Runway with your provider
 
@@ -56,6 +56,79 @@ Runway is built to be reachable from anywhere, set up like this:
 5. **Backups kept private.** They hold your transactions, and your bank access and API keys encrypted with your key.
 6. **Updates.** `docker compose pull && docker compose up -d` (or let Watchtower do it). Migrations run on start; take a backup first if you like to be careful.
 7. **AI assistants** connect with OAuth at `<RUNWAY_PUBLIC_URL>/mcp` ([AI assistants](/Runway/using/mcp/)). Behind a forward-auth proxy (`RUNWAY_ALLOW_NO_AUTH=1`), exempt `/mcp`, `/oauth/register`, `/oauth/token`, `/oauth/revoke` and `/.well-known/oauth-*` from it, and keep `/oauth/authorize` behind it.
+
+## Secrets from Infisical
+
+Optional. Runway can fetch its secrets from your own [Infisical](https://infisical.com) each time the container starts, so they aren't kept in `.env` or in the container's settings. Without the credential file below nothing changes: the container starts as it always has and never contacts Infisical.
+
+You need a machine identity in Infisical with Universal Auth, a client secret for it, and read access to the one project, environment and path that hold Runway's secrets. Give it nothing else, and make one for each app.
+
+1. **Write the credential file** with a text editor, named `infisical`, beside `docker-compose.yml` and not in `./data`:
+
+   ```ini
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=the client id
+   INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=the client secret
+   ```
+
+   The container runs as user 1000, so that user has to be able to read it, and nobody else should (if you set another `user:`, use that one):
+
+   ```bash
+   sudo chown 1000:1000 infisical && sudo chmod 0400 infisical
+   ```
+
+2. **Mount it** at `/run/secrets/infisical` and say where your Infisical is, in `docker-compose.yml`:
+
+   ```yaml
+   services:
+     runway:
+       environment:
+         INFISICAL_DOMAIN: https://infisical.example.com
+         INFISICAL_PROJECT_ID: the project's id
+       volumes:
+         - ./data:/data
+         - ./infisical:/run/secrets/infisical:ro
+   ```
+
+   The environment is `prod` and the path is `/` unless you set `INFISICAL_ENVIRONMENT` and `INFISICAL_SECRET_PATH` ([Configuration](/Runway/reference/configuration/#secrets-from-infisical)). Use an `https://` address unless the two containers share a private Docker network: the credential is sent to it.
+
+3. **Start it** with `docker compose up -d`. The log says how many secrets were read, never which or what.
+
+A secret in Infisical has the name of the [variable](/Runway/reference/configuration/) it sets and wins over a variable of the same name on the container. `PATH`, `HOME` and names starting with `PYTHON`, `LD_` or `INFISICAL_` are ignored. Keep `RUNWAY_PORT` and `RUNWAY_HOST` as ordinary variables: the container's health check reads the port and doesn't see what came from Infisical. A secret you change in Infisical takes effect at the next restart.
+
+### Moving an existing install
+
+The order matters: `RUNWAY_SECRET_KEY` decrypts what Runway has saved, and a different one can't read it.
+
+1. Download a backup (**Settings → Data → Backup**).
+2. Copy the values you use now into Infisical under the same names, exactly as they are and without any quotes around them: `RUNWAY_SECRET_KEY` and `DATABASE_URL` first, then the others, such as `OIDC_CLIENT_SECRET`. If you use the built-in SQLite database, there is no `DATABASE_URL` to copy. If you never set `RUNWAY_SECRET_KEY`, your key is the file `./data/secret.key`: leave it there, and don't add a key to Infisical.
+3. Mount the credential file and start Runway as above, with the old variables still in place. Check that the log says the secrets were read and names the database you expect, and that your accounts still sync.
+4. Remove the old variables from `.env`, delete the `RUNWAY_SECRET_KEY`, `DATABASE_URL` and `OIDC_CLIENT_SECRET` lines under `runway` in `docker-compose.yml`, and run `docker compose up -d` again. `RUNWAY_PUBLIC_URL`, `OIDC_ISSUER` and `OIDC_CLIENT_ID` stay in `.env`, where the Compose file asks for them, and so does `POSTGRES_PASSWORD` if you use its `db` service, which doesn't read Infisical.
+
+To go back, put the variables and the lines back and remove the mount.
+
+### When Infisical can't be reached
+
+Runway never starts without its secrets. It keeps trying, waiting up to a minute between tries, and starts by itself once Infisical answers. Until then nothing listens on its port, so after a few minutes Docker shows the container as unhealthy. A running Runway doesn't need Infisical until its next restart.
+
+| The log says | Look at |
+|---|---|
+| No usable answer from Infisical | Whether Infisical is running, `INFISICAL_DOMAIN`, and that the container can reach it |
+| answered the sign-in with HTTP 401 or 403 | The client id and secret in the credential file. After changing it, run `docker compose up -d --force-recreate runway` |
+| answered the request for secrets with HTTP 403 or 404 | `INFISICAL_PROJECT_ID`, the environment, the path, and what the machine identity may read |
+| has no secrets to use | The environment and the path |
+| Runway didn't start | The rest of that line: a setting or a file to correct. Runway stops; if Docker starts it again, it says the same until you do |
+
+Runway also refuses to start when `DATABASE_URL` is in neither Infisical nor the container's variables and there is no `runway.db` in the data folder, because it would otherwise make a new, empty database; and when `RUNWAY_SECRET_KEY` is in neither and there is no `secret.key` there, because it would otherwise make a new key. An old `runway.db` still in the folder from before you moved to Postgres counts as one: without `DATABASE_URL`, Runway starts on that.
+
+For a new install on the built-in SQLite database, start Runway once without the credential file, so that it makes `runway.db`, and then mount it.
+
+### Running commands
+
+`docker compose run` fetches the secrets by itself. `docker compose exec` starts a command beside the running app, without them, so put `python with_secrets.py` in front. Without it, a command doesn't know your `DATABASE_URL` and uses a SQLite database in the data folder instead, making an empty one if need be: a backup made that way is empty.
+
+```bash
+docker compose exec runway python with_secrets.py python run.py backup /data/backup.json.gz
+```
 
 ## Notes
 

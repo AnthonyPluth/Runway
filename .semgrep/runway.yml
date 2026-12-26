@@ -16,7 +16,7 @@ rules:
       - pattern: urllib.request.urlopen(...)
       - pattern: urllib.request.build_opener(...)
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
       exclude: ["/runway/tls.py"]
 
   - id: runway-unvalidated-body
@@ -61,7 +61,7 @@ rules:
       - pattern: $C.execute("..." % ...)
       - pattern: $C.execute("...".format(...))
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
 
   - id: runway-half-cent-literal
     message: >-
@@ -72,7 +72,7 @@ rules:
     options:
       constant_propagation: false   # else a name set to 0.005 (a 0.5% ratio, say) is found at each use too
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
       exclude: ["/runway/money.py", "/runway/storage/migrations/"]
 
   - id: runway-today-in-sync
@@ -113,7 +113,7 @@ rules:
       - pattern: datetime.utcnow()
       - pattern: datetime.datetime.utcnow()
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
 
   - id: runway-month-arithmetic
     message: >-
@@ -132,5 +132,5 @@ rules:
       - pattern: $D.month + $N
       - pattern: $D.month - $N
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
       exclude: ["/runway/dates.py", "/runway/storage/migrations/"]

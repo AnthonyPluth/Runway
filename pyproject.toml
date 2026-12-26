@@ -231,7 +231,7 @@ forbidden_modules = ["runway.domain.categorize", "runway.domain.forecast"]
 # checked inside (check_untyped_defs), but nothing is required to carry annotations. Database rows are loosely typed
 # for now (db.Row reads by name, db.rows() gives plain dicts), so most row access is Any.
 python_version = "3.14"
-files = ["runway", "run.py"]
+files = ["runway", "run.py", "with_secrets.py"]
 check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true

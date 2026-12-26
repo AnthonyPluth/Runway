@@ -29,6 +29,17 @@ Settings that belong to the app (bank connections, API keys, categories, rules) 
 
 With no `OIDC_ISSUER`, Runway refuses to listen beyond `localhost` unless `RUNWAY_ALLOW_NO_AUTH` is set. See [Install with Docker](/Runway/start/docker/) and [SECURITY.md](https://github.com/AnthonyPluth/Runway/blob/main/SECURITY.md).
 
+## Secrets from Infisical
+
+The Docker image can fetch any of these variables from your own Infisical when it starts; see [Secrets from Infisical](/Runway/start/docker/#secrets-from-infisical). It does so only when a credential file is mounted at `/run/secrets/infisical`, holding `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET` as `NAME=value` lines. These say where to look, and do nothing without that file:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `INFISICAL_DOMAIN` | | Your Infisical's address, e.g. `https://infisical.example.com`. Required with the file. |
+| `INFISICAL_PROJECT_ID` | | The id of the project that holds Runway's secrets. Required with the file. |
+| `INFISICAL_ENVIRONMENT` | `prod` | The environment's slug. |
+| `INFISICAL_SECRET_PATH` | `/` | The folder in it. Folders below it aren't read. |
+
 ## Advanced
 
 Rarely needed, so `.env.example` leaves them out. They work when set in `.env` (Docker passes everything in it to Runway) or in the environment.
