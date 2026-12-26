@@ -103,6 +103,17 @@ rules:
       include: ["/runway/"]
       exclude: ["/runway/storage/migrations/"]
 
+  - id: runway-infisical-hosts
+    message: >-
+      Only with_secrets.py, the Docker image's entry point, talks to Infisical, before Runway starts, so what it sends
+      (its credential, then the project, the environment and the path) and the secrets it gets stay in one place
+      (.github/agent-review/invariants.md, 7): read a setting from the environment, not from Infisical.
+    severity: ERROR
+    languages: [python]
+    pattern-regex: (?i)(infisical[_.]|/auth/universal-auth/|/v4/secrets\b)
+    paths:
+      include: ["/runway/", "/run.py"]
+
   - id: runway-utcnow
     message: >-
       datetime.utcnow() is deprecated and gives a naive time that reads as local. "Today" is the machine's local

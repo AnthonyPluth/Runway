@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Runway signs you in through your OpenID Connect provider (Authentik, Authelia, Keycloak, Pocket ID, Google, Microsoft Entra, …). The image holds Python, Runway's dependencies, Runway itself and the Infisical CLI (used only for [secrets from Infisical](#secrets-from-infisical)); it keeps its data in SQLite under `/data`, or in Postgres if you set `DATABASE_URL`.
+Runway signs you in through your OpenID Connect provider (Authentik, Authelia, Keycloak, Pocket ID, Google, Microsoft Entra, …). The image holds Python, Runway's dependencies and Runway itself; it keeps its data in SQLite under `/data`, or in Postgres if you set `DATABASE_URL`.
 
 ## 1. Register Runway with your provider
 
@@ -61,6 +61,8 @@ Runway is built to be reachable from anywhere, set up like this:
 
 Optional. Runway can fetch its secrets from your own [Infisical](https://infisical.com) each time the container starts, so they aren't kept in `.env` or in the container's settings. Without the credential file below nothing changes: the container starts as it always has and never contacts Infisical.
 
+Your Infisical must be v0.158.3 (February 2026) or newer. With an older one, secrets that a folder imports from another folder are left out without a word, or, before v0.150.0, the request for secrets is answered with HTTP 404.
+
 You need a machine identity in Infisical with Universal Auth, a client secret for it, and read access to the one project, environment and path that hold Runway's secrets. Give it nothing else, and make one for each app.
 
 1. **Write the credential file** with a text editor, named `infisical`, beside `docker-compose.yml` and not in `./data`:
@@ -89,11 +91,20 @@ You need a machine identity in Infisical with Universal Auth, a client secret fo
          - ./infisical:/run/secrets/infisical:ro
    ```
 
-   The environment is `prod` and the path is `/` unless you set `INFISICAL_ENVIRONMENT` and `INFISICAL_SECRET_PATH` ([Configuration](/Runway/reference/configuration/#secrets-from-infisical)). Use an `https://` address unless the two containers share a private Docker network: the credential is sent to it.
+   The environment is `prod` and the path is `/` unless you set `INFISICAL_ENVIRONMENT` and `INFISICAL_SECRET_PATH` ([Configuration](/Runway/reference/configuration/#secrets-from-infisical)). Use an `https://` address: [why](#https-or-http).
 
 3. **Start it** with `docker compose up -d`. The log says how many secrets were read, never which or what.
 
-A secret in Infisical has the name of the [variable](/Runway/reference/configuration/) it sets and wins over a variable of the same name on the container. `PATH`, `HOME` and names starting with `PYTHON`, `LD_` or `INFISICAL_` are ignored. Keep `RUNWAY_PORT` and `RUNWAY_HOST` as ordinary variables: the container's health check reads the port and doesn't see what came from Infisical. A secret you change in Infisical takes effect at the next restart.
+A secret in Infisical has the name of the [variable](/Runway/reference/configuration/) it sets and wins over a variable of the same name on the container. `PATH`, `HOME` and names starting with `PYTHON`, `LD_` or `INFISICAL_` are ignored. Keep `RUNWAY_PORT` and `RUNWAY_HOST` as ordinary variables: the container's health check reads the port and doesn't see what came from Infisical. A secret you change in Infisical takes effect at the next restart. Secrets a folder imports are read too: the folder's own win, then those of the import listed last.
+
+### https or http
+
+At each start Runway sends your Infisical the client id and secret, and gets every secret back.
+
+- **`https://`**: all of it is encrypted, and Runway checks the certificate first. If your certificate comes from an authority of your own, mount that authority's certificate and set `SSL_CERT_FILE` to its path in the container.
+- **`http://`**: none of it is encrypted. Anyone who can read the traffic between the two containers gets the credential and all of Runway's secrets, the key to its saved data included, and so does a proxy set with `HTTP_PROXY` unless `NO_PROXY` names your Infisical. Use it only when both containers share a private Docker network on the same machine, never across your home network. Runway still starts, and logs a warning each time.
+
+Runway doesn't follow a redirect, because it could take the credential somewhere else. If your proxy sends `http://` on to `https://`, set `INFISICAL_DOMAIN` to the `https://` address: with the other one the start fails, and the credential has already crossed the network unencrypted.
 
 ### Moving an existing install
 
@@ -112,9 +123,10 @@ Runway never starts without its secrets. It keeps trying, waiting up to a minute
 
 | The log says | Look at |
 |---|---|
-| No usable answer from Infisical | Whether Infisical is running, `INFISICAL_DOMAIN`, and that the container can reach it |
+| No usable answer from Infisical, or it didn't answer within 30 s | Whether Infisical is running, `INFISICAL_DOMAIN`, that the container can reach it, and that [its certificate is trusted](#https-or-http) |
+| answered with a redirect | `INFISICAL_DOMAIN`: it must be the address the redirect leads to, usually the `https://` one |
 | answered the sign-in with HTTP 401 or 403 | The client id and secret in the credential file. After changing it, run `docker compose up -d --force-recreate runway` |
-| answered the request for secrets with HTTP 403 or 404 | `INFISICAL_PROJECT_ID`, the environment, the path, and what the machine identity may read |
+| answered the request for secrets with HTTP 403 or 404 | `INFISICAL_PROJECT_ID`, the environment, the path, what the machine identity may read, and that Infisical is v0.158.3 or newer |
 | has no secrets to use | The environment and the path |
 | Runway didn't start | The rest of that line: a setting or a file to correct. Runway stops; if Docker starts it again, it says the same until you do |
 

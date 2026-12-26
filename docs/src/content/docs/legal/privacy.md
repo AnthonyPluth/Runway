@@ -56,6 +56,7 @@ Runway contacts another service only for a feature that needs it. Most are off u
 | Amazon, Target, Costco | Your orders, read by the iPhone app with your sign-in |
 | Your browser's push service | Delivering notifications |
 | Your own Ollama server | Optional AI suggestions |
+| Your own Infisical server | Runway's own passwords and keys at each start, if you keep them there (nothing about your finances is sent) |
 
 If you connect an AI assistant to Runway, the data it reads goes to that assistant's provider under their terms. You approve each assistant and can disconnect it in Settings.
 

@@ -3,15 +3,17 @@
 
     python with_secrets.py python run.py
 
-Without a file at /run/secrets/infisical the command runs at once, with the environment untouched. With one, the Infisical
-CLI in the image signs in and exports the secrets, trying again until Infisical answers, and this process then becomes the
-command (execvpe) with them in its environment: they aren't written to disk, and the credential and its token aren't passed
-on. Runway never starts without its secrets (check_nothing_is_missing).
+Without a file at /run/secrets/infisical the command runs at once, with the environment untouched and nothing contacted.
+With one, it signs in to the Infisical at INFISICAL_DOMAIN and asks it for the secrets, trying again until it answers, and
+this process then becomes the command (execvpe) with them in its environment: they aren't written to disk, and the credential
+and its token aren't passed on. Runway never starts without its secrets (check_nothing_is_missing).
 
-Standard library only, and nothing from runway/: it runs before Runway does. Everything below the first constants is the
-same in the other apps that use it, so keep what is Runway's own up there and in check_nothing_is_missing.
+It asks through runway/tls.py, like the rest of Runway, and imports that only when there is a credential, so without one it
+adds nothing that could fail or take time. Everything below the first constants is the same in the other apps that use it, so
+keep what is Runway's own up there, in ask_infisical's import and in check_nothing_is_missing.
 
-What it logs is a count, an HTTP status or a fixed text: never a value, a token, a path that was set or the CLI's own output.
+What it logs is a count, an HTTP status or a fixed text: never a value, a token, an address, a path that was set or what
+Infisical answered.
 """
 from __future__ import annotations
 
@@ -19,7 +21,6 @@ import json
 import os
 import re
 import signal
-import subprocess
 import sys
 import time
 from typing import NoReturn
@@ -34,7 +35,6 @@ DATA_DIR = "RUNWAY_DATA"
 CREDENTIAL_FILE = "/run/secrets/infisical"
 CLIENT_ID = "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"
 CLIENT_SECRET = "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"
-ACCESS_TOKEN = "INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN"
 
 DOMAIN = "INFISICAL_DOMAIN"
 PROJECT_ID = "INFISICAL_PROJECT_ID"
@@ -46,15 +46,15 @@ SETTINGS = (DOMAIN, PROJECT_ID, ENVIRONMENT, SECRET_PATH)
 KEPT_NAMES = ("PATH", "HOME")
 KEPT_PREFIXES = ("PYTHON", "LD_", "INFISICAL_")
 
-# The CLI gets these of the container's variables, its credential or token, and nothing else.
-CLI = "infisical"
-CLI_INHERITS = ("PATH", "HOME", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR")
-CLI_SENDS_NOTHING_ELSEWHERE = {"INFISICAL_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1", "INFISICAL_DISABLE_UPDATE_CHECK": "1"}
-# The two ways the CLI's errors name the status Infisical answered with: all of its output that is ever logged.
-HTTP_STATUS = re.compile(rb"(?:status-code=|Response Code: )(\d{3})\b")
-CALL_TIMEOUT = 30   # seconds, as are the waits between tries, which double from the first to the longest
+SIGN_IN_PATH = "/v1/auth/universal-auth/login"
+SECRETS_PATH = "/v4/secrets"   # with imported secrets from Infisical v0.158.3 on (docs: Install with Docker)
+USABLE_ADDRESS = re.compile(r"https?://[^\s\\@?#]+")
+USABLE_TOKEN = re.compile(r"[!-~]+")
+LARGEST_ANSWER = 5 * 1024 * 1024
+CALL_TIMEOUT = 30   # seconds for a whole request, as are the waits between tries, which double from the first to the longest
 FIRST_WAIT = 1
 LONGEST_WAIT = 60
+UNREADABLE = (AttributeError, KeyError, RecursionError, TypeError, ValueError)   # an answer that isn't what Infisical sends
 
 
 class ConfigError(Exception):
@@ -108,51 +108,102 @@ def read_credential() -> dict[str, str] | None:
     return {name: found[name] for name in (CLIENT_ID, CLIENT_SECRET)}
 
 
+def api_address(domain: str) -> str | None:
+    """Where Infisical's API is, from the address someone set (with or without /api or a slash at its end), or None when that
+    isn't an address the credential could safely be sent to."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(domain)
+        if not USABLE_ADDRESS.fullmatch(domain) or not parts.hostname or parts.port == 0:
+            return None
+    except ValueError:
+        return None
+    path = parts.path.rstrip("/")
+    return f"{parts.scheme}://{parts.netloc}{path if path.endswith('/api') else path + '/api'}"
+
+
 def read_settings() -> dict[str, str]:
     settings = {name: os.environ.get(name, "").strip() for name in SETTINGS}
     for name in (DOMAIN, PROJECT_ID):
         if not settings[name]:
             raise ConfigError(f"{CREDENTIAL_FILE} is mounted, so {name} must be set.")
-    if not re.match(r"https?://[^/]", settings[DOMAIN]):
+    address = api_address(settings[DOMAIN])
+    if address is None:
         raise ConfigError(f"{DOMAIN} must be the full address of your Infisical, starting with https:// (or http://).")
-    return settings | {ENVIRONMENT: settings[ENVIRONMENT] or "prod", SECRET_PATH: settings[SECRET_PATH] or "/"}
+    return settings | {DOMAIN: address, ENVIRONMENT: settings[ENVIRONMENT] or "prod", SECRET_PATH: settings[SECRET_PATH] or "/"}
 
 
-def ask_infisical(step: str, domain: str, credential: dict[str, str], *arguments: str) -> bytes:
-    """One call to the CLI and what it printed. The credential goes in its environment: arguments show in the process list."""
-    inherited = {name: os.environ[name] for name in CLI_INHERITS if name in os.environ}
-    env = inherited | CLI_SENDS_NOTHING_ELSEWHERE | {DOMAIN: domain} | credential
+def ask_infisical(step: str, url: str, headers: dict[str, str], body: dict[str, str] | None = None) -> bytes:
+    """One request to Infisical and what it answered: a POST with a body, a GET without."""
+    import urllib.error
+    import urllib.request
+
+    from runway import tls
+
+    class NoRedirects(urllib.request.HTTPRedirectHandler):
+        """A redirect could take the credential or the token to another host."""
+        def redirect_request(self, *_args: object, **_kwargs: object) -> None:
+            return None
+
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url, data, {"Accept": "application/json", "User-Agent": APP} | headers)
+    deadline = time.monotonic() + CALL_TIMEOUT
     try:
-        done = subprocess.run([CLI, *arguments, "--silent"], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=CALL_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        raise FetchFailed(f"Infisical didn't answer {step} within {CALL_TIMEOUT} s.") from None
-    except OSError as e:
-        raise ConfigError(f"The Infisical CLI can't be run ({e.strerror}).") from None
-    if done.returncode != 0:
-        status = HTTP_STATUS.search(done.stderr)
-        if status:
-            raise FetchFailed(f"Infisical answered {step} with HTTP {status[1].decode()}.")
-        raise FetchFailed(f"No usable answer from Infisical to {step}. Is it running, and is {DOMAIN} right?")
-    return done.stdout
+        with tls.urlopen(request, CALL_TIMEOUT, allow_http=url.startswith("http://"), handlers=(NoRedirects(),), deadline=deadline) as answer:
+            text: bytes = answer.read(LARGEST_ANSWER + 1)
+    except urllib.error.HTTPError as e:
+        e.close()
+        if 300 <= e.code < 400:
+            raise FetchFailed(f"Infisical answered {step} with a redirect (HTTP {e.code}), which is never followed. "
+                              f"{DOMAIN} must be the address it leads to.") from None
+        raise FetchFailed(f"Infisical answered {step} with HTTP {e.code}.") from None
+    except tls.NETWORK_ERRORS:
+        if time.monotonic() >= deadline:
+            raise FetchFailed(f"Infisical didn't answer {step} within {CALL_TIMEOUT} s.") from None
+        raise FetchFailed(f"No usable answer from Infisical to {step}. Is it running, and is {DOMAIN} right?") from None
+    if len(text) > LARGEST_ANSWER:
+        raise FetchFailed(f"Infisical's answer to {step} is too large to be right.")
+    return text
 
 
 def fetch(credential: dict[str, str], settings: dict[str, str]) -> dict[str, str]:
-    token = ask_infisical("the sign-in", settings[DOMAIN], credential, "login", "--method=universal-auth", "--plain").decode("utf-8", "replace").strip()
-    if not token.isprintable() or not token or " " in token:
-        raise FetchFailed("Infisical answered the sign-in without a token.")
-    exported = ask_infisical("the request for secrets", settings[DOMAIN], {ACCESS_TOKEN: token}, "export", "--format=json",
-                             f"--projectId={settings[PROJECT_ID]}", f"--env={settings[ENVIRONMENT]}", f"--path={settings[SECRET_PATH]}")
-    return read_secrets(exported)
+    from urllib.parse import urlencode
+
+    signed_in = ask_infisical("the sign-in", settings[DOMAIN] + SIGN_IN_PATH, {"Content-Type": "application/json"},
+                              {"clientId": credential[CLIENT_ID], "clientSecret": credential[CLIENT_SECRET]})
+    wanted = {"projectId": settings[PROJECT_ID], "environment": settings[ENVIRONMENT], "secretPath": settings[SECRET_PATH],
+              "includeImports": "true", "recursive": "false", "expandSecretReferences": "true", "includePersonalOverrides": "false"}
+    return read_secrets(ask_infisical("the request for secrets", f"{settings[DOMAIN]}{SECRETS_PATH}?{urlencode(wanted)}",
+                                      {"Authorization": f"Bearer {read_token(signed_in)}"}))
 
 
-def read_secrets(exported: bytes) -> dict[str, str]:
+def read_token(answer: bytes) -> str:
+    try:
+        token = json.loads(answer)["accessToken"]
+        if USABLE_TOKEN.fullmatch(token):
+            return str(token)
+    except UNREADABLE:
+        pass
+    raise FetchFailed("Infisical answered the sign-in without a token.")
+
+
+def read_secrets(answer: bytes) -> dict[str, str]:
+    """The secrets in Infisical's answer. The folder's own win, then those of the import listed last, as in Infisical."""
     secrets = {}
+    seen = set()
     ignored = 0
     try:
-        for entry in json.loads(exported):
+        listed = json.loads(answer)
+        own_then_imports = [listed, *reversed(listed.get("imports") or [])]
+        for entry in [entry for folder in own_then_imports for entry in folder["secrets"]]:
+            name = entry["secretKey"]
+            if name in seen:
+                continue
+            seen.add(name)
             if entry.get("secretValueHidden"):
                 raise FetchFailed("Infisical hides the secrets' values from this machine identity: it needs permission to read them.")
-            name, value = entry["key"], entry["value"]
+            value = entry["secretValue"]
             os.fsencode(name + value)   # raises for half a character, which no environment can hold
             if not name or "=" in name or "\0" in name + value:
                 raise ValueError
@@ -160,7 +211,7 @@ def read_secrets(exported: bytes) -> dict[str, str]:
                 ignored += 1
             else:
                 secrets[name] = value
-    except (AttributeError, KeyError, TypeError, ValueError):
+    except UNREADABLE:
         raise FetchFailed("Infisical's list of secrets couldn't be read.") from None
     if not secrets:
         raise FetchFailed("Infisical has no secrets to use in that project, environment and path.")
@@ -172,6 +223,8 @@ def read_secrets(exported: bytes) -> dict[str, str]:
 
 def fetch_until_it_works(credential: dict[str, str], settings: dict[str, str]) -> dict[str, str]:
     log(f"Getting {APP}'s secrets from Infisical.")
+    if settings[DOMAIN].startswith("http://"):
+        log(f"Warning: {DOMAIN} starts with http://, so the credential and every secret cross the network unencrypted.")
     wait = FIRST_WAIT
     while True:
         try:

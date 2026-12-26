@@ -96,5 +96,4 @@ Runway is licensed under the [GNU Affero General Public License v3.0](LICENSE).
 ---
 
 <sub>The Inter typeface is © The Inter Project Authors and the Geist typeface is © Vercel, both used under the SIL Open Font License (<a href="runway/static/fonts/Inter-LICENSE.txt">Inter</a>, <a href="runway/static/fonts/Geist-LICENSE.txt">Geist</a>).
-Merchant, bank and card logos are from Plaid and <a href="https://logo.dev">Logo.dev</a>. They're trademarks of their owners.
-The Docker image includes the <a href="https://github.com/Infisical/cli">Infisical CLI</a>, © Infisical Inc., under the <a href="https://github.com/Infisical/cli/blob/main/LICENSE">MIT License</a>.</sub>
+Merchant, bank and card logos are from Plaid and <a href="https://logo.dev">Logo.dev</a>. They're trademarks of their owners.</sub>

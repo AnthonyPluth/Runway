@@ -35,7 +35,7 @@ The Docker image can fetch any of these variables from your own Infisical when i
 
 | Variable | Default | What it does |
 |---|---|---|
-| `INFISICAL_DOMAIN` | | Your Infisical's address, e.g. `https://infisical.example.com`. Required with the file. |
+| `INFISICAL_DOMAIN` | | Your Infisical's address, e.g. `https://infisical.example.com`, with or without `/api` at the end. Required with the file. With `http://`, the credential and the secrets [cross the network unencrypted](/Runway/start/docker/#https-or-http). |
 | `INFISICAL_PROJECT_ID` | | The id of the project that holds Runway's secrets. Required with the file. |
 | `INFISICAL_ENVIRONMENT` | `prod` | The environment's slug. |
 | `INFISICAL_SECRET_PATH` | `/` | The folder in it. Folders below it aren't read. |

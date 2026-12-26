@@ -75,7 +75,7 @@ updates:
     commit-message:
       prefix: docs
 
-  # The images in the Dockerfile: the base images (python, node) and the Infisical CLI
+  # The base images in the Dockerfile (python:3.14-slim, node:26-slim)
   - package-ecosystem: docker
     directory: /
     schedule:
