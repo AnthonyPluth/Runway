@@ -6,6 +6,7 @@ postgres/
 *.db-wal
 *.db-shm
 .env
+/infisical
 
 # Python / tooling
 __pycache__/

@@ -17,6 +17,7 @@ sidebar:
 | [Realie](https://www.realie.ai) | Automated home value estimates | Optional |
 | [Logo.dev](https://logo.dev) | Merchant and bank logos Plaid doesn't have | Optional |
 | [Gmail](https://mail.google.com) (Google), read-only | Email receipts: Gmail mailboxes connected with your own Google OAuth client, so the receipt a shop emailed for an online purchase can be found (only with Ollama set up) | Optional |
+| [Infisical](https://infisical.com) (your own server) | Runway's own secrets, such as `DATABASE_URL`, [fetched when the Docker container starts](/Runway/start/docker/#secrets-from-infisical), only with a credential file mounted | Optional |
 
 SimpleFIN and Plaid are configured under [Accounts › Connections](/Runway/using/net-worth/#connections), the optional services under [Settings → Services](/Runway/using/settings/#services).
 

@@ -16,7 +16,7 @@ rules:
       - pattern: urllib.request.urlopen(...)
       - pattern: urllib.request.build_opener(...)
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
       exclude: ["/runway/tls.py"]
 
   - id: runway-unvalidated-body
@@ -61,7 +61,7 @@ rules:
       - pattern: $C.execute("..." % ...)
       - pattern: $C.execute("...".format(...))
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
 
   - id: runway-half-cent-literal
     message: >-
@@ -72,7 +72,7 @@ rules:
     options:
       constant_propagation: false   # else a name set to 0.005 (a 0.5% ratio, say) is found at each use too
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
       exclude: ["/runway/money.py", "/runway/storage/migrations/"]
 
   - id: runway-today-in-sync
@@ -103,6 +103,17 @@ rules:
       include: ["/runway/"]
       exclude: ["/runway/storage/migrations/"]
 
+  - id: runway-infisical-hosts
+    message: >-
+      Only with_secrets.py, the Docker image's entry point, talks to Infisical, before Runway starts, so what it sends
+      (its credential, then the project, the environment and the path) and the secrets it gets stay in one place
+      (.github/agent-review/invariants.md, 7): read a setting from the environment, not from Infisical.
+    severity: ERROR
+    languages: [python]
+    pattern-regex: (?i)(infisical[_.]|/auth/universal-auth/|/v4/secrets\b)
+    paths:
+      include: ["/runway/", "/run.py"]
+
   - id: runway-utcnow
     message: >-
       datetime.utcnow() is deprecated and gives a naive time that reads as local. "Today" is the machine's local
@@ -113,7 +124,7 @@ rules:
       - pattern: datetime.utcnow()
       - pattern: datetime.datetime.utcnow()
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
 
   - id: runway-month-arithmetic
     message: >-
@@ -132,5 +143,5 @@ rules:
       - pattern: $D.month + $N
       - pattern: $D.month - $N
     paths:
-      include: ["/runway/", "/run.py"]
+      include: ["/runway/", "/run.py", "/with_secrets.py"]
       exclude: ["/runway/dates.py", "/runway/storage/migrations/"]

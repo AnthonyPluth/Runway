@@ -4,6 +4,7 @@
 # files beside this one (server/api/body.py, server/sync.py, tls.py, money.py, dates.py, migrations/) cover those.
 import calendar
 import datetime
+import os
 import urllib.request
 from datetime import date
 from datetime import datetime as dt
@@ -18,6 +19,15 @@ urllib.request.urlopen(req, timeout=5)
 urllib.request.build_opener()
 # ok: runway-raw-urlopen
 tls.urlopen(req, timeout=5)
+
+# ruleid: runway-infisical-hosts
+SIGN_IN = f"{address}/api/v1/auth/universal-auth/login"
+# ruleid: runway-infisical-hosts
+LISTED = f"{address}/api/v4/secrets?projectId=made-up"
+# ruleid: runway-infisical-hosts
+address = os.environ["INFISICAL_DOMAIN"]
+# ok: runway-infisical-hosts
+database = os.environ["DATABASE_URL"]
 
 # ruleid: runway-sql-from-string
 sa.text(f"SELECT * FROM {name}")

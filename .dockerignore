@@ -5,6 +5,7 @@ tests
 *.db-wal
 *.db-shm
 .env
+infisical
 *.tar.gz
 .venv
 .git

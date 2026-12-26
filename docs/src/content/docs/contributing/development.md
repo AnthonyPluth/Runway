@@ -45,6 +45,7 @@ There is one way to do most things, and `make lint` fails on the old way. Use th
 | --- | --- |
 | `urllib.request.urlopen` or `build_opener` outside `runway/tls.py` | `tls.urlopen` |
 | `bool(body…)`, `float(body…)` or `int(body[…])` in `runway/server/api/` | `runway/validate.py` |
+| a request to Infisical from Runway itself | the environment variable, which `with_secrets.py` fills before Runway starts |
 | `sa.text(f"…")`, or SQL built with `+`, `%` or `.format` | SQLAlchemy statements, or `sa.text(":name")` with bound parameters |
 | a `0.005` literal outside `runway/money.py` | `money.CENT`, `money.is_zero`, `money.same_amount` |
 | `date.today()` in the sync and provider modules | the `today` the caller passes |
@@ -191,6 +192,7 @@ Every query, in the app and the tests, is a SQLAlchemy statement over the models
 | Path | What |
 |---|---|
 | `run.py` | Starts the server; the `backup`, `restore`, `demo` and `verify` commands |
+| `with_secrets.py` | The Docker image's entry point: runs a command, first fetching its secrets when an [Infisical credential](/Runway/start/docker/#secrets-from-infisical) is mounted (it imports `runway/tls.py` only then, so without one it adds nothing that could fail) |
 | `runway/server/` | The web server: `handler.py` (who may reach what, security headers, limits), `routes.py` (the route table, for the web app and `/mcp` alike), `api/` (one module per area), `oauth_http.py` and `mcp_*.py` (assistants), `static.py`, `sync.py` (the background sync) |
 | `runway/domain/` | What Runway works out from your data: `forecast.py`, `statements.py`, `recurring.py`, `schedules.py`, `bankdays.py`; `categorize.py`, `rules.py`, `payees.py`, `splits.py`; `budgets.py`, `reports.py`; `networth.py`, `loans.py`, `equity.py`, `portfolio.py`, `planner.py`; `churning.py` and `churn_*.py`; `notify.py`, `deleted_accounts.py`, `demo.py`; `retail/` (store orders: one parser per store, matching and splitting) |
 | `runway/providers/` | Each outside service: `simplefin.py`, `plaid*.py`, `carta*.py`, `prices.py`, `finnhub.py`, `realie.py`, `webpush.py`; `banktx.py` and `banks.py` are what the bank providers share |

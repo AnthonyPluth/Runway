@@ -47,7 +47,7 @@ python-lint:
 # those (.semgrep/examples/), then the code. The ESLint rules' examples are frontend/src/lint-rules.test.ts.
 semgrep:
 	$(PYTHON) .semgrep/check_examples.py $(SEMGREP)
-	$(SEMGREP) scan --metrics=off --disable-version-check --error --config .semgrep/runway.yml runway run.py
+	$(SEMGREP) scan --metrics=off --disable-version-check --error --config .semgrep/runway.yml runway run.py with_secrets.py
 
 test:
 	$(PYTHON) -m unittest discover tests

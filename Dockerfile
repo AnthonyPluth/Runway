@@ -56,7 +56,7 @@ RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin runway \
 # The code stays owned by root, so it's read-only for the user it runs as; the app writes only to /data.
 WORKDIR /app
 COPY --from=deps /app/.venv ./.venv
-COPY run.py alembic.ini ./
+COPY run.py with_secrets.py alembic.ini ./
 COPY runway ./runway
 COPY --from=web /web/runway/static/app ./runway/static/app
 
@@ -67,4 +67,7 @@ EXPOSE 8765
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/healthz' % os.environ.get('RUNWAY_PORT', '8765'), timeout=4)" || exit 1
 
+# Runs the command as it is, unless an Infisical credential is mounted at /run/secrets/infisical: then it fetches the
+# secrets first and becomes the command, with them in its environment (docs: Install with Docker, "Secrets from Infisical").
+ENTRYPOINT ["python", "/app/with_secrets.py"]
 CMD ["python", "run.py"]
