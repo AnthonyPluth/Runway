@@ -41,7 +41,7 @@ jobs:
     permissions:
       contents: write          # delete releases and tags
       packages: write          # move image tags and delete image versions
-    uses: AnthonyPluth/fleet/.github/workflows/tidy-releases.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
+    uses: AnthonyPluth/fleet/.github/workflows/tidy-releases.yml@5418fa11a5f4720e92c75ee05f6000daa85c68d7   # v9.0.1
     with:
       image: runway
       versions: ${{ inputs.versions }}
