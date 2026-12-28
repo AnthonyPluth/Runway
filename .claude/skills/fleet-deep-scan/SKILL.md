@@ -1,5 +1,5 @@
 ---
-# vendored from fleet v9.0.0 (plugins/fleet/skills/deep-scan/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.0.1 (plugins/fleet/skills/deep-scan/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: fleet-deep-scan
 description: Use when the "Deep security scan due" issue opens, when asked to run or record a deep security scan (the claude-security plugin's), or when handling one of its findings. Says where the procedure is and who can start a scan, where a finding goes so that a public repository never shows it (a draft security advisory, never an issue, a commit message or a pull request's text), what the tracking issue may record, and the title that issue needs before it closes.
 ---
