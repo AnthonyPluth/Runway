@@ -62,7 +62,7 @@ jobs:
       statuses: write          # the "Merge gate" status
       actions: write           # read the pull request's workflow runs, and start main's release after a merge
       checks: read             # other apps' check runs
-    uses: AnthonyPluth/fleet/.github/workflows/merge-gate.yml@b21c2c53996ba07ed74fb243026413d991b03be4   # v9.0.0
+    uses: AnthonyPluth/fleet/.github/workflows/merge-gate.yml@5418fa11a5f4720e92c75ee05f6000daa85c68d7   # v9.0.1
     with:
       sha: ${{ github.event.workflow_run.head_sha || github.event.check_suite.head_sha }}
       pr: ${{ inputs.pr }}
