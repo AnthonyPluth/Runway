@@ -1,5 +1,5 @@
 ---
-# vendored from fleet v9.0.0 (plugins/fleet/skills/ios-appstore-preflight/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.0.1 (plugins/fleet/skills/ios-appstore-preflight/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: fleet-ios-appstore-preflight
 description: Use before uploading an iOS app to App Store Connect (TestFlight or App Review), when asked whether one is ready to submit, or after a rejection or an App Store Connect email about a build. A read-only check of a Capacitor and native Swift app built from an XcodeGen project.yml (usually under ios/) against common reasons for rejection - privacy manifests and required-reason APIs, purpose strings, a wrapped website, account deletion, sign-in, network exceptions, placeholder content. Reports findings and changes nothing.
 ---

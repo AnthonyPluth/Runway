@@ -1,5 +1,5 @@
 ---
-# vendored from fleet v9.0.0 (plugins/fleet/skills/agent-instructions/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.0.1 (plugins/fleet/skills/agent-instructions/SKILL.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: fleet-agent-instructions
 description: Use when writing or restructuring a repository's AGENTS.md or CLAUDE.md, when asked to add a rule to one ("remember this", "from now on"), after an agent missed a rule the file already had, or when the agents-md-size check fails or the file is too long to be read whole. Puts each rule where an agent meets it at the moment it applies, or into a check, and keeps the file inside the size agents load.
 ---
