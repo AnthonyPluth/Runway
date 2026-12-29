@@ -6,7 +6,7 @@ Repo conventions, commands and layout are in [AGENTS.md](AGENTS.md), imported be
 
 ## Model routing
 
-<!-- fleet:begin model-routing v9.0.1 -->
+<!-- fleet:begin model-routing v9.1.0 -->
 Opus is the default. An issue names its model (the "Agent task" template); when delegating to a subagent, set its `model` accordingly:
 
 - **Opus**, at `xhigh` effort (the Agent tool's `effort: xhigh`): the default, for everything not listed below, security work included.

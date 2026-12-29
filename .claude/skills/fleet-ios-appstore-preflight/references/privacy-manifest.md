@@ -1,4 +1,4 @@
-<!-- vendored from fleet v9.0.1 (plugins/fleet/skills/ios-appstore-preflight/references/privacy-manifest.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
+<!-- vendored from fleet v9.1.0 (plugins/fleet/skills/ios-appstore-preflight/references/privacy-manifest.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
 # Privacy manifests and required-reason APIs
 
 From Apple's documentation as read on 2026-12-24: "Describing use of required reason API", "Adding a privacy manifest to your app or third-party SDK", `NSPrivacyAccessedAPIType` and `NSPrivacyAccessedAPITypeReasons`. Apple changes the list from time to time: read those pages before you report a reason as right or wrong.
