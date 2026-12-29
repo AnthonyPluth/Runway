@@ -21,6 +21,8 @@ export interface AppState {
   /** Each bank connection's logo by its institution's name (null: its letter). */
   connection_logos?: Record<string, string | null>;
   simplefin?: boolean;
+  /** Its access is set outside Runway (SIMPLEFIN_ACCESS_URL), so there's no setup token to paste or replace. */
+  simplefin_from_env?: boolean;
   ollama_url?: string | null;
   ollama_model?: string;
   ollama_model_default?: string;
@@ -49,7 +51,7 @@ export interface AppState {
   realie_configured?: boolean;
   finnhub_configured?: boolean;
   logodev_configured?: boolean;
-  /** Which card? may look up the store you're in: switched on in Settings, with its Apple Maps key saved. */
+  /** Which card? may look up the store you're in: switched on in Settings, with its Apple Maps key set. */
   store_lookup?: boolean;
   database?: "sqlite" | "postgres";
   version?: string;

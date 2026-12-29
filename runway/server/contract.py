@@ -398,3 +398,26 @@ class HoldingDetail(TypedDict):
     period: str
     history: HoldingHistory
     dividends_12m: float
+
+
+# Settings › Services: service keys
+
+class FailingKeys(TypedDict):
+    """Why each service last couldn't be used; None while it works, or has no key. Logo.dev is asked by website and by name."""
+    realie: str | None
+    finnhub: str | None
+    logodev: str | None
+    logodev_name: str | None
+
+
+class SavedKeys(TypedDict):
+    """The service keys saved in Runway: `copies` a variable also sets (`different` of them to another value), and the
+    names of those saved only here."""
+    copies: int
+    different: int
+    only_here: list[str]
+    failing: FailingKeys
+
+
+class KeysRemoved(TypedDict):
+    removed: int

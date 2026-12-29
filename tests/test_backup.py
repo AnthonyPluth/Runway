@@ -523,6 +523,8 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(unreadable, [sk.GOOGLE_CLIENT_SECRET, f"mailbox:{mailbox_id}"])
                 self.assertEqual(backup.unreadable_summary(unreadable), "Google client secret, 1 Gmail mailbox")
                 self.assertNotIn("sample@example.com", backup.unreadable_summary(unreadable))
+                with mock.patch.dict(os.environ, {"GOOGLE_CLIENT_SECRET": "set-elsewhere"}):   # its saved copy isn't used
+                    self.assertEqual(backup.unreadable_secrets(other), [f"mailbox:{mailbox_id}"])
         src.close()
 
     def test_preview_says_what_a_backup_holds(self):

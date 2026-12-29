@@ -21,6 +21,27 @@ when it's disconnected under Settings → Data → Connected assistants, when yo
 person can no longer sign in. Besides its web session, its token opens only the store imports
 (`/api/ext/*`), where it is the only credential accepted; an assistant's token opens neither.
 
+## Service keys
+
+The keys of the services Runway connects to (Plaid, Realie, Finnhub, Logo.dev, Google, Apple Maps, Carta, and
+SimpleFIN's access if you choose) are environment variables (`runway/storage/env_keys.py`), so they don't have to be in
+the database or in its backups.
+
+- **What Runway does with one:** it uses it in its own requests to that service, and says only whether it's set. No
+  value is in a reply to the web app, an error or the log, which names the variable; at start the log counts how many
+  are in use. To notice that a Realie or Logo.dev key changed, the database keeps a short keyed hash of it, which can't
+  be used to check a guess of the key without Runway's own secret key. The services themselves need two in an address
+  your browser opens: the client id in the sign-in links of Google and Carta, and the Apple Maps Team and Key IDs in
+  the token MapKit JS gets. None of those is a secret.
+- **Keys saved by an earlier version**, which took them in Settings, stay in the database, encrypted, and are used while
+  their variable isn't set. Runway never deletes one by itself: **Remove copies** under Settings → Services deletes the
+  ones a variable also sets. Backups made before that still hold them. AI assistants can't reach that card or its
+  button.
+- **What this doesn't protect against:** whoever controls the host, or can run commands in the container, can read the
+  running app's environment.
+
+`tests/test_env_keys.py` checks each variable, and that no reply, error or log line holds a value.
+
 ## Secrets from Infisical (optional)
 
 Runway's own secrets (`RUNWAY_SECRET_KEY`, `DATABASE_URL`, `OIDC_CLIENT_SECRET` and the like) are environment
@@ -54,10 +75,10 @@ followed, nothing secret in the log).
 ## One household, not one account per person
 
 Runway has no accounts of its own: sign-in decides who gets in, and everyone who gets in (`OIDC_ALLOWED_EMAILS`,
-`OIDC_ALLOWED_GROUPS`) sees and can change everything. That includes the bank connections and API keys, the Gmail
+`OIDC_ALLOWED_GROUPS`) sees and can change everything. That includes the bank connections, the Gmail
 mailboxes anyone connected for Email receipts, the assistants anyone connected, the "let assistants change churning"
-and "change anything" switches, the backup (which holds the bank access and API keys, encrypted with
-`RUNWAY_SECRET_KEY`) and restoring one. A Gmail mailbox, like an assistant's approval, lasts only as long as the
+and "change anything" switches, the backup (which holds the bank access, and any service key still saved in Runway,
+encrypted with `RUNWAY_SECRET_KEY`) and restoring one. A Gmail mailbox, like an assistant's approval, lasts only as long as the
 person who connected it may sign in. An account's owner and a card's owner are labels that say whose something
 is, not who may see it. That's by design: it's built for one person or one household. Don't let in anyone you
 wouldn't hand your finances to, and don't share one Runway between households.

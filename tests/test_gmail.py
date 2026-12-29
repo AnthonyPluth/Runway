@@ -24,7 +24,7 @@ from runway.providers import gmail
 from runway.storage import backup, db, secretbox
 from runway.storage import settings_keys as sk
 from runway.storage.models import AuthSession, Mailbox, MailboxPending, Setting
-from tests.shared import DbCase, ServerCase, fetch
+from tests.shared import DbCase, ServerCase, fetch, use_keys
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 CLIENT_ID, CLIENT_SECRET = "google-client-1.example", "google-secret-1"
@@ -398,31 +398,24 @@ class ClientSettingsTests(GoogleCase):
         with db.session() as conn:
             conn.execute(Setting.__table__.delete().where(Setting.key.in_([sk.GOOGLE_CLIENT_ID, sk.GOOGLE_CLIENT_SECRET])))
         status, body = self.call("ana", "GET", "/api/mailboxes")
-        self.assertEqual((status, body["configured"], body["client_id"], body["has_secret"], body["mailboxes"]),
-                         (200, False, None, False, []))
+        self.assertEqual((status, body), (200, {"configured": False, "mailboxes": []}))
         status, body = self.call("ana", "POST", "/api/mailboxes/connect", {})
         self.assertEqual(status, 400)
-        self.assertIn("client id and secret", body["error"])
+        self.assertEqual(body["error"], "Gmail needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.")
         self.assertEqual(self.pending(), [])
 
-    def test_the_client_is_entered_in_settings_and_its_secret_kept_encrypted_and_never_shown(self):
+    def test_the_client_set_as_variables_is_used_and_never_shown(self):
         with db.session() as conn:
             conn.execute(Setting.__table__.delete().where(Setting.key.in_([sk.GOOGLE_CLIENT_ID, sk.GOOGLE_CLIENT_SECRET])))
-        status, _ = self.call("ana", "POST", "/api/mailboxes/settings",
-                              {"client_id": " google-client-2.example ", "client_secret": "canary-client-secret"})
+        use_keys(self, GOOGLE_CLIENT_ID=" google-client-2.example ", GOOGLE_CLIENT_SECRET="canary-client-secret")
+        self.assertEqual(self.call("ana", "GET", "/api/mailboxes"), (200, {"configured": True, "mailboxes": []}))
+        with db.session() as conn:
+            self.assertEqual(gmail.credentials(conn), ("google-client-2.example", "canary-client-secret"))
+            self.assertEqual(conn.execute(select(Setting.key).where(Setting.key.in_([sk.GOOGLE_CLIENT_ID, sk.GOOGLE_CLIENT_SECRET]))).fetchall(), [])
+        status, body = self.call("ana", "POST", "/api/mailboxes/connect", {})
         self.assertEqual(status, 200)
-        status, body = self.call("ana", "GET", "/api/mailboxes")
-        self.assertEqual((body["configured"], body["client_id"], body["has_secret"]), (True, "google-client-2.example", True))
-        self.assertEqual(body["redirect_uri"], self.base + "/api/mailboxes/callback")
         self.assertNotIn("canary-client-secret", json.dumps(body))
-        with db.session() as conn:
-            raw = conn.execute(select(Setting.value).where(Setting.key == sk.GOOGLE_CLIENT_SECRET)).scalar()
-        self.assertTrue(raw.startswith(secretbox.PREFIX))
-        self.call("ana", "POST", "/api/mailboxes/settings", {"client_id": "google-client-3.example", "client_secret": ""})
-        with db.session() as conn:
-            self.assertEqual(gmail.credentials(conn), ("google-client-3.example", "canary-client-secret"))
-        status, body = self.call("ana", "POST", "/api/mailboxes/settings", {"client_id": 7})
-        self.assertEqual(status, 400)
+        self.assertEqual(self.call("ana", "POST", "/api/mailboxes/settings", {"client_id": "x"})[0], 404)   # no longer a route
 
     def test_a_secret_this_key_cant_read_isnt_set_up(self):
         with db.session() as conn:
@@ -611,7 +604,7 @@ class ReconnectTests(GoogleCase):
         [m] = body["mailboxes"]
         self.assertEqual((m["address"], m["status"], m["last_error"]),
                          ("ana@gmail.example", "reconnect", "Runway can’t unlock the saved connection with its current key."))
-        self.assertEqual((body["has_secret"], body["configured"]), (False, False))   # its client secret is unreadable too
+        self.assertFalse(body["configured"])   # its client secret is unreadable too
         self.assertEqual(self.google.calls[asked:], [])
         self.assertEqual(self.mailboxes()[0]["status"], "connected")   # under the key it was saved with, it reads again
 
@@ -796,7 +789,6 @@ class LocalTests(ServerCase):
         self.assertEqual(self.started(self.base)["redirect_uri"], self.base + "/api/mailboxes/callback")
         with db.session() as conn:
             self.assertEqual(conn.execute(select(MailboxPending.started_by)).scalars(), ["local"])
-        self.assertIsNone(self.req("GET", "/api/mailboxes")[1]["redirect_uri"])
 
     def test_an_address_runway_doesnt_answer_to_isnt_used(self):
         self.assertEqual(self.started("https://elsewhere.example")["redirect_uri"],

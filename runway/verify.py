@@ -144,6 +144,46 @@ def signed_in_env(env: dict[str, str], public_url: str) -> dict[str, str]:
             "RUNWAY_PUBLIC_URL": public_url, "OIDC_ALLOWED_EMAILS": DEMO_EMAIL}
 
 
+# The services' keys a demo server starts with, as the environment variables they're set as: all made up, and none of them
+# the caller's (KEPT_ENV leaves those out). Always Google's OAuth client, for the demo's connected mailbox, and the store
+# lookup's Apple Maps key, whose switch the demo leaves off. A flow's "keys" (tools/control start --keys) asks for more:
+# "set" adds Plaid's and Carta's (not there otherwise: a sync would then ask Plaid, which nothing stands in for), and
+# "saved" also saves all nine in the demo's database, as when they were typed into Settings, with a Finnhub and a Realie
+# key that are only there: Settings' "Keys still saved in Runway".
+KEYS = ("set", "saved")
+_GOOGLE = {"GOOGLE_CLIENT_ID": "000000000000-demo.apps.googleusercontent.com", "GOOGLE_CLIENT_SECRET": "demo-not-a-secret"}
+_PLAID_AND_CARTA = {"PLAID_CLIENT_ID": "demo-plaid-client", "PLAID_SECRET": "demo-not-a-secret",
+                    "CARTA_CLIENT_ID": "demo-carta-client", "CARTA_CLIENT_SECRET": "demo-not-a-secret"}
+_SAVED_ONLY = {"finnhub_api_key": "demo-not-a-key", "realie_api_key": "demo-not-a-key"}
+
+
+def key_env(keys: str | None = None) -> dict[str, str]:
+    """The made-up service keys of a demo server, as its environment variables: `keys` is one of KEYS, or None for what
+    every one gets. The Apple Maps private key is made afresh each time, and signs nothing Apple would take."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key = ec.generate_private_key(ec.SECP256R1())   # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size -- Apple's ES256 tokens require P-256, and this is a throwaway demo key
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    maps = {"MAPKIT_TEAM_ID": "A1B2C3D4E5", "MAPKIT_KEY_ID": "F6G7H8I9J0", "MAPKIT_PRIVATE_KEY": pem}
+    return {**_GOOGLE, **maps, **(_PLAID_AND_CARTA if keys else {})}
+
+
+def save_keys() -> int:
+    """`python -m runway.verify save-keys`, which `serve --keys saved` runs in its demo server's environment: saves the
+    keys set there in the demo's database too, and _SAVED_ONLY's. Only ever a demo server's own SQLite database."""
+    if os.environ.get(FROZEN_CLOCK_ENV) != "1" or os.environ.get("DATABASE_URL"):
+        print("verify: save-keys is only for a demo server's own data (serve --keys saved runs it)", file=sys.stderr)
+        return 2
+    from .domain import storelookup  # noqa: F401  (tidies the Apple Maps ones, so what's saved is what the server uses)
+    from .storage import db, env_keys
+    from .storage import settings_keys as sk
+    with db.session() as conn:
+        for key in sk.SERVICE_KEYS:
+            if value := env_keys.read(key) or _SAVED_ONLY.get(key):
+                db.set_setting(conn, key, value)
+    return 0
+
+
 def seed_session(conn, token: str) -> None:
     """`run.py demo --signed-in`: a signed-in browser for the signed-in demo server, with the token in SESSION_ENV."""
     from sqlalchemy import insert
@@ -271,10 +311,11 @@ def fakes_env(env: Mapping[str, str], fakes: Mapping[str, Any]) -> dict[str, str
 
 
 def serve(argv: list[str]) -> int:
-    """`python -m runway.verify serve --parent PID --seed S --data D --port P [--signed-in]`: what verify.mjs (PID) runs for
-    each page, flow and check. Copies the seeded data S into D, a new folder (one that exists is refused: no item shares
-    another's data), and becomes the demo server on it (exec), on port P, its output in D/server.log. With FAKES_ENV=1 it
-    first starts the stand-in services beside it (start_fakes). It ends when verify.mjs does (die_with_parent, asked for
+    """`python -m runway.verify serve --parent PID --seed S --data D --port P [--signed-in] [--keys set|saved]`: what
+    verify.mjs (PID) runs for each page, flow and check. Copies the seeded data S into D, a new folder (one that exists is
+    refused: no item shares another's data), and becomes the demo server on it (exec), on port P, its output in
+    D/server.log. With --keys it starts with more made-up service keys (KEYS). With FAKES_ENV=1 it first starts the
+    stand-in services beside it (start_fakes). It ends when verify.mjs does (die_with_parent, asked for
     before anything else, so even one killed while this copies), and the stand-ins with it; ended before the exec, it
     removes the copy it made."""
     p = argparse.ArgumentParser(prog="python -m runway.verify serve")
@@ -283,6 +324,7 @@ def serve(argv: list[str]) -> int:
     p.add_argument("--data", required=True)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--signed-in", action="store_true")
+    p.add_argument("--keys", choices=KEYS)
     a = p.parse_args(argv)
     made = [False]   # D is this process's own copy (not a folder that was already there)
 
@@ -310,10 +352,14 @@ def serve(argv: list[str]) -> int:
     os.close(log)
     os.chdir(ROOT)
     command = server_command(a.port)
-    env = server_env(a.data, a.port, lib, a.signed_in)
+    env = {**server_env(a.data, a.port, lib, a.signed_in), **key_env(a.keys)}
+    me = os.getpid()
+    if a.keys == "saved" and subprocess.run([sys.executable, "-m", "runway.verify", "save-keys"], cwd=ROOT, env=env,
+                                            preexec_fn=lambda: die_with_parent(me)).returncode:
+        return 2   # (why is in server.log, as below)
     if os.environ.get(FAKES_ENV) == "1":
         try:
-            env = fakes_env(env, start_fakes(a.data, os.getpid()))
+            env = fakes_env(env, start_fakes(a.data, me))
         except (FakesFailed, OSError) as e:   # said in server.log, whose end verify.mjs prints before it removes the folder
             print(str(e) if isinstance(e, FakesFailed) else f"verify: couldn't start the stand-in services: {e.strerror or e}", file=sys.stderr)
             return 2
@@ -322,7 +368,7 @@ def serve(argv: list[str]) -> int:
 
 
 # What make verify seeds (run.py demo's options): every page and flow runs on the demo data with all of them.
-SEED_OPTIONS = ("ai-buttons", "investments", "receipt", "subcategories", "mailbox", "store-lookup", "signed-in")
+SEED_OPTIONS = ("ai-buttons", "investments", "receipt", "subcategories", "mailbox", "signed-in")
 
 
 def seed_demo(folder: str, lib: str, options: tuple[str, ...] | list[str] = SEED_OPTIONS,
@@ -890,11 +936,14 @@ if __name__ == "__main__":
         sys.exit(serve(sys.argv[2:]))
     if sys.argv[1:2] == ["seed"]:
         sys.exit(seed(sys.argv[2:]))
+    if sys.argv[1:2] == ["save-keys"]:
+        sys.exit(save_keys())
     if sys.argv[1:2] == ["status"]:
         print(json.dumps(status()))
         sys.exit(0)
     if sys.argv[1:2] == ["env"]:   # what control.mjs starts its session with: kept_env, never the caller's whole environment
         print(json.dumps(kept_env()))
         sys.exit(0)
-    sys.exit("usage: python -m runway.verify serve --parent PID --seed S --data D --port P [--signed-in] (make verify runs it), "
+    sys.exit("usage: python -m runway.verify serve --parent PID --seed S --data D --port P [--signed-in] [--keys set|saved] "
+             "(make verify runs it), "
              "seed --data D [--investments ...], status or env (frontend/verify/control.mjs runs those three)")

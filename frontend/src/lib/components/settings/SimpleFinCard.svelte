@@ -9,7 +9,8 @@
   import { helpCls, linkCls } from "./ui";
 
   // Accounts › Connections → Connect a bank → SimpleFIN: the setup token when it isn't connected; once it is, when it last
-  // synced, which banks it brings in (each a row of its own under Bank connections) and a way to replace the token. A failed
+  // synced, which banks it brings in (each a row of its own under Bank connections) and, unless its access is set outside Runway
+  // (SIMPLEFIN_ACCESS_URL), a way to replace the token. A failed
   // sync, or one a bank still needs you for (an expired login, say), turns it to the warning tone and opens it: a failed
   // sync says so plainly, with SimpleFIN's own words under Details; a bank's message is shown as it is.
   let { accounts = [] }: { accounts?: SettingsAccount[] } = $props();
@@ -43,11 +44,13 @@
     {#if mine.length}
       <p class="text-sm text-muted-foreground">{mine.length === 1 ? "1 account" : `${mine.length} accounts`}{#if banks.length}{" from "}{banks.join(", ")}{/if}</p>
     {/if}
-    <div>
-      <button type="button" class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-expanded={replacing}
-        onclick={() => (replacing = !replacing)}>Replace the setup token</button>
-    </div>
-    {#if replacing}<SimpleFinSetup ondone={() => (replacing = false)} />{/if}
+    {#if !st.simplefin_from_env}
+      <div>
+        <button type="button" class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-expanded={replacing}
+          onclick={() => (replacing = !replacing)}>Replace the setup token</button>
+      </div>
+      {#if replacing}<SimpleFinSetup ondone={() => (replacing = false)} />{/if}
+    {/if}
     <!-- No Disconnect: the server has no way to forget the access URL yet; banks are removed at SimpleFIN Bridge. -->
   {:else}
     <p class={helpCls}>Paste a setup token from SimpleFIN Bridge.</p>

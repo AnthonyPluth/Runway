@@ -13,9 +13,9 @@ import { toast } from "svelte-sonner";
 import ReceiptsCard from "./ReceiptsCard.svelte";
 import type { Mailbox, MailboxList } from "./types";
 
-const empty: MailboxList = { configured: false, client_id: null, has_secret: false, redirect_uri: null, mailboxes: [] };
+const empty: MailboxList = { configured: false, mailboxes: [] };
 const box = (over: Partial<Mailbox> = {}): Mailbox => ({ id: 1, address: "sample@example.com", status: "connected", last_error: null, ...over });
-const set = (over: Partial<MailboxList>): MailboxList => ({ ...empty, configured: true, client_id: "client.example", has_secret: true, ...over });
+const set = (over: Partial<MailboxList>): MailboxList => ({ ...empty, configured: true, ...over });
 const details = () => document.querySelector("details")!;
 
 function serve(list: MailboxList, other: (path: string, init?: { method?: string; body?: unknown }) => unknown = () => ({ ok: true })) {
@@ -32,10 +32,19 @@ beforeEach(() => {
 afterEach(() => history.replaceState(null, "", "/"));
 
 describe("Email receipts", () => {
-  it("is a closed row with its name and what it's for", async () => {
+  it("has no row without the Google keys and no mailbox", async () => {
     serve(empty);
     render(ReceiptsCard);
-    expect(screen.getByText("Email receipts")).toBeInTheDocument();
+    await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/mailboxes"));
+    await Promise.resolve();
+    expect(document.querySelector("details")).toBeNull();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("is a closed row with its name and what it's for, once the Google keys are set", async () => {
+    serve(set({}));
+    render(ReceiptsCard);
+    expect(await screen.findByText("Email receipts")).toBeInTheDocument();
     expect(screen.getByText("Gmail, read-only · finds the receipt for an online purchase")).toBeInTheDocument();
     expect(details().open).toBe(false);
     expect(document.querySelector("[data-status]")).toHaveTextContent("Not set");
@@ -45,41 +54,35 @@ describe("Email receipts", () => {
     app.state = { ai_configured: false } as never;
     serve(set({}));
     render(ReceiptsCard);
-    await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/mailboxes"));
+    await screen.findByText("Email receipts");
     const body = details().querySelector("div")!;
     expect(body.textContent!.trim()).toBe("Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.");
     expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
-    expect(screen.queryByLabelText("Client id")).toBeNull();
   });
 
-  it("opens to the client id and secret, the redirect address to copy and Connect Gmail", async () => {
-    serve(empty);
+  it("opens to what Runway asks Google for and Connect Gmail, with no key to type in", async () => {
+    serve(set({}));
     render(ReceiptsCard);
-    expect(await screen.findByLabelText("Client id")).toHaveValue("");
-    expect(screen.getByLabelText("Client secret")).toHaveAttribute("type", "password");
-    expect(screen.getByLabelText("Redirect URI")).toHaveValue(`${location.origin}/api/mailboxes/callback`);
-    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Connect Gmail" })).toBeDisabled();   // until the client is entered
+    expect(await screen.findByRole("button", { name: "Connect Gmail" })).toBeEnabled();
+    expect(screen.getByText("Runway asks Google only to read your email (gmail.readonly), never to send, change or delete it.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.querySelector("input")).toBeNull();
     expect(document.querySelector("[data-mailbox]")).toBeNull();
   });
 
-  it("uses the public address when Runway has one, and never shows the saved secret", async () => {
-    serve(set({ redirect_uri: "https://runway.example.com/api/mailboxes/callback" }));
+  it("keeps a connected mailbox, Off, when the Google keys are gone: it can be disconnected, and the keys are named", async () => {
+    serve({ ...empty, mailboxes: [box({ status: "reconnect" })] }, () => ({ ok: true, revoked: true }));
     render(ReceiptsCard);
-    expect(await screen.findByLabelText("Redirect URI")).toHaveValue("https://runway.example.com/api/mailboxes/callback");
-    expect(screen.getByLabelText("Client id")).toHaveValue("client.example");
-    expect(screen.getByLabelText("Client secret")).toHaveValue("");
-    expect(screen.getByLabelText("Client secret")).toHaveAttribute("placeholder", "Secret saved");
-    expect(screen.getByRole("button", { name: "Connect Gmail" })).toBeEnabled();
-  });
-
-  it("saves the client id and secret", async () => {
-    serve(empty);
-    render(ReceiptsCard);
-    await userEvent.type(await screen.findByLabelText("Client id"), "client.example{Enter}");
-    expect(api).toHaveBeenCalledWith("/api/mailboxes/settings", { method: "POST", body: { client_id: "client.example", client_secret: "" } });
-    await userEvent.type(screen.getByLabelText("Client secret"), "made-up-secret{Enter}");
-    expect(api).toHaveBeenCalledWith("/api/mailboxes/settings", { method: "POST", body: { client_id: "client.example", client_secret: "made-up-secret" } });
+    const row = await vi.waitFor(() => { const r = document.querySelector("[data-mailbox]"); expect(r).not.toBeNull(); return r as HTMLElement; });
+    expect(document.querySelector("[data-status]")).toHaveTextContent("Off");
+    expect(details()).toHaveTextContent("Gmail needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.");
+    expect(screen.getByRole("link", { name: "Where to get them" })).toHaveAttribute("href", expect.stringMatching(/reference\/configuration\/#service-keys$/));
+    expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+    const disconnect = within(row).getByRole("button", { name: /Disconnect/ });
+    await userEvent.click(disconnect);
+    await userEvent.click(disconnect);
+    expect(api).toHaveBeenCalledWith("/api/mailboxes/1", { method: "DELETE" });
   });
 
   it("connects by sending you to Google", async () => {
@@ -166,7 +169,7 @@ describe("Email receipts", () => {
       serve(set({}));
       render(ReceiptsCard);
       await vi.waitFor(() => expect(ok ? toast.success : toast.error).toHaveBeenCalledWith(said));
-      expect(details().open).toBe(true);
+      await vi.waitFor(() => expect(details().open).toBe(true));
       expect(location.search).toBe("");
       expect(location.hash).toBe("#setup/services");
     });
@@ -176,7 +179,7 @@ describe("Email receipts", () => {
     history.replaceState(null, "", "/?gmail=<b>hi</b>#setup/services");
     serve(set({}));
     render(ReceiptsCard);
-    await vi.waitFor(() => expect(api).toHaveBeenCalled());
+    await screen.findByText("Email receipts");
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
     expect(details().open).toBe(false);

@@ -83,7 +83,7 @@ The image is `ghcr.io/anthonypluth/runway:latest` (Intel/AMD and ARM). Beyond `l
 
 ## Security and privacy
 
-Your data stays in your own database. Outbound calls go only to the services you set up, and the AI (if enabled) sees only the date, amount, merchant text and account type. Sign-in through your OpenID Connect provider is mandatory beyond `localhost`, and bank access and API keys are encrypted at rest. The details are in [Architecture](https://anthonypluth.github.io/Runway/reference/architecture/#security-and-privacy); to report a vulnerability, see [SECURITY.md](SECURITY.md).
+Your data stays in your own database. Outbound calls go only to the services you set up, and the AI (if enabled) sees only the date, amount, merchant text and account type. Sign-in through your OpenID Connect provider is mandatory beyond `localhost`, and saved bank access is encrypted at rest. The details are in [Architecture](https://anthonypluth.github.io/Runway/reference/architecture/#security-and-privacy); to report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Releases
 

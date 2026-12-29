@@ -24,7 +24,7 @@ poetry run python run.py backup                  # writes runway-backup-YYYY-MM-
 poetry run python run.py restore <file> [--yes]  # replaces everything with the backup (stop Runway first)
 ```
 
-The same is under **Settings → Data**, which also shows when a backup was last downloaded. Backups include your bank access and API keys, encrypted with `RUNWAY_SECRET_KEY` (restoring elsewhere needs the same key, or you enter them again). Sign-in sessions and assistants' connections aren't included: reconnect those after a restore.
+The same is under **Settings → Data**, which also shows when a backup was last downloaded. Backups include your bank access, and any service key still saved in Runway, encrypted with `RUNWAY_SECRET_KEY` (restoring elsewhere needs the same key, or you connect the banks again). [Service keys set as variables](/Runway/reference/configuration/#service-keys) aren't in them. Sign-in sessions and assistants' connections aren't included: reconnect those after a restore.
 
 - **In Settings,** choosing a file shows what it holds (when it was made, from which database, how many accounts, transactions, recurring items and budgets), and **Restore** says how many transactions it replaces and asks you to type `RESTORE`. Before replacing anything, Runway saves what was there as `runway-before-restore-<date-time>.json.gz` in the data directory (`./data`, or `/data` in Docker); restore that file the same way to go back, and delete it once you no longer need it.
 - **From the command line,** stop Runway first (`docker compose stop runway`, then `docker compose run --rm runway python run.py restore /data/<file>`), so a sync can't mix its rows in.

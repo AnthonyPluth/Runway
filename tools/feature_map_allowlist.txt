@@ -2,7 +2,6 @@
 # test that isn't here, and for a line here whose route has a test or is gone: this list only shrinks. Add a test and
 # delete its line; never add a line for a new route.
 GET /api/investments
-GET /api/logodev/status
 GET /api/month_pace
 GET /api/recurring/missed
 GET /api/reports/transactions
@@ -11,7 +10,6 @@ POST /api/ai/suggest
 POST /api/assets
 POST /api/assets/{id}/remove
 POST /api/carta/disconnect
-POST /api/carta/settings
 POST /api/equity/companies
 POST /api/equity/companies/{id}
 POST /api/equity/companies/{id}/grants

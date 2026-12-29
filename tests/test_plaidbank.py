@@ -711,7 +711,8 @@ class PlaidBankTests(DbCase):
              "account_id": "sf-wf"}])
         self.assertEqual(inv["candidates"], [{"id": "sf-wf", "name": "Wealthfront Roth", "display_name": None, "org": "Wealthfront",
                                               "balance": 990.0, "linked_to": "w1"}])
-        self.assertEqual((s["inv_accounts"], s["configured"], s["env"], s["client_id"]), (3, True, "production", "cid"))
+        self.assertEqual((s["inv_accounts"], s["configured"], s["env"]), (3, True, "production"))
+        self.assertNotIn("client_id", s)   # set outside Runway, and nothing on the page needs it
 
     def test_status_counts_what_waits_for_you(self):
         self.link()

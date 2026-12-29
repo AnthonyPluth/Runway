@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { captureOptions, capturing, expectedErrors, expectedResponse, findChromium, flowProblems, frozenTime, HIDE_TOASTS, holdLayout, DEFAULT_VIEWPORTS, PAGE_STYLE, PAGES, screenshotFile, selectItems,
+import { captureOptions, capturing, expectedErrors, expectedResponse, findChromium, flowProblems, frozenTime, HIDE_TOASTS, holdLayout, DEFAULT_VIEWPORTS, PAGE_STYLE, PAGES, screenshotFile, selectItems, serveOptions,
   STILL, timeScale, TOP, unexpectedConsole, unknownPages, unsettled, VIEWPORTS, heldByClosingModal } from "./verify.mjs";
 
 describe("flowProblems", () => {
@@ -43,6 +43,13 @@ describe("flowProblems", () => {
     expect(flowProblems({ ...ok, fake_stores: "yes" })).toEqual(["fake_stores is true or false"]);
     expect(flowProblems({ ...ok, fake_maps: true })).toEqual([]);
     expect(flowProblems({ ...ok, fake_maps: 1 })).toEqual(["fake_maps is true or false"]);
+  });
+
+  it("accepts keys as set or saved, and starts the flow's server with them", () => {
+    for (const keys of ["set", "saved"]) expect(flowProblems({ ...ok, keys })).toEqual([]);
+    expect(flowProblems({ ...ok, keys: true })).toEqual(["keys is one of set, saved"]);
+    expect(serveOptions({})).toEqual([]);
+    expect(serveOptions({ signedIn: true, keys: "saved" })).toEqual(["--signed-in", "--keys", "saved"]);
   });
 
   it("accepts a bank step with one of the stand-in bank's modes", () => {

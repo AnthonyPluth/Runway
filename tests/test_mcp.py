@@ -11,7 +11,6 @@ import urllib.request
 from sqlalchemy import delete, func, insert, select, update
 
 from runway.storage import db, secretbox
-from runway.storage import settings_keys as sk
 from runway.server import mcp_access, mcp_oauth, mcp_server
 from runway import server
 from runway.server import mcp_http
@@ -499,8 +498,7 @@ class AnythingTests(RunwayServer):
         self.all(True)
         routes = [(m, p) for m, p, _fn in server.ROUTES if p == "/api/mailboxes" or p.startswith("/api/mailboxes/")]
         self.assertEqual(sorted(routes), [("DELETE", "/api/mailboxes/{id}"), ("GET", "/api/mailboxes"),
-                                          ("GET", "/api/mailboxes/callback"), ("POST", "/api/mailboxes/connect"),
-                                          ("POST", "/api/mailboxes/settings")])
+                                          ("GET", "/api/mailboxes/callback"), ("POST", "/api/mailboxes/connect")])
         with db.session() as conn:
             conn.execute(insert(Mailbox).values(address="sample@example.com", token=secretbox.encrypt("refresh-1"),
                                                 status="connected", created=1.0))
@@ -508,7 +506,7 @@ class AnythingTests(RunwayServer):
         try:
             for m, p in routes:
                 path = p[len("/api/"):].replace("{id}", str(mailbox))
-                body = None if m == "GET" else {"client_id": "changed", "client_secret": "changed", "origin": self.base}
+                body = None if m == "GET" else {"origin": self.base}
                 for access in (READ, WRITE, ANY):
                     with self.subTest(route=f"{m} {p}", scopes=sorted(access.scopes)), \
                             self.assertRaisesRegex(mcp_server.ToolError, "^" + mcp_http.OUT_OF_REACH):
@@ -516,7 +514,6 @@ class AnythingTests(RunwayServer):
             with db.session() as conn:                                           # nothing ran
                 self.assertEqual(conn.execute(select(Mailbox.address)).scalars(), ["sample@example.com"])
                 self.assertEqual(conn.execute(select(func.count()).select_from(MailboxPending)).scalar(), 0)
-                self.assertIsNone(db.get_setting(conn, sk.GOOGLE_CLIENT_ID))
         finally:
             with db.session() as conn:
                 conn.execute(delete(Mailbox).where(Mailbox.id == mailbox))
@@ -571,8 +568,8 @@ class AllowlistTests(unittest.TestCase):
 
     def test_the_blocked_set(self):
         for p in ("/api/mcp-settings", "/api/mcp-settings/all", "/api/mcp-settings/connections/{id}/revoke", "/api/settings",
-                  "/api/connect", "/api/plaid/items/{id}/remove", "/api/carta/connect", "/api/finnhub/settings", "/api/logodev/fetch",
-                  "/api/realie/settings", "/api/retail/settings", "/api/push",
+                  "/api/settings/keys", "/api/settings/keys/remove",
+                  "/api/connect", "/api/plaid/items/{id}/remove", "/api/carta/connect", "/api/retail/settings", "/api/push",
                   "/api/push/test", "/api/accounts/{id}/logo", "/api/merchants/logo", "/api/investments/logo", "/api/state",
                   "/api/mailboxes", "/api/mailboxes/{id}", "/api/mailboxes/callback", "/api/mailboxes/connect",
                   "/api/storelookup", "/api/storelookup/settings", "/api/churning/maptoken"):
@@ -580,8 +577,10 @@ class AllowlistTests(unittest.TestCase):
         for p in ("/api/settingsx", "/api/retail/tokens", "/api/accounts/{id}", "/api/pushed", "/api/retail/match", "/api/mailboxesx",
                   "/api/storelookupx", "/api/churning/best", "/api/churning/maptokens"):
             self.assertFalse(mcp_access.blocked(p), p)
-        # The app lock's routes (/api/lock and below) were blocked; they're gone, so nothing an assistant can reach is new.
-        self.assertEqual([p for _m, p, _ in server.ROUTES if p == "/api/lock" or p.startswith("/api/lock/")], [])
+        # The app lock's routes (/api/lock and below) and the services' own key routes were blocked; they're gone, so
+        # nothing an assistant can reach is new.
+        for gone in ("/api/lock", "/api/finnhub", "/api/logodev", "/api/realie"):
+            self.assertEqual([p for _m, p, _ in server.ROUTES if p == gone or p.startswith(gone + "/")], [])
         gets = {p for m, p, _ in server.ROUTES if m == "GET"}
         for p in (*mcp_access.READABLE, *mcp_access.READABLE_PATTERNS, *mcp_access.WRITE_READABLE):
             self.assertIn(p, gets)

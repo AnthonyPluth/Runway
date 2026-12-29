@@ -11,10 +11,12 @@ from pathlib import Path
 from sqlalchemy import delete, insert, select, update
 
 from runway.domain import demo, splits
+from runway.storage import db
+from runway.storage import settings_keys as sk
 from runway.storage.models import (Account, CardStatement, InvAccount, PlaidAccount, PlaidItem, RetailCharge, RetailOrder,
                                    Transaction)
-from runway.server.api import accounts, budget, budget_suggest, investments, transactions
-from tests.shared import TODAY, DbCase, freeze_today
+from runway.server.api import accounts, budget, budget_suggest, investments, keys, transactions
+from tests.shared import TODAY, DbCase, freeze_today, use_keys
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("api_contract", ROOT / "tools" / "api_contract.py")
@@ -97,6 +99,7 @@ class Replies(DbCase):
         self.test_transactions()
         self.test_investments_holding()
         self.test_investments_summary()
+        self.test_the_service_keys_saved_in_runway()
         self.assertEqual(self.checked, covered(), "check each route the contract covers here")
 
     def test_accounts(self):
@@ -155,6 +158,16 @@ class Replies(DbCase):
     def seed_investments(self):
         if not self.c.execute(select(InvAccount.id)).fetchone():   # (the checks above may have)
             demo.seed_investments(self.c, TODAY)
+
+    def test_the_service_keys_saved_in_runway(self):
+        for key, value in ((sk.FINNHUB_API_KEY, "fh-1"), (sk.REALIE_API_KEY, "rl-1"), (sk.LOGODEV_TOKEN, "pk_1")):
+            db.set_setting(self.c, key, value)
+        db.set_setting(self.c, sk.LOGODEV_LAST_ERROR, "HTTP 403")
+        use_keys(self, REALIE_API_KEY="rl-2")
+        reply = keys.api_keys(self.c, {}, {})
+        self.assertEqual((reply["copies"], reply["different"], reply["failing"]["logodev"]), (1, 1, "HTTP 403"))
+        self.check("GET /api/settings/keys", reply)
+        self.check("POST /api/settings/keys/remove", keys.api_keys_remove(self.c, {}, {}))
 
     def test_investments_summary(self):
         self.seed_investments()

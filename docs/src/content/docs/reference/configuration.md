@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Settings that belong to the app (bank connections, API keys, categories, rules) live in **Settings** and are stored in the database. Everything about how and where Runway runs is set with environment variables, in `.env` for Docker (start from [`.env.example`](https://github.com/AnthonyPluth/Runway/blob/main/.env.example)) or in the environment for a source checkout.
+Settings that belong to the app (bank connections, categories, rules) live in **Settings** and are stored in the database. Everything about how and where Runway runs, and the [keys of the services it uses](#service-keys), is set with environment variables, in `.env` for Docker (start from [`.env.example`](https://github.com/AnthonyPluth/Runway/blob/main/.env.example)) or in the environment for a source checkout.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -17,7 +17,7 @@ Settings that belong to the app (bank connections, API keys, categories, rules) 
 | `OIDC_ALLOW_ANY_USER` | | `1` lets in anyone your provider signs in. Only for a provider you fully control. |
 | `RUNWAY_SESSION_DAYS` | `14` | Days a session lasts unused. Using Runway keeps it going, for up to 90 days after signing in. |
 | `RUNWAY_PUSH_HOSTS` | | Extra push-service hosts notifications may be sent to (Google, Mozilla, Apple and Windows push always work), e.g. a self-hosted UnifiedPush server. |
-| `RUNWAY_SECRET_KEY` | | Encrypts the bank access and API keys Runway saves (at least 32 characters: `openssl rand -base64 32`). Without it, Runway makes `secret.key` in `RUNWAY_DATA`. |
+| `RUNWAY_SECRET_KEY` | | Encrypts the bank and Gmail access Runway saves, and any service key still saved in it (at least 32 characters: `openssl rand -base64 32`). Without it, Runway makes `secret.key` in `RUNWAY_DATA`. |
 | `RUNWAY_SECRET_KEY_OLD` | | The previous key, for one start after changing `RUNWAY_SECRET_KEY`; everything is re-encrypted with the new one. Also the way to restore a backup made under an earlier key: keep old keys as long as you keep backups made with them. |
 | `RUNWAY_ALLOW_INSECURE_HTTP` | | `1` allows an `http://` `RUNWAY_PUBLIC_URL` on an internet address. Don't. |
 | `RUNWAY_ALLOW_NO_AUTH` | | `1` runs without sign-in on the network, for when a proxy in front already handles it. |
@@ -28,6 +28,40 @@ Settings that belong to the app (bank connections, API keys, categories, rules) 
 | `TZ` | America/New_York (Docker image); the system's otherwise | Decides what "today" is for forecasts and budgets, and when the daily sync runs. |
 
 With no `OIDC_ISSUER`, Runway refuses to listen beyond `localhost` unless `RUNWAY_ALLOW_NO_AUTH` is set. See [Install with Docker](/Runway/start/docker/) and [SECURITY.md](https://github.com/AnthonyPluth/Runway/blob/main/SECURITY.md).
+
+## Service keys
+
+The keys of the services Runway connects to. All are optional: set the ones for what you use, in `.env`, in [Infisical](#secrets-from-infisical) or in the environment, and start Runway again (`docker compose up -d`). Its log then says how many it found, never what they are.
+
+| Variable | What it's for | Where to get it |
+|---|---|---|
+| `PLAID_CLIENT_ID` / `PLAID_SECRET` | [Plaid](/Runway/using/net-worth/#connections), one of the two ways to connect a bank | [dashboard.plaid.com](https://dashboard.plaid.com), under Developers → Keys. The secret is the one for `PLAID_ENV`. |
+| `PLAID_ENV` | Which Plaid the keys are for: `production` (the default) or `sandbox`, Plaid's test banks. One chosen in Settings in an earlier version stays in use until you set this. | |
+| `SIMPLEFIN_ACCESS_URL` | [SimpleFIN](/Runway/using/net-worth/#connections), the other way. You don't need it: pasting a setup token in Accounts › Connections saves the access in Runway. | [From a setup token](/Runway/start/docker/#simplefin-in-a-variable) |
+| `REALIE_API_KEY` | [Home values](/Runway/using/net-worth/) | A free key from [Realie](https://www.realie.ai/real-estate-data-api) |
+| `FINNHUB_API_KEY` | [Real-time stock prices](/Runway/using/investments/#prices) | A free key from [Finnhub](https://finnhub.io/register) |
+| `LOGODEV_TOKEN` | Merchant, bank and stock logos | The free publishable key (`pk_…`) from [Logo.dev](https://www.logo.dev). Don't limit it to particular websites: Runway asks from its server. |
+| `LOGODEV_SECRET` | Finding a logo by the merchant's name | Logo.dev's secret key (`sk_…`), on a plan that has it |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | [Email receipts](/Runway/using/settings/#email-receipts) | [Your own Google OAuth client](#gmail-for-email-receipts) |
+| `MAPKIT_TEAM_ID` / `MAPKIT_KEY_ID` / `MAPKIT_PRIVATE_KEY` | [The store you're in](/Runway/using/churning/#the-store-youre-in), in Which card? | [A MapKit JS key](/Runway/using/churning/#the-store-youre-in) from your Apple Developer account |
+| `CARTA_CLIENT_ID` / `CARTA_CLIENT_SECRET` | [Carta's own API](/Runway/using/investments/#equity), for an app Carta approved or its Playground | Your app in Carta's developer portal |
+
+- A variable wins over a key saved in Runway by an earlier version, which took them in Settings. One that's empty counts as not set, and so does one that can't be right (a `PLAID_ENV` that is neither value, an Apple ID that isn't 10 letters and digits, a private key that isn't one): the log and Settings name the variable, never its value.
+- `MAPKIT_PRIVATE_KEY` is the `.p8` file Apple gave you. In `.env` put it on one line: only the part between its `BEGIN` and `END` lines, with the line breaks taken out. The whole file works where a value can have several lines, such as in Infisical.
+- While Realie, Finnhub or Logo.dev refuses its key or keeps failing, [Settings → Services](/Runway/using/settings/#services) has a row that says so.
+- Use the same Plaid, Google and Carta values for as long as you keep the connections made with them: a bank, a mailbox or Carta connected through one app has to be connected again under another.
+
+### Redirect URIs
+
+Three of the services send you back to Runway after you sign in with them, and only to an address you registered there first:
+
+| Service | Redirect URI | Where to add it |
+|---|---|---|
+| Plaid | `<RUNWAY_PUBLIC_URL>/plaid/oauth` | Allowed redirect URIs, in the Plaid Dashboard's API settings |
+| Google | `<RUNWAY_PUBLIC_URL>/api/mailboxes/callback` | Authorized redirect URIs, on the OAuth client |
+| Carta | `<RUNWAY_PUBLIC_URL>/carta/callback` | The app's redirect URI, in Carta's developer portal |
+
+Without `RUNWAY_PUBLIC_URL`, on your own machine, use the address you open Runway at instead, such as `http://localhost:8765/carta/callback`.
 
 ## Secrets from Infisical
 
@@ -52,7 +86,7 @@ Rarely needed, so `.env.example` leaves them out. They work when set in `.env` (
 
 ## Gmail for Email receipts
 
-[Email receipts](/Runway/using/settings/#email-receipts) reads Gmail with a Google OAuth client that **you** create in your own Google Cloud project, so no one else's app sits between your mailbox and your server. None of it is an environment variable: the client's id and secret are entered in **Settings → Services → Email receipts** and kept in the database (the secret encrypted).
+[Email receipts](/Runway/using/settings/#email-receipts) reads Gmail with a Google OAuth client that **you** create in your own Google Cloud project, so no one else's app sits between your mailbox and your server. Its id and secret are the variables `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (any name, such as "Runway").
 2. **APIs & Services → Library**: enable the **Gmail API**.
@@ -62,13 +96,13 @@ Rarely needed, so `.env.example` leaves them out. They work when set in `.env` (
    :::caution[Don't leave it in "Testing"]
    While an app is in **Testing**, Google expires its refresh tokens after 7 days, so every mailbox would turn to **Reconnect** weekly.
    :::
-5. **APIs & Services → Credentials → Create credentials → OAuth client ID**: choose **Web application** and add the **authorized redirect URI** the Email receipts row shows (it has a **Copy** button): `<RUNWAY_PUBLIC_URL>/api/mailboxes/callback`, such as
+5. **APIs & Services → Credentials → Create credentials → OAuth client ID**: choose **Web application** and add the **authorized redirect URI** `<RUNWAY_PUBLIC_URL>/api/mailboxes/callback`, such as
 
    ```
    https://runway.example.com/api/mailboxes/callback
    ```
 
    Without `RUNWAY_PUBLIC_URL`, on your own machine, it's the address you open Runway at instead, such as `http://localhost:8765/api/mailboxes/callback`.
-6. Enter the client ID and secret in the Email receipts row, then choose **Connect Gmail**, pick the Google account and agree to read-only access.
+6. Set the client ID as `GOOGLE_CLIENT_ID` and the secret as `GOOGLE_CLIENT_SECRET`, and start Runway again. **Settings → Services** now has an **Email receipts** row: choose **Connect Gmail** there, pick the Google account and agree to read-only access.
 
 Access is read-only: Runway asks Google only for `gmail.readonly`, and a grant of anything else, or of more, is revoked at Google at once and nothing is kept. It talks only to Google's sign-in, token, revoke and Gmail API addresses. **Disconnect** under the mailbox tells Google to revoke Runway's access, then forgets the mailbox, even when Google can't be reached; you can always remove Runway at [myaccount.google.com/permissions](https://myaccount.google.com/permissions) too, and once Runway's daily check (with the daily sync) has asked Google, the row asks you to reconnect it.

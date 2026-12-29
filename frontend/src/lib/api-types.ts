@@ -138,6 +138,14 @@ export interface EnteredStatement {
   next_close: string;
 }
 
+/** Why each service last couldn't be used; None while it works, or has no key. Logo.dev is asked by website and by name. */
+export interface FailingKeys {
+  realie: string | null;
+  finnhub: string | null;
+  logodev: string | null;
+  logodev_name: string | null;
+}
+
 /**
  * GET /api/investments/holding/{id}?period=1M|3M|YTD|1Y|2Y|MAX (default 1Y): one holding's page. `total` is the
  * whole portfolio's value (the holding's share of it is `holding.allocation`), `dividends_12m` the dividends it paid
@@ -240,6 +248,10 @@ export interface InvestmentsSummary {
   positions: InvestmentPosition[];
 }
 
+export interface KeysRemoved {
+  removed: number;
+}
+
 /** A loan's terms (loans.terms): `rate` (annual %) and `payment` are what's used, and where they came from. */
 export interface LoanTerms {
   rate: number | null;
@@ -308,6 +320,17 @@ export interface PlaidStatement {
 export interface RaisedBudget {
   category: string;
   amount: number;
+}
+
+/**
+ * The service keys saved in Runway: `copies` a variable also sets (`different` of them to another value), and the
+ * names of those saved only here.
+ */
+export interface SavedKeys {
+  copies: number;
+  different: number;
+  only_here: string[];
+  failing: FailingKeys;
 }
 
 export interface Split {
@@ -405,4 +428,6 @@ export interface Endpoints {
   "GET /api/budget/suggestions": { body: never; reply: BudgetSuggestions };
   "GET /api/investments/summary": { body: never; reply: InvestmentsSummary };
   "GET /api/investments/holding/{id}": { body: never; reply: HoldingDetail };
+  "GET /api/settings/keys": { body: never; reply: SavedKeys };
+  "POST /api/settings/keys/remove": { body: never; reply: KeysRemoved };
 }

@@ -204,13 +204,17 @@ export function selectItems(names, flows, only) {
 
 /** Whether an item runs signed in (on the signed-in demo server): a flow with "signed_in": true. */
 export const signedInItem = (item) => !!item.flow?.signed_in;
+/** The service keys a flow's demo server starts with besides the ones they all do ("keys"; runway/verify.py's KEYS). */
+export const KEYS = ["set", "saved"];
+/** `serve`'s options (runway/verify.py) for a demo server that's signed in, or starts with a flow's keys. */
+export const serveOptions = ({ signedIn, keys }) => [...(signedIn ? ["--signed-in"] : []), ...(keys ? ["--keys", keys] : [])];
 
 // A flow's steps that check what's on screen, whose check is made again after a screenshot taken since the last action:
 // a state that falls apart while it's captured (a panel that closes again) fails the screenshot instead of being kept.
 const CHECKS = ["expect_text", "expect_focus"];
 const ACTS = ["goto", "click", "fill", "press", "tab", "reload", "scroll_to"];
 
-/** A flow is { name, page?, inherits_page_baseline?, viewports?, signed_in?, fake_stores?, fake_maps?, expected_errors?, steps: [ { goto | click | fill | press | wait_for | scroll_to | expect_text | expect_above | tab | expect_focus | expect_inert | screenshot | reload | bank } ] }:
+/** A flow is { name, page?, inherits_page_baseline?, viewports?, signed_in?, keys?, fake_stores?, fake_maps?, expected_errors?, steps: [ { goto | click | fill | press | wait_for | scroll_to | expect_text | expect_above | tab | expect_focus | expect_inert | screenshot | reload | bank } ] }:
  *  see frontend/verify/flows/README.md. Returns the problems with it, [] when it's well formed. */
 const ACTIONS = { goto: "string", click: "string", fill: "object", press: "object", wait_for: "string", scroll_to: "string", expect_text: "object", expect_above: "object", screenshot: "string", tab: "object", expect_focus: "string", expect_inert: "string",
   reload: "boolean", bank: "string" };
@@ -260,6 +264,7 @@ export function flowProblems(flow) {
   if (flow?.fake_stores !== undefined && typeof flow.fake_stores !== "boolean") out.push("fake_stores is true or false");
   if (flow?.fake_maps !== undefined && typeof flow.fake_maps !== "boolean") out.push("fake_maps is true or false");
   if (flow?.signed_in !== undefined && typeof flow.signed_in !== "boolean") out.push("signed_in is true or false");
+  if (flow?.keys !== undefined && !KEYS.includes(flow.keys)) out.push(`keys is one of ${KEYS.join(", ")}`);
   if (flow?.page !== undefined && !PAGES.includes(flow.page)) out.push(`unknown page ${flow.page}`);
   out.push(...inheritProblems(flow, PAGES, DEFAULT_VIEWPORTS));
   // A flow's name is how a run picks it (`make verify PAGES=budget-edit`), so it can't also be a page's.
@@ -587,15 +592,16 @@ async function main() {
   async function runOne(item, browser) {
     const result = report.items.find((r) => r.id === item.id);
     result.problems = [];
-    const signedIn = signedInItem(item);
+    const signedIn = signedInItem(item), keys = item.flow?.keys;
     if (signedIn && !session) result.notes.push(`${item.id}: skipped (no signed-in session: run it with make verify)`);
     else if (signedIn && !seed) result.notes.push(`${item.id}: skipped (it needs a signed-in server of its own: run it with make verify)`);
+    else if (keys && !seed) result.notes.push(`${item.id}: skipped (it needs a server of its own, with keys: run it with make verify)`);
     else if (!seed) await runItem(browser, { base }, item, result);
     else {
       let server;
       try {
         server = await startServer({
-          command: (port, dir) => [python, "-m", "runway.verify", "serve", "--parent", String(process.pid), "--seed", seed, "--data", dir, "--port", String(port), ...(signedIn ? ["--signed-in"] : [])],
+          command: (port, dir) => [python, "-m", "runway.verify", "serve", "--parent", String(process.pid), "--seed", seed, "--data", dir, "--port", String(port), ...serveOptions({ signedIn, keys })],
           folder: join(workDir, `server-${++started}`), timeout: 60000 * scale, cwd: join(here, "../.."),
         });
       } catch (e) {

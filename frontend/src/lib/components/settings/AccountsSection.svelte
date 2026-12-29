@@ -24,7 +24,7 @@
   // Accounts › Connections (Settings → Accounts until it moved): your bank connections and their accounts on one page. "Bank connections" has a row per
   // connection (a Plaid login, or a bank SimpleFIN brings in) that opens to the connection's own actions and its accounts,
   // each with everything it can change; "Connect a bank" at its foot opens SimpleFIN's and Plaid's setup (the setup token,
-  // Plaid's keys). Accounts no connection brings in, and the hidden and deleted ones, are listed under "Other accounts";
+  // Plaid's connect buttons). Accounts no connection brings in, and the hidden and deleted ones, are listed under "Other accounts";
   // the optional services (OptionalServices: the store imports, AI, ...) are in Settings → Services. The forecast account can be chosen here or on
   // Overview. Hiding or showing an account moves its row without loading the page again. The accounts are given
   // (`accounts`), or loaded (`load`): the page shows at once, and connecting a bank works even if they don't load.
@@ -50,11 +50,8 @@
   // Plaid this is an empty list; if it doesn't load, the page says so where Plaid's connections would be.
   let plaid = $state<PlaidStatus | null>(null);
   let plaidFailed = $state(false);
-  // The request Plaid's card in Connect a bank starts from too; once it reads the status again (keys saved), that one.
-  let plaidReq = $state(api<PlaidStatus>("/api/plaid/status"));
-  // svelte-ignore state_referenced_locally
+  const plaidReq = api<PlaidStatus>("/api/plaid/status");   // Plaid's card in Connect a bank starts from it too
   plaidReq.then((r) => (plaid = r), () => (plaidFailed = true));
-  function plaidRead(s: PlaidStatus) { plaid = s; plaidFailed = false; plaidReq = Promise.resolve(s); }
   const waiting = $derived(undecidedAccounts(plaid));
   const mine = $derived(accounts.filter((a) => !isPlaidStub(a.id) && isBankKind(a.kind)));
 
@@ -120,7 +117,7 @@
       {#if connecting}
         <div class="flex flex-col gap-3 px-4 pb-4 sm:px-6" aria-label="Ways to connect a bank" role="group">
           <SimpleFinCard accounts={list} />
-          <PlaidCard status={plaidReq} onstatus={plaidRead} />
+          <PlaidCard status={plaidReq} />
         </div>
       {/if}
     </div>

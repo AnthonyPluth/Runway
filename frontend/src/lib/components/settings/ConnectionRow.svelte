@@ -103,11 +103,13 @@
       {#each warnings as w (w)}<p class="text-sm text-warning">{w}</p>{/each}
       <p class={helpCls}>This bank is added and removed at <a class={linkCls} href="https://beta-bridge.simplefin.org" target="_blank"
         rel="noopener">SimpleFIN Bridge</a>; SimpleFIN brings in every bank there with one setup token.</p>
-      <div>
-        <button type="button" class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground phone:min-h-11" aria-expanded={replacing}
-          onclick={() => (replacing = !replacing)}>Replace the setup token</button>
-      </div>
-      {#if replacing}<SimpleFinSetup ondone={() => (replacing = false)} />{/if}
+      {#if !st?.simplefin_from_env}
+        <div>
+          <button type="button" class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground phone:min-h-11" aria-expanded={replacing}
+            onclick={() => (replacing = !replacing)}>Replace the setup token</button>
+        </div>
+        {#if replacing}<SimpleFinSetup ondone={() => (replacing = false)} />{/if}
+      {/if}
     {/if}
     {#if c.accounts.length}
       <div class="border-t" role="group" aria-label={`${c.name} accounts`}>

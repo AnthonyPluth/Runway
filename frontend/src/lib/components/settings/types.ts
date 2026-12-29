@@ -66,7 +66,9 @@ export interface PlaidItem {
 export interface SimplefinSeen { id?: string; org?: string; name: string; positions: number; fields: string[]; at?: string }
 /** GET /api/plaid/status: Plaid's connections, and how investment syncing stands (Plaid's and SimpleFIN's). */
 export interface PlaidStatus {
-  configured: boolean; env: string; client_id: string; items: PlaidItem[]; redirect_uri?: string | null;
+  configured: boolean; env: string; items: PlaidItem[];
+  /** What's wrong with PLAID_ENV, when it's set to something that isn't one of Plaid's environments. */
+  env_problem?: string | null;
   last_inv_sync: string | null; syncing: boolean; inv_accounts: number;
   simplefin_connected: boolean; simplefin_last_sync: string | null; simplefin_seen: SimplefinSeen[];
 }
@@ -84,7 +86,8 @@ export interface RetailStatus {
 
 /** GET /api/equity (only the Carta part) */
 export interface CartaStatus {
-  env: string; client_id?: string | null; has_secret: boolean; connected: boolean; last_sync?: string | null; last_error?: string | null;
+  /** `configured`: CARTA_CLIENT_ID and CARTA_CLIENT_SECRET are set. */
+  env: string; configured: boolean; connected: boolean; last_sync?: string | null; last_error?: string | null;
   /** `web_via` "app": that last read (`web_last`) was Runway for iPhone's; nothing: one from before it (the browser extension's). */
   web_last?: string | null; web_via?: "app" | null; web_error?: string | null; web_capture?: boolean;
   /** What to know about this environment (Playground: its sample data isn't saved); null in production and the sample data. */
@@ -94,11 +97,8 @@ export interface CartaStatus {
 /** A Gmail mailbox connected read-only for Email receipts (GET /api/mailboxes): never its token. "reconnect": Google
  * no longer honours the grant (or this Runway's key can't unlock it); "error": Google failed the last time. */
 export interface Mailbox { id: number; address: string; status: "connected" | "reconnect" | "error"; last_error?: string | null }
-/** GET /api/mailboxes: the mailboxes and the Google OAuth client's settings. `redirect_uri` is set when RUNWAY_PUBLIC_URL
- * decides it (else it's this page's own address). */
-export interface MailboxList {
-  configured: boolean; client_id?: string | null; has_secret: boolean; redirect_uri?: string | null; mailboxes: Mailbox[];
-}
+/** GET /api/mailboxes: the mailboxes, and whether the Google OAuth client is set (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET). */
+export interface MailboxList { configured: boolean; mailboxes: Mailbox[] }
 
 type PushPrefs = Record<string, boolean | number>;
 export interface PushDevice {

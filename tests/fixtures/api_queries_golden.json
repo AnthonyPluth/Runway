@@ -1169,6 +1169,7 @@
    "Sample Card Co": null
   },
   "simplefin": true,
+  "simplefin_from_env": false,
   "ollama_url": "http://localhost:11434",
   "ollama_model": "some-model",
   "ai_configured": true,

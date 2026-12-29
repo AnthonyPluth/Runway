@@ -5,9 +5,9 @@ your SimpleFIN access, API keys, Plaid tokens and Gmail mailboxes' access: those
 are in the database (runway/storage/secretbox.py), so a backup on its own doesn't give them away. Restoring on a
 machine with the same RUNWAY_SECRET_KEY (or a copy of secret.key) reads them again; under another key they can't be
 read (the restore says which): set the key the backup was made with as RUNWAY_SECRET_KEY_OLD for one start, and
-they're re-encrypted with the current one, or enter them again in Settings. Sign-in sessions, assistants connected
-with OAuth and Gmail connections still in progress at Google aren't included, so you sign in (and reconnect them)
-again after restoring.
+they're re-encrypted with the current one, or set the keys as environment variables (runway/storage/env_keys.py) and
+make the connections again. Sign-in sessions, assistants connected with OAuth and Gmail connections still in progress
+at Google aren't included, so you sign in (and reconnect them) again after restoring.
 
 A backup records the schema it was made with (its Alembic revision). Restoring one made by an older version loads its
 rows into a database of their own at that revision, runs the migrations since over them (so what they change in the
@@ -38,7 +38,7 @@ from sqlalchemy import Column, MetaData, column, create_engine, delete, false, f
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.schema import CreateColumn
 
-from . import db, schema, secretbox
+from . import db, env_keys, schema, secretbox
 from .. import monitoring
 from . import settings_keys as sk
 from .models import Mailbox, PlaidItem, Setting
@@ -235,10 +235,13 @@ def safety_copy(conn, directory: str | None = None) -> str | None:
 
 def unreadable_secrets(conn) -> list[str]:
     """The settings that hold a secret this Runway's key can't read (a backup from a machine with another key): what
-    to enter again in Settings, by name, then Plaid connections and Gmail mailboxes (one entry each, by id)."""
+    to set or connect again, by name, then Plaid connections and Gmail mailboxes (one entry each, by id). A service key
+    whose environment variable is set isn't one: the saved copy isn't used."""
     out = []
     for r in conn.execute(select(Setting.key, Setting.value).where(Setting.key.in_(sorted(secretbox.SECRET_SETTINGS)))
                           .order_by(Setting.key)).fetchall():
+        if env_keys.read(r["key"]) is not None:
+            continue
         try:
             secretbox.decrypt(r["value"])
         except secretbox.SecretError:
@@ -256,7 +259,7 @@ def unreadable_secrets(conn) -> list[str]:
     return out
 
 
-# What each secret is called where it's entered again (Settings), for saying which ones a restore couldn't read.
+# What each secret is called, for saying which ones a restore couldn't read.
 SECRET_LABELS = {
     sk.SIMPLEFIN_ACCESS_URL: "SimpleFIN access", sk.PLAID_SECRET: "Plaid secret", sk.PLAID_PENDING_LINK: "a Plaid connection in progress",
     sk.REALIE_API_KEY: "Realie API key", sk.FINNHUB_API_KEY: "Finnhub API key",
@@ -269,7 +272,7 @@ SECRET_LABELS = {
 
 
 def unreadable_summary(unreadable: list[str]) -> str:
-    """unreadable_secrets() for people: each setting by its name in Settings, and Plaid connections and Gmail mailboxes
+    """unreadable_secrets() for people: each setting by its label, and Plaid connections and Gmail mailboxes
     as counts. Only these fixed labels and a count are said, never anything read from the rows (a connection's id, a
     mailbox's address)."""
     labels = list(dict.fromkeys(label for key, label in SECRET_LABELS.items() if key in unreadable))

@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from ..providers import carta
-from ..storage import db, secretbox
+from ..storage import db, env_keys, secretbox
 from . import mcp_oauth, mcp_server
 from .. import monitoring, oidc
 from ..domain import retail, storelookup
@@ -782,6 +782,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765, auto_sync: bool = True) -> 
         raise SystemExit("Runway is set to accept connections from other devices, so it needs sign-in.\n"
                          "Set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, RUNWAY_PUBLIC_URL and OIDC_ALLOWED_EMAILS\n"
                          "(or RUNWAY_ALLOW_NO_AUTH=1 if a proxy in front of Runway already handles sign-in).")
+    env_keys.log_start()
     db.init()   # migrations included: repairs for data saved by earlier versions are among them (0039)
     sync.AUTO_SYNC = auto_sync   # sync_on_visit reads it there
     if auto_sync:

@@ -306,6 +306,59 @@
           }
         }
       }
+    },
+    "/api/settings/keys": {
+      "get": {
+        "operationId": "api_keys",
+        "x-handler": "runway/server/api/keys.py:api_keys",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedKeys"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/settings/keys/remove": {
+      "post": {
+        "operationId": "api_keys_remove",
+        "x-handler": "runway/server/api/keys.py:api_keys_remove",
+        "parameters": [
+          {
+            "name": "X-Runway",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1"
+            },
+            "description": "Sent with every request that isn't a GET; Runway refuses one without it (CSRF)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeysRemoved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -869,6 +922,43 @@
         ],
         "additionalProperties": false
       },
+      "FailingKeys": {
+        "type": "object",
+        "description": "Why each service last couldn't be used; None while it works, or has no key. Logo.dev is asked by website and by name.",
+        "properties": {
+          "realie": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finnhub": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logodev": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logodev_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "realie",
+          "finnhub",
+          "logodev",
+          "logodev_name"
+        ],
+        "additionalProperties": false
+      },
       "HoldingDetail": {
         "type": "object",
         "description": "GET /api/investments/holding/{id}?period=1M|3M|YTD|1Y|2Y|MAX (default 1Y): one holding's page. `total` is the\nwhole portfolio's value (the holding's share of it is `holding.allocation`), `dividends_12m` the dividends it paid\nover the last 12 months. 404 when none of your holdings is this security (cash has no page).",
@@ -1233,6 +1323,18 @@
         ],
         "additionalProperties": false
       },
+      "KeysRemoved": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "additionalProperties": false
+      },
       "LoanTerms": {
         "type": "object",
         "description": "A loan's terms (loans.terms): `rate` (annual %) and `payment` are what's used, and where they came from.",
@@ -1513,6 +1615,34 @@
         "required": [
           "category",
           "amount"
+        ],
+        "additionalProperties": false
+      },
+      "SavedKeys": {
+        "type": "object",
+        "description": "The service keys saved in Runway: `copies` a variable also sets (`different` of them to another value), and the\nnames of those saved only here.",
+        "properties": {
+          "copies": {
+            "type": "integer"
+          },
+          "different": {
+            "type": "integer"
+          },
+          "only_here": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failing": {
+            "$ref": "#/components/schemas/FailingKeys"
+          }
+        },
+        "required": [
+          "copies",
+          "different",
+          "only_here",
+          "failing"
         ],
         "additionalProperties": false
       },

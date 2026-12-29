@@ -5,7 +5,6 @@ from sqlalchemy import func, select
 
 from runway.providers import gmail
 from runway.storage import db, secretbox
-from runway.storage import settings_keys as sk
 from runway.domain import demo, forecast, networth, portfolio
 from runway.domain import retail
 from runway.storage.models import Account, Category, Mailbox, Recurring, RetailCharge, RetailItem, RetailOrder, Transaction
@@ -85,8 +84,7 @@ class DemoTests(DbCase):
         demo.seed_mailbox(self.c, today=date(2026, 10, 9))
         [m] = gmail.listing(self.c)
         self.assertEqual((m["address"], m["status"], m["last_error"]), ("receipts@example.com", "connected", None))
-        self.assertTrue(gmail.configured(self.c))
-        self.assertEqual(db.get_setting(self.c, sk.GOOGLE_CLIENT_ID), "000000000000-demo.apps.googleusercontent.com")
+        self.assertFalse(gmail.configured(self.c))   # its Google client is a demo server's variables (verify.key_env), not saved
         token = self.c.execute(select(Mailbox.token)).scalar()
         self.assertTrue(token.startswith(secretbox.PREFIX))
         self.assertEqual(secretbox.decrypt(token), "demo-not-a-token")

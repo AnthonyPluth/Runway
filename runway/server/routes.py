@@ -40,17 +40,18 @@ from .api.equity import (
     api_equity_grant_update
 )
 from .api.investments import (
-    api_cost_basis, api_finnhub_settings, api_finnhub_status, api_investments, api_investments_holding, api_investments_summary, api_investments_sync, api_live_quotes, api_plan_save,
+    api_cost_basis, api_investments, api_investments_holding, api_investments_summary, api_investments_sync, api_live_quotes, api_plan_save,
     api_quote_stream, api_tracked_get, api_tracked_save
 )
-from .api.mailboxes import api_mailbox_callback, api_mailbox_connect, api_mailbox_disconnect, api_mailbox_settings, api_mailboxes
+from .api.keys import api_keys, api_keys_remove
+from .api.mailboxes import api_mailbox_callback, api_mailbox_connect, api_mailbox_disconnect, api_mailboxes
 from .api.mcp import api_mcp_all, api_mcp_categorize, api_mcp_revoke, api_mcp_settings, api_mcp_writes
 from .api.merchants import (
-    api_holding_logo, api_holding_logo_options, api_logodev_fetch, api_logodev_settings, api_logodev_status, api_merchant_logo,
+    api_holding_logo, api_holding_logo_options, api_merchant_logo,
     api_merchant_logo_file, api_merchant_logo_options
 )
 from .api.networth import (
-    api_asset_add, api_asset_refresh, api_asset_remove, api_asset_update, api_networth, api_realie_settings
+    api_asset_add, api_asset_refresh, api_asset_remove, api_asset_update, api_networth
 )
 from .api.notifications import api_push, api_push_prefs, api_push_subscribe, api_push_test, api_push_unsubscribe
 from .api.recurring import (
@@ -177,24 +178,20 @@ ROUTES: list[tuple[str, str, Callable[..., Any]]] = [
     ("POST", "/api/assets/{id}", api_asset_update),
     ("POST", "/api/assets/{id}/remove", api_asset_remove),
     ("POST", "/api/assets/{id}/refresh", api_asset_refresh),
-    ("POST", "/api/realie/settings", api_realie_settings),
-    ("POST", "/api/finnhub/settings", api_finnhub_settings),
     ("GET", "/api/storelookup", api_store_lookup),
     ("POST", "/api/storelookup/settings", api_store_lookup_settings),
-    ("GET", "/api/finnhub/status", api_finnhub_status),
-    ("POST", "/api/logodev/settings", api_logodev_settings),
-    ("GET", "/api/logodev/status", api_logodev_status),
     ("GET", "/api/merchants/logo-options", api_merchant_logo_options),
     ("POST", "/api/merchants/logo", api_merchant_logo),
     ("GET", "/api/investments/logo-options", api_holding_logo_options),
     ("POST", "/api/investments/logo", api_holding_logo),
-    ("POST", "/api/logodev/fetch", api_logodev_fetch),
     ("GET", "/api/investments/live", api_live_quotes),
     ("POST", "/api/investments/plan", api_plan_save),
     ("GET", "/api/tracked/{id}", api_tracked_get),
     ("POST", "/api/tracked/{id}", api_tracked_save),
     ("POST", "/api/investments/cost", api_cost_basis),
     ("POST", "/api/settings", api_settings),
+    ("GET", "/api/settings/keys", api_keys),
+    ("POST", "/api/settings/keys/remove", api_keys_remove),
     ("GET", "/api/equity", api_equity),
     ("POST", "/api/equity/companies", api_equity_company_add),
     ("POST", "/api/equity/companies/{id}", api_equity_company_update),
@@ -240,7 +237,6 @@ ROUTES: list[tuple[str, str, Callable[..., Any]]] = [
     ("POST", "/api/carta/sync", api_carta_sync),
     ("POST", "/api/carta/disconnect", api_carta_disconnect),
     ("GET", "/api/mailboxes", api_mailboxes),
-    ("POST", "/api/mailboxes/settings", api_mailbox_settings),
     ("POST", "/api/mailboxes/connect", api_mailbox_connect),
     ("GET", "/api/mailboxes/callback", api_mailbox_callback),
     ("DELETE", "/api/mailboxes/{id}", api_mailbox_disconnect),

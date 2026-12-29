@@ -107,6 +107,8 @@ jobs:
         runway/providers/plaidapi.py
         runway/providers/plaid.py
         runway/storage/settings_keys.py
+        runway/storage/env_keys.py
+        runway/storage/saved_keys.py
         runway/storage/schema.py
         runway/storage/backup.py
         runway/oidc.py
@@ -133,6 +135,7 @@ jobs:
         runway/server/api/connections.py
         runway/server/api/equity.py
         runway/server/api/investments.py
+        runway/server/api/keys.py
         runway/server/api/mailboxes.py
         runway/server/api/merchants.py
         runway/server/api/networth.py

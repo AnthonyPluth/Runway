@@ -23,7 +23,7 @@
   // showOwner left out (the shell's Which card? sheet, which ranks everyone's cards): the owner shows once the cards ranked
   // belong to more than one person, as Cards & rewards shows it when more than one person is included. It is asked once,
   // at the open category ("Anything (base rates)"); `today` is the server's day, for the bonus's date.
-  // `lookup`: the store lookup is on (Settings › Services, with its Apple Maps key saved), so Which card? can find the
+  // `lookup`: the store lookup is on (Settings › Services, with its Apple Maps key set), so Which card? can find the
   // store you're in and rank for it (storeLookup.ts). Off, nothing about it shows or runs.
   let { person, version, showOwner, today, lookup = false }:
     { person: string; version: number; showOwner?: boolean; today?: string; lookup?: boolean } = $props();

@@ -12,7 +12,7 @@ Hand-edited. `tools/user_feature_map.py` merges these into [feature-map.md](feat
 
 ## setup
 - Settings has tabs that are routes of their own (`#setup/services`, `#setup/categories`, `#setup/data`); `goto` the tab, not just `setup`.
-- The bank connections are not here any more: they are Accounts › Connections (`#accounts/connections`, the `networth` page's second tab); `#setup/accounts` and `#setup/connections` redirect there. The optional services (store imports, AI, Email receipts, keys) are under Services, the tab `#setup` opens on.
+- The bank connections are not here any more: they are Accounts › Connections (`#accounts/connections`, the `networth` page's second tab); `#setup/accounts` and `#setup/connections` redirect there. The optional services (store imports, AI, Email receipts, Store lookup) are under Services, the tab `#setup` opens on. Their keys are environment variables, not fields: every demo server starts with made-up Google and Apple Maps ones, `tools/control start --keys set` adds Plaid's and Carta's, and `--keys saved` also saves them, which shows the "Keys still saved in Runway" card. Home values, live prices and logos have a row only while their key fails.
 ## transactions-delete
 - The confirm dialog is the thing to look at; `Cancel` it, since the flow never confirms the delete.
 
@@ -34,7 +34,7 @@ Hand-edited. `tools/user_feature_map.py` merges these into [feature-map.md](feat
 - Open More first: the Sync button and the sync status are in that sheet. Close it before looking at Transactions.
 
 ## networth
-- Accounts › Connections (`#accounts/connections`) holds the bank connections (a row per Plaid login or SimpleFIN bank, `details[data-connection="plaid:<item>"]` or `"simplefin:<bank>"`), each opening to its accounts; the old `#setup/connections` and `#setup/accounts[?account=<id>]` links open it (`#accounts/connections?item=<Plaid item id>` opens only that Plaid login's row, as an account's Reconnect on Accounts does). The demo has two Plaid logins at Sample Card Co (one needs reconnecting, so its pill says Reconnect) and no Plaid keys, so nothing syncs them. Banks: only SimpleFIN and the price service have a stand-in beside the demo server (`tools/control bank`, journeys.md's recipe 6). Plaid (its Link widget loads from Plaid), Carta, Realie, Finnhub's live stream, Logo.dev and the AI provider have none: their requests go nowhere, so check those with their unit tests.
+- Accounts › Connections (`#accounts/connections`) holds the bank connections (a row per Plaid login or SimpleFIN bank, `details[data-connection="plaid:<item>"]` or `"simplefin:<bank>"`), each opening to its accounts; the old `#setup/connections` and `#setup/accounts[?account=<id>]` links open it (`#accounts/connections?item=<Plaid item id>` opens only that Plaid login's row, as an account's Reconnect on Accounts does). The demo has two Plaid logins at Sample Card Co (one needs reconnecting, so its pill says Reconnect) and no Plaid keys (unless started with `--keys`), so nothing syncs them. Banks: only SimpleFIN and the price service have a stand-in beside the demo server (`tools/control bank`, journeys.md's recipe 6). Plaid (its Link widget loads from Plaid), Carta, Realie, Finnhub's live stream, Logo.dev and the AI provider have none: their requests go nowhere, so check those with their unit tests.
 - The page has two tabs that are routes of their own: `#accounts` (net worth and the cards by type) and `#accounts/connections`; `goto` the tab.
 
 ## connections-sync-now

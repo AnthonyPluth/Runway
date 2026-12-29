@@ -5,7 +5,7 @@ import type { PlaidItem, PlaidStatus, SettingsAccount } from "./types";
 const acct = (id: string, over: Partial<SettingsAccount> = {}): SettingsAccount => ({ id, name: id, kind: "checking", provider: "simplefin", ...over });
 const item = (item_id: string, accounts: PlaidItem["accounts"], over: Partial<PlaidItem> = {}): PlaidItem => ({
   item_id, institution_name: "Sample Bank", products: ["transactions"], bank: true, last_sync: "2026-09-30 15:00:00", accounts, ...over });
-const status = (items: PlaidItem[]): PlaidStatus => ({ configured: true, env: "production", client_id: "x", items, last_inv_sync: null, syncing: false,
+const status = (items: PlaidItem[]): PlaidStatus => ({ configured: true, env: "production", items, last_inv_sync: null, syncing: false,
   inv_accounts: 0, simplefin_connected: false, simplefin_last_sync: null, simplefin_seen: [] });
 
 describe("bank connections", () => {

@@ -71,7 +71,7 @@
       const r = await api<{ created?: string | null; safety_copy?: string | null; unreadable_secrets?: string[]; warning?: string | null }>(
         "/api/restore", { method: "POST", body: f, failed: "Restore failed" });
       // The backup's bank access and API keys are encrypted with the key of the Runway that made it: under another
-      // key they can't be read, and each is entered again in Settings (the note under Restore says so).
+      // key they can't be read: each key is set again, and each connection made again (the note under Restore says so).
       restored = { when: when(r.created), copy: r.safety_copy || null, unreadable: r.unreadable_secrets?.length ?? 0, warning: r.warning || null };
       toast.success("Restored");
       await refreshState(); reload();
@@ -107,7 +107,7 @@
           {#if restored.unreadable}
             <p class={warnText}>{restored.unreadable} saved {restored.unreadable === 1 ? "key or connection" : "keys and connections"} can’t be read with this
               Runway’s secret key. Set the key the backup was made with as <code class="rounded bg-muted px-1">RUNWAY_SECRET_KEY_OLD</code> and restart, or
-              enter them again in Settings.</p>
+              set the keys as environment variables and make the connections again.</p>
           {/if}
           {#if restored.warning}<p class={warnText}>{restored.warning}</p>{/if}
         </AlertDescription>

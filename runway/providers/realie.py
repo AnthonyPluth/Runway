@@ -17,11 +17,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import or_, select, update
 
-from .. import dates, tls
-from ..storage import db
+from .. import dates, monitoring, tls
+from ..storage import db, secretbox
 from ..domain import networth
 from ..storage import settings_keys as sk
 from ..storage.models import Asset
@@ -40,8 +41,27 @@ class RealieError(Exception):
     pass
 
 
+class RealieFailing(RealieError):
+    """Realie refused the key or can't be used, whichever home was asked about: Settings says so until it works again."""
+
+
 def configured(conn) -> bool:
     return bool(db.get_setting(conn, sk.REALIE_API_KEY))
+
+
+def _remember(conn, key: str, error: str | None) -> None:
+    """Keep why Realie can't be used (None: it works), with the key it was asked with, and save it now: the lookup that
+    failed rolls the rest back."""
+    db.set_setting(conn, sk.REALIE_LAST_ERROR, json.dumps({"key": secretbox.mark(key), "error": error}) if error else None)
+    conn.commit()
+
+
+def last_error(conn) -> str | None:
+    """Why the last lookup failed, when Realie refused the key or couldn't be used: None once one works, or for a key
+    other than the one it was made with."""
+    s = db.get_settings(conn, (sk.REALIE_API_KEY, sk.REALIE_LAST_ERROR))
+    last = json.loads(s[sk.REALIE_LAST_ERROR] or "{}")
+    return last.get("error") if s[sk.REALIE_API_KEY] and last.get("key") == secretbox.mark(s[sk.REALIE_API_KEY]) else None
 
 
 def used_this_month(conn, today: date | None = None) -> int:
@@ -102,25 +122,16 @@ def _matches(r: dict, want: dict) -> bool:
     return not ((city and want["city"] and city.lower() != want["city"].lower()) or (zip_ and want["zip"] and zip_ != want["zip"]))
 
 
-def value_estimate(conn, address: str, today: date | None = None) -> dict:
-    today = today or date.today()
-    key = db.get_setting(conn, sk.REALIE_API_KEY)
-    if not key:
-        raise RealieError("Add a Realie API key in Settings first.")
-    if not (address or "").strip():
-        raise RealieError("Add the property's full address (street, city, state, zip) first.")
-    want = split_address(address)
-    limit = monthly_limit()
-    if used_this_month(conn, today) >= limit:
-        raise RealieError(f"Already used this month's {limit} free Realie lookups; try again next month.")
+def _ask(key: str, want: dict) -> Any:
+    """Realie's answer about an address; {} when it doesn't know it."""
+    if not (key.isascii() and key.isprintable()):   # it can't be sent, and the error for that would quote it
+        raise RealieFailing("REALIE_API_KEY isn't a Realie API key.")
     base = os.environ.get("RUNWAY_REALIE_URL", "https://app.realie.ai").rstrip("/")
     url = f"{base}/api/public/property/address/?{urllib.parse.urlencode({'address': want['street'], 'state': want['state']})}"
     req = urllib.request.Request(url, headers={"Authorization": key, "Accept": "application/json", "User-Agent": "Runway/0.1"})
-    db.set_setting(conn, sk.realie_calls(today), str(used_this_month(conn, today) + 1))
-    conn.commit()
     try:
         with tls.urlopen(req, timeout=30, allow_http="RUNWAY_REALIE_URL" in os.environ) as resp:
-            data = json.loads(resp.read().decode())
+            return json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         try:
             body = json.loads(e.read().decode())
@@ -128,14 +139,39 @@ def value_estimate(conn, address: str, today: date | None = None) -> dict:
         except Exception:
             detail = None
         if e.code in (401, 403):
-            raise RealieError("Realie didn't accept the API key. Check it in Settings.") from e
+            raise RealieFailing("Realie didn't accept the API key. Check REALIE_API_KEY.") from e
         if e.code == 404:
-            raise RealieError("Realie couldn't find that address. Check the spelling and include city, state and zip.") from e
+            return {}
         if e.code == 429:
             raise RealieError("Realie says this key's lookups are used up for now; try again later.") from e
-        raise RealieError(f"Realie error ({detail or f'HTTP {e.code}'})") from e
+        raise RealieFailing(f"Realie error ({monitoring.without(str(detail), key) if detail else f'HTTP {e.code}'})") from e
     except urllib.error.URLError as e:
-        raise RealieError(f"Couldn't reach Realie: {e.reason}") from e
+        raise RealieFailing(f"Couldn't reach Realie: {e.reason}") from e
+    except OSError as e:   # a timeout, or a connection dropped mid-reply
+        raise RealieFailing(f"Couldn't reach Realie: {str(e) or type(e).__name__}") from e
+    except ValueError as e:   # not JSON: an error page, or a reply cut short
+        raise RealieFailing("Realie sent back a reply Runway couldn't read.") from e
+
+
+def value_estimate(conn, address: str, today: date | None = None) -> dict:
+    today = today or date.today()
+    key = db.get_setting(conn, sk.REALIE_API_KEY)
+    if not key:
+        raise RealieError("Realie needs REALIE_API_KEY.")
+    if not (address or "").strip():
+        raise RealieError("Add the property's full address (street, city, state, zip) first.")
+    want = split_address(address)
+    limit = monthly_limit()
+    if used_this_month(conn, today) >= limit:
+        raise RealieError(f"Already used this month's {limit} free Realie lookups; try again next month.")
+    db.set_setting(conn, sk.realie_calls(today), str(used_this_month(conn, today) + 1))
+    conn.commit()
+    try:
+        data = _ask(key, want)
+    except RealieFailing as e:
+        _remember(conn, key, str(e))
+        raise
+    _remember(conn, key, None)
     records = data.get("property") if isinstance(data, dict) else None
     records = [r for r in (records if isinstance(records, list) else [records]) if isinstance(r, dict) and r]
     if not records:
