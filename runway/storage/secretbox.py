@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import functools
 import hashlib
+import hmac
 import os
 import threading
 from typing import Literal, TypeGuard, overload
@@ -32,6 +33,7 @@ from .models import Mailbox, PlaidItem, Setting
 PREFIX = "enc:v1:"
 KEY_FILE = "secret.key"
 MIN_KEY_LENGTH = 32
+_MARK_LABEL = b"runway-key-mark-v1"   # what mark()'s key is derived for, so it's never the encryption key itself
 
 # settings rows that hold secrets (the rest of the settings table is ordinary preferences)
 SECRET_SETTINGS = settings_keys.SECRETS
@@ -115,10 +117,14 @@ def _box() -> MultiFernet:
         return _cache[ident]
 
 
+def _primary_key() -> bytes:
+    env = os.environ.get("RUNWAY_SECRET_KEY") or ""
+    return _from_passphrase(env) if env else _read_or_make_key_file(create=True)
+
+
 def _primary() -> Fernet:
     """The key new secrets are encrypted with (the first of _box's keys)."""
-    env = os.environ.get("RUNWAY_SECRET_KEY") or ""
-    return Fernet(_from_passphrase(env) if env else _read_or_make_key_file(create=True))
+    return Fernet(_primary_key())
 
 
 def is_encrypted(value: object) -> TypeGuard[str]:
@@ -143,8 +149,13 @@ def decrypt(value: str | None) -> str | None:
 
 
 def mark(value: str | None) -> str:
-    """Something to tell one key from another by, to notice that it changed: a hash of it, which doesn't give it away."""
-    return hashlib.sha256(value.encode()).hexdigest()[:16] if value else ""
+    """Something to keep in the database to notice later that a key changed: the start of its HMAC-SHA256, under a key made
+    from Runway's own secret for this alone. Without that secret it can't be used to check a guess of the key. Under
+    another RUNWAY_SECRET_KEY every mark is another one, so each key looks changed once, and nothing re-encrypts them."""
+    if not value:
+        return ""
+    under = hmac.digest(_primary_key(), _MARK_LABEL, "sha256")
+    return hmac.new(under, value.encode(), "sha256").hexdigest()[:16]
 
 
 def reencrypt(value: str | None) -> str | None:

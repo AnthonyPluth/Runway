@@ -29,8 +29,10 @@ the database or in its backups.
 
 - **What Runway does with one:** it uses it in its own requests to that service, and says only whether it's set. No
   value is in a reply to the web app, an error or the log, which names the variable; at start the log counts how many
-  are in use. The services themselves need two in an address your browser opens: the client id in the sign-in links of
-  Google and Carta, and the Apple Maps Team and Key IDs in the token MapKit JS gets. None of those is a secret.
+  are in use. To notice that a Realie or Logo.dev key changed, the database keeps a short keyed hash of it, which can't
+  be used to check a guess of the key without Runway's own secret key. The services themselves need two in an address
+  your browser opens: the client id in the sign-in links of Google and Carta, and the Apple Maps Team and Key IDs in
+  the token MapKit JS gets. None of those is a secret.
 - **Keys saved by an earlier version**, which took them in Settings, stay in the database, encrypted, and are used while
   their variable isn't set. Runway never deletes one by itself: **Remove copies** under Settings → Services deletes the
   ones a variable also sets. Backups made before that still hold them. AI assistants can't reach that card or its

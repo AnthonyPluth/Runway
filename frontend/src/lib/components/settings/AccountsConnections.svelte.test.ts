@@ -244,6 +244,24 @@ describe("Accounts › Connections, connecting a bank", () => {
     expect(card("Plaid")).not.toHaveTextContent("PLAID_CLIENT_ID");
   });
 
+  it("says its keys are used with Plaid's sandbox while they are, with the variable to change it", async () => {
+    serve(status([], { env: "sandbox" }));
+    await renderPage();
+    const said = await screen.findByText(/^These keys are used with/);
+    expect(said).toHaveTextContent(/^These keys are used with Plaid’s sandbox, its test banks\. For real banks, set PLAID_ENV to production\.$/);
+    expect(within(said).getByText("PLAID_ENV").tagName).toBe("CODE");
+  });
+
+  it.each([
+    ["in production", { env: "production" }, "Connect a bank or card"],
+    ["without its keys", { env: "sandbox", configured: false }, "PLAID_CLIENT_ID"],
+  ])("says nothing about the sandbox %s", async (_, over, shown) => {
+    serve(status([], over));
+    await renderPage();
+    await screen.findByText(shown);
+    expect(card("Plaid")).not.toHaveTextContent("sandbox");
+  });
+
   it("says when PLAID_ENV isn't one of Plaid's environments", async () => {
     serve(status([], { env_problem: "PLAID_ENV isn’t used. It must be production or sandbox." }));
     await renderPage();

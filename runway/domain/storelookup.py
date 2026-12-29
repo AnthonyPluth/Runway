@@ -11,6 +11,7 @@ import re
 import time
 
 import jwt
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -69,7 +70,7 @@ def private_key(text: str) -> str:
     body = re.sub(r"\s+", "", found.group(1) if found else (text or ""))
     try:
         key = serialization.load_der_private_key(base64.b64decode(body, validate=True), password=None)
-    except (binascii.Error, ValueError, TypeError):
+    except (binascii.Error, ValueError, TypeError, UnsupportedAlgorithm):   # (the last: a curve cryptography doesn't have)
         key = None
     if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
         raise StoreLookupError("It must be a Maps private key: the whole .p8 file Apple gave you, from "

@@ -148,7 +148,7 @@ Earlier versions took the keys of Plaid, Realie, Finnhub, Logo.dev, Google, Appl
 
 1. Download a backup (**Settings → Data → Backup**).
 2. Find each key where you keep it or on the service's own page. Runway never shows a saved one. For Plaid, Google and Carta use the values you use now: what's connected with one app has to be connected again under another.
-3. Set the [variables](/Runway/reference/configuration/#service-keys) in `.env`, or in [Infisical](#secrets-from-infisical) under the same names, and run `docker compose up -d`. If your Plaid keys are its sandbox's, set `PLAID_ENV=sandbox` too. The log says how many it found.
+3. Set the [variables](/Runway/reference/configuration/#service-keys) in `.env`, or in [Infisical](#secrets-from-infisical) under the same names, and run `docker compose up -d`. If your Plaid keys are its sandbox's, set `PLAID_ENV=sandbox` too. If you chose the sandbox in an earlier version, it stays in use until `PLAID_ENV` is set: to move to production keys, set `PLAID_ENV=production` with them. The log says how many it found.
 4. Check that your accounts still sync. The card now says how many of the saved keys are also set outside Runway, and how many of those are different. A different one isn't an error: Runway uses the variable, so make sure that's the right value.
 5. Choose **Remove copies**. It deletes only the saved keys whose variable is set.
 

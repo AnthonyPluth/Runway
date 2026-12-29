@@ -1,7 +1,9 @@
 """The services' keys set as environment variables (runway/storage/env_keys.py): each is used in place of a saved one, and
 falls back to it; one that can't be used is said by its variable's name; no value is ever shown or logged; and the keys
 still saved in Runway, with the copies that can go (runway/storage/saved_keys.py, server/api/keys.py)."""
+import base64
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -13,9 +15,10 @@ import urllib.parse
 from datetime import date
 from unittest import mock
 
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 
 from runway import server, tls
 from runway.domain import demo, merchants, storelookup
@@ -25,7 +28,7 @@ from runway.server.api import connections, investments, keys, state
 from runway.server.common import ApiError
 from runway.storage import backup, db, env_keys, saved_keys, secretbox
 from runway.storage import settings_keys as sk
-from runway.storage.models import Asset, PlaidItem, Setting
+from runway.storage.models import Asset, Merchant, PlaidItem, Setting
 from tests.shared import TODAY, DbCase, ServerCase, fetch, use_keys
 
 
@@ -33,6 +36,14 @@ def maps_key() -> str:
     """A made-up Apple Maps private key, as the .p8 file has it."""
     return ec.generate_private_key(ec.SECP256R1()).private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+
+
+def unsupported_key() -> str:
+    """A private key on prime192v2, a curve cryptography doesn't have: it raises UnsupportedAlgorithm, not a ValueError. Made
+    by naming that curve in place of P-256, whose name (an OID) is as long."""
+    der = base64.b64decode("".join(maps_key().splitlines()[1:-1]))
+    p256, prime192v2 = bytes.fromhex("06082a8648ce3d030107"), bytes.fromhex("06082a8648ce3d030102")
+    return base64.b64encode(der.replace(p256, prime192v2)).decode()
 
 
 PEM, OTHER_PEM = maps_key(), maps_key()
@@ -244,6 +255,26 @@ class Checked(EnvCase):
                 os.environ[name] = VALUES[name][0]                               # put right
                 self.assertEqual((db.get_setting(self.c, key), env_keys.problem(key)), (VALUES[name][0], None))
 
+    def test_a_private_key_on_a_curve_that_isnt_supported_is_one_that_isnt_right(self):
+        bad = unsupported_key()
+        with self.assertRaises(UnsupportedAlgorithm):
+            serialization.load_der_private_key(base64.b64decode(bad), password=None)
+        os.environ["MAPKIT_PRIVATE_KEY"] = bad
+        self.assertIsNone(db.get_setting(self.c, sk.MAPKIT_PRIVATE_KEY))
+        self.assertTrue(env_keys.problem(sk.MAPKIT_PRIVATE_KEY).startswith("MAPKIT_PRIVATE_KEY isn’t used. "))
+        self.assertNotIn(bad, env_keys.problem(sk.MAPKIT_PRIVATE_KEY))
+        self.assertIsNotNone(state.api_state(self.c, {}, {}))
+
+    def test_a_plaid_environment_saved_before_is_used_until_its_variable_is_set(self):
+        self.save(PLAID_ENV="sandbox")
+        os.environ.update(PLAID_CLIENT_ID="live-client", PLAID_SECRET="live-secret")
+        self.assertEqual(plaidapi.base_url(self.c), plaidapi.HOSTS["sandbox"])
+        st = connections.api_plaid_status(self.c, {}, {})
+        self.assertEqual((st["configured"], st["env"]), (True, "sandbox"))   # what the Plaid row says it from
+        os.environ["PLAID_ENV"] = "production"
+        self.assertEqual(plaidapi.base_url(self.c), plaidapi.HOSTS["production"])
+        self.assertEqual(connections.api_plaid_status(self.c, {}, {})["env"], "production")
+
     def test_settings_and_connections_say_so(self):
         os.environ.update(self.WRONG)
         now = storelookup.status(self.c)
@@ -280,6 +311,12 @@ class AtStart(EnvCase):
         self.assertEqual(count, "Service keys set as environment variables: 14")
         self.assertTrue(warning.startswith("Warning: MAPKIT_TEAM_ID isn’t used."), warning)
         self.assertNotIn("canary", warning)
+
+    def test_a_key_on_a_curve_that_isnt_supported_doesnt_stop_the_start(self):
+        os.environ["MAPKIT_PRIVATE_KEY"] = unsupported_key()
+        count, warning = self.lines()
+        self.assertEqual(count, "Service keys set as environment variables: 0")
+        self.assertTrue(warning.startswith("Warning: MAPKIT_PRIVATE_KEY isn’t used."), warning)
 
     def test_a_real_start_says_it(self):
         """run.py itself, up to where it can't listen: the port is one this test holds."""
@@ -407,6 +444,50 @@ class Failing(EnvCase):
         self.assertEqual((self.failing()["logodev"], self.failing()["logodev_name"]), (None, None))
         os.environ["LOGODEV_TOKEN"] = ALL_SET["LOGODEV_TOKEN"]
         self.assertEqual((self.failing()["logodev"], self.failing()["logodev_name"]), ("HTTP 401", "HTTP 403"))
+
+
+class Mark(EnvCase):
+    """What the database keeps to notice that a Realie or Logo.dev key changed: nothing to check a guess of the key with."""
+    KEY = "canary-realie-key"
+
+    def test_takes_runways_secret_to_make(self):
+        made = secretbox.mark(self.KEY)
+        self.assertEqual((secretbox.mark(self.KEY), secretbox.mark(None), secretbox.mark("")), (made, "", ""))
+        self.assertNotEqual(secretbox.mark("another-key"), made)
+        self.assertFalse(hashlib.sha256(self.KEY.encode()).hexdigest().startswith(made))
+        with mock.patch.dict(os.environ, RUNWAY_SECRET_KEY=OTHER_KEY):
+            self.assertNotEqual(secretbox.mark(self.KEY), made)
+        with mock.patch.dict(os.environ, RUNWAY_SECRET_KEY=""):   # secret.key instead
+            from_file = secretbox.mark(self.KEY)
+            self.assertEqual(secretbox.mark(self.KEY), from_file)
+        self.assertNotEqual(from_file, made)
+
+    def test_whats_saved_isnt_the_keys_own_hash(self):
+        os.environ.update(REALIE_API_KEY=self.KEY, LOGODEV_TOKEN=ALL_SET["LOGODEV_TOKEN"], LOGODEV_SECRET=ALL_SET["LOGODEV_SECRET"])
+        realie._remember(self.c, self.KEY, "it failed")
+        merchants._new_keys(self.c)
+        saved = str(db.get_settings(self.c, (sk.REALIE_LAST_ERROR, sk.LOGODEV_KEYS)))
+        for key in (self.KEY, ALL_SET["LOGODEV_TOKEN"], ALL_SET["LOGODEV_SECRET"]):
+            self.assertIn(secretbox.mark(key), saved)
+            self.assertNotIn(hashlib.sha256(key.encode()).hexdigest()[:16], saved)
+
+    def test_under_a_new_secret_key_an_old_error_is_forgotten_and_logos_are_looked_up_once_more(self):
+        os.environ.update(REALIE_API_KEY=self.KEY, LOGODEV_TOKEN=ALL_SET["LOGODEV_TOKEN"])
+        realie._remember(self.c, self.KEY, "it failed")
+        merchants._new_keys(self.c)
+        self.c.execute(insert(Merchant).values(id="site:a.example", logo_url="", logo=None, logo_checked="2026-01-01"))
+
+        def checked():
+            return self.c.execute(select(Merchant.logo_checked).where(Merchant.id == "site:a.example")).scalar()
+        merchants._new_keys(self.c)
+        self.assertEqual((realie.last_error(self.c), checked()), ("it failed", "2026-01-01"))
+        os.environ["RUNWAY_SECRET_KEY"] = OTHER_KEY
+        self.assertIsNone(realie.last_error(self.c))
+        merchants._new_keys(self.c)
+        self.assertIsNone(checked())
+        self.c.execute(update(Merchant).values(logo_checked="2026-02-02"))
+        merchants._new_keys(self.c)                             # once: the mark is the new secret's now
+        self.assertEqual(checked(), "2026-02-02")
 
 
 class SetupToken(EnvCase):

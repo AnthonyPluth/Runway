@@ -162,8 +162,8 @@ def key_env(keys: str | None = None) -> dict[str, str]:
     every one gets. The Apple Maps private key is made afresh each time, and signs nothing Apple would take."""
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                                                serialization.NoEncryption()).decode()
+    key = ec.generate_private_key(ec.SECP256R1())   # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size -- Apple's ES256 tokens require P-256, and this is a throwaway demo key
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
     maps = {"MAPKIT_TEAM_ID": "A1B2C3D4E5", "MAPKIT_KEY_ID": "F6G7H8I9J0", "MAPKIT_PRIVATE_KEY": pem}
     return {**_GOOGLE, **maps, **(_PLAID_AND_CARTA if keys else {})}
 

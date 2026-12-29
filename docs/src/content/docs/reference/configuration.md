@@ -36,7 +36,7 @@ The keys of the services Runway connects to. All are optional: set the ones for 
 | Variable | What it's for | Where to get it |
 |---|---|---|
 | `PLAID_CLIENT_ID` / `PLAID_SECRET` | [Plaid](/Runway/using/net-worth/#connections), one of the two ways to connect a bank | [dashboard.plaid.com](https://dashboard.plaid.com), under Developers → Keys. The secret is the one for `PLAID_ENV`. |
-| `PLAID_ENV` | Which Plaid the keys are for: `production` (the default) or `sandbox`, Plaid's test banks | |
+| `PLAID_ENV` | Which Plaid the keys are for: `production` (the default) or `sandbox`, Plaid's test banks. One chosen in Settings in an earlier version stays in use until you set this. | |
 | `SIMPLEFIN_ACCESS_URL` | [SimpleFIN](/Runway/using/net-worth/#connections), the other way. You don't need it: pasting a setup token in Accounts › Connections saves the access in Runway. | [From a setup token](/Runway/start/docker/#simplefin-in-a-variable) |
 | `REALIE_API_KEY` | [Home values](/Runway/using/net-worth/) | A free key from [Realie](https://www.realie.ai/real-estate-data-api) |
 | `FINNHUB_API_KEY` | [Real-time stock prices](/Runway/using/investments/#prices) | A free key from [Finnhub](https://finnhub.io/register) |
