@@ -253,7 +253,7 @@ jobs:
   fleet-checks:
     permissions:
       contents: read
-    uses: AnthonyPluth/fleet/.github/workflows/checks.yml@5418fa11a5f4720e92c75ee05f6000daa85c68d7   # v9.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/checks.yml@9c8031a05a24afb999e3bec013838c2f11a37acf   # v9.1.0
 
   # The web app (frontend/): type-check and lint it (the lint covers the store importers too), run its unit tests with
   # coverage, and build it (reporting its bundle sizes to Codecov).
@@ -333,7 +333,7 @@ jobs:
     permissions:
       contents: write          # the ceiling every job of the called workflow is checked against; fleet's build job takes contents: read (docker.yml:117)
       packages: write
-    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@5418fa11a5f4720e92c75ee05f6000daa85c68d7   # v9.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@9c8031a05a24afb999e3bec013838c2f11a37acf   # v9.1.0
     with:
       image: runway
       smoke-env: |
@@ -348,7 +348,7 @@ jobs:
     permissions:
       contents: write          # create the tag and the release
       packages: write          # publish to ghcr.io, and delete the untagged leftovers
-    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@5418fa11a5f4720e92c75ee05f6000daa85c68d7   # v9.0.1
+    uses: AnthonyPluth/fleet/.github/workflows/docker.yml@9c8031a05a24afb999e3bec013838c2f11a37acf   # v9.1.0
     with:
       image: runway
       publish: true
