@@ -6,14 +6,10 @@ from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, insert, select, update
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-
 from ..providers import gmail
 from ..storage import db
 from ..storage import settings_keys as sk
 from .forecast import NO_STATEMENT_DUE_DAYS
-from . import storelookup
 from .retail import apply
 from .retail.store import RECEIPT, order_key
 from ..storage.models import (Account, Asset, Budget, Category, Holding, InvAccount, Mailbox, ManualStatement, MonthBudget, PlaidAccount,
@@ -236,30 +232,14 @@ DEMO_MESSAGE = "18c0000000000001"
 
 
 def seed_mailbox(conn, today: date | None = None) -> None:
-    """Opt-in, on top of `seed` (`run.py demo --mailbox`, which `make verify` passes): Email receipts set up, with a
-    made-up Google OAuth client and one Gmail mailbox connected, so Settings has a mailbox to show, and a purchase's
-    receipt found in it, so Transactions has one to show. The client, the token and the receipt are made up and nothing
-    here reaches Google: the row is on only with the demo's Ollama address (`seed_ai_buttons`), and Disconnect's revoke
-    goes to make verify's dead proxy."""
+    """Opt-in, on top of `seed` (`run.py demo --mailbox`, which `make verify` passes): a Gmail mailbox connected for Email
+    receipts, so Settings has a mailbox to show, and a purchase's receipt found in it, so Transactions has one to show.
+    The token and the receipt are made up and nothing here reaches Google: the row is on only with the demo's Ollama
+    address (`seed_ai_buttons`) and a Google OAuth client in the server's variables (make verify's demo servers have a
+    made-up one: verify.key_env), and Disconnect's revoke goes to make verify's dead proxy."""
     today = today or date.today()
-    db.set_setting(conn, sk.GOOGLE_CLIENT_ID, "000000000000-demo.apps.googleusercontent.com")
-    db.set_setting(conn, sk.GOOGLE_CLIENT_SECRET, "demo-not-a-secret")
     gmail.keep(conn, DEMO_MAILBOX, "demo-not-a-token", datetime.combine(today - timedelta(days=12), time(9)).timestamp())
     _seed_email_receipt(conn, today)
-
-
-# The store lookup's made-up Team ID and Key ID (each 10 letters and digits, as Apple's are).
-DEMO_TEAM_ID, DEMO_KEY_ID = "A1B2C3D4E5", "F6G7H8I9J0"
-
-
-def seed_store_lookup(conn) -> None:
-    """Opt-in, on top of `seed` (`run.py demo --store-lookup`, which `make verify` passes): the store lookup's credentials
-    saved, made up, with its switch left off, so Which card? is as it is without the lookup until a flow switches it on
-    in Settings. The private key is made afresh each time and signs nothing Apple would take; nothing here reaches Apple
-    (make verify's flows stand in for MapKit JS)."""
-    key = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                                                serialization.NoEncryption()).decode()
-    storelookup.save(conn, team_id=DEMO_TEAM_ID, key_id=DEMO_KEY_ID, key=key)
 
 
 def _seed_email_receipt(conn, today: date) -> None:

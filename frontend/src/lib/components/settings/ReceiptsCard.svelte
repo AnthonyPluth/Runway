@@ -13,55 +13,38 @@
   import { api } from "$lib/api";
   import { act, errMsg } from "$lib/act";
   import { app } from "$lib/app.svelte";
-  import { autosave } from "$lib/autosave";
   import ConfirmButton from "$lib/components/ConfirmButton.svelte";
   import { Button } from "$lib/components/ui/button";
-  import { copyText } from "$lib/copy";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
+  import NeedsKeys from "./NeedsKeys.svelte";
   import ProblemNote from "./ProblemNote.svelte";
-  import SecretInput from "./SecretInput.svelte";
   import ServiceRow from "./ServiceRow.svelte";
   import type { Mailbox, MailboxList } from "./types";
-  import { fieldCls, helpCls, inputCls, linkCls, rowCls } from "./ui";
+  import { helpCls } from "./ui";
 
   // Email receipts: Gmail mailboxes connected read-only (gmail.readonly), so Runway can find the receipt a shop emailed
-  // for an online purchase. It needs a Google OAuth client of your own (its id and secret, and this redirect URI
-  // registered on it). Only your own Ollama server reads the receipts, so until it's set up (its address saved, as AI
-  // categorization says) it's off: then only that is said, and a mailbox still connected can be disconnected but not
-  // used. It's On with a mailbox connected and Ollama set up. A mailbox Google stopped honouring shows Reconnect, and
-  // the row needs attention.
+  // for an online purchase. It needs a Google OAuth client of your own (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET), and
+  // has no row without one, unless a mailbox is still connected: that can be disconnected, but not used. Only your own
+  // Ollama server reads the receipts, so until it's set up (its address saved, as AI categorization says) it's off: then
+  // only that is said. It's On with a mailbox connected and both set up. A mailbox Google stopped honouring shows
+  // Reconnect, and the row needs attention.
   let list = $state<MailboxList | null>(null);
-  let clientId = $state("");
-  let secret = $state("");
   let connecting = $state(false);
-  let field = $state<HTMLInputElement | null>(null);
-  const redirectId = $props.id();
   const returned = OUTCOMES[new URLSearchParams(location.search).get("gmail") ?? ""];
   const ready = $derived(!!app.state?.ai_configured);
   const boxes = $derived(list?.mailboxes ?? []);
   const trouble = $derived(ready && boxes.some((m) => m.status !== "connected"));
-  const redirect = $derived(list?.redirect_uri || `${location.origin}/api/mailboxes/callback`);
 
   const refresh = async () => (list = await api<MailboxList>("/api/mailboxes"));
-  async function load() {
-    const l = await refresh();
-    clientId = l.client_id || ""; secret = "";
-  }
   onMount(() => {
     if (returned) {
       if (returned.ok) toast.success(returned.text); else toast.error(returned.text);
       history.replaceState(null, "", location.pathname + location.hash);
     }
-    load().catch((err) => toast.error(errMsg(err)));
+    refresh().catch((err) => toast.error(errMsg(err)));
   });
 
-  // Either field saves both; a secret, once saved, is never shown again (its placeholder says it's there).
-  async function save() {
-    await api("/api/mailboxes/settings", { method: "POST", body: { client_id: clientId, client_secret: secret } });
-    secret = "";
-    await refresh();
-  }
   const connect = () => act(async () => {
     const r = await api<{ url: string }>("/api/mailboxes/connect", { method: "POST", body: { origin: location.origin } });
     location.href = r.url;
@@ -74,45 +57,34 @@
   }); };
 </script>
 
-<ServiceRow name="Email receipts" purpose="Gmail, read-only · finds the receipt for an online purchase" on={ready && boxes.length > 0}
-  status={!ready && boxes.length ? "Off" : undefined} warn={trouble} open={!!returned}>
-  {#if !ready}
-    <p class={helpCls}>Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.</p>
-  {:else if list}
-    <p class={helpCls}>
-      Runway asks Google only to read your email (gmail.readonly), never to send, change or delete it. Make an OAuth client
-      (a web application) in <a class={linkCls} href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google’s console</a>
-      with the Gmail API turned on and this redirect URI, then enter its client id and secret.</p>
-    <div class={rowCls}>
-      <div class={`${fieldCls} w-full sm:w-96`}>
-        <label for={redirectId}>Redirect URI</label>
-        <span class="flex items-center gap-2">
-          <input id={redirectId} class={`${inputCls} w-full font-mono phone:h-11`} readonly value={redirect} spellcheck="false" bind:this={field} />
-          <Button variant="outline" size="sm" onclick={() => copyText(redirect, field)}>Copy</Button>
-        </span>
-      </div>
-      <label class={`${fieldCls} w-full sm:w-56`}>Client id
-        <input class={`${inputCls} phone:h-11`} bind:value={clientId} autocomplete="off" autocapitalize="off" spellcheck="false" use:autosave={save} /></label>
-      <SecretInput label="Client secret" class="w-full sm:w-56" bind:value={secret} placeholder={list.has_secret ? "Secret saved" : ""} save={save} />
-    </div>
-  {/if}
-  {#if list && boxes.length}
-    <div class="flex flex-col">
-      {#each boxes as m (m.id)}
-        <div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 last:border-b-0" data-mailbox>
-          <span class="min-w-0 flex-1 truncate text-sm font-medium">{m.address}</span>
-          {#if ready && m.status === "reconnect"}
-            <Button variant="outline" size="sm" disabled={connecting || !list.configured} onclick={connect}>Reconnect</Button>
+{#if list && (list.configured || boxes.length)}
+  <ServiceRow name="Email receipts" purpose="Gmail, read-only · finds the receipt for an online purchase" on={ready && list.configured && boxes.length > 0}
+    status={!(ready && list.configured) && boxes.length ? "Off" : undefined} warn={trouble} open={!!returned}>
+    {#if !list.configured}
+      <NeedsKeys service="Gmail" keys={["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]} />
+    {:else if !ready}
+      <p class={helpCls}>Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.</p>
+    {:else}
+      <p class={helpCls}>Runway asks Google only to read your email (gmail.readonly), never to send, change or delete it.</p>
+    {/if}
+    {#if boxes.length}
+      <div class="flex flex-col">
+        {#each boxes as m (m.id)}
+          <div class="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 last:border-b-0" data-mailbox>
+            <span class="min-w-0 flex-1 truncate text-sm font-medium">{m.address}</span>
+            {#if ready && list.configured && m.status === "reconnect"}
+              <Button variant="outline" size="sm" disabled={connecting} onclick={connect}>Reconnect</Button>
+            {/if}
+            <ConfirmButton confirm="Disconnect?" class="text-destructive" onconfirm={() => disconnect(m)}>Disconnect</ConfirmButton>
+          </div>
+          {#if ready && m.status !== "connected"}
+            <ProblemNote class="py-1.5" text={m.last_error || (m.status === "reconnect" ? "Google no longer lets Runway read this mailbox." : "Couldn’t reach Google just now.")} />
           {/if}
-          <ConfirmButton confirm="Disconnect?" class="text-destructive" onconfirm={() => disconnect(m)}>Disconnect</ConfirmButton>
-        </div>
-        {#if ready && m.status !== "connected"}
-          <ProblemNote class="py-1.5" text={m.last_error || (m.status === "reconnect" ? "Google no longer lets Runway read this mailbox." : "Couldn’t reach Google just now.")} />
-        {/if}
-      {/each}
-    </div>
-  {/if}
-  {#if ready && list}
-    <div><Button variant="outline" disabled={connecting || !list.configured} onclick={connect}>Connect Gmail</Button></div>
-  {/if}
-</ServiceRow>
+        {/each}
+      </div>
+    {/if}
+    {#if ready && list.configured}
+      <div><Button variant="outline" disabled={connecting} onclick={connect}>Connect Gmail</Button></div>
+    {/if}
+  </ServiceRow>
+{/if}

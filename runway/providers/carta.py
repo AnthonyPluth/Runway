@@ -89,11 +89,15 @@ def _env(conn) -> str:
     return db.get_setting(conn, sk.CARTA_ENV) or "production"
 
 
+def configured(conn) -> bool:
+    """Whether the app made in Carta's developer portal is set (CARTA_CLIENT_ID and CARTA_CLIENT_SECRET)."""
+    return bool(db.get_setting(conn, sk.CARTA_CLIENT_ID) and db.get_setting(conn, sk.CARTA_CLIENT_SECRET))
+
+
 def settings(conn) -> dict:
     env = _env(conn)
-    return {"env": env, "client_id": db.get_setting(conn, sk.CARTA_CLIENT_ID),
+    return {"env": env, "configured": configured(conn),
             "note": PLAYGROUND_NOTE if env == "playground" else None,   # what to know about this environment
-            "has_secret": bool(db.get_setting(conn, sk.CARTA_CLIENT_SECRET)),
             "connected": bool(db.get_setting(conn, sk.CARTA_ACCESS_TOKEN)) or (db.get_setting(conn, sk.CARTA_ENV) == "mock"
                                                                                and bool(db.get_setting(conn, sk.CARTA_MOCK_ON))),
             "last_sync": db.get_setting(conn, sk.CARTA_LAST_SYNC), "last_error": db.get_setting(conn, sk.CARTA_LAST_ERROR),
@@ -103,17 +107,13 @@ def settings(conn) -> dict:
             "web_capture": bool(db.get_setting(conn, sk.CARTA_WEB_CAPTURE) not in (None, "[]"))}
 
 
-def save_settings(conn, body: dict) -> None:
-    env = body.get("env") or _env(conn)
+def set_env(conn, env: str) -> None:
+    """Choose the environment. A sign-in is only good for the one it was made in, so changing it disconnects."""
     if env not in ENVS:
         raise CartaError("Environment is production, playground or mock")
     if env != _env(conn):
         disconnect(conn)
     db.set_setting(conn, sk.CARTA_ENV, env)
-    if "client_id" in body:
-        db.set_setting(conn, sk.CARTA_CLIENT_ID, (body.get("client_id") or "").strip() or None)
-    if body.get("client_secret"):
-        db.set_setting(conn, sk.CARTA_CLIENT_SECRET, body["client_secret"].strip())
 
 
 def disconnect(conn) -> None:
@@ -188,7 +188,7 @@ def authorize_url(conn, redirect_uri: str) -> str:
         return redirect_uri + "?mock=1"
     client_id = db.get_setting(conn, sk.CARTA_CLIENT_ID)
     if not client_id or not db.get_setting(conn, sk.CARTA_CLIENT_SECRET):
-        raise CartaError("Enter the client id and secret from Carta's developer portal first.")
+        raise CartaError("Carta needs CARTA_CLIENT_ID and CARTA_CLIENT_SECRET.")
     state = secrets.token_urlsafe(24)
     db.set_setting(conn, sk.CARTA_OAUTH_STATE, f"{state} {int(time.time())}")
     db.set_setting(conn, sk.CARTA_REDIRECT_URI, redirect_uri)   # the token request must repeat it exactly
@@ -208,7 +208,7 @@ def _post_form(url: str, data: dict, client_id: str, secret: str, then: str, ope
     except urllib.error.HTTPError as e:
         if e.code in (429, 503):   # neither says anything about the sign-in itself
             raise _later(e.code, _pause(e.headers, 0), "how often Runway signs in", then) from e
-        detail = e.read().decode(errors="replace")[:200]
+        detail = monitoring.without(e.read().decode(errors="replace")[:200], client_id, secret)
         raise CartaError(f"Carta refused the sign-in ({e.code}): {detail}") from e
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise CartaTemporary(f"Couldn't reach Carta: {e}") from e

@@ -34,7 +34,7 @@ export const PROG = "tools/control";
 export const STATE_VERSION = 1;
 export const VIEWPORT_NAMES = ["phone", "desktop"];
 /** What make verify seeds besides the plain demo data (runway/verify.py's SEED_OPTIONS, less the signed-in session). */
-export const SEED_FLAGS = ["ai-buttons", "investments", "receipt", "subcategories", "mailbox", "store-lookup"];
+export const SEED_FLAGS = ["ai-buttons", "investments", "receipt", "subcategories", "mailbox"];
 export const DEFAULT_IDLE_MINUTES = 30;
 /** runway/verify.py's FAKES_ENV: with it, each demo server it serves gets its stand-in bank and price service. */
 export const FAKES_ENV = "RUNWAY_VERIFY_FAKES";
@@ -91,14 +91,15 @@ export const COMMANDS = {
       receipt: { type: "boolean", help: "seed a store purchase with its receipt" },
       subcategories: { type: "boolean", help: "seed subcategories with transactions in them" },
       mailbox: { type: "boolean", help: "seed a connected Gmail mailbox for Email receipts" },
-      "store-lookup": { type: "boolean", help: "seed made-up store lookup credentials, switched off" },
       plain: { type: "boolean", help: "only the plain demo data (none of the above)" },
       "signed-in": { type: "boolean", help: "sign-in on, the browser signed in (for signed_in flows)" },
+      keys: { type: "string", values: ["set", "saved"], help: "more made-up service keys (for flows with \"keys\"): `set` as variables, or `saved` in Runway too" },
       viewport: { type: "string", values: VIEWPORT_NAMES, default: "phone", help: "the browser's size to start at" },
       "idle-minutes": { type: "number", default: DEFAULT_IDLE_MINUTES, help: "stop by itself after this long with no command" },
       anyway: { type: "boolean", help: "start even though the machine is busy (waits stretch with the load)" },
     },
-    details: ["Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories, mailbox, store-lookup), so pages look as in screenshots/.",
+    details: ["Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories, mailbox), so pages look as in screenshots/.",
+      "The server always has made-up Google and Apple Maps keys, as in make verify, so Email receipts and Store lookup can be opened.",
       "The server and the seed run under libfaketime at make verify's frozen day, and the browser's clock is fixed at noon that day.",
       "One session per checkout, on ports and data of its own: it never takes make verify's machine lock, and a running make verify is left alone.",
       "Refuses when the machine is busy (make verify's load check) unless --anyway. A stale session (its process gone) is cleaned up first.",
@@ -231,7 +232,7 @@ export const COMMANDS = {
     group: "flows", summary: "Run one verify flow on the session, step by step, and report each step.",
     args: [{ name: "name", required: true }], options: { viewport: { type: "string", values: VIEWPORT_NAMES, help: "resize to this first (default: the session's)" } },
     details: ["Its screenshots go to artifacts/control/flows/, never artifacts/verify/ or screenshots/. It stops at the first failed step, with a -FAILED- image.",
-      "A flow starts from the demo data as make verify seeds it: run `reset` first if you changed anything. A signed_in flow needs `start --signed-in`."],
+      "A flow starts from the demo data as make verify seeds it: run `reset` first if you changed anything. A signed_in flow needs `start --signed-in`, one with keys `start --keys <set|saved>`."],
     examples: ["flow budget-edit", "flow transactions-delete --viewport desktop"],
   },
   help: {
@@ -838,7 +839,8 @@ async function startLocked(options) {
   const env = { ...sessionEnv(python), [FAKES_ENV]: "1" };   // each demo server gets its stand-in bank and price service
   const log = openSync(join(CONTROL_DIR, "daemon.log"), "w", 0o600);
   const child = spawn(process.execPath, [DAEMON, "--dir", CONTROL_DIR, "--python", python, "--day", status.frozen_day, "--viewport", options.viewport,
-    "--idle-minutes", String(options["idle-minutes"]), "--seed", seed.join(","), ...(options["signed-in"] ? ["--signed-in"] : [])],
+    "--idle-minutes", String(options["idle-minutes"]), "--seed", seed.join(","), ...(options["signed-in"] ? ["--signed-in"] : []),
+    ...(options.keys ? ["--keys", options.keys] : [])],
   { cwd: ROOT, detached: true, stdio: ["ignore", log, log], env });
   closeSync(log);
   child.unref();
@@ -847,7 +849,7 @@ async function startLocked(options) {
     await sleep(250);
     const state = readState();
     if (state?.pid === child.pid && state.status === "ready") {
-      return { started: true, url: state.base, route: state.route, viewport: state.viewport, seed: state.seed, signedIn: state.signedIn, clock: state.clock,
+      return { started: true, url: state.base, route: state.route, viewport: state.viewport, seed: state.seed, signedIn: state.signedIn, keys: state.keys, clock: state.clock,
         pid: state.pid, idleMinutes: state.idleMinutes, notes, next: [`${PROG} snapshot --text`, `${PROG} screenshot`, `${PROG} goto <route>`, `${PROG} stop`] };
     }
     const gone = !processAlive(child.pid);
@@ -892,7 +894,7 @@ async function listFlows() {
   const { readFlows } = await import("./verify.mjs");
   const { flows, error } = readFlows(join(HERE, "flows"));
   if (error) throw new ControlError("bad_flow", error, "fix the flow file (frontend/verify/flows/README.md has the format)");
-  return { flows: flows.map((f) => ({ name: f.name, page: f.page ?? "overview", viewports: f.viewports ?? ["phone", "desktop"], signedIn: !!f.signed_in, steps: f.steps.length })) };
+  return { flows: flows.map((f) => ({ name: f.name, page: f.page ?? "overview", viewports: f.viewports ?? ["phone", "desktop"], signedIn: !!f.signed_in, keys: f.keys, steps: f.steps.length })) };
 }
 
 /** What `reset --dry-run` says, from the state alone (nothing is sent to the session). */

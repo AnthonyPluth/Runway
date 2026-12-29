@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 
 from ...domain import brands, categorize, forecast, recurring, storelookup
 from ...domain.owners import owner_names
-from ...storage import db
+from ...storage import db, env_keys
 from ... import validate
 from ...providers import plaid
 from ...storage import settings_keys as sk
@@ -36,7 +36,7 @@ def simplefin_warnings(s: dict) -> list[str]:
 def api_state(conn, _q, _b):
     last_log = conn.execute(select(SyncLog.at, SyncLog.ok, SyncLog.message).order_by(SyncLog.id.desc()).limit(1)).fetchone()
     # One query, the secrets among them decrypted: one saved under another RUNWAY_SECRET_KEY (a backup made elsewhere)
-    # reads as not set, so Settings asks for it again.
+    # reads as not set.
     s = db.get_settings(conn, STATE_SETTINGS)
     present = {k for k in SECRETS_SET if s[k]}
     connected = bank_configured(conn)
@@ -45,6 +45,7 @@ def api_state(conn, _q, _b):
         "brands": brands.account_brands(conn),   # each account's institution logo (or letter)
         "connection_logos": brands.connection_logos(conn),   # each bank connection's, by its institution's name
         "simplefin": sk.SIMPLEFIN_ACCESS_URL in present,
+        "simplefin_from_env": env_keys.read(sk.SIMPLEFIN_ACCESS_URL) is not None,   # so there's no setup token to ask for
         "ollama_url": s[sk.OLLAMA_URL],
         "ollama_model": s[sk.OLLAMA_MODEL] or categorize.OLLAMA_MODEL,   # (categorize.ollama_model)
         "ai_configured": bool(s[sk.OLLAMA_URL]),   # (categorize.ai_access)

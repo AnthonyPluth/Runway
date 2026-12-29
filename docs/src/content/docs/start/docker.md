@@ -39,7 +39,7 @@ The image is `ghcr.io/anthonypluth/runway:latest`, for Intel/AMD and ARM. Each r
 1. On the old machine: **Settings → Data → Backup → Download a backup** (or `poetry run python run.py backup`).
 2. On the server, sign in and go to **Settings → Data → Backup → Restore**, choosing that file. Or copy it into `./data`, stop the container, and run `docker compose run --rm runway python run.py restore /data/<file> --yes`.
 
-The backup holds your bank access and API keys encrypted with your `RUNWAY_SECRET_KEY`: set the same key on the server (or copy `secret.key` into its `./data`) before restoring. Under a different key they can't be read: put the old key in `RUNWAY_SECRET_KEY_OLD` for one start and Runway re-encrypts them, or enter them again in Settings. See [Backups](/Runway/start/deployment/#backups-and-restore).
+The backup holds your bank access, and any service key still saved in Runway, encrypted with your `RUNWAY_SECRET_KEY`: set the same key on the server (or copy `secret.key` into its `./data`) before restoring. Under a different key they can't be read: put the old key in `RUNWAY_SECRET_KEY_OLD` for one start and Runway re-encrypts them, or connect the banks again and set the keys as [variables](/Runway/reference/configuration/#service-keys). Service keys that are variables already aren't in the backup: bring them along with your `.env`. See [Backups](/Runway/start/deployment/#backups-and-restore).
 
 ## Postgres (optional)
 
@@ -51,9 +51,9 @@ Runway is built to be reachable from anywhere, set up like this:
 
 1. **HTTPS in front.** A reverse proxy with a certificate (Caddy, Traefik, nginx) or Tailscale Funnel, with `RUNWAY_PUBLIC_URL` set to that `https://` address. Runway refuses to start with a plain `http://` internet address. If the proxy runs on the same machine, publish the port on localhost only (`"127.0.0.1:8765:8765"` in `docker-compose.yml`).
 2. **Sign-in limited to you.** `OIDC_ALLOWED_EMAILS` and/or `OIDC_ALLOWED_GROUPS`; avoid `OIDC_ALLOW_ANY_USER`. Turn on two-factor sign-in at your provider. Everyone you let in shares one Runway: the same accounts, settings, bank connections and backups. Let in only people you'd hand your finances to ([SECURITY.md](https://github.com/AnthonyPluth/Runway/blob/main/SECURITY.md)).
-3. **A secret key.** `RUNWAY_SECRET_KEY` (`openssl rand -base64 32`), kept in your password manager. It encrypts your saved bank access and API keys. Without it, the key is `./data/secret.key`: back it up with the database. To change it, put the old one in `RUNWAY_SECRET_KEY_OLD` for one start, and keep it as long as you keep backups made with it.
+3. **A secret key.** `RUNWAY_SECRET_KEY` (`openssl rand -base64 32`), kept in your password manager. It encrypts the bank access Runway saves. Without it, the key is `./data/secret.key`: back it up with the database. To change it, put the old one in `RUNWAY_SECRET_KEY_OLD` for one start, and keep it as long as you keep backups made with it.
 4. **Rate limiting at the proxy** (optional): Runway caps how many requests it handles at once, and the proxy can limit requests per address.
-5. **Backups kept private.** They hold your transactions, and your bank access and API keys encrypted with your key.
+5. **Backups kept private.** They hold your transactions, and your bank access encrypted with your key.
 6. **Updates.** `docker compose pull && docker compose up -d` (or let Watchtower do it). Migrations run on start; take a backup first if you like to be careful.
 7. **AI assistants** connect with OAuth at `<RUNWAY_PUBLIC_URL>/mcp` ([AI assistants](/Runway/using/mcp/)). Behind a forward-auth proxy (`RUNWAY_ALLOW_NO_AUTH=1`), exempt `/mcp`, `/oauth/register`, `/oauth/token`, `/oauth/revoke` and `/.well-known/oauth-*` from it, and keep `/oauth/authorize` behind it.
 
@@ -142,10 +142,34 @@ For a new install on the built-in SQLite database, start Runway once without the
 docker compose exec runway python with_secrets.py python run.py backup /data/backup.json.gz
 ```
 
+## Moving keys out of Settings
+
+Earlier versions took the keys of Plaid, Realie, Finnhub, Logo.dev, Google, Apple Maps and Carta in Settings. They're [environment variables](/Runway/reference/configuration/#service-keys) now. Updating changes nothing: a key saved in Runway is still used until its variable is set, and Runway never deletes one by itself. While any are left, **Settings → Services** has a **Keys still saved in Runway** card at the top, which names the ones that are only there.
+
+1. Download a backup (**Settings → Data → Backup**).
+2. Find each key where you keep it or on the service's own page. Runway never shows a saved one. For Plaid, Google and Carta use the values you use now: what's connected with one app has to be connected again under another.
+3. Set the [variables](/Runway/reference/configuration/#service-keys) in `.env`, or in [Infisical](#secrets-from-infisical) under the same names, and run `docker compose up -d`. If your Plaid keys are its sandbox's, set `PLAID_ENV=sandbox` too. The log says how many it found.
+4. Check that your accounts still sync. The card now says how many of the saved keys are also set outside Runway, and how many of those are different. A different one isn't an error: Runway uses the variable, so make sure that's the right value.
+5. Choose **Remove copies**. It deletes only the saved keys whose variable is set.
+
+A backup made before that still holds the old keys, encrypted with your `RUNWAY_SECRET_KEY`. Restoring it brings the copies back, and the card with them.
+
+### SimpleFIN in a variable
+
+SimpleFIN's access is saved when you paste a setup token in Accounts › Connections, and it can stay there: the card doesn't ask you to move it. To keep it with your other secrets instead, exchange a setup token yourself. A token works once, so make a new one in [SimpleFIN Bridge](https://beta-bridge.simplefin.org), then:
+
+```bash
+curl -X POST -H "Content-Length: 0" "$(echo 'the setup token' | base64 --decode)"
+```
+
+It prints an address starting with `https://`. Set it as `SIMPLEFIN_ACCESS_URL` and run `docker compose up -d`. Keep it as private as a password: whoever has it can read your accounts.
+
+While that variable is set, Runway takes no setup token (Accounts › Connections has no field for one). When SimpleFIN asks for a new one, do the same again and replace the variable's value.
+
 ## Notes
 
 - Installing Runway on an iPhone and push notifications both need an `https://` `RUNWAY_PUBLIC_URL`. So does the iPhone app: it signs in through Runway's own sign-in (OIDC) at that address, and can't sign in behind a forward-auth proxy (`RUNWAY_ALLOW_NO_AUTH=1`). Notifications go through Apple's, Google's or Mozilla's push service, so the server needs outbound HTTPS to them.
-- **Plaid:** banks that sign you in on their own site send you back to `<RUNWAY_PUBLIC_URL>/plaid/oauth`. Add it under **Allowed redirect URIs** in the Plaid Dashboard (Runway shows it in Accounts › Connections).
+- **Plaid:** banks that sign you in on their own site send you back to `<RUNWAY_PUBLIC_URL>/plaid/oauth`. Add it under **Allowed redirect URIs** in the Plaid Dashboard. Google and Carta have [theirs](/Runway/reference/configuration/#redirect-uris).
 - A session ends after 14 days without using Runway (`RUNWAY_SESSION_DAYS`) and at most 90 days after signing in; someone let in by `OIDC_ALLOWED_GROUPS` signs in again after 14 days, so leaving the group takes effect. Signing out ends the Runway session and your provider session.
 - Runway answers only to addresses that are yours: `RUNWAY_PUBLIC_URL`'s host, local IPs, `*.local`, plain names like `nas`, and Tailscale names. Add others with `RUNWAY_ALLOWED_HOSTS`.
 - Already signing in through a proxy (Authelia forward-auth, Cloudflare Access, oauth2-proxy)? Leave `OIDC_ISSUER` empty, set `RUNWAY_ALLOW_NO_AUTH=1`, and don't expose port 8765 except through that proxy.

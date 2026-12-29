@@ -8,8 +8,8 @@ SimpleFIN show the logo too when their merchant has the same name as one Plaid k
 When Plaid has no logo, Runway asks Logo.dev for one by the merchant's website: the one Plaid gave, or for big names
 (brands.MERCHANT_PATTERNS) the one Runway knows. Failing that (most SimpleFIN transactions: no website), it asks by
 the merchant's name, for spending only (not transfers, income or "Interest"), and keeps no logo when Logo.dev knows no
-such brand. That needs a Logo.dev publishable key (Settings). Runway, never the browser, downloads each (during a sync,
-and for the past year's merchants right after you add the key), keeps it as merchant "site:<website>" or
+such brand. That needs a Logo.dev publishable key (LOGODEV_TOKEN). Runway, never the browser, downloads each during a
+sync, a batch at a time (the past year's merchants, once there's a key), keeps it as merchant "site:<website>" or
 "brand:<name>" (or "ticker:<symbol>" for a stock or fund you hold: its logo shows in Investments), and checks it again every month so a brand's new logo shows up by itself. Logo.dev only ever learns
 merchants' websites and names, never what you bought or paid.
 """
@@ -28,7 +28,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, delete, func, insert, or_, select, update
 
 from . import brands
-from ..storage import db
+from ..storage import db, secretbox
 from .. import tls
 from ..storage import settings_keys as sk
 from ..storage.models import Category, Holding, Merchant, MerchantLogo, Security, Transaction
@@ -174,8 +174,12 @@ def search(conn, name: str, opener=None) -> list[dict] | None:
     in _why): a refused key, no connection, or an answer that isn't a list of brands."""
     global _why
     _why = ""
+    secret = db.get_setting(conn, sk.LOGODEV_SECRET) or ""
+    if not (secret.isascii() and secret.isprintable()):   # it can't be sent, and the error for that would quote it
+        _why = "Brand Search: LOGODEV_SECRET isn't a Logo.dev secret key"
+        return None
     req = urllib.request.Request(f"{SEARCH}?{urllib.parse.urlencode({'q': name})}", headers={
-        "Authorization": f"Bearer {db.get_setting(conn, sk.LOGODEV_SECRET)}", "Accept": "application/json", "User-Agent": "Runway"})
+        "Authorization": f"Bearer {secret}", "Accept": "application/json", "User-Agent": "Runway"})
     try:
         resp = opener(req) if opener else tls.urlopen(req, timeout=8, handlers=(_NoRedirects(),))
         with resp:
@@ -249,6 +253,23 @@ def _params(token: str | None) -> str:
     return urllib.parse.urlencode({"token": token, "size": 64, "format": "png", "theme": THEME, "fallback": 404})
 
 
+def _new_keys(conn) -> None:
+    """With other Logo.dev keys than the last lookups were made with: look up again the merchants it had no logo for (it
+    may have been the key), and with another secret key every one looked up by name, now that Brand Search can tell which
+    brand is meant (a logo stays until it answers). What went wrong with the old ones is forgotten."""
+    s = db.get_settings(conn, (sk.LOGODEV_TOKEN, sk.LOGODEV_SECRET, sk.LOGODEV_KEYS))
+    marks = f"{secretbox.mark(s[sk.LOGODEV_TOKEN])} {secretbox.mark(s[sk.LOGODEV_SECRET])}"
+    if not s[sk.LOGODEV_TOKEN] or marks == s[sk.LOGODEV_KEYS]:
+        return
+    again: ColumnElement[bool] = Merchant.logo.is_(None)
+    if s[sk.LOGODEV_SECRET] and marks.split(" ")[1] != (s[sk.LOGODEV_KEYS] or " ").split(" ")[1]:
+        again = or_(again, Merchant.id.like(BRAND + "%"))
+    conn.execute(update(Merchant).where(_logo_dev(), again).values(logo_checked=None))
+    for error in LAST_ERROR.values():
+        db.set_setting(conn, error, None)
+    db.set_setting(conn, sk.LOGODEV_KEYS, marks)
+
+
 def fetch_logos(conn, limit: int = PER_SYNC, opener=None, only: list[str] | None = None) -> int:
     """Download logos Runway doesn't have yet (from Plaid), and Logo.dev logos it doesn't have or last checked a month
     ago (when there's a Logo.dev key); only those merchant ids, if given. Returns how many it got."""
@@ -260,6 +281,7 @@ def fetch_logos(conn, limit: int = PER_SYNC, opener=None, only: list[str] | None
         # can't be keeps the logo Runway has.
         conn.execute(update(Merchant).where(_logo_dev()).values(logo_checked=None))
         db.set_setting(conn, sk.LOGODEV_THEME, THEME)
+    _new_keys(conn)
     todo = _todo(conn, limit, only)
     got = 0
     refused: set[str] = set()   # kinds of Logo.dev lookup that failed this round: the rest of that kind wait for next time
@@ -361,7 +383,7 @@ def names_for(conn, txs: list[dict]) -> dict[str, tuple[str, str]]:
 
 def brand_logos(conn, names) -> set[str]:
     """The merchant names (of (key, name) pairs) Runway has a Logo.dev logo for, by key. Ones it has never asked about
-    are noted, for a sync (or the fetch after you add a key) to look up."""
+    are noted, for a sync to look up."""
     names = dict(n for n in names if n[0])
     if not names:
         return set()
@@ -468,21 +490,6 @@ def note_sites(conn, days: int = 400) -> None:
     note_tickers(conn)
 
 
-def backfill(conn, rounds: int = 40, opener=None) -> int:
-    """Right after a Logo.dev key is added: note the past year's merchants and fetch their logos in rounds of PER_SYNC,
-    saving after each so they show up as they arrive, until none are left (or `rounds` is used up; syncs carry on
-    from there). Returns how many it got."""
-    note_sites(conn)
-    conn.commit()
-    got = 0
-    for _ in range(rounds):
-        if not _todo(conn, 1):
-            break
-        got += fetch_logos(conn, opener=opener)
-        conn.commit()
-    return got
-
-
 def logo(conn, mid: str) -> tuple[bytes, str] | None:
     r = conn.execute(select(Merchant.logo, Merchant.logo_type).where(Merchant.id == mid, Merchant.logo.is_not(None))).fetchone()
     return (base64.b64decode(r["logo"]), r["logo_type"]) if r else None
@@ -510,28 +517,6 @@ def for_transactions(conn, txs: list[dict]) -> dict[str, str]:
             if known:
                 out[t["id"]] = by_name[known]
     return out
-
-
-def status(conn) -> dict:
-    """How many merchants have a logo, from Plaid and from Logo.dev; how many Logo.dev doesn't know or are still to be
-    fetched; and why the last Logo.dev download failed, if it did. For Settings."""
-    def count(*where) -> int:
-        return conn.execute(select(func.count()).select_from(Merchant).where(*where)).scalar()
-    m = Merchant
-    return {
-        "plaid": count(m.logo.is_not(None), ~_logo_dev()),
-        "logodev": count(m.logo.is_not(None), _logo_dev()),
-        "unknown": count(m.logo.is_(None), m.logo_checked.is_not(None), _logo_dev()),
-        "waiting": len(_todo(conn, 100000)),
-        "last_error": db.get_setting(conn, LAST_ERROR["site"]),
-        "last_error_name": db.get_setting(conn, LAST_ERROR["name"]),
-        "searchable": searchable(conn),
-    }
-
-
-def retry_unknown(conn) -> None:
-    """Look up again the merchants Logo.dev had no logo for (their lookups may have failed, not found nothing)."""
-    conn.execute(update(Merchant).where(_logo_dev(), Merchant.logo.is_(None)).values(logo_checked=None))
 
 
 # ---------------------------------------------------------------------------------------------- logos you choose
@@ -592,7 +577,7 @@ def fetch_site(conn, website: str, opener=None) -> str:
     if not s:
         raise ValueError("That doesn't look like a website (e.g. target.com)")
     if not configured(conn):
-        raise ValueError("Add a Logo.dev publishable key in Settings → Services first")
+        raise ValueError("Logo.dev needs LOGODEV_TOKEN")
     mid = SITE + s
     row = conn.execute(select(Merchant.logo).where(Merchant.id == mid)).fetchone()
     if not row or not row["logo"]:

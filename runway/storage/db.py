@@ -33,7 +33,7 @@ from sqlalchemy.schema import CreateColumn
 from sqlalchemy.sql.expression import FunctionElement, SelectBase
 
 from .. import monitoring
-from . import schema, secretbox
+from . import env_keys, schema, secretbox
 from .models import Account, Category, Setting, Transaction
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the repository: runway/storage/db.py is two folders down
@@ -719,11 +719,12 @@ def get_setting(conn, key: str, default: str | None = None) -> str | None:
 
 
 def get_settings(conn, keys) -> dict[str, str | None]:
-    """Several settings in one query: {key: get_setting's value for it (None when it isn't set)}."""
-    keys = list(dict.fromkeys(keys))
-    found = dict(conn.execute(select(Setting.key, Setting.value).where(Setting.key.in_(keys))).fetchall()) if keys else {}
-    out: dict[str, str | None] = {}
-    for key in keys:
+    """Several settings in one query: {key: get_setting's value for it (None when it isn't set)}. A service's key set as
+    an environment variable is that one (env_keys.read), whatever is saved: a saved copy isn't read, or decrypted."""
+    out: dict[str, str | None] = {key: env_keys.read(key) for key in keys}
+    saved = [key for key, value in out.items() if value is None]
+    found = dict(conn.execute(select(Setting.key, Setting.value).where(Setting.key.in_(saved))).fetchall()) if saved else {}
+    for key in saved:
         value = found.get(key)
         if value is not None and key in secretbox.SECRET_SETTINGS:
             try:

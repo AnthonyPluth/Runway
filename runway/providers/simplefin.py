@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, UTC
 from sqlalchemy import delete, insert, select, update
 
 from . import banktx, sfinvest
-from ..storage import db
+from ..storage import db, env_keys
 from ..domain import deleted_accounts, splits
 from .. import tls, validate
 from ..storage import settings_keys as sk
@@ -35,6 +35,11 @@ SINCE_PLAID_DAYS = REFRESH_DAYS
 
 class SimpleFinError(Exception):
     pass
+
+
+def _what_to_do(reconnect: str) -> str:
+    """How to fix access that doesn't work: its variable when that sets it (there's nothing to reconnect then)."""
+    return f"Check {env_keys.variable(sk.SIMPLEFIN_ACCESS_URL)}." if env_keys.read(sk.SIMPLEFIN_ACCESS_URL) else reconnect
 
 
 USER_AGENT = "Runway/0.1 (personal cash-flow app; +https://www.simplefin.org)"
@@ -103,7 +108,7 @@ class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
 
 class _NoPlainHTTP(urllib.request.HTTPHandler):
     def http_open(self, req):
-        raise SimpleFinError("A SimpleFIN address must start with https://. Reconnect SimpleFIN in Accounts › Connections.")
+        raise SimpleFinError("A SimpleFIN address must start with https://. " + _what_to_do("Reconnect SimpleFIN in Accounts › Connections."))
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -143,10 +148,13 @@ def _describe_http_error(e: urllib.error.HTTPError) -> str:
 def check_address(url: str) -> None:
     """SimpleFIN addresses come from what you paste, and Runway fetches them and shows what comes back, so they must
     be on the internet, not this machine or your network (where other services would answer)."""
-    parts = urllib.parse.urlsplit(url)
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError:   # what it says quotes the address, credentials included
+        raise SimpleFinError("That doesn't look like a SimpleFIN address.") from None
     if parts.scheme != "https" or not parts.hostname:
         raise SimpleFinError("That doesn't look like a SimpleFIN address.")
-    port = parts.port
     if _stand_in_for(parts.hostname, port):
         return   # make verify's stand-in bridge, on this machine (STAND_IN_ENV)
     try:
@@ -192,14 +200,19 @@ def claim_setup_token(setup_token: str) -> str:
 
 def _split_access_url(access_url: str) -> tuple[str, str]:
     """Return (base_url_without_credentials, basic_auth_header)."""
-    parts = urllib.parse.urlsplit(access_url)
+    try:
+        parts = urllib.parse.urlsplit(access_url)
+        port = parts.port
+    except ValueError:   # what it says quotes the address, credentials included
+        raise SimpleFinError("That isn't a SimpleFIN access URL. "
+                             + _what_to_do("Reconnect in Accounts › Connections.")) from None
     if not parts.username:
-        raise SimpleFinError("Access URL is missing credentials.")
+        raise SimpleFinError("Access URL is missing credentials." + (" " + todo if (todo := _what_to_do("")) else ""))
     user = urllib.parse.unquote(parts.username)
     pwd = urllib.parse.unquote(parts.password or "")
     host = parts.hostname or ""
-    if parts.port:
-        host = f"{host}:{parts.port}"
+    if port:
+        host = f"{host}:{port}"
     base = urllib.parse.urlunsplit((parts.scheme, host, parts.path.rstrip("/"), "", ""))
     auth = "Basic " + base64.b64encode(f"{user}:{pwd}".encode()).decode()
     return base, auth
@@ -220,7 +233,7 @@ def fetch_accounts(access_url: str, start: date, end: date | None = None) -> dic
     except urllib.error.HTTPError as e:
         detail = _describe_http_error(e)
         if e.code == 403 and "cloudflare" not in detail.lower():
-            raise SimpleFinError(f"SimpleFIN rejected the access credentials ({detail}). Reconnect in Accounts › Connections.") from e
+            raise SimpleFinError(f"SimpleFIN rejected the access credentials ({detail}). {_what_to_do('Reconnect in Accounts › Connections.')}") from e
         raise SimpleFinError(f"SimpleFIN request failed ({detail}).") from e
     except urllib.error.URLError as e:
         raise SimpleFinError(f"Couldn't reach SimpleFIN: {e.reason}") from e

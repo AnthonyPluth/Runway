@@ -60,13 +60,14 @@ def api_equity_grant_remove(conn, _q, _b, gid):
 
 
 def api_carta_settings(conn, _q, body):
-    if any(body.get(k) is not None and not isinstance(body[k], str) for k in ("env", "client_id", "client_secret", "origin")):
-        raise ApiError("Send Carta's settings as text")
-    try:
-        carta.save_settings(conn, body)
-    except carta.CartaError as e:
-        raise ApiError(str(e)) from e
-    return {"ok": True, "redirect_uri": carta_redirect_uri(body.get("origin"))}
+    """Choose Carta's environment. Changing it disconnects: a sign-in is only good for the one it was made in."""
+    env = text(body.get("env"), "env")
+    if env:
+        try:
+            carta.set_env(conn, env)
+        except carta.CartaError as e:
+            raise ApiError(str(e)) from e
+    return {"ok": True}
 
 
 def api_carta_connect(conn, _q, body):

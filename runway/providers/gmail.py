@@ -1,11 +1,12 @@
 """Gmail, read-only: a household's mailboxes, connected so Runway can find the receipt a shop emailed for an online
 purchase (Settings → Accounts → Email receipts). Ported from Waypoint's Gmail provider.
 
-Access: OAuth 2.0 with PKCE, through an OAuth client you make in Google's console (its client id and secret are
-settings, entered in Settings). The only scope ever asked for is gmail.readonly: a grant of anything else, or of more,
-is revoked at Google at once and nothing is kept. Runway keeps each mailbox's refresh token, encrypted (secretbox), and
-trades it for an access token when it reads. Disconnecting revokes the grant at Google, then forgets the mailbox, even
-when Google can't be reached (it can still be removed at myaccount.google.com/permissions).
+Access: OAuth 2.0 with PKCE, through an OAuth client you make in Google's console (its client id and secret are the
+environment variables GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET). The only scope ever asked for is gmail.readonly: a
+grant of anything else, or of more, is revoked at Google at once and nothing is kept. Runway keeps each mailbox's
+refresh token, encrypted (secretbox), and trades it for an access token when it reads. Disconnecting revokes the grant
+at Google, then forgets the mailbox, even when Google can't be reached (it can still be removed at
+myaccount.google.com/permissions).
 
 A mailbox lasts only as long as the person who connected it may sign in (oidc.access_lapsed, as with their sessions):
 once they can't, it is ended the same way and never read again (end_lapsed, and every access_token). The whole
@@ -95,9 +96,10 @@ class MessageGone(GmailError):
 
 
 def credentials(conn) -> tuple[str, str] | None:
-    """The OAuth client's id and secret from Settings, or None until both are entered."""
-    cid = (db.get_setting(conn, sk.GOOGLE_CLIENT_ID) or "").strip()
-    secret = db.get_setting(conn, sk.GOOGLE_CLIENT_SECRET) or ""
+    """The OAuth client's id and secret (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET), or None until both are set. A saved
+    secret this key can't unlock (a backup restored under another RUNWAY_SECRET_KEY) counts as not set."""
+    s = db.get_settings(conn, (sk.GOOGLE_CLIENT_ID, sk.GOOGLE_CLIENT_SECRET))
+    cid, secret = (s[sk.GOOGLE_CLIENT_ID] or "").strip(), s[sk.GOOGLE_CLIENT_SECRET] or ""
     return (cid, secret) if cid and secret else None
 
 
@@ -105,27 +107,11 @@ def configured(conn) -> bool:
     return credentials(conn) is not None
 
 
-def client(conn) -> dict[str, Any]:
-    """The OAuth client as Settings shows it: its id, whether a secret is saved (never the secret) and whether both are.
-    A secret this key can't unlock (a backup restored under another RUNWAY_SECRET_KEY) counts as not saved."""
-    s = db.get_settings(conn, (sk.GOOGLE_CLIENT_ID, sk.GOOGLE_CLIENT_SECRET))
-    client_id, has_secret = s[sk.GOOGLE_CLIENT_ID], bool(s[sk.GOOGLE_CLIENT_SECRET])
-    return {"configured": bool((client_id or "").strip()) and has_secret, "client_id": client_id, "has_secret": has_secret}
-
-
 def _credentials(conn) -> tuple[str, str]:
     c = credentials(conn)
     if not c:
-        raise NotConfigured("Gmail isn’t set up: enter the client id and secret from Google’s console first.")
+        raise NotConfigured("Gmail needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.")
     return c
-
-
-def save_settings(conn, client_id: str | None, client_secret: str | None) -> None:
-    """The client id as given (None leaves it, "" clears it); the secret only when one is given."""
-    if client_id is not None:
-        db.set_setting(conn, sk.GOOGLE_CLIENT_ID, client_id.strip() or None)
-    if client_secret and client_secret.strip():
-        db.set_setting(conn, sk.GOOGLE_CLIENT_SECRET, client_secret.strip())
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):

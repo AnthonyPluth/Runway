@@ -6,7 +6,7 @@ The key comes from RUNWAY_SECRET_KEY (a long random string; best, since it lives
 a key file Runway creates next to the database (RUNWAY_DATA/secret.key). Values are stored as "enc:v1:<Fernet token>";
 anything without that prefix is plaintext from an earlier version and is encrypted at the next start (see
 encrypt_stored). Backups hold the secrets encrypted too (runway/storage/backup.py): restoring one elsewhere needs the same
-key, or the secrets are entered again.
+key, or the keys are set as environment variables (runway/storage/env_keys.py) and the connections made again.
 
 Changing keys: set the new RUNWAY_SECRET_KEY and keep the old one in RUNWAY_SECRET_KEY_OLD (or keep secret.key) for
 one start; Runway re-encrypts everything with the new key. Keep the old key as long as you keep backups made with
@@ -26,7 +26,7 @@ from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from sqlalchemy import select, update
 
 from .. import monitoring
-from . import settings_keys
+from . import env_keys, settings_keys
 from .models import Mailbox, PlaidItem, Setting
 
 PREFIX = "enc:v1:"
@@ -138,7 +138,13 @@ def decrypt(value: str | None) -> str | None:
         return _box().decrypt(value[len(PREFIX):].encode()).decode()
     except InvalidToken as e:
         raise SecretError("Runway can't unlock a saved secret with its current key (was RUNWAY_SECRET_KEY changed, or "
-                          f"{KEY_FILE} lost?). Put the old key back, or enter that key or connection again.") from e
+                          f"{KEY_FILE} lost?). Put the old key back, or set that service key as an environment "
+                          "variable, or make that connection again.") from e
+
+
+def mark(value: str | None) -> str:
+    """Something to tell one key from another by, to notice that it changed: a hash of it, which doesn't give it away."""
+    return hashlib.sha256(value.encode()).hexdigest()[:16] if value else ""
 
 
 def reencrypt(value: str | None) -> str | None:
@@ -153,6 +159,15 @@ def reencrypt(value: str | None) -> str | None:
         return PREFIX + _box().rotate(token).decode()
 
 
+def _cannot_read(key: str) -> None:
+    """Say at start that a saved secret can't be read, and what to do; nothing when its variable is used instead."""
+    if key not in settings_keys.SERVICE_KEYS:
+        monitoring.log(f"Warning: the saved {key} can't be decrypted with the current key; put the old key back, or make "
+                       "that connection again.")
+    elif env_keys.read(key) is None:
+        monitoring.log(f"Warning: the saved {key} can't be decrypted with the current key; set {env_keys.variable(key)} instead.")
+
+
 def encrypt_stored(conn) -> int:
     """Encrypt (or re-encrypt with the current key) every stored secret. Runs at start-up; returns how many changed."""
     changed = 0
@@ -161,7 +176,7 @@ def encrypt_stored(conn) -> int:
         try:
             new = reencrypt(r["value"])
         except InvalidToken:
-            monitoring.log(f"Warning: the saved {r['key']} can't be decrypted with the current key; enter it again in Settings.")
+            _cannot_read(r["key"])
             continue
         if new != r["value"]:
             conn.execute(update(Setting).where(Setting.key == r["key"]).values(value=new))

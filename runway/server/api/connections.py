@@ -1,4 +1,4 @@
-"""Bank and brokerage connections: syncing, SimpleFIN, and Plaid's settings, Link and each connection's sync."""
+"""Bank and brokerage connections: syncing, SimpleFIN, and Plaid's status, Link and each connection's sync."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 
 from ...domain import categorize, recurring
-from ...storage import db
+from ...storage import db, env_keys
 from ... import monitoring
 from ...providers import plaid, plaidbank, simplefin
 from ...storage import settings_keys as sk
@@ -19,6 +19,8 @@ from ..sync import _inv_lock, _sync_lock, refresh_prices, run_sync, sync_on_visi
 
 
 def api_connect(conn, _q, body):
+    if env_keys.read(sk.SIMPLEFIN_ACCESS_URL):   # said before the token is exchanged: that would use it up for nothing
+        raise ApiError("SimpleFIN’s access comes from SIMPLEFIN_ACCESS_URL, so a setup token isn’t used here.", 409)
     token = text(body.get("token"), "token").strip()
     if not token:
         raise ApiError("Paste a SimpleFIN setup token.")
@@ -68,8 +70,7 @@ def api_plaid_status(conn, _q, _b):
                 .where(InvAccount.item_id == it["item_id"]).order_by(InvAccount.name)))
             it["candidates"] = plaid.investment_candidates(conn, it["item_id"])   # what each account could be
     return {"configured": plaid.configured(conn), "env": db.get_setting(conn, sk.PLAID_ENV, "production"),
-            "client_id": db.get_setting(conn, sk.PLAID_CLIENT_ID) or "", "items": items,
-            "redirect_uri": plaid.redirect_uri(conn),
+            "env_problem": env_keys.problem(sk.PLAID_ENV), "items": items,
             "last_inv_sync": db.get_setting(conn, sk.LAST_INV_SYNC), "syncing": _inv_lock.locked(),
             "inv_accounts": conn.execute(select(func.count()).select_from(InvAccount)).scalar(),
             "simplefin_connected": bool(db.get_setting(conn, sk.SIMPLEFIN_ACCESS_URL)),
@@ -78,14 +79,7 @@ def api_plaid_status(conn, _q, _b):
 
 
 def api_plaid_settings(conn, _q, body):
-    if "env" in body:
-        if text(body["env"], "env") not in plaid.HOSTS:
-            raise ApiError("Environment must be sandbox or production")
-        db.set_setting(conn, sk.PLAID_ENV, body["env"])
-    if body.get("client_id") is not None:
-        db.set_setting(conn, sk.PLAID_CLIENT_ID, text(body["client_id"], "client_id").strip() or None)
-    if text(body.get("secret"), "secret").strip():
-        db.set_setting(conn, sk.PLAID_SECRET, text(body["secret"], "secret").strip())
+    """Where banks that sign you in on their own site send you back to, when it isn't RUNWAY_PUBLIC_URL's address."""
     if "redirect_uri" in body:
         db.set_setting(conn, sk.PLAID_REDIRECT_URI, text(body.get("redirect_uri"), "redirect_uri").strip() or None)
     return {"ok": True}

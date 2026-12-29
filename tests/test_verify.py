@@ -15,6 +15,9 @@ import unittest
 from unittest import mock
 
 from runway import verify
+from runway.storage import db, saved_keys
+from runway.storage import settings_keys as sk
+from tests.shared import own_database, use_keys
 
 
 class ServerCommandTests(unittest.TestCase):
@@ -33,6 +36,8 @@ CREDENTIALS = {"DATABASE_URL": "postgresql://real", "RUNWAY_DATA": "/real", "OID
                "AWS_SESSION_TOKEN": "s", "ANTHROPIC_API_KEY": "sk-ant-real", "OPENAI_API_KEY": "sk-real", "NPM_TOKEN": "n",
                "SOME_NEW_SERVICE_TOKEN": "x", "FINNHUB_KEY": "f", "SENTRY_DSN": "https://k@sentry", "HTTPS_PROXY": "http://user:pw@proxy:3128",
                "RUNWAY_HOST": "0.0.0.0", "RUNWAY_ALLOWED_HOSTS": "*", "SSH_AUTH_SOCK": "/tmp/ssh-agent"}
+# Every service's key as Runway reads it from the environment (runway/storage/env_keys.py).
+CREDENTIALS |= {k.upper(): "real" for k in sk.ENV_KEYS}
 NEEDED = {"PATH": "/usr/bin:/bin", "HOME": "/home/me", "TZ": "America/New_York", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
           "TMPDIR": "/tmp", "VIRTUAL_ENV": "/venv", "PYTHONPATH": "/x", "PLAYWRIGHT_BROWSERS_PATH": "/pw", "XDG_CACHE_HOME": "/c",
           "FONTCONFIG_PATH": "/f", "SSL_CERT_FILE": "/ca.pem", "NODE_EXTRA_CA_CERTS": "/ca.pem"}
@@ -253,6 +258,24 @@ class ServeTests(unittest.TestCase):
         self.assertNotIn("DATABASE_URL", env)
         self.assertNotIn("PLAID_SECRET", env)
 
+    def test_it_starts_with_made_up_service_keys_and_never_the_callers(self):
+        real = {k.upper(): "real" for k in sk.ENV_KEYS}
+        always = {*verify._GOOGLE, "MAPKIT_TEAM_ID", "MAPKIT_KEY_ID", "MAPKIT_PRIVATE_KEY"}
+        for name, extra, more in (("none", (), set()), ("set", ("--keys", "set"), set(verify._PLAID_AND_CARTA))):
+            _, _, env = self.serve(os.path.join(self.tmp, name), *extra, env=real)
+            self.assertEqual({k for k in real if k in env}, always | more, name)
+            self.assertNotIn("real", [env.get(k) for k in real], name)
+
+    def test_with_saved_keys_it_saves_them_in_its_own_data_before_it_starts(self):
+        data = os.path.join(self.tmp, "item")
+        with mock.patch.object(verify.subprocess, "run", return_value=mock.Mock(returncode=0)) as ran:
+            _, _, env = self.serve(data, "--keys", "saved")
+        self.assertEqual(ran.call_args.args[0], [sys.executable, "-m", "runway.verify", "save-keys"])
+        self.assertEqual(ran.call_args.kwargs["env"], env)
+        self.assertEqual(env["RUNWAY_DATA"], data)
+        with mock.patch.object(verify.subprocess, "run", return_value=mock.Mock(returncode=1)):
+            self.assertEqual(self.serve(os.path.join(self.tmp, "other"), "--keys", "saved"), 2)   # and never starts without them
+
     def test_without_libfaketime_it_refuses_and_copies_nothing(self):
         data = os.path.join(self.tmp, "item")
         self.assertEqual(self.serve(data, lib=None), 2)
@@ -330,6 +353,24 @@ def _alive(pid: int) -> bool:
             return f.read().rsplit(")", 1)[1].split()[0] != "Z"
     except OSError:
         return False
+
+
+class SaveKeysTests(unittest.TestCase):
+    """`python -m runway.verify save-keys`: what a demo server started with `--keys saved` has in its database."""
+
+    def test_nine_are_saved_as_they_are_used_and_two_are_only_there(self):
+        use_keys(self, DATABASE_URL=None, **verify.key_env("saved"), **{verify.FROZEN_CLOCK_ENV: "1"})   # always SQLite there
+        own_database(self)
+        self.assertEqual(verify.save_keys(), 0)
+        with db.session() as conn:
+            found = saved_keys.summary(conn)
+        self.assertEqual(found, {"copies": 9, "different": 0, "only_here": [sk.SERVICE_KEYS[k] for k in verify._SAVED_ONLY]})
+
+    def test_it_refuses_anything_but_a_demo_servers_own_data(self):
+        for env in ({}, {verify.FROZEN_CLOCK_ENV: "1", "DATABASE_URL": "postgresql://real"}):
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch("sys.stderr"), mock.patch.object(db, "session") as opened:
+                self.assertEqual(verify.save_keys(), 2)
+            opened.assert_not_called()
 
 
 class WorkerTests(unittest.TestCase):

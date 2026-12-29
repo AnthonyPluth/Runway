@@ -9,9 +9,8 @@ from ...storage import db
 from ...domain import networth
 from ...providers import realie
 from ... import validate
-from ...storage import settings_keys as sk
 from ...storage.models import Account, Asset
-from ..common import ApiError, row_id, text
+from ..common import ApiError, row_id
 
 
 def api_networth(conn, _q, _b):
@@ -61,12 +60,3 @@ def api_asset_refresh(conn, _q, _b, asset_id):
     except realie.RealieError as e:
         raise ApiError(str(e), 502) from e
     return {"ok": True, **est, "used": realie.used_this_month(conn)}
-
-
-def api_realie_settings(conn, _q, body):
-    key = text(body.get("api_key"), "api_key").strip()
-    if validate.on(body.get("clear")):
-        db.set_setting(conn, sk.REALIE_API_KEY, None)
-    elif key:
-        db.set_setting(conn, sk.REALIE_API_KEY, key)
-    return {"ok": True, "configured": realie.configured(conn)}

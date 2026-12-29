@@ -18,7 +18,7 @@ from runway.domain import categories, storelookup
 from runway import oidc, server
 from runway.providers import simplefin
 from runway.storage.models import PlaidItem, Setting, SyncLog
-from tests.shared import ServerCase, add_database, database_path, fetch, own_database
+from tests.shared import ServerCase, add_database, database_path, fetch, own_database, use_keys
 from tests.test_web_app import built_app, serving
 
 
@@ -173,22 +173,26 @@ class HttpTests(ServerCase):
             csp = self.open("/")[1]["Content-Security-Policy"]
         return csp, re.search(r"'nonce-([^']+)'", csp).group(1)
 
-    def lookup(self, **settings):
-        with db.session() as conn:
-            storelookup.save(conn, **settings)
+    def lookup(self, on=None, **keys):
+        """The store lookup switched on or off (None leaves it), and Apple's keys set as variables."""
+        os.environ.update(keys)
+        if on is not None:
+            with db.session() as conn:
+                storelookup.switch(conn, on)
 
     def test_the_policy_is_mains_until_the_store_lookup_is_on_with_its_credentials(self):
-        self.addCleanup(self.lookup, on=False, team_id="", key_id="", clear_key=True)
+        self.addCleanup(self.lookup, on=False)
+        use_keys(self)   # (what `lookup` sets goes when the test ends)
         key = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                                     serialization.NoEncryption()).decode()
-        for settings in ({}, {"on": True}, {"team_id": "A1B2C3D4E5", "key_id": "F6G7H8I9J0", "key": key, "on": False},
-                         {"on": True, "clear_key": True}):
+        for settings in ({}, {"on": True}, {"MAPKIT_TEAM_ID": "A1B2C3D4E5", "MAPKIT_KEY_ID": "F6G7H8I9J0", "MAPKIT_PRIVATE_KEY": key, "on": False},
+                         {"on": True, "MAPKIT_PRIVATE_KEY": ""}):
             with self.subTest(settings=list(settings)):
                 self.lookup(**settings)
                 csp, nonce = self.page_policy()
                 self.assertEqual(csp, self.BEFORE_LOOKUP.format(nonce=nonce))
                 self.assertEqual(self.open("/api/state")[1]["Content-Security-Policy"], self.API_POLICY)
-        self.lookup(on=True, key=key)
+        self.lookup(on=True, MAPKIT_PRIVATE_KEY=key)
         csp, nonce = self.page_policy()
         before = self.BEFORE_LOOKUP.format(nonce=nonce)
         # Apple's MapKit hosts added to script-src and connect-src, and nothing else changed.
@@ -201,7 +205,8 @@ class HttpTests(ServerCase):
         self.assertEqual(csp, self.BEFORE_LOOKUP.format(nonce=nonce))
 
     def test_only_runways_own_page_may_ask_for_the_location_and_only_while_the_lookup_is_usable(self):
-        self.addCleanup(self.lookup, on=False, team_id="", key_id="", clear_key=True)
+        self.addCleanup(self.lookup, on=False)
+        use_keys(self)   # (what `lookup` sets goes when the test ends)
         mains = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         allowed = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
         key = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
@@ -215,7 +220,7 @@ class HttpTests(ServerCase):
             return page, asset, self.open("/api/state")[1]["Permissions-Policy"]
 
         # Off, on without its credentials, and credentials without the switch: main's policy everywhere.
-        for settings in ({}, {"on": True}, {"team_id": "A1B2C3D4E5", "key_id": "F6G7H8I9J0", "key": key, "on": False}):
+        for settings in ({}, {"on": True}, {"MAPKIT_TEAM_ID": "A1B2C3D4E5", "MAPKIT_KEY_ID": "F6G7H8I9J0", "MAPKIT_PRIVATE_KEY": key, "on": False}):
             with self.subTest(settings=list(settings)):
                 self.lookup(**settings)
                 self.assertEqual(policies(), (mains, mains, mains))

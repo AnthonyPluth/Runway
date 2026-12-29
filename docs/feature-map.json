@@ -99,6 +99,7 @@
         "frontend/src/lib/components/investments/live.ts"
       ],
       "tests": [
+        "tests/test_env_keys.py",
         "tests/test_http_pinned.py",
         "tests/test_investments.py"
       ],
@@ -154,7 +155,7 @@
         "tests/test_categorize.py",
         "tests/test_churn_found.py",
         "tests/test_churning_api.py",
-        "tests/test_finnhub.py",
+        "tests/test_env_keys.py",
         "tests/test_http_pinned.py",
         "tests/test_http_server.py",
         "tests/test_mcp.py",
@@ -1336,6 +1337,7 @@
         "frontend/src/lib/components/settings/SimpleFinSetup.svelte"
       ],
       "tests": [
+        "tests/test_env_keys.py",
         "tests/test_mcp.py",
         "tests/test_simplefin.py",
         "tests/test_verify_fakes.py"
@@ -1355,6 +1357,7 @@
         "frontend/src/lib/components/settings/PlaidCard.svelte"
       ],
       "tests": [
+        "tests/test_env_keys.py",
         "tests/test_plaidbank.py"
       ],
       "docs": [
@@ -1365,9 +1368,7 @@
       "method": "POST",
       "path": "/api/plaid/settings",
       "handler": "runway/server/api/connections.py:api_plaid_settings",
-      "web": [
-        "frontend/src/lib/components/settings/PlaidKeys.svelte"
-      ],
+      "web": [],
       "tests": [],
       "docs": [
         "using/settings"
@@ -1381,6 +1382,7 @@
         "frontend/src/lib/components/settings/plaid.svelte.ts"
       ],
       "tests": [
+        "tests/test_env_keys.py",
         "tests/test_plaidbank.py"
       ],
       "docs": [
@@ -1568,35 +1570,6 @@
       ]
     },
     {
-      "method": "POST",
-      "path": "/api/realie/settings",
-      "handler": "runway/server/api/networth.py:api_realie_settings",
-      "web": [
-        "frontend/src/lib/components/settings/HomeValuesCard.svelte"
-      ],
-      "tests": [
-        "tests/test_mcp.py"
-      ],
-      "docs": [
-        "using/net-worth"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/finnhub/settings",
-      "handler": "runway/server/api/investments.py:api_finnhub_settings",
-      "web": [
-        "frontend/src/lib/components/settings/FinnhubCard.svelte"
-      ],
-      "tests": [
-        "tests/test_finnhub.py",
-        "tests/test_mcp.py"
-      ],
-      "docs": [
-        "using/investments"
-      ]
-    },
-    {
       "method": "GET",
       "path": "/api/storelookup",
       "handler": "runway/server/api/storelookup.py:api_store_lookup",
@@ -1624,46 +1597,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/finnhub/status",
-      "handler": "runway/server/api/investments.py:api_finnhub_status",
-      "web": [
-        "frontend/src/lib/components/settings/FinnhubCard.svelte"
-      ],
-      "tests": [
-        "tests/test_finnhub.py"
-      ],
-      "docs": [
-        "using/investments"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/logodev/settings",
-      "handler": "runway/server/api/merchants.py:api_logodev_settings",
-      "web": [
-        "frontend/src/lib/components/settings/LogoDevCard.svelte"
-      ],
-      "tests": [
-        "tests/test_merchants.py"
-      ],
-      "docs": [
-        "using/transactions"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/logodev/status",
-      "handler": "runway/server/api/merchants.py:api_logodev_status",
-      "web": [
-        "frontend/src/lib/components/settings/LogoDevCard.svelte"
-      ],
-      "tests": [],
-      "docs": [
-        "using/transactions"
-      ]
-    },
-    {
-      "method": "GET",
       "path": "/api/merchants/logo-options",
       "handler": "runway/server/api/merchants.py:api_merchant_logo_options",
       "web": [],
@@ -1681,6 +1614,7 @@
       "web": [],
       "tests": [
         "tests/test_api_validation.py",
+        "tests/test_env_keys.py",
         "tests/test_mcp.py"
       ],
       "docs": [
@@ -1710,20 +1644,6 @@
       ],
       "docs": [
         "using/investments"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/logodev/fetch",
-      "handler": "runway/server/api/merchants.py:api_logodev_fetch",
-      "web": [
-        "frontend/src/lib/components/settings/LogoDevCard.svelte"
-      ],
-      "tests": [
-        "tests/test_mcp.py"
-      ],
-      "docs": [
-        "using/transactions"
       ]
     },
     {
@@ -1813,6 +1733,39 @@
         "tests/test_http_server.py",
         "tests/test_mcp.py",
         "tests/test_security.py"
+      ],
+      "docs": [
+        "using/settings"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings/keys",
+      "handler": "runway/server/api/keys.py:api_keys",
+      "web": [
+        "frontend/src/lib/components/settings/OptionalServices.svelte"
+      ],
+      "tests": [
+        "tests/test_api_contract.py",
+        "tests/test_env_keys.py",
+        "tests/test_finnhub.py",
+        "tests/test_mcp.py"
+      ],
+      "docs": [
+        "using/settings"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/settings/keys/remove",
+      "handler": "runway/server/api/keys.py:api_keys_remove",
+      "web": [
+        "frontend/src/lib/components/settings/SavedKeysCard.svelte"
+      ],
+      "tests": [
+        "tests/test_api_contract.py",
+        "tests/test_env_keys.py",
+        "tests/test_mcp.py"
       ],
       "docs": [
         "using/settings"
@@ -2356,7 +2309,9 @@
       "web": [
         "frontend/src/lib/components/settings/CartaCard.svelte"
       ],
-      "tests": [],
+      "tests": [
+        "tests/test_equity.py"
+      ],
       "docs": [
         "using/net-worth"
       ]
@@ -2384,6 +2339,7 @@
         "frontend/src/lib/components/settings/CartaCard.svelte"
       ],
       "tests": [
+        "tests/test_env_keys.py",
         "tests/test_hardening.py",
         "tests/test_routes.py"
       ],
@@ -2416,21 +2372,6 @@
       ],
       "docs": [
         "reference/configuration"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/mailboxes/settings",
-      "handler": "runway/server/api/mailboxes.py:api_mailbox_settings",
-      "web": [
-        "frontend/src/lib/components/settings/ReceiptsCard.svelte"
-      ],
-      "tests": [
-        "tests/test_gmail.py",
-        "tests/test_mcp.py"
-      ],
-      "docs": [
-        "using/settings"
       ]
     },
     {

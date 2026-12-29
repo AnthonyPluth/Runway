@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from sqlalchemy import insert, select
 
 from runway import oidc
-from runway.domain import demo, storelookup
+from runway.domain import demo
 from runway.server.api import churning as api
 from runway.server.api import state as state_api
 from runway.server.api import storelookup as lookup
@@ -23,7 +23,7 @@ from runway.server.common import ApiError, _current
 from runway.storage import db
 from runway.storage import settings_keys as sk
 from runway.storage.models import AuthSession, Setting, User
-from tests.shared import TODAY, DbCase, ServerCase, fetch, freeze_today
+from tests.shared import TODAY, DbCase, ServerCase, fetch, freeze_today, use_store_lookup
 
 # (date.today() is frozen at shared.TODAY in each test's setUp: the handlers read the clock too)
 
@@ -276,9 +276,10 @@ class MapTokenTests(DbCase):
         self.addCleanup(environ.stop)
         os.environ.pop("RUNWAY_PUBLIC_URL", None)
 
-    def turn_on(self, **body):
-        return lookup.api_store_lookup_settings(self.c, {}, {"on": True, "team_id": "A1B2C3D4E5", "key_id": "F6G7H8I9J0",
-                                                             "private_key": self.pem, **body})
+    def turn_on(self, on=True, **keys):
+        """The lookup switched on with Apple's three keys set as variables (or what `keys` says of them)."""
+        os.environ.update({"MAPKIT_TEAM_ID": "A1B2C3D4E5", "MAPKIT_KEY_ID": "F6G7H8I9J0", "MAPKIT_PRIVATE_KEY": self.pem, **keys})
+        return lookup.api_store_lookup_settings(self.c, {}, {"on": on})
 
     def raw(self, key):
         row = self.c.execute(select(Setting.value).where(Setting.key == key)).fetchone()
@@ -292,16 +293,16 @@ class MapTokenTests(DbCase):
 
     def test_off_by_default_and_without_any_credential(self):
         self.assertEqual(lookup.api_store_lookup(self.c, {}, {}),
-                         {"on": False, "team_id": None, "key_id": None, "key_saved": False, "ready": False})
+                         {"on": False, "ready": False, "problems": [],
+                          "missing": ["MAPKIT_TEAM_ID", "MAPKIT_KEY_ID", "MAPKIT_PRIVATE_KEY"]})
         self.refused(404)
         self.assertFalse(state_api.api_state(self.c, {}, {})["store_lookup"])
-        self.turn_on(on=False)                                   # everything saved, the switch off
+        self.turn_on(on=False)                                   # everything set, the switch off
         self.refused(404)
         self.assertFalse(state_api.api_state(self.c, {}, {})["store_lookup"])
-        for missing in ({"team_id": ""}, {"key_id": ""}, {"clear_key": True}):
+        for missing in ("MAPKIT_TEAM_ID", "MAPKIT_KEY_ID", "MAPKIT_PRIVATE_KEY"):
             with self.subTest(missing=missing):
-                self.turn_on()
-                lookup.api_store_lookup_settings(self.c, {}, missing)
+                self.assertEqual(self.turn_on(**{missing: ""})["missing"], [missing])
                 self.refused(404)
                 self.assertFalse(state_api.api_state(self.c, {}, {})["store_lookup"])
         self.turn_on()
@@ -347,7 +348,10 @@ class MapTokenTests(DbCase):
             text = json.dumps(reply, default=str)
             self.assertNotIn(body[:40], text)
             self.assertNotIn("PRIVATE KEY", text)
-        self.assertTrue(replies[0]["key_saved"])
+        self.assertTrue(replies[0]["ready"])
+        self.assertIsNone(self.raw(sk.MAPKIT_PRIVATE_KEY))      # a variable is never copied into the database
+        db.set_setting(self.c, sk.MAPKIT_TEAM_ID, "A1B2C3D4E5")
+        db.set_setting(self.c, sk.MAPKIT_PRIVATE_KEY, self.pem)   # and one saved before there were variables
         self.assertTrue(self.raw(sk.MAPKIT_PRIVATE_KEY).startswith("enc:v1:"))
         self.assertNotIn(body[:40], self.raw(sk.MAPKIT_PRIVATE_KEY))
         self.assertIn(sk.MAPKIT_PRIVATE_KEY, sk.SECRETS)        # and so encrypted in backups too (secretbox, backup.py)
@@ -357,27 +361,28 @@ class MapTokenTests(DbCase):
         body = "".join(self.pem.splitlines()[1:-1])
         for pasted in (self.pem.replace("\n", ""), self.pem.replace("\n", " "), body, f"  {self.pem}\n"):
             with self.subTest(pasted=pasted[:30]):
-                self.turn_on(private_key=pasted)
+                self.turn_on(MAPKIT_PRIVATE_KEY=pasted)
                 claims = jwt.decode(lookup.api_maptoken(self.c, {}, {})["token"], self.key.public_key(), algorithms=["ES256"])
                 self.assertEqual(claims["iss"], "A1B2C3D4E5")
                 lookup.forget_issued()
 
-    def test_what_isnt_a_maps_key_or_an_apple_id_is_refused_and_nothing_is_saved(self):
+    def test_what_isnt_a_maps_key_or_an_apple_id_is_never_used_and_the_variable_is_named(self):
         rsa_pem = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
-        for body, message in (({"private_key": "not a key"}, "isn't a Maps private key"),
-                              ({"private_key": made_up_key(ec.SECP384R1())[1]}, "isn't a Maps private key"),
-                              ({"private_key": rsa_pem}, "isn't a Maps private key"),
-                              ({"team_id": "A1B2C3"}, "Team ID is 10 letters and digits"),
-                              ({"key_id": "F6G7H8I9J0!"}, "Key ID is 10 letters and digits")):
-            with self.subTest(body=list(body)):
-                with self.assertRaisesRegex(ApiError, message) as e:
-                    lookup.api_store_lookup_settings(self.c, {}, {"on": True, "team_id": "A1B2C3D4E5", **body})
-                self.assertNotIn("not a key", str(e.exception))
-                self.assertIsNone(self.raw(sk.STORE_LOOKUP))      # nothing of it saved, the switch included
-                self.assertIsNone(self.raw(sk.MAPKIT_TEAM_ID))
-        with self.assertRaisesRegex(ApiError, "as text"):
-            lookup.api_store_lookup_settings(self.c, {}, {"team_id": 12})
+        for name, value, message in (("MAPKIT_PRIVATE_KEY", "not a key", "must be a Maps private key"),
+                                     ("MAPKIT_PRIVATE_KEY", made_up_key(ec.SECP384R1())[1], "must be a Maps private key"),
+                                     ("MAPKIT_PRIVATE_KEY", rsa_pem, "must be a Maps private key"),
+                                     ("MAPKIT_TEAM_ID", "A1B2C3", "Team ID is 10 letters and digits"),
+                                     ("MAPKIT_KEY_ID", "F6G7H8I9J0!", "Key ID is 10 letters and digits")):
+            with self.subTest(name=name, message=message):
+                now = self.turn_on(**{name: value})
+                self.assertEqual((now["on"], now["ready"], now["missing"]), (True, False, []))
+                [problem] = now["problems"]
+                self.assertTrue(problem.startswith(f"{name} isn’t used. "), problem)
+                self.assertIn(message, problem)
+                self.assertNotIn("".join(line for line in value.splitlines() if "PRIVATE KEY" not in line)[:40], problem)
+                self.refused(404)
+                self.assertFalse(state_api.api_state(self.c, {}, {})["store_lookup"])
 
     def test_thirty_tokens_an_hour_for_each_session(self):
         self.turn_on()
@@ -420,13 +425,12 @@ class MapTokenServerTests(ServerCase):
             for t in self.tokens:
                 conn.execute(insert(AuthSession).values(token_hash=oidc.session_key(t), sub="alex", email="alex@example.com",
                                                         name="Alex", created=time.time(), expires=time.time() + 3600))
-            storelookup.save(conn, on=True, team_id="A1B2C3D4E5", key_id="F6G7H8I9J0", key=made_up_key()[1])
+        use_store_lookup(self, made_up_key()[1])
         self.addCleanup(self.forget)
 
     def forget(self):
         with db.session() as conn:
             conn.execute(AuthSession.__table__.delete().where(AuthSession.token_hash.in_([oidc.session_key(t) for t in self.tokens])))
-            storelookup.save(conn, on=False, team_id="", key_id="", clear_key=True)
 
     def token(self, session=None):
         headers = {"Cookie": f"runway_session={session}"} if session else {}
@@ -458,13 +462,7 @@ class MapTokenCrossSiteTests(ServerCase):
     def setUp(self):
         lookup.forget_issued()
         self.addCleanup(lookup.forget_issued)
-        with db.session() as conn:
-            storelookup.save(conn, on=True, team_id="A1B2C3D4E5", key_id="F6G7H8I9J0", key=made_up_key()[1])
-        self.addCleanup(self.forget)
-
-    def forget(self):
-        with db.session() as conn:
-            storelookup.save(conn, on=False, team_id="", key_id="", clear_key=True)
+        use_store_lookup(self, made_up_key()[1])
 
     def raw_get(self, target, headers):
         """A GET's status, its request target sent exactly as written (an absolute address too)."""

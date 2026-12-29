@@ -1,8 +1,8 @@
 """Finnhub live prices: the shared WebSocket feed (subscriptions, trades, reconnects, a refused key), how the quote
-stream uses it and falls back to Yahoo, and the Settings endpoints. The WebSocket and REST calls are always faked."""
+stream uses it and falls back to Yahoo, and what Settings says when it fails. The WebSocket and REST calls are always faked."""
 import contextlib
-import io
 import json
+import os
 import queue
 import time
 import unittest
@@ -10,14 +10,9 @@ import urllib.error
 from unittest import mock
 
 import websocket
-from sqlalchemy import select
 
-from runway.storage import db
 from runway.providers import finnhub, prices
-from runway.storage import settings_keys as sk
-from runway.storage.models import Setting
-from runway.server.api import investments, state
-from runway.server.common import ApiError
+from runway.server.api import keys
 from tests.shared import DbCase
 
 KEY = "abcd1234efgh5678ijkl"
@@ -60,6 +55,13 @@ class FakeWS:
         self.frames.put(json.dumps({"type": "trade", "data": [{"s": sym, "p": price, "t": t_ms, "v": 10, "c": []}]}))
 
 
+def stop(feed):
+    """End a test's feed: its thread stops once it has no key."""
+    with feed._cond:
+        feed._key = None
+        feed._bump()
+
+
 def until(cond, timeout=3.0):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -88,7 +90,7 @@ class FeedTests(unittest.TestCase):
             p = mock.patch.object(finnhub, name, value)
             p.start()
             self.addCleanup(p.stop)
-        self.addCleanup(self.feed.reset)
+        self.addCleanup(stop, self.feed)
 
     def test_subscribes_to_the_union_of_what_streams_want(self):
         a, b = object(), object()
@@ -220,21 +222,18 @@ class RestTests(unittest.TestCase):
         self.assertNotIn(KEY, req.full_url)
         self.assertEqual(req.get_header("X-finnhub-token"), KEY)
 
-    def test_check_key_explains_each_failure_without_the_key(self):
+    def test_a_failed_quote_says_why_without_the_key(self):
         for code, text in ((401, "doesn't accept"), (403, "doesn't accept"), (429, "too many"), (500, "error")):
             with self.assertRaises(finnhub.FinnhubError) as cm:
-                finnhub.check_key(KEY, self.opener(code=code))
+                finnhub.rest_quote(KEY, "AAPL", self.opener(code=code))
             self.assertIn(text, str(cm.exception))
             self.assertNotIn(KEY, str(cm.exception))
-        with self.assertRaises(finnhub.FinnhubError) as cm:
-            finnhub.check_key("short", self.opener({}))
-        self.assertIn("doesn't look like", str(cm.exception))
 
     def test_unreachable(self):
         def op(*_a, **_k):
             raise urllib.error.URLError("no route")
         with self.assertRaises(finnhub.FinnhubError) as cm:
-            finnhub.check_key(KEY, op)
+            finnhub.rest_quote(KEY, "AAPL", op)
         self.assertIn("Couldn't reach", str(cm.exception))
 
 
@@ -361,46 +360,22 @@ class QuoteStreamTests(unittest.TestCase):
 
 
 class SettingsApiTests(DbCase):
+    """What Settings › Services says of the shared feed (GET /api/settings/keys), while Finnhub's key is set."""
+
     def setUp(self):
         super().setUp()
-        self.addCleanup(finnhub.feed.reset)
+        self.addCleanup(setattr, finnhub.feed, "error", finnhub.feed.error)
 
-    def test_save_checks_the_key_first(self):
-        with mock.patch.object(finnhub, "rest_quote", return_value={"c": 1, "pc": 1}) as rq:
-            out = investments.api_finnhub_settings(self.c, {}, {"api_key": f" {KEY} "})
-        self.assertEqual(out, {"ok": True, "configured": True})
-        rq.assert_called_once_with(KEY, "AAPL", mock.ANY)
-        self.assertEqual(db.get_setting(self.c, sk.FINNHUB_API_KEY), KEY)
+    def failing(self):
+        return keys.api_keys(self.c, {}, {})["failing"]["finnhub"]
 
-    def test_a_key_finnhub_refuses_is_not_saved(self):
-        with mock.patch.object(finnhub, "rest_quote", side_effect=finnhub.KeyRejected("Finnhub doesn't accept that key.")):
-            with self.assertRaises(ApiError) as cm:
-                investments.api_finnhub_settings(self.c, {}, {"api_key": KEY})
-        self.assertEqual(str(cm.exception), "Finnhub doesn't accept that key.")
-        self.assertIsNone(db.get_setting(self.c, sk.FINNHUB_API_KEY))
-        with self.assertRaises(ApiError):
-            investments.api_finnhub_settings(self.c, {}, {"api_key": "nope!"})
-        with self.assertRaises(ApiError):
-            investments.api_finnhub_settings(self.c, {}, {})
-
-    def test_remove_and_status_and_the_key_stays_private(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.object(finnhub, "rest_quote", return_value={"c": 1, "pc": 1}):
-            saved = investments.api_finnhub_settings(self.c, {}, {"api_key": KEY})
-            self.c.commit()
-            status = investments.api_finnhub_status(self.c, {}, {})
-            everything = state.api_state(self.c, {}, {})
-            stored = self.c.execute(select(Setting.value).where(Setting.key == sk.FINNHUB_API_KEY)).scalar()
-            gone = investments.api_finnhub_settings(self.c, {}, {"clear": True})
-        self.assertTrue(status["configured"])
-        self.assertEqual(set(status), {"configured", "active", "connected", "symbols", "limit", "error"})
-        self.assertTrue(everything["finnhub_configured"])
-        for text in (json.dumps(saved), json.dumps(status), json.dumps(everything, default=str), out.getvalue()):
-            self.assertNotIn(KEY, text)
-        self.assertNotIn(KEY, stored)
-        self.assertIn(sk.FINNHUB_API_KEY, sk.SECRETS)
-        self.assertEqual(gone, {"ok": True, "configured": False})
-        self.assertFalse(investments.api_finnhub_status(self.c, {}, {})["configured"])
+    def test_the_last_problem_shows_while_the_key_is_set(self):
+        finnhub.feed.error = "Finnhub rejected the API key."
+        self.assertIsNone(self.failing())                     # no key, so nothing to put right
+        with mock.patch.dict(os.environ, FINNHUB_API_KEY=KEY):
+            self.assertEqual(self.failing(), "Finnhub rejected the API key.")
+            finnhub.feed.error = None                         # it connected again
+            self.assertIsNone(self.failing())
 
 
 if __name__ == "__main__":

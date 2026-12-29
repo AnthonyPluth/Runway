@@ -22,7 +22,7 @@ Depending on what you connect or enter, your Runway stores:
 - **Store orders:** items, prices and the matching card charges.
 - **What you enter:** budgets, categories, recurring items, homes, vehicles, cards and similar.
 - **Sign-in details** from your identity provider, such as your name and email.
-- **Access to connected services:** tokens and API keys, encrypted at rest. The rest of the database isn't encrypted by Runway, so protect the machine and its backups.
+- **Access to connected services:** tokens, and any API key an earlier version saved, encrypted at rest. API keys set outside Runway aren't stored in it. The rest of the database isn't encrypted by Runway, so protect the machine and its backups.
 
 Everyone you let sign in to your Runway can see everything in it.
 

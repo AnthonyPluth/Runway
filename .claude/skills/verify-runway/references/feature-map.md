@@ -67,9 +67,17 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 
 - **Starts at:** `#overview`; goes to: `#setup/services`.
 - **Widths:** phone, desktop.
-- **Touches:** `Store imports`, `Carta's API instead`.
+- **Touches:** `Store imports`.
 - **Expects to see:** `Playground reads Carta's sample data and doesn't save it.`.
 - **Drive it:** `tools/control flow settings-carta-playground`; or `make verify PAGES="settings-carta-playground"`.
+
+#### `settings-keys-phone`
+
+- **Starts at:** `#overview`; goes to: `#setup/services`.
+- **Widths:** phone.
+- **Touches:** `Store lookup`, `Email receipts`, `Remove copies`, `Remove 9?`.
+- **Expects to see:** `9 are also set outside Runway,`, `2 are only here:`, `Finnhub API key and Realie API key. Runway still uses them.`.
+- **Drive it:** `tools/control flow settings-keys-phone`; or `make verify PAGES="settings-keys-phone"`.
 
 #### `settings-stores`
 
@@ -440,7 +448,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Reach it:** desktop: sidebar > Accounts; phone: the tab bar; URL `#networth`; control `tools/control goto networth`.
 - **Drive it:** `tools/control goto networth`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="networth"`.
 - **What usually breaks:**
-  - Accounts › Connections (`#accounts/connections`) holds the bank connections (a row per Plaid login or SimpleFIN bank, `details[data-connection="plaid:<item>"]` or `"simplefin:<bank>"`), each opening to its accounts; the old `#setup/connections` and `#setup/accounts[?account=<id>]` links open it (`#accounts/connections?item=<Plaid item id>` opens only that Plaid login's row, as an account's Reconnect on Accounts does). The demo has two Plaid logins at Sample Card Co (one needs reconnecting, so its pill says Reconnect) and no Plaid keys, so nothing syncs them. Banks: only SimpleFIN and the price service have a stand-in beside the demo server (`tools/control bank`, journeys.md's recipe 6). Plaid (its Link widget loads from Plaid), Carta, Realie, Finnhub's live stream, Logo.dev and the AI provider have none: their requests go nowhere, so check those with their unit tests.
+  - Accounts › Connections (`#accounts/connections`) holds the bank connections (a row per Plaid login or SimpleFIN bank, `details[data-connection="plaid:<item>"]` or `"simplefin:<bank>"`), each opening to its accounts; the old `#setup/connections` and `#setup/accounts[?account=<id>]` links open it (`#accounts/connections?item=<Plaid item id>` opens only that Plaid login's row, as an account's Reconnect on Accounts does). The demo has two Plaid logins at Sample Card Co (one needs reconnecting, so its pill says Reconnect) and no Plaid keys (unless started with `--keys`), so nothing syncs them. Banks: only SimpleFIN and the price service have a stand-in beside the demo server (`tools/control bank`, journeys.md's recipe 6). Plaid (its Link widget loads from Plaid), Carta, Realie, Finnhub's live stream, Logo.dev and the AI provider have none: their requests go nowhere, so check those with their unit tests.
   - The page has two tabs that are routes of their own: `#accounts` (net worth and the cards by type) and `#accounts/connections`; `goto` the tab.
 
 ### Flows on Accounts
@@ -452,6 +460,13 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `Everyday Checking`, `Delete account…`.
 - **Expects to see:** `Depends on it, and needs a place to go:`, `Move these to…`, `Delete them with the account instead`.
 - **Drive it:** `tools/control flow connections-account-delete`; or `make verify PAGES="connections-account-delete"`.
+
+#### `connections-keys`
+
+- **Starts at:** `#networth`; goes to: `#accounts/connections`.
+- **Widths:** phone, desktop.
+- **Touches:** `Connect a bank`, `Plaid`.
+- **Drive it:** `tools/control flow connections-keys`; or `make verify PAGES="connections-keys"`.
 
 #### `connections-open`
 
@@ -545,7 +560,7 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Drive it:** `tools/control goto setup`, `tools/control snapshot --text`, then `click`/`type`/`press`; `tools/control viewport phone|desktop`; batch check `make verify PAGES="setup"`.
 - **What usually breaks:**
   - Settings has tabs that are routes of their own (`#setup/services`, `#setup/categories`, `#setup/data`); `goto` the tab, not just `setup`.
-  - The bank connections are not here any more: they are Accounts › Connections (`#accounts/connections`, the `networth` page's second tab); `#setup/accounts` and `#setup/connections` redirect there. The optional services (store imports, AI, Email receipts, keys) are under Services, the tab `#setup` opens on.
+  - The bank connections are not here any more: they are Accounts › Connections (`#accounts/connections`, the `networth` page's second tab); `#setup/accounts` and `#setup/connections` redirect there. The optional services (store imports, AI, Email receipts, Store lookup) are under Services, the tab `#setup` opens on. Their keys are environment variables, not fields: every demo server starts with made-up Google and Apple Maps ones, `tools/control start --keys set` adds Plaid's and Carta's, and `--keys saved` also saves them, which shows the "Keys still saved in Runway" card. Home values, live prices and logos have a row only while their key fails.
 
 ### Flows on Settings
 
@@ -562,6 +577,14 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Widths:** phone, desktop.
 - **Touches:** `Emoji for `.
 - **Drive it:** `tools/control flow categories-emoji`; or `make verify PAGES="categories-emoji"`.
+
+#### `settings-keys`
+
+- **Starts at:** `#setup`; goes to: `#setup/services`.
+- **Widths:** desktop.
+- **Touches:** `Store lookup`, `Email receipts`, `Remove copies`, `Remove 9?`.
+- **Expects to see:** `9 are also set outside Runway,`, `2 are only here:`, `Finnhub API key and Realie API key. Runway still uses them.`.
+- **Drive it:** `tools/control flow settings-keys`; or `make verify PAGES="settings-keys"`.
 
 #### `settings-order-phone`
 
@@ -593,17 +616,3 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `AI categorization`, `Email receipts`, `Disconnect`, `Disconnect?`.
 - **Expects to see:** `Ollama · sorts new transactions into categories`, `The requests go only to that server`, `Receipts are read only by your own Ollama server. Set it up under AI categorization to turn this on.`, `On`, `receipts@example.com`, `Not set`.
 - **Drive it:** `tools/control flow settings-receipts`; or `make verify PAGES="settings-receipts"`.
-
-#### `which-card-store-key-phone`
-
-- **Starts at:** `#setup`; goes to: `#setup/services`.
-- **Widths:** phone.
-- **Touches:** `Store lookup`, `Remove key`.
-- **Drive it:** `tools/control flow which-card-store-key-phone`; or `make verify PAGES="which-card-store-key-phone"`.
-
-#### `which-card-store-key`
-
-- **Starts at:** `#setup`; goes to: `#setup/services`.
-- **Widths:** desktop.
-- **Touches:** `Store lookup`, `Remove key`.
-- **Drive it:** `tools/control flow which-card-store-key`; or `make verify PAGES="which-card-store-key"`.

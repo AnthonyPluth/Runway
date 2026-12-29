@@ -10,7 +10,7 @@ from collections import deque
 from ...domain import storelookup
 from ... import oidc
 from ... import validate
-from ..common import ApiError, _current, host_allowed, same_site, text
+from ..common import ApiError, _current, host_allowed, same_site
 
 TOKENS_PER_HOUR = 30   # for each signed-in session, and for everyone together when sign-in is off
 HOUR = 3600
@@ -21,21 +21,14 @@ TOO_MANY = "Too many store lookups this hour. Pick a category instead, or try ag
 
 
 def api_store_lookup(conn, _q, _b):
-    """For Settings: the switch, the Team ID and Key ID, and whether a private key is saved (never the key)."""
+    """For Settings: the switch, and which of Apple's credentials are missing or can't be used (never what one is)."""
     return storelookup.status(conn)
 
 
 def api_store_lookup_settings(conn, _q, body):
-    """Change the switch, the Team ID, the Key ID or the private key (`clear_key` removes it). Each is checked before
-    anything is saved; the reply is what Settings shows, without the key."""
-    try:
-        storelookup.save(conn, on=validate.on(body["on"]) if "on" in body else None,
-                         team_id=text(body["team_id"], "team_id") if "team_id" in body else None,
-                         key_id=text(body["key_id"], "key_id") if "key_id" in body else None,
-                         key=text(body["private_key"], "private_key") or None if "private_key" in body else None,
-                         clear_key=validate.on(body.get("clear_key")))
-    except storelookup.StoreLookupError as e:
-        raise ApiError(str(e)) from e
+    """Turn the lookup on or off. The reply is what Settings shows."""
+    if "on" in body:
+        storelookup.switch(conn, validate.on(body["on"]))
     return storelookup.status(conn)
 
 

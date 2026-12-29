@@ -329,6 +329,31 @@ def copy_template(path) -> None:
     db.private_files(path)
 
 
+def use_keys(case, **variables) -> None:
+    """Set these of the services' keys as environment variables until the test ends (None takes one away)."""
+    env = mock.patch.dict(os.environ)
+    env.start()
+    case.addCleanup(env.stop)
+    for name, value in variables.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+
+def use_store_lookup(case, pem: str, on: bool = True) -> None:
+    """The store lookup's Apple Maps keys, set as variables until the test ends, and its switch, in the test's database."""
+    from runway.domain import storelookup   # (not at the top: test modules read this one before they pick a database)
+    from runway.storage import db
+    use_keys(case, MAPKIT_TEAM_ID="A1B2C3D4E5", MAPKIT_KEY_ID="F6G7H8I9J0", MAPKIT_PRIVATE_KEY=pem)
+
+    def switch(state):
+        with db.session() as conn:
+            storelookup.switch(conn, state)
+    switch(on)
+    case.addCleanup(switch, False)
+
+
 def scratch_dir(case) -> str:
     """A directory removed when the test (or class) is cleaned up."""
     tmp = tempfile.TemporaryDirectory()

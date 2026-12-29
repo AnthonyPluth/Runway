@@ -15,7 +15,6 @@ from __future__ import annotations
 import contextlib
 import json
 import random
-import re
 import threading
 import time
 import urllib.error
@@ -35,8 +34,6 @@ STALE = 120             # no frame at all (Finnhub pings regularly) for this lon
 POLL = 1.0              # how often the socket thread looks at the subscription list (also its read timeout)
 BASELINE_TTL = 1800     # a REST quote used for a previous close is kept this long
 
-KEY_FORMAT = re.compile(r"[A-Za-z0-9_-]{10,80}")
-
 
 class FinnhubError(Exception):
     """A message that's safe to show: it never contains the key."""
@@ -47,8 +44,8 @@ class KeyRejected(FinnhubError):
 
 
 def rest_quote(key: str, symbol: str, opener=None) -> dict:
-    """One quote over REST: {c: price, pc: previous close, t: time, ...}. Used to check a key, and for a previous
-    close when Yahoo has none. Raises KeyRejected or FinnhubError."""
+    """One quote over REST: {c: price, pc: previous close, t: time, ...}, for a previous close when Yahoo has none.
+    Raises KeyRejected or FinnhubError."""
     # the key goes in a header, so it's not in any URL that gets logged
     req = urllib.request.Request(f"{REST_URL}/quote?symbol={urllib.parse.quote(symbol)}",
                                  headers={"X-Finnhub-Token": key, "Accept": "application/json"})
@@ -66,13 +63,6 @@ def rest_quote(key: str, symbol: str, opener=None) -> dict:
     if not isinstance(data, dict):
         raise FinnhubError("Finnhub sent something Runway couldn't read.")
     return data
-
-
-def check_key(key: str, opener=None) -> None:
-    """Raises FinnhubError if the key isn't usable: the format, then one quote."""
-    if not KEY_FORMAT.fullmatch(key):
-        raise FinnhubError("That doesn't look like a Finnhub API key (letters and digits, from finnhub.io/dashboard).")
-    rest_quote(key, "AAPL", opener)
 
 
 def _connect(key: str):
@@ -169,16 +159,6 @@ class Feed:
             return {"active": self._thread is not None, "connected": self._connected, "symbols": len(self._subscribed),
                     "limit": MAX_SYMBOLS, "error": self.error}
 
-    def reset(self) -> None:
-        """The key was changed or removed: drop the connection (the next stream opens a fresh one) and forget the error."""
-        with self._cond:
-            self._key = None
-            self._rejected = None
-            self._latest.clear()
-            self._baselines.clear()
-            self.error = None
-            self._bump()
-
     # ---- the connection thread
 
     def _bump(self) -> None:
@@ -251,7 +231,7 @@ class Feed:
         if code in (401, 403):
             with self._cond:
                 self._rejected = key
-            self._fail("Finnhub rejected the API key. Runway is using Yahoo instead; check the key in Settings.", key)
+            self._fail("Finnhub rejected the API key. Runway is using Yahoo instead; check FINNHUB_API_KEY.", key)
             return -1
         if code == 429:
             self._fail("Finnhub says too many connections. Runway is using Yahoo and will try again in a few minutes.", key)
@@ -303,7 +283,7 @@ class Feed:
         if not isinstance(msg, dict):
             return
         if msg.get("type") == "error":
-            self._fail(f"Finnhub: {str(msg.get('msg') or 'error')[:120]}")
+            self._fail(f"Finnhub: {str(msg.get('msg') or 'error')[:120]}", self._key)
             return
         if msg.get("type") != "trade":
             return   # pings and anything new

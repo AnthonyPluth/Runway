@@ -42,6 +42,14 @@ def public_text(text: str | None) -> str | None:
     return _DIGITS.sub("[number]", scrub(text))
 
 
+def without(text: str, *keys: str | None) -> str:
+    """What a service answered, without the keys it was asked with, in case it repeats one."""
+    for key in keys:
+        if key:
+            text = text.replace(key, "…")
+    return text
+
+
 def _database_values(text: str) -> str:
     """A database error's text names the row it was writing: SQLAlchemy's "[parameters: ...]", and Postgres's "Failing row
     contains (...)" and "Key (...)=(...) already exists". Blank the values and keep the rest (the SQL helps). Plain string

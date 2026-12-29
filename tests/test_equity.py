@@ -14,7 +14,10 @@ from sqlalchemy import func, select, update
 
 from runway.providers import carta
 from runway.storage import db
+from runway.storage import settings_keys as sk
 from runway.domain import equity, networth
+from runway.server.api import equity as equity_api
+from runway.server.common import ApiError
 from runway.storage.models import EquityCompany, EquityGrant, Setting
 from tests.shared import DbCase
 
@@ -150,6 +153,13 @@ class FakeTime:
         return [s for s in self.slept if s > carta.MIN_GAP]
 
 
+def use_app(conn, env, client_id, secret):
+    """Carta in this environment, with these keys of an app made in its developer portal (saved ones, as before variables)."""
+    carta.set_env(conn, env)
+    db.set_setting(conn, sk.CARTA_CLIENT_ID, client_id)
+    db.set_setting(conn, sk.CARTA_CLIENT_SECRET, secret)
+
+
 class CartaBase(Base):
     """Carta's API with a clock of its own, so nothing here really waits."""
 
@@ -165,7 +175,7 @@ class CartaBase(Base):
 class CartaTests(CartaBase):
     def test_sign_in_and_sync(self):
         api = FakeCarta()
-        carta.save_settings(self.c, {"env": "production", "client_id": "cid", "client_secret": "sec"})
+        use_app(self.c, "production", "cid", "sec")
         url = carta.authorize_url(self.c, "https://runway.example.com/carta/callback")
         qs = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
         self.assertTrue(url.startswith("https://login.app.carta.com/o/authorize/"))
@@ -197,7 +207,7 @@ class CartaTests(CartaBase):
 
     def test_refresh_and_refusal(self):
         api = FakeCarta()
-        carta.save_settings(self.c, {"env": "production", "client_id": "cid", "client_secret": "sec"})
+        use_app(self.c, "production", "cid", "sec")
         db.set_setting(self.c, "carta_access_token", "old")
         db.set_setting(self.c, "carta_refresh_token", "rt-0")
         db.set_setting(self.c, "carta_token_expires", str(int(time.time()) - 10))
@@ -211,7 +221,7 @@ class CartaTests(CartaBase):
         self.assertIn("refused", db.get_setting(self.c, "carta_last_error"))
 
     def test_a_rotated_token_and_the_error_survive_a_failed_sync(self):
-        carta.save_settings(self.c, {"env": "production", "client_id": "cid", "client_secret": "sec"})
+        use_app(self.c, "production", "cid", "sec")
         db.set_setting(self.c, "carta_access_token", "old")
         db.set_setting(self.c, "carta_refresh_token", "rt-0")
         db.set_setting(self.c, "carta_token_expires", str(int(time.time()) - 10))
@@ -229,7 +239,7 @@ class CartaTests(CartaBase):
 
     def test_playground_apps_sign_in_at_the_playground(self):
         api = FakeCarta()
-        carta.save_settings(self.c, {"env": "playground", "client_id": "pg-cid", "client_secret": "pg-sec"})
+        use_app(self.c, "playground", "pg-cid", "pg-sec")
         url = carta.authorize_url(self.c, "https://runway.example.com/carta/callback")
         self.assertTrue(url.startswith("https://login.playground.carta.team/o/authorize/"))
         state = db.get_setting(self.c, "carta_oauth_state").split(" ")[0]
@@ -238,6 +248,30 @@ class CartaTests(CartaBase):
         carta.sync(self.c, opener=lambda req: seen.append(req.full_url) or api(req))
         self.assertEqual(seen[0], "https://login.playground.carta.team/o/access_token/")
         self.assertTrue(all(u.startswith("https://api.playground.carta.team/") for u in seen[1:]))
+
+    def test_choosing_another_environment_disconnects_and_keeps_the_keys(self):
+        use_app(self.c, "production", "cid", "sec")
+        db.set_setting(self.c, "carta_access_token", "at-1")
+        self.assertEqual(equity_api.api_carta_settings(self.c, {}, {"env": "production"}), {"ok": True})   # the same one again
+        self.assertTrue(carta.settings(self.c)["connected"])
+        equity_api.api_carta_settings(self.c, {}, {"env": "playground"})
+        now = carta.settings(self.c)
+        self.assertEqual((now["env"], now["connected"], now["configured"]), ("playground", False, True))
+        self.assertIsNone(db.get_setting(self.c, "carta_access_token"))
+        with self.assertRaises(ApiError):
+            equity_api.api_carta_settings(self.c, {}, {"env": "elsewhere"})
+
+    def test_a_refused_sign_in_never_repeats_the_keys(self):
+        use_app(self.c, "production", "canary-client", "canary-secret")
+        carta.authorize_url(self.c, "https://runway.example.com/carta/callback")
+        state = db.get_setting(self.c, "carta_oauth_state").split(" ")[0]
+
+        def refuse(req):
+            raise urllib.error.HTTPError(req.full_url, 400, "no", {}, io.BytesIO(b"no app canary-client:canary-secret"))
+        with self.assertRaises(carta.CartaError) as cm:
+            carta.finish_authorize(self.c, "code-1", state, opener=refuse)
+        self.assertIn("refused the sign-in (400)", str(cm.exception))
+        self.assertNotIn("canary", str(cm.exception))
 
     def test_schedule_names(self):
         self.assertEqual(carta._schedule("1/48 monthly, 1 year cliff"), (48, 12, 1))
@@ -255,7 +289,7 @@ class CartaLimitTests(CartaBase):
 
     def setUp(self):
         super().setUp()
-        carta.save_settings(self.c, {"env": "production", "client_id": "cid", "client_secret": "sec"})
+        use_app(self.c, "production", "cid", "sec")
         db.set_setting(self.c, "carta_access_token", "at-1")
         self.c.commit()
         self.api = FakeCarta()
@@ -458,7 +492,7 @@ class CartaSwitchTests(CartaBase):
     APIS = {"production": "api.carta.com", "playground": "api.playground.carta.team", "mock": "mock-api.carta.com"}
 
     def start(self, env, expires=3600):
-        carta.save_settings(self.c, {"env": env, "client_id": f"{env}-cid", "client_secret": f"{env}-sec"})
+        use_app(self.c, env, f"{env}-cid", f"{env}-sec")
         for k, v in (("access_token", f"{env}-at"), ("refresh_token", f"{env}-rt"), ("token_expires", str(int(time.time()) + expires)),
                      ("last_sync", None), ("last_error", None)):
             db.set_setting(self.c, f"carta_{k}", v)
@@ -467,7 +501,7 @@ class CartaSwitchTests(CartaBase):
 
     def switch(self, env):
         with db.session() as c:
-            carta.save_settings(c, {"env": env, "client_id": f"{env}-cid", "client_secret": f"{env}-sec"})
+            use_app(c, env, f"{env}-cid", f"{env}-sec")
             db.set_setting(c, "carta_access_token", f"{env}-at")
             db.set_setting(c, "carta_refresh_token", f"{env}-rt")
             db.set_setting(c, "carta_token_expires", str(int(time.time()) + 3600))
@@ -536,7 +570,7 @@ class CartaPlaygroundTests(CartaBase):
     def read(self, env, api=None):
         """A sync in an environment that's just been connected: its result, and the addresses it read."""
         api = api or FakeCarta()
-        carta.save_settings(self.c, {"env": env, "client_id": "cid", "client_secret": "sec"})
+        use_app(self.c, env, "cid", "sec")
         db.set_setting(self.c, "carta_access_token", "at-1")
         self.c.commit()
         out = carta.sync(self.c, opener=api, today=TODAY)

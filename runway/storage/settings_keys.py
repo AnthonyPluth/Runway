@@ -132,6 +132,7 @@ GMAIL_LAST_CHECK = "gmail_last_check"   # when the daily check last asked Google
 
 # Realie (home values)
 REALIE_API_KEY = "realie_api_key"
+REALIE_LAST_ERROR = "realie_last_error"   # JSON: why the last lookup failed, and the key it was made with (realie.last_error)
 
 
 def realie_calls(day: date) -> str:
@@ -155,6 +156,7 @@ LOGODEV_TOKEN = "logodev_token"     # the publishable key (pk_...)
 LOGODEV_SECRET = "logodev_secret"   # the secret key (sk_...), optional: Brand Search, for better name matches
 LOGODEV_LAST_ERROR = "logodev_last_error"            # why the last lookup by website failed
 LOGODEV_LAST_ERROR_NAME = "logodev_last_error_name"  # ... and by name
+LOGODEV_KEYS = "logodev_keys"       # the keys (merchants._keys_mark, not the keys themselves) the last lookups were made with
 LOGODEV_THEME = "logodev_theme"     # the theme (merchants.THEME) the stored Logo.dev logos were fetched for
 
 # Retailer order import. ("retail_token_hash", "retail_token_created", "retail_token_owner" and "retail_token_used", the
@@ -186,3 +188,19 @@ def retail_summary(retailer: str) -> str:
 SECRETS = frozenset({SIMPLEFIN_ACCESS_URL, PLAID_SECRET, REALIE_API_KEY, FINNHUB_API_KEY, LOGODEV_TOKEN, LOGODEV_SECRET,
                      VAPID_PRIVATE_KEY, CARTA_CLIENT_SECRET, CARTA_ACCESS_TOKEN, CARTA_REFRESH_TOKEN, PLAID_PENDING_LINK,
                      CARTA_WEB_CAPTURE, GOOGLE_CLIENT_SECRET, MAPKIT_PRIVATE_KEY})
+
+# The keys of the services Runway connects to, by what each is called. Each is set as the environment variable of its
+# name in capitals (runway/storage/env_keys.py): REALIE_API_KEY is realie_api_key. One saved here by an earlier version,
+# when they were typed into Settings, is still used while its variable isn't set.
+SERVICE_KEYS = {
+    SIMPLEFIN_ACCESS_URL: "SimpleFIN access URL",
+    PLAID_CLIENT_ID: "Plaid client ID", PLAID_SECRET: "Plaid secret",
+    REALIE_API_KEY: "Realie API key",
+    FINNHUB_API_KEY: "Finnhub API key",
+    LOGODEV_TOKEN: "Logo.dev publishable key", LOGODEV_SECRET: "Logo.dev secret key",
+    GOOGLE_CLIENT_ID: "Google client ID", GOOGLE_CLIENT_SECRET: "Google client secret",
+    MAPKIT_TEAM_ID: "Apple Maps Team ID", MAPKIT_KEY_ID: "Apple Maps Key ID", MAPKIT_PRIVATE_KEY: "Apple Maps private key",
+    CARTA_CLIENT_ID: "Carta client ID", CARTA_CLIENT_SECRET: "Carta client secret",
+}
+# Everything read from a variable: the keys, and which of Plaid's environments they are for.
+ENV_KEYS = (*SERVICE_KEYS, PLAID_ENV)

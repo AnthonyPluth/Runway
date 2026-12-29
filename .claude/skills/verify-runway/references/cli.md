@@ -73,7 +73,8 @@ tools/control start [options]
 
 Start a session: a demo server on fresh demo data under the frozen clock, and a browser on it.
 
-Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories, mailbox, store-lookup), so pages look as in screenshots/.
+Without a seed option it seeds what make verify does (ai-buttons, investments, receipt, subcategories, mailbox), so pages look as in screenshots/.
+The server always has made-up Google and Apple Maps keys, as in make verify, so Email receipts and Store lookup can be opened.
 The server and the seed run under libfaketime at make verify's frozen day, and the browser's clock is fixed at noon that day.
 One session per checkout, on ports and data of its own: it never takes make verify's machine lock, and a running make verify is left alone.
 Refuses when the machine is busy (make verify's load check) unless --anyway. A stale session (its process gone) is cleaned up first.
@@ -86,9 +87,9 @@ Options:
   --receipt  seed a store purchase with its receipt
   --subcategories  seed subcategories with transactions in them
   --mailbox  seed a connected Gmail mailbox for Email receipts
-  --store-lookup  seed made-up store lookup credentials, switched off
   --plain  only the plain demo data (none of the above)
   --signed-in  sign-in on, the browser signed in (for signed_in flows)
+  --keys <set|saved>  more made-up service keys (for flows with "keys"): `set` as variables, or `saved` in Runway too
   --viewport <phone|desktop>  the browser's size to start at (default phone)
   --idle-minutes <number>  stop by itself after this long with no command (default 30)
   --anyway  start even though the machine is busy (waits stretch with the load)
@@ -427,7 +428,7 @@ tools/control flow <name> [options]
 Run one verify flow on the session, step by step, and report each step.
 
 Its screenshots go to artifacts/control/flows/, never artifacts/verify/ or screenshots/. It stops at the first failed step, with a -FAILED- image.
-A flow starts from the demo data as make verify seeds it: run `reset` first if you changed anything. A signed_in flow needs `start --signed-in`.
+A flow starts from the demo data as make verify seeds it: run `reset` first if you changed anything. A signed_in flow needs `start --signed-in`, one with keys `start --keys <set|saved>`.
 
 Options:
   --viewport <phone|desktop>  resize to this first (default: the session's)

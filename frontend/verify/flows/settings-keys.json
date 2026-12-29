@@ -1,0 +1,30 @@
+{
+  "name": "settings-keys",
+  "page": "setup",
+  "inherits_page_baseline": true,
+  "keys": "saved",
+  "viewports": ["desktop"],
+  "steps": [
+    { "goto": "#setup/services" },
+    { "wait_for": "section[aria-labelledby='saved-keys']" },
+    { "click": "details:has([data-service]:text-is('Store lookup')) > summary" },
+    { "click": "details:has([data-service]:text-is('Store lookup')) [role=switch]" },
+    { "wait_for": "details:has([data-service]:text-is('Store lookup')) > summary [data-status=on]:text-is('On')" },
+    { "reload": true },
+    { "wait_for": "section[aria-labelledby='saved-keys']" },
+    { "expect_text": { "selector": "section[aria-labelledby='saved-keys']", "text": "9 are also set outside Runway," } },
+    { "expect_text": { "selector": "section[aria-labelledby='saved-keys']", "text": "2 are only here:" } },
+    { "expect_text": { "selector": "section[aria-labelledby='saved-keys']", "text": "Finnhub API key and Realie API key. Runway still uses them." } },
+    { "click": "details:has([data-service]:text-is('Email receipts')) > summary" },
+    { "click": "details:has([data-service]:text-is('Store lookup')) > summary" },
+    { "wait_for": "details:has([data-service]:text-is('Store lookup'))[open] :text-is('On. Which card? offers to find the store.')" },
+    { "scroll_to": "section[aria-labelledby='saved-keys']" },
+    { "screenshot": "saved" },
+    { "click": "section[aria-labelledby='saved-keys'] button:has-text('Remove copies')" },
+    { "click": "section[aria-labelledby='saved-keys'] button:has-text('Remove 9?')" },
+    { "wait_for": "section[aria-labelledby='saved-keys']:not(:has(button))" },
+    { "expect_text": { "selector": "section[aria-labelledby='saved-keys']", "text": "2 are only here:" } },
+    { "wait_for": "body:not(:has([data-sonner-toast]))", "timeout": 20000 },
+    { "screenshot": "removed" }
+  ]
+}

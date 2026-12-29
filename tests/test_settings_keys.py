@@ -69,6 +69,19 @@ class SettingsKeysTest(unittest.TestCase):
     def test_secrets_are_known_keys(self):
         self.assertLessEqual(set(sk.SECRETS), set(constants().values()))
 
+    def test_the_keys_set_as_environment_variables(self):
+        """runway/storage/env_keys.py reads each of these; docs/…/reference/configuration.md and .env.example list them."""
+        self.assertEqual([k.upper() for k in sk.SERVICE_KEYS],
+                         ["SIMPLEFIN_ACCESS_URL", "PLAID_CLIENT_ID", "PLAID_SECRET", "REALIE_API_KEY", "FINNHUB_API_KEY", "LOGODEV_TOKEN",
+                          "LOGODEV_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MAPKIT_TEAM_ID", "MAPKIT_KEY_ID",
+                          "MAPKIT_PRIVATE_KEY", "CARTA_CLIENT_ID", "CARTA_CLIENT_SECRET"])
+        self.assertEqual(set(sk.ENV_KEYS) - set(sk.SERVICE_KEYS), {sk.PLAID_ENV})
+        root = os.path.dirname(RUNWAY)
+        for name in (".env.example", os.path.join("docs", "src", "content", "docs", "reference", "configuration.md")):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                listed = f.read()
+            self.assertEqual([k for k in sk.ENV_KEYS if not re.search(rf"\b{k.upper()}\b", listed)], [], name)
+
     def test_the_google_client_secret_is_kept_encrypted_and_its_id_is_not(self):
         self.assertIn(sk.GOOGLE_CLIENT_SECRET, sk.SECRETS)
         self.assertNotIn(sk.GOOGLE_CLIENT_ID, sk.SECRETS)

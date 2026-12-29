@@ -6,7 +6,7 @@
 // (serve's die_with_parent) and it removes its data, its socket and the state file on the way out.
 //
 //   node verify/control-daemon.mjs --dir <artifacts/control> --python <python> --day <YYYY-MM-DD> --viewport phone
-//        --idle-minutes 30 --seed ai-buttons,investments [--signed-in]
+//        --idle-minutes 30 --seed ai-buttons,investments [--signed-in] [--keys set]
 import { chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -19,7 +19,7 @@ import { BANK_MODES, bankMode, readFakes, setBankMode } from "./fakes.mjs";
 import { startServer } from "./jobs.mjs";
 import { installFakeMaps } from "./fake-maps.mjs";
 import { installFakeStores } from "./fake-stores.mjs";
-import { VIEWPORTS, captureOptions, capturing, expectedErrors, expectedResponse, launchOptions, prepareContext, readFlows, recheck, runStep, screenshotFile, settle, signIn, timeScale, unexpectedConsole, unsettled, waitSettled } from "./verify.mjs";
+import { VIEWPORTS, captureOptions, capturing, expectedErrors, expectedResponse, launchOptions, prepareContext, readFlows, recheck, runStep, screenshotFile, serveOptions, settle, signIn, timeScale, unexpectedConsole, unsettled, waitSettled } from "./verify.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODAL = "[role=dialog]:visible, [role=alertdialog]:visible, [aria-modal=true]:visible, [data-review-bar]:visible";
@@ -40,7 +40,7 @@ const firstLine = (e) => String(e?.message ?? e).split("\n")[0];
 function options(argv) {
   const get = (name) => { const i = argv.indexOf(`--${name}`); return i < 0 ? undefined : argv[i + 1]; };
   return { dir: get("dir"), python: get("python"), day: get("day"), viewport: get("viewport") ?? "phone", idleMinutes: Number(get("idle-minutes") ?? 30),
-    seed: (get("seed") ?? "").split(",").filter(Boolean), signedIn: argv.includes("--signed-in") };
+    seed: (get("seed") ?? "").split(",").filter(Boolean), signedIn: argv.includes("--signed-in"), keys: get("keys") };
 }
 
 /** Runs a program to its end; rejects with the end of its output when it fails. */
@@ -68,7 +68,7 @@ async function main() {
   const sessionToken = opt.signedIn ? randomBytes(32).toString("base64url") : "";   // the signed-in browser's; never written down
   const socket = socketPath(dir);
   const scale = timeScale(1, 1);
-  const state = { pid: process.pid, status: "starting", dir, sessionDir, socket, token, seed: opt.seed, signedIn: opt.signedIn, viewport: opt.viewport,
+  const state = { pid: process.pid, status: "starting", dir, sessionDir, socket, token, seed: opt.seed, signedIn: opt.signedIn, keys: opt.keys, viewport: opt.viewport,
     idleMinutes: opt.idleMinutes, day: opt.day, startedAt: new Date().toISOString() };
   const save = (more = {}) => { Object.assign(state, more); writeState(state, dir); };
   save();
@@ -131,7 +131,7 @@ async function main() {
 
   async function newServer() {
     server = await startServer({
-      command: (port, folder) => [opt.python, "-m", "runway.verify", "serve", "--parent", String(process.pid), "--seed", seedDir, "--data", folder, "--port", String(port), ...(opt.signedIn ? ["--signed-in"] : [])],
+      command: (port, folder) => [opt.python, "-m", "runway.verify", "serve", "--parent", String(process.pid), "--seed", seedDir, "--data", folder, "--port", String(port), ...serveOptions(opt)],
       folder: join(sessionDir, `data-${++servers}`), timeout: 60000 * scale, cwd: ROOT,
     });
     server.fakes = readFakes(server.dir);   // the stand-in bank and price service beside it (runway/verify.py's start_fakes)
@@ -292,7 +292,7 @@ async function main() {
     const size = page.viewportSize();
     return { route: route(), title: await page.title(), viewport: { name: state.viewport, ...size },
       clock: { frozenDay: opt.day, browser: await page.evaluate(() => new Date().toString()), server: `${opt.day} 12:00:00, stopped (libfaketime)` },
-      session: { pid: process.pid, server: base, seed: opt.seed, signedIn: opt.signedIn, idleMinutes: opt.idleMinutes } };
+      session: { pid: process.pid, server: base, seed: opt.seed, signedIn: opt.signedIn, keys: opt.keys, idleMinutes: opt.idleMinutes } };
   }
 
   const settledNow = async (ms) => { const left = await waitSettled(page, page.t(ms)); return left.length ? { settled: false, stillLoading: left } : { settled: true }; };
@@ -442,11 +442,13 @@ async function main() {
       throw new ControlError("no_such_flow", `no flow named ${name}`, near ? `did you mean ${near}? (\`${PROG} flows\` lists them)` : `\`${PROG} flows\` lists them`);
     }
     if (flow.signed_in && !opt.signedIn) throw new ControlError("needs_signed_in", `${name} runs signed in, and this session isn't`, `\`${PROG} stop\`, then \`${PROG} start --signed-in\``);
+    if (flow.keys && flow.keys !== opt.keys) throw new ControlError("needs_keys", `${name} runs with ${flow.keys === "saved" ? "service keys saved in Runway" : "more service keys set"}, and this session doesn't`, `\`${PROG} stop\`, then \`${PROG} start --keys ${flow.keys}\``);
     if (o.viewport && o.viewport !== state.viewport) await handlers.viewport({ args: [o.viewport] });
     const vp = state.viewport;
     const notes = [];
     if (flow.viewports && !flow.viewports.includes(vp)) notes.push(`make verify runs ${name} at ${flow.viewports.join(", ")} only; this is ${vp}`);
     if (!flow.signed_in && opt.signedIn) notes.push("make verify runs this flow on a server without sign-in");
+    if (!flow.keys && opt.keys) notes.push("make verify runs this flow on a server without this session's --keys");
     notes.push("it ran on this session's data: `reset` first for the data make verify starts it from");
     consoleBuffer.length = 0;
     requests.length = 0;

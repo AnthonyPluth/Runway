@@ -1,5 +1,6 @@
 """Merchant logos: noted from Plaid, downloaded from Plaid (or the icon CDN for big names), served by Runway."""
 import io
+import os
 import unittest
 from unittest import mock
 import urllib.error
@@ -12,8 +13,8 @@ from runway.storage import db
 from runway.domain import merchants
 from runway import server
 from runway.storage import settings_keys as sk
-from runway.storage.models import Account, Holding, InvAccount, Merchant, MerchantLogo, Security, Transaction
-from tests.shared import DbCase, freeze_today
+from runway.storage.models import Account, Holding, InvAccount, Merchant, MerchantLogo, Security, Setting, Transaction
+from tests.shared import DbCase, freeze_today, use_keys
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 
@@ -195,17 +196,19 @@ class MerchantTests(DbCase):
         self.assertEqual(merchants.fetch_logos(self.c, opener=self.opener({})), 0)
         self.assertEqual(len([u for u in self.asked if "Corner" in u]), 1)
 
-    def test_adding_a_key_fetches_the_past_year_at_once(self):
+    def test_once_there_is_a_key_syncs_fetch_the_past_year_a_batch_at_a_time(self):
         self.c.execute(insert(Account).values(id="a", name="Card", kind="credit"))
         today = freeze_today(self).isoformat()
         self.c.execute(insert(Transaction), [{"id": f"t{i}", "account_id": "a", "posted": today, "amount": -5,
                                               "description": f"SHOP {i}", "payee": f"Shop Number {chr(65 + i)}"}
                                              for i in range(7)])
-        db.set_setting(self.c, sk.LOGODEV_TOKEN, "pk_test123456")
-        with mock.patch.object(merchants, "PER_SYNC", 3):
-            got = merchants.backfill(self.c, opener=self.opener({self.by_name(f"Shop Number {chr(65 + i)}"): (PNG, "image/png")
-                                                                 for i in range(7)}))
-        self.assertEqual(got, 7)
+        use_keys(self, LOGODEV_TOKEN="pk_test123456")
+        logos = self.opener({self.by_name(f"Shop Number {chr(65 + i)}"): (PNG, "image/png") for i in range(7)})
+        got = []
+        for _ in range(3):   # what each sync does (server/sync.py), with a smaller batch
+            merchants.note_sites(self.c)
+            got.append(merchants.fetch_logos(self.c, 3, opener=logos))
+        self.assertEqual(got, [3, 3, 1])
         self.assertFalse(merchants._todo(self.c, 1))
 
     def test_logo_dev_logos_are_checked_again_monthly(self):
@@ -231,19 +234,29 @@ class MerchantTests(DbCase):
         self.assertEqual(merchants.logo(self.c, "site:target.com"), (PNG + b"dark", "image/png"))
         self.assertEqual(merchants.fetch_logos(self.c, opener=self.opener({url: (PNG, "image/png")})), 0)
 
-    def test_the_key_setting(self):
-        started = mock.patch.object(server.api.merchants, "start_logo_backfill").start()
-        self.addCleanup(mock.patch.stopall)
-        with self.assertRaises(server.ApiError):
-            server.api_logodev_settings(self.c, {}, {"token": "sk_secret_abcdefgh"})
-        self.assertFalse(merchants.configured(self.c))
-        merchants.site_logos(self.c, ["target.com"])
-        self.c.execute(update(Merchant).values(logo_checked="2099-01-01T00:00:00"))
-        self.assertEqual(server.api_logodev_settings(self.c, {}, {"token": " pk_abcdefgh123 "})["configured"], True)
-        self.assertEqual(db.get_setting(self.c, sk.LOGODEV_TOKEN), "pk_abcdefgh123")
-        self.assertIsNone(self.c.execute(select(Merchant.logo_checked)).fetchone()[0])
-        started.assert_called_once()
-        self.assertEqual(server.api_logodev_settings(self.c, {}, {"clear": True})["configured"], False)
+    def looked_up(self):
+        return {r[0]: r[1] for r in self.c.execute(select(Merchant.id, Merchant.logo_checked))}
+
+    def test_a_key_set_as_a_variable_has_the_syncs_fetch_the_logos_it_had_no_key_for(self):
+        """The first key, and another one later, look up again the merchants there was no logo for; the same key doesn't,
+        nor does one already looked up with a logo to show for it."""
+        url = self.logo_dev("target.com", "pk_first123456")
+        merchants.site_logos(self.c, ["target.com", "walmart.com"])
+        self.c.execute(update(Merchant).values(logo_checked="2099-01-01T00:00:00"))   # tried before, when there was no key
+        self.assertEqual(merchants.fetch_logos(self.c, opener=self.opener({})), 0)
+        self.assertEqual(self.asked, [])
+        use_keys(self, LOGODEV_TOKEN=" pk_first123456 ")
+        self.assertEqual(merchants.fetch_logos(self.c, opener=self.opener({url: (PNG, "image/png")})), 1)
+        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(merchants.fetch_logos(self.c, opener=self.opener({})), 0)
+        self.assertEqual(len(self.asked), 2)                                          # the same key: nothing asked again
+        db.set_setting(self.c, sk.LOGODEV_LAST_ERROR, "HTTP 401")
+        os.environ["LOGODEV_TOKEN"] = "pk_second12345"
+        merchants.fetch_logos(self.c, opener=self.opener({}))
+        self.assertEqual(self.asked[2:], [self.logo_dev("walmart.com", "pk_second12345")])
+        self.assertIsNone(db.get_setting(self.c, sk.LOGODEV_LAST_ERROR))
+        for value in self.c.execute(select(Setting.value)).scalars():
+            self.assertNotIn("pk_", value or "")                                      # only a mark of the keys is kept
 
     def test_websites(self):
         cases = {"https://www.Target.com/stores": "target.com", "joescoffee.com": "joescoffee.com", "fi.google.com": "fi.google.com",
@@ -260,24 +273,19 @@ class MerchantTests(DbCase):
         self.assertEqual(got, 0)
         self.assertEqual(self.asked, [self.logo_dev("svg.com")])
 
-    def test_status_says_why_logo_dev_failed(self):
+    def test_says_why_logo_dev_failed_until_it_works_again(self):
         db.set_setting(self.c, sk.LOGODEV_TOKEN, "pk_test123456")
         merchants.site_logos(self.c, ["target.com", "walmart.com"])
         def refused(req):
             self.asked.append(req.full_url)
             raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, None)
         merchants.fetch_logos(self.c, opener=refused)
-        st = merchants.status(self.c)
-        self.assertIn("401", st["last_error"])
+        self.assertIn("401", db.get_setting(self.c, sk.LOGODEV_LAST_ERROR))
         self.assertEqual(len(self.asked), 1)
-        self.assertEqual((st["logodev"], st["unknown"], st["waiting"]), (0, 0, 2))
-        self.c.execute(update(Merchant).where(Merchant.id == "site:walmart.com").values(logo_checked="2020-01-01"))
-        merchants.retry_unknown(self.c)
-        self.assertEqual(merchants.status(self.c)["waiting"], 2)
+        self.assertEqual([r["id"] for r in merchants._todo(self.c, 9)], ["site:target.com", "site:walmart.com"])   # both still to do
         merchants.fetch_logos(self.c, opener=self.opener({self.logo_dev("target.com"): (b"png", "image/png")}))
-        st = merchants.status(self.c)
-        self.assertEqual((st["logodev"], st["unknown"]), (1, 1))
-        self.assertIsNone(st["last_error"])
+        self.assertEqual({k: bool(v) for k, v in self.looked_up().items()}, {"site:target.com": True, "site:walmart.com": True})
+        self.assertIsNone(db.get_setting(self.c, sk.LOGODEV_LAST_ERROR))
 
     def test_best_match_is_clearly_the_merchant_or_nothing(self):
         m = merchants.best_match
@@ -368,8 +376,6 @@ class MerchantTests(DbCase):
         db.set_setting(self.c, sk.LOGODEV_TOKEN, "pk_test123456")
         self.assertEqual([r["id"] for r in merchants._todo(self.c, 10)], ["p-new", "site:b.com", "p-old", "site:a.com"])
         self.assertEqual([r["id"] for r in merchants._todo(self.c, 2)], ["p-new", "site:b.com"])
-        self.assertEqual(merchants.status(self.c), {"plaid": 1, "logodev": 1, "unknown": 1, "waiting": 4, "last_error": None,
-                                                    "last_error_name": None, "searchable": False})
 
     def test_your_choice(self):
         db.set_setting(self.c, sk.LOGODEV_TOKEN, "pk_test123456")
@@ -469,19 +475,22 @@ class MerchantTests(DbCase):
         self.assertIn(("GET", "/api/investments/logo-options"), [(m, p) for m, p, _ in routes.ROUTES])
 
     def test_the_secret_key_looks_up_names_again(self):
-        started = mock.patch.object(server.api.merchants, "start_logo_backfill").start()
-        self.addCleanup(mock.patch.stopall)
+        use_keys(self, LOGODEV_TOKEN="pk_abcdefgh123")
+        merchants._new_keys(self.c)
         self.c.execute(insert(Merchant), [{"id": "brand:x", "logo_url": "u", "logo": "x", "logo_checked": "2026-01-01"},
-                                          {"id": "site:y.com", "logo_url": "u", "logo": None,
+                                          {"id": "site:y.com", "logo_url": "u", "logo": "x",
                                            "logo_checked": "2026-01-01"},
                                           {"id": "e", "logo_url": "u", "logo": None, "logo_checked": "2026-01-01"}])
-        server.api_logodev_settings(self.c, {}, {"secret": "sk_abcdefgh123"})
-        self.assertEqual({r[0]: r[1] for r in self.c.execute(select(Merchant.id, Merchant.logo_checked))},
-                         {"brand:x": None, "site:y.com": "2026-01-01", "e": "2026-01-01"})
-        server.api_logodev_settings(self.c, {}, {"token": "pk_abcdefgh123"})
-        self.assertEqual({r[0]: r[1] for r in self.c.execute(select(Merchant.id, Merchant.logo_checked))},
-                         {"brand:x": None, "site:y.com": None, "e": "2026-01-01"})
-        self.assertEqual(started.call_count, 2)
+        merchants._new_keys(self.c)
+        self.assertEqual(self.looked_up(), {"brand:x": "2026-01-01", "site:y.com": "2026-01-01", "e": "2026-01-01"})
+        os.environ["LOGODEV_SECRET"] = "sk_abcdefgh123"
+        merchants._new_keys(self.c)
+        self.assertEqual(self.looked_up(), {"brand:x": None, "site:y.com": "2026-01-01", "e": "2026-01-01"})   # "e" is Plaid's
+
+    def test_a_secret_key_that_cant_be_sent_is_never_quoted(self):
+        use_keys(self, LOGODEV_TOKEN="pk_abcdefgh123", LOGODEV_SECRET="sk_canary\nkey")
+        self.assertIsNone(merchants.search(self.c, "Target", opener=self.opener({})))
+        self.assertEqual((merchants._why, self.asked), ("Brand Search: LOGODEV_SECRET isn't a Logo.dev secret key", []))
 
 
 class CardPaymentLogoTests(DbCase):

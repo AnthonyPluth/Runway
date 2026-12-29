@@ -58,7 +58,7 @@ describe("adding an asset", () => {
     render(AssetForm, { a: null, d: d(false), kind: "home", onclose: vi.fn() });
     const box = screen.getByRole("checkbox", { name: /Update from Realie weekly/ });
     expect(box).toBeDisabled();
-    expect(box.closest("label")).toHaveTextContent("needs a Realie key in Settings");
+    expect(box.closest("label")).toHaveTextContent("needs REALIE_API_KEY");
     expect(screen.getByLabelText(/^Expected yearly change/)).toBeInTheDocument();
   });
 });

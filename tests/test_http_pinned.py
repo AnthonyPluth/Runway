@@ -24,7 +24,6 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import delete, insert
 
-from runway.domain import storelookup
 from runway.storage import backup, db
 from runway.server import mcp_access, mcp_oauth
 from runway import oidc, server
@@ -33,7 +32,7 @@ from runway.storage import settings_keys as sk
 from runway.storage.models import Merchant
 from runway.server import common, mcp_http, sync
 from runway.server.api import retail
-from tests.shared import forget_oauth, freeze_today, own_database
+from tests.shared import forget_oauth, freeze_today, own_database, use_store_lookup
 from tests.test_web_app import built_app, serving
 
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(16)
@@ -351,20 +350,15 @@ class Pinned(unittest.TestCase):
     def test_the_web_apps_page_with_the_store_lookup_on(self):
         key = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                                     serialization.NoEncryption()).decode()
-        with db.session() as conn:
-            storelookup.save(conn, on=True, team_id="A1B2C3D4E5", key_id="F6G7H8I9J0", key=key)
-        try:
-            code, heads, data = self.send("GET", "/")
-            self.assertEqual(code, 200)
-            self.assertEqual(heads, [("Server", "Runway "), ("Content-Type", "text/html"), ("Content-Length", str(len(data))),
-                                     ("Cache-Control", "no-store"), ("Vary", "Accept-Encoding"),
-                                     *security(PAGE_CSP_LOOKUP, PAGE_PERMISSIONS_LOOKUP)])
-            # Everything else keeps main's headers, the location included.
-            self.assertEqual(self.send("GET", "/assets/index-abc.js")[1][-7:], security())
-            self.assertEqual(self.send("GET", "/api/state")[1][-7:], security())
-        finally:
-            with db.session() as conn:
-                storelookup.save(conn, on=False, team_id="", key_id="", clear_key=True)
+        use_store_lookup(self, key)
+        code, heads, data = self.send("GET", "/")
+        self.assertEqual(code, 200)
+        self.assertEqual(heads, [("Server", "Runway "), ("Content-Type", "text/html"), ("Content-Length", str(len(data))),
+                                 ("Cache-Control", "no-store"), ("Vary", "Accept-Encoding"),
+                                 *security(PAGE_CSP_LOOKUP, PAGE_PERMISSIONS_LOOKUP)])
+        # Everything else keeps main's headers, the location included.
+        self.assertEqual(self.send("GET", "/assets/index-abc.js")[1][-7:], security())
+        self.assertEqual(self.send("GET", "/api/state")[1][-7:], security())
 
     def test_health_and_unknown_hosts(self):
         self.assertEqual(self.send("GET", "/healthz"), (200, [

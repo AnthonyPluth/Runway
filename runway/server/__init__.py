@@ -22,7 +22,6 @@ from .api.connections import (
     api_plaid_status
 )
 from .api.investments import api_cost_basis, api_tracked_get, live_tickers
-from .api.merchants import api_logodev_settings
 from .api.recurring import api_recurring, api_recurring_add
 from .api.reports import api_cashflow
 from .api.retail import _retail_categorize_lock, api_retail_item

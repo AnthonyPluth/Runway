@@ -86,7 +86,7 @@
       <label class={`${lbl} min-w-60 flex-1`}>Address (street, city, state, zip)<Input bind:value={address} {@attach edit("address")} /></label>
       <label class="inline-flex items-center gap-2 pb-2 text-sm">
         <input type="checkbox" class="size-4" bind:checked={auto} disabled={!d.realie.configured} {@attach edit("auto_update")} />
-        <span class={d.realie.configured ? "" : "text-muted-foreground"}>{HOME_VALUES.auto}{d.realie.configured ? "" : " · needs a Realie key in Settings"}</span>
+        <span class={d.realie.configured ? "" : "text-muted-foreground"}>{HOME_VALUES.auto}{d.realie.configured ? "" : " · needs REALIE_API_KEY"}</span>
       </label>
     </div>
   {/if}

@@ -203,7 +203,7 @@ describe("LogoPicker", () => {
     vi.mocked(api).mockResolvedValue(options({ configured: false, candidates: [] }));
     setup();
     await userEvent.click(screen.getByRole("button", { name: "Logo for Target" }));
-    expect(await screen.findByText(/Add a Logo\.dev key/)).toBeInTheDocument();
+    expect((await screen.findByText("LOGODEV_TOKEN")).closest("p")).toHaveTextContent(/^Set LOGODEV_TOKEN to pick logos by website\.$/);
   });
 
   it("closes on Escape or a click elsewhere", async () => {

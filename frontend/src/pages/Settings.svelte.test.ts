@@ -16,7 +16,10 @@ const serve = (fail: string[] = [], hold: string[] = []) => vi.mocked(api).mockI
   if (fail.includes(path)) throw new Error(`${path} broke`);
   if (path === "/api/accounts") return [{ id: "chk", name: "Checking", kind: "checking", balance: 100 }];
   if (path === "/api/rules" || path === "/api/accounts/deleted") return [];
-  if (path === "/api/plaid/status") return { configured: false, env: "production", client_id: "", items: [] };
+  if (path === "/api/plaid/status") return { configured: false, env: "production", items: [] };
+  if (path === "/api/settings/keys") return { copies: 0, different: 0, only_here: [], failing: { realie: null, finnhub: null, logodev: null, logodev_name: null } };
+  if (path === "/api/mailboxes") return { configured: false, mailboxes: [] };
+  if (path === "/api/storelookup") return { on: false, ready: false, missing: ["MAPKIT_TEAM_ID"], problems: [] };
   if (path === "/api/mcp-settings") return { connections: [], keys: [], allow_writes: false, allow_categorize: false, allow_all: false };
   if (path === "/api/retail") throw new Error("not in this test");
   return {};
