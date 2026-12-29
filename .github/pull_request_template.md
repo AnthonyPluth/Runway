@@ -1,4 +1,4 @@
-<!-- vendored from fleet v9.0.1 (templates/github/pull_request_template.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
+<!-- vendored from fleet v9.1.0 (templates/github/pull_request_template.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change -->
 ## What
 
 <!-- What changed and why, in a few lines. One paragraph per line: don't hard-wrap, GitHub wraps it to the screen. -->
