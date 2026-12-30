@@ -1,5 +1,5 @@
 ---
-# vendored from fleet v9.1.0 (templates/github/ISSUE_TEMPLATE/agent-task.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.2.0 (templates/github/ISSUE_TEMPLATE/agent-task.md) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 name: Agent task
 about: One piece of work for one agent session (AGENTS.md, "Starting work")
 title: ""
