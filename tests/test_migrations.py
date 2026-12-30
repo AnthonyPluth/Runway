@@ -630,6 +630,119 @@ class MigrationTests(unittest.TestCase):
             command.upgrade(db.alembic_config(c), "head")
         self.assertEqual(drift(self.path), [])
 
+    def points(self, name, cards=(), planned=(), balances=(), cents=None):
+        """What 0061 makes of cards and planned cards ((owner, issuer, currency)), balances ((owner, currency, points, day))
+        and a value of your own for points, in a database of their own: (its path, those cards, planned cards and balances
+        after, and the churn_currencies rows)."""
+        from alembic import command
+        path = database_path(self, f"{name}.db")
+        db.init(path)
+        with db.engine(path).begin() as c:
+            command.downgrade(db.alembic_config(c), "0060")
+        with db.engine(path).begin() as c:
+            for n, (owner, issuer, currency) in enumerate(cards, 1):
+                c.execute(insert(schema.churn_cards).values(id=n, owner=owner, issuer=issuer, product=f"Card {n}", currency=currency,
+                                                            opened_on="2026-01-15", status="closed" if n == 1 else "open",
+                                                            bonus=1000 * n, bonus_earned_on="2026-03-01"))
+            for n, (owner, issuer, currency) in enumerate(planned, 1):
+                c.execute(insert(schema.churn_wishlist).values(id=n, owner=owner, issuer=issuer, product=f"Plan {n}", currency=currency,
+                                                               status="applied" if n == 1 else "wanted"))
+            for owner, currency, points, day in balances:
+                c.execute(insert(schema.churn_balances).values(owner=owner, currency=currency, points=points, as_of=day))
+            if cents is not None:
+                c.execute(insert(schema.churn_currencies).values(key="points", name="Other points", cents=cents))
+            command.upgrade(db.alembic_config(c), "head")
+        self.assertEqual(drift(path), [])
+        return (path, *self.points_now(path))
+
+    def points_now(self, path):
+        t = schema
+        with db.engine(path).begin() as c:
+            rows = lambda q: [tuple(r) for r in c.execute(q)]
+            return (rows(select(t.churn_cards.c.owner, t.churn_cards.c.issuer, t.churn_cards.c.currency).order_by(t.churn_cards.c.id)),
+                    rows(select(t.churn_wishlist.c.owner, t.churn_wishlist.c.issuer, t.churn_wishlist.c.currency).order_by(t.churn_wishlist.c.id)),
+                    rows(select(t.churn_balances.c.owner, t.churn_balances.c.currency, t.churn_balances.c.points, t.churn_balances.c.as_of)
+                         .order_by(t.churn_balances.c.owner, t.churn_balances.c.currency)),
+                    rows(select(t.churn_currencies.c.key, t.churn_currencies.c.name, t.churn_currencies.c.cents, t.churn_currencies.c.kind)
+                         .order_by(t.churn_currencies.c.key)))
+
+    def test_0061_moves_bank_of_america_and_wells_fargo_points_to_their_own_currencies(self):
+        # Every card and balance on points can be told apart: they move, whatever a card's status, with your value.
+        from alembic import command
+        from runway.domain import churning
+        cards = [("Alex", "bank_of_america", "points"), ("Alex", "bank_of_america", "points"), ("Alex", "wells_fargo", "cash"),
+                 ("Alex", "chase", "ur"), ("Sam", "wells_fargo", "points")]
+        planned = [("Alex", "wells_fargo", "points"), ("Sam", "bank_of_america", "points"), ("Sam", "wells_fargo", None)]
+        balances = [("Alex", "points", 41250.5, "2026-08-30"), ("Alex", "ur", 900.0, "2026-09-01"), ("Sam", "points", 12000.0, None)]
+        path, *after = self.points("moves", cards, planned, balances, cents=1.25)
+        self.assertEqual(after, [
+            [("Alex", "bank_of_america", "bofa"), ("Alex", "bank_of_america", "bofa"), ("Alex", "wells_fargo", "cash"),
+             ("Alex", "chase", "ur"), ("Sam", "wells_fargo", "wf")],
+            [("Alex", "wells_fargo", "wf"), ("Sam", "bank_of_america", "bofa"), ("Sam", "wells_fargo", None)],
+            [("Alex", "bofa", 41250.5, "2026-08-30"), ("Alex", "ur", 900.0, "2026-09-01"), ("Sam", "wf", 12000.0, None)],
+            [("bofa", "Bank of America points", 1.25, None), ("wf", "Wells Fargo Rewards", 1.25, None)]])
+        totals = lambda out: {o: (r["value"], r["balance_value"]) for o, r in out["rewards"].items()}
+        with db.session(path) as conn:
+            now = churning.overview(conn, date(2026, 9, 29))
+        self.assertEqual({o: [x["name"] for x in r["currencies"]] for o, r in now["rewards"].items()},
+                         {"Alex": ["Bank of America points", "Chase Ultimate Rewards", "Cash back"], "Sam": ["Wells Fargo Rewards"]})
+        self.assertNotIn("Other points", [x["name"] for x in now["currencies"]] + [x["currency_name"] for x in now["cards"]])
+        with db.engine(path).begin() as c:   # and back down: as it was
+            command.downgrade(db.alembic_config(c), "0060")
+        self.assertEqual(self.points_now(path), (cards, planned, balances, [("points", "Other points", 1.25, None)]))
+        was = {"points": {"name": "Other points", "kind": "other", "cents": 1.0}}   # the built-in it had then
+        with mock.patch.dict(churning.CURRENCIES, was), db.session(path) as conn:
+            before = churning.overview(conn, date(2026, 9, 29))
+        self.assertIn("Other points", [x["name"] for x in before["rewards"]["Alex"]["currencies"]])
+        self.assertEqual(totals(now), totals(before))   # the same totals, under other names
+
+    def test_0061_keeps_what_cant_be_told_apart_under_a_currency_of_your_own(self):
+        from alembic import command
+        from runway.domain import churning
+        cards = [("Alex", "bank_of_america", "points"), ("Alex", "wells_fargo", "points"),   # both banks: whose points is the balance?
+                 ("Kim", "wells_fargo", "cash"), ("Lee", "bank_of_america", "points"), ("Sam", "bank_of_america", "points"),
+                 ("Sam", "us_bank", "points")]
+        planned = [("Alex", "us_bank", "points"), ("Kim", "bank_of_america", "points")]
+        balances = [("Alex", "points", 100.0, "2026-09-01"), ("Kim", "points", 200.0, "2026-09-02"),   # Kim: no card on points
+                    ("Lee", "points", 300.0, "2026-09-03"), ("Sam", "points", 400.0, "2026-09-04")]     # Sam: another issuer's card too
+        path, *after = self.points("stays", cards, planned, balances)
+        self.assertEqual(after, [
+            [("Alex", "bank_of_america", "bofa"), ("Alex", "wells_fargo", "wf"), ("Kim", "wells_fargo", "cash"),
+             ("Lee", "bank_of_america", "bofa"), ("Sam", "bank_of_america", "bofa"), ("Sam", "us_bank", "points")],
+            [("Alex", "us_bank", "points"), ("Kim", "bank_of_america", "bofa")],
+            [("Alex", "points", 100.0, "2026-09-01"), ("Kim", "points", 200.0, "2026-09-02"),
+             ("Lee", "bofa", 300.0, "2026-09-03"), ("Sam", "points", 400.0, "2026-09-04")],
+            [("points", "Other points", 1.0, "other")]])   # no value of yours: at the 1 cent it was, and none on the others
+        with db.session(path) as conn:
+            mine = churning.values(conn)["points"]
+            self.assertEqual((mine["name"], mine["cents"], mine["custom"], mine["kind"]), ("Other points", 1.0, True, "other"))
+            with self.assertRaisesRegex(churning.ChurnError, "Card 6 earns it"):
+                churning.remove_currency(conn, "points")
+            churning.save_card(conn, {"currency": "cash"}, 6)
+            churning.remove_currency(conn, "points")   # like any other of your own, once no card earns it
+            self.assertNotIn("points", churning.values(conn))
+        with db.engine(path).begin() as c:   # and back down: two of one person's balances are one again
+            c.execute(insert(schema.churn_balances), [{"owner": "Lee", "currency": "wf", "points": 25.5, "as_of": "2026-09-20"}])
+            command.downgrade(db.alembic_config(c), "0060")
+        _, _, totals, values = self.points_now(path)
+        self.assertEqual((totals, values), ([("Lee", "points", 325.5, "2026-09-20")], []))
+
+    def test_0061_keeps_your_value_only_for_what_uses_it(self):
+        us_bank = [("Sam", "us_bank", "points")]
+        for name, cards, planned, balances, values in [
+            ("card", [("Alex", "wells_fargo", "points")], [], [], [("wf", "Wells Fargo Rewards", 0.8, None)]),
+            ("plan", [], [("Alex", "bank_of_america", "points")], [], [("bofa", "Bank of America points", 0.8, None)]),
+            ("another-issuer", us_bank, [], [], [("points", "Other points", 0.8, "other")]),
+            ("another-planned", [], us_bank, [], [("points", "Other points", 0.8, "other")]),
+            ("balance", [], [], [("Alex", "points", 5.0, None)], [("points", "Other points", 0.8, "other")]),
+            ("both", [("Alex", "wells_fargo", "points"), *us_bank], [], [],
+             [("points", "Other points", 0.8, "other"), ("wf", "Wells Fargo Rewards", 0.8, None)]),
+            ("nothing", [("Alex", "wells_fargo", "cash")], [], [], []),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(self.points(name, cards, planned, balances, cents=0.8)[-1], values)
+        self.assertEqual(self.points("empty")[-1], [])
+
     def test_0050_drops_the_plaid_refresh_switch_and_its_setting(self):
         from alembic import command
         db.init(self.path)
