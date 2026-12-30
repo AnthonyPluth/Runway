@@ -65,7 +65,7 @@ jobs:
       pull-requests: write     # the comments
       statuses: write          # the "Second review" status (and "Agent review", when the first review is on)
       actions: write           # start the merge gate
-    uses: AnthonyPluth/fleet/.github/workflows/agent-review.yml@9c8031a05a24afb999e3bec013838c2f11a37acf   # v9.1.0
+    uses: AnthonyPluth/fleet/.github/workflows/agent-review.yml@15b6f3d46c1754a2cdbdf678a3ed9eaa8bc851c4   # v9.2.0
     with:
       # Left out of the diff the reviewer reads (still listed for it), because deterministic checks cover them: make
       # api-contract-check, make feature-map-check and tests/test_forecast_golden.py. The golden fixture is named here

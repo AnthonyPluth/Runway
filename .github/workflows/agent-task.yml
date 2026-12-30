@@ -26,7 +26,7 @@ jobs:
       contents: write          # push the agent's branch
       pull-requests: write     # open the draft pull request
       issues: write            # remove the start label and comment the run's link
-    uses: AnthonyPluth/fleet/.github/workflows/agent-task.yml@9c8031a05a24afb999e3bec013838c2f11a37acf   # v9.1.0
+    uses: AnthonyPluth/fleet/.github/workflows/agent-task.yml@15b6f3d46c1754a2cdbdf678a3ed9eaa8bc851c4   # v9.2.0
     with:
       default-model: opus          # an issue's Model section overrides it (CLAUDE.md's model routing)
       setup: make setup        # what `make check` needs
