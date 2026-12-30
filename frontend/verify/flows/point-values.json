@@ -1,0 +1,31 @@
+{
+  "name": "point-values",
+  "page": "churning",
+  "inherits_page_baseline": true,
+  "viewports": ["desktop"],
+  "steps": [
+    {"goto": "#cards/cards"},
+    {"click": "button:has-text('Add a card')"},
+    {"press": {"selector": "[data-editor] label:has-text('Bank') select", "key": "b"}},
+    {"fill": {"selector": "[data-editor] input[placeholder='e.g. Sapphire Preferred']", "text": "Harbor Points"}},
+    {"click": "[data-testid=section-rates] > summary"},
+    {"press": {"selector": "[data-editor] label:has-text('Earns') select", "key": "o"}},
+    {"click": "[data-testid=form-footer] button:text-is('Add')"},
+    {"wait_for": "body:not(:has([data-editor])):has-text('Harbor Points')"},
+    {"click": "button:has-text('Add a card')"},
+    {"press": {"selector": "[data-editor] label:has-text('Bank') select", "key": "w"}},
+    {"fill": {"selector": "[data-editor] input[placeholder='e.g. Sapphire Preferred']", "text": "Prairie Points"}},
+    {"click": "[data-testid=section-rates] > summary"},
+    {"press": {"selector": "[data-editor] label:has-text('Earns') select", "key": "o"}},
+    {"click": "[data-testid=form-footer] button:text-is('Add')"},
+    {"wait_for": "body:not(:has([data-editor])):has-text('Prairie Points')"},
+    {"goto": "#cards"},
+    {"click": "button:has-text('Add a balance')"},
+    {"fill": {"selector": "input[aria-label$='Other points balance']", "text": "45000"}},
+    {"press": {"selector": "input[aria-label$='Other points balance']", "key": "Tab"}},
+    {"wait_for": "button[aria-label='Other points details']"},
+    {"click": "[data-testid=section-values] > summary"},
+    {"wait_for": "input[aria-label='Cents a Other points point']"},
+    {"wait_for": "body:not(:has(.just-saved))"}
+  ]
+}
