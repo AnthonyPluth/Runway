@@ -23,4 +23,4 @@ jobs:
       contents: read           # AGENTS.md
       issues: write            # the one issue
       pull-requests: read      # the pull requests in the window
-    uses: AnthonyPluth/fleet/.github/workflows/review-mining.yml@9c8031a05a24afb999e3bec013838c2f11a37acf   # v9.1.0
+    uses: AnthonyPluth/fleet/.github/workflows/review-mining.yml@15b6f3d46c1754a2cdbdf678a3ed9eaa8bc851c4   # v9.2.0
