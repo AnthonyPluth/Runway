@@ -1,4 +1,4 @@
-# vendored from fleet v9.1.0 (plugins/fleet/skills/agent-instructions/LICENSE) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.2.0 (plugins/fleet/skills/agent-instructions/LICENSE) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 This skill is adapted, with changes, from the MIT-licensed "agent-instructions" skill:
 
 - written in github.com/phuryn/product-engineering (commit 8ebb50bb1b28dc9e8bc669199493e6020b808cc6);

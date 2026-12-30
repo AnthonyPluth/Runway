@@ -1,4 +1,4 @@
-# vendored from fleet v9.1.0 (plugins/fleet/skills/ios-appstore-preflight/LICENSE) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
+# vendored from fleet v9.2.0 (plugins/fleet/skills/ios-appstore-preflight/LICENSE) by `fleet sync`; edit it in fleet, not here: `fleet drift` fails on any change
 This skill is adapted, with changes, from the MIT-licensed "ios-appstore-preflight" skill:
 
 - written in github.com/Tomsabay/ios-appstore-preflight (commit 93984fa151fb593484fd32df07798034fcc2c4fd);
