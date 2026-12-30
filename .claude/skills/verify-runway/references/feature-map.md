@@ -553,6 +553,20 @@ What a person can do in the web app, by page: what is there, how to reach it, ho
 - **Touches:** `Add a card`.
 - **Drive it:** `tools/control flow ai-card-fill`; or `make verify PAGES="ai-card-fill"`.
 
+#### `point-values-phone`
+
+- **Starts at:** `#churning`; goes to: `#cards/cards`, `#cards`, `#overview`.
+- **Widths:** phone.
+- **Touches:** `Add a card`, `Bank`, `Earns`, `Add`, `Add a balance`.
+- **Drive it:** `tools/control flow point-values-phone`; or `make verify PAGES="point-values-phone"`.
+
+#### `point-values`
+
+- **Starts at:** `#churning`; goes to: `#cards/cards`, `#cards`.
+- **Widths:** desktop.
+- **Touches:** `Add a card`, `Bank`, `Earns`, `Add`, `Add a balance`.
+- **Drive it:** `tools/control flow point-values`; or `make verify PAGES="point-values"`.
+
 ## Settings (`setup`)
 
 - **What exists:** Categories, rules, optional services, notifications, backups and assistants. Docs: [Settings](../../../../docs/src/content/docs/using/settings.md).

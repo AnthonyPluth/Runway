@@ -228,6 +228,13 @@ class SuggestTests(DbCase):
                       "never guess", "Travel", "Restaurants"):
             self.assertIn(asked, prompt)
 
+    def test_the_prompt_offers_the_banks_own_points_and_no_catch_all(self):
+        reply = json.dumps({"currency": "Bank of America points"})
+        self.assertEqual(churn_found.suggest(self.c, "bank_of_america", "Harbor Points", self.caller(reply))["currency"], "bofa")
+        self.assertIsNone(churn_found.suggest(self.c, "us_bank", "Summit", self.caller('{"currency": "points"}'))["currency"])
+        self.assertIn("bofa = Bank of America points; wf = Wells Fargo Rewards;", self.prompts[0])
+        self.assertNotIn("Other points", self.prompts[0])
+
     def test_reads_the_json_out_of_prose_with_its_bonus(self):
         reply = ("Here is what I know:\n\n```json\n" + json.dumps({
             "currency": "ur", "annual_fee": 795,

@@ -90,6 +90,8 @@ CURRENCIES: dict[str, dict[str, Any]] = {
     "ty": {"name": "Citi ThankYou points", "kind": "bank", "cents": 1.4},
     "c1": {"name": "Capital One miles", "kind": "bank", "cents": 1.4},
     "bilt": {"name": "Bilt Rewards", "kind": "bank", "cents": 1.5},
+    "bofa": {"name": "Bank of America points", "kind": "bank", "cents": 1.0},
+    "wf": {"name": "Wells Fargo Rewards", "kind": "bank", "cents": 1.0},
     "aa": {"name": "American AAdvantage", "kind": "airline", "cents": 1.4},
     "united": {"name": "United MileagePlus", "kind": "airline", "cents": 1.3},
     "delta": {"name": "Delta SkyMiles", "kind": "airline", "cents": 1.2},
@@ -105,7 +107,6 @@ CURRENCIES: dict[str, dict[str, Any]] = {
     "hyatt": {"name": "World of Hyatt", "kind": "hotel", "cents": 1.7},
     "ihg": {"name": "IHG One Rewards", "kind": "hotel", "cents": 0.6},
     "hotel": {"name": "Other hotel points", "kind": "hotel", "cents": 0.6},
-    "points": {"name": "Other points", "kind": "other", "cents": 1.0},
 }
 ESTIMATE_NOTE = (f"Estimate as of {VALUES_AS_OF}: roughly what travelers commonly report getting, not an official or "
                  "verified value. Change it to match how you redeem.")

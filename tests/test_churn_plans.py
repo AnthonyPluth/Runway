@@ -243,7 +243,8 @@ class ChurnDbTests(DbCase):
         self.assertEqual(cards[old]["currency_name"], "Other hotel points")
         out = self.out()
         groups = {g["kind"]: g["keys"] for g in out["currency_groups"]}
-        self.assertEqual(list(groups), ["bank", "airline", "hotel", "cash", "other"])
+        self.assertEqual(list(groups), ["bank", "airline", "hotel", "cash"])
+        self.assertEqual(groups["bank"], ["ur", "mr", "ty", "c1", "bilt", "bofa", "wf"])
         self.assertIn("united", groups["airline"])
         self.assertIn("hyatt", groups["hotel"])
         self.assertEqual(sum(len(k) for k in groups.values()), len(out["currencies"]))
@@ -254,8 +255,24 @@ class ChurnDbTests(DbCase):
                 self.assertTrue(0 < cur["cents"] < 5)
         key = churning.save_currency(self.c, {"name": "Wyndham Rewards", "cents": 0.9, "kind": "hotel"})
         self.assertEqual(churning.values(self.c)[key]["kind"], "hotel")
+        key = churning.save_currency(self.c, {"name": "US Bank points", "cents": 1})
+        self.assertEqual(self.out()["currency_groups"][-1], {"kind": "other", "label": "Other", "keys": [key]})
         with self.assertRaisesRegex(ChurnError, "kind"):
             churning.save_currency(self.c, {"name": "Rocks", "cents": 1, "kind": "mineral"})
+
+    def test_bank_of_america_and_wells_fargo_points_have_currencies_of_their_own(self):
+        self.add(issuer="bank_of_america", product="Harbor Points", currency="bofa", bonus=25000, bonus_earned_on="2026-03-01")
+        self.add(issuer="wells_fargo", product="Prairie Points", currency="wf")
+        churning.set_balance(self.c, "Alex", "wf", 15000, TODAY)
+        r = self.out()["rewards"]["Alex"]
+        self.assertEqual({x["name"]: (x["cents"], x["bonuses"], x["value"], x["balance_value"]) for x in r["currencies"]},
+                         {"Bank of America points": (1.0, 25000, 250.0, None), "Wells Fargo Rewards": (1.0, 0, 0.0, 150.0)})
+        self.assertNotIn("Other points", [c["name"] for c in self.out()["currencies"]])
+        for add in (lambda: self.add(product="Another", currency="points"),
+                    lambda: churning.set_balance(self.c, "Alex", "points", 1, TODAY),
+                    lambda: churning.save_currency(self.c, {"key": "points", "cents": 1})):
+            with self.assertRaises(ChurnError):
+                add()
 
     def test_owners(self):
         self.c.execute(insert(User).values(sub="u1", first_name="Alex", last_seen=1))

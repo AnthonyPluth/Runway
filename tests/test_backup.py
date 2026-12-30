@@ -18,8 +18,9 @@ from runway.storage import backup, db, secretbox
 from runway.domain import networth, notify
 from runway import server
 from runway.storage import settings_keys as sk
-from runway.storage.models import (Account, AuthSession, Budget, Category, DeletedCharge, Mailbox, MailboxPending, MonthBudget,
-                                   NotifyLog, OAuthClient, OAuthGrant, OAuthToken, PlaidItem, Rule, Setting, Transaction)
+from runway.storage.models import (Account, AuthSession, Budget, Category, ChurnBalance, ChurnCard, ChurnCurrency, ChurnWish,
+                                   DeletedCharge, Mailbox, MailboxPending, MonthBudget, NotifyLog, OAuthClient, OAuthGrant, OAuthToken,
+                                   PlaidItem, Rule, Setting, Transaction)
 from tests.shared import add_database, fetch, own_database, serve
 
 db_session = db.session
@@ -340,6 +341,35 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(db.get_settings(dst, [sk.OLLAMA_URL, sk.OLLAMA_MODEL]),
                                  {sk.OLLAMA_URL: "http://localhost:11434", sk.OLLAMA_MODEL: "qwen2.5"})
         src.close()
+
+    def test_a_backup_from_when_other_points_was_built_in_restores_to_the_banks_own_points(self):
+        # Made at 0060, its cards, planned card and balances on the catch-all points currency: restored, 0061 has moved them,
+        # and another issuer's card keeps it as a currency of your own.
+        from alembic import command
+        with db.engine(self.a).begin() as c:
+            command.downgrade(db.alembic_config(c), "0060")
+        src = self.fill(self.a)
+        src.execute(insert(ChurnCard), [{"owner": owner, "issuer": issuer, "product": product, "opened_on": "2026-01-15", "currency": "points"}
+                                        for owner, issuer, product in (("Alex", "bank_of_america", "Harbor"), ("Sam", "wells_fargo", "Prairie"),
+                                                                       ("Sam", "us_bank", "Summit"))])
+        src.execute(insert(ChurnWish).values(owner="Alex", issuer="wells_fargo", product="Meadow", currency="points"))
+        src.execute(insert(ChurnBalance), [{"owner": "Alex", "currency": "points", "points": 41250.5, "as_of": "2026-08-30"},
+                                           {"owner": "Sam", "currency": "points", "points": 900.0, "as_of": None}])
+        src.execute(insert(ChurnCurrency).values(key="points", name="Other points", cents=1.25))
+        src.commit()
+        data = backup.load(backup.dump(src))
+        self.assertEqual(data["revision"], "0060")
+        dst = db.connect(self.b)
+        backup.restore(dst, data)
+        dst.commit()
+        rows = lambda *cols: sorted(map(tuple, dst.execute(select(*cols))))
+        self.assertEqual(rows(ChurnCard.product, ChurnCard.currency), [("Harbor", "bofa"), ("Prairie", "wf"), ("Summit", "points")])
+        self.assertEqual(rows(ChurnWish.product, ChurnWish.currency), [("Meadow", "wf")])
+        self.assertEqual(rows(ChurnBalance.owner, ChurnBalance.currency, ChurnBalance.points, ChurnBalance.as_of),
+                         [("Alex", "bofa", 41250.5, "2026-08-30"), ("Sam", "points", 900.0, None)])
+        self.assertEqual(rows(ChurnCurrency.key, ChurnCurrency.name, ChurnCurrency.cents),
+                         [("bofa", "Bank of America points", 1.25), ("points", "Other points", 1.25), ("wf", "Wells Fargo Rewards", 1.25)])
+        src.close(); dst.close()
 
     def test_a_backup_from_before_backups_recorded_their_revision(self):
         # Restored as it is (the migrations it may predate don't run), then the ones since run, with a warning.
