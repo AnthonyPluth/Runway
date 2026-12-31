@@ -35,7 +35,7 @@
     {"wait_for": "button[aria-label='Wells Fargo Rewards details']"},
     {"click": "[data-testid=section-values] > summary"},
     {"wait_for": "input[aria-label='Cents a Wells Fargo Rewards point']"},
-    {"wait_for": "input[aria-label$='Cash back balance']"},
+    {"wait_for": "body:not(:has(input[aria-label$='Cash back balance']))"},
     {"wait_for": "body:not(:has(.just-saved))"},
     {"screenshot": "rewards"},
     {"goto": "#overview"}
