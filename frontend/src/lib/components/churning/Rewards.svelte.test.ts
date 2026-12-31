@@ -128,6 +128,56 @@ describe("Rewards", () => {
   });
 });
 
+describe("Cash back in Rewards", () => {
+  const cash = (over: Partial<RewardRow> = {}) => row({ currency: "cash", name: "Cash back", cents: 1, ...over });
+  const ur = () => row({ currency: "ur" });
+  const show = (rows: RewardRow[]) => render(Rewards, { people: ["Alex"], onchanged: vi.fn(), d: churning({
+    rewards: { Alex: { currencies: rows, value: rows.reduce((a, r) => a + r.value, 0), balance_value: rows.reduce((a, r) => a + (r.balance_value ?? 0), 0) } } }) });
+
+  it("has no balance row without a balance, and leaves the other currencies' rows", () => {
+    show([ur(), cash({ earned: 120, value: 1.2 })]);
+    expect(screen.getByLabelText("Alex's Chase Ultimate Rewards balance")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Alex's Cash back balance")).not.toBeInTheDocument();
+  });
+
+  it.each([[2500, "2,500", "$25"], [0, "0", "$0"]])("keeps the row of a balance someone entered (%i), with its Remove", async (balance, shown, worth) => {
+    show([ur(), cash({ balance, balance_value: balance / 100, as_of: "2026-08-30" })]);
+    const box = screen.getByLabelText("Alex's Cash back balance");
+    expect(box).toHaveValue(shown);
+    expect(within(box.closest("tr")!).getByText(worth)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cash back details" }));
+    expect(screen.getByRole("button", { name: "Remove Alex's Cash back balance" })).toBeInTheDocument();
+  });
+
+  it("isn't offered under Add a balance…", () => {
+    show([ur()]);
+    const offered = within(screen.getByLabelText("Add a balance for Alex")).getAllByRole("option").map((o) => o.textContent);
+    expect(offered).toEqual(["Add a balance…", "American AAdvantage", "United MileagePlus", "World of Hyatt"]);
+  });
+
+  it("shows no table, so no header on its own, when it's the only currency and has no balance", () => {
+    show([cash({ earned: 120, value: 1.2 })]);
+    expect(screen.getByRole("heading", { name: "Alex" })).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Add a balance for Alex")).toBeInTheDocument();
+  });
+
+  it("still lists and totals under Earned this year", async () => {
+    show([cash({ earned: 12000, bonuses: 20000, value: 320 })]);
+    await userEvent.click(screen.getByRole("radio", { name: "Earned this year" }));
+    const r = screen.getByText("Cash back", { selector: "td" }).closest("tr")!;
+    expect(within(r).getByText("~32,000")).toBeInTheDocument();
+    expect(within(r).getByText("~$320")).toBeInTheDocument();
+    expect(screen.getByTitle(/What this year's points and bonuses are worth/)).toHaveTextContent("$320");
+  });
+
+  it("stays in Point values", async () => {
+    show([cash()]);
+    await userEvent.click(screen.getByText("Point values"));
+    expect(screen.getByLabelText("Cents a Cash back point")).toBeInTheDocument();
+  });
+});
+
 describe("rewards", () => {
   beforeEach(() => { vi.mocked(api).mockResolvedValue({ ok: true } as never); });
   const row = { currency: "aa", name: "American AAdvantage", earned: 0, bonuses: 0, balance: 40000, as_of: "2026-08-30", cents: 1.4, value: 0,

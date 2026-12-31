@@ -14,7 +14,7 @@
   import CurrencySelect from "./CurrencySelect.svelte";
   import Panel from "./Panel.svelte";
   import Section from "./Section.svelte";
-  import type { Churning, Currency } from "./types";
+  import type { Churning, Currency, RewardRow } from "./types";
   import { act } from "$lib/act";
 
   // Points, in two views. Balances: what you have now (the balances you enter, each as of a day, worth what you set per point,
@@ -27,6 +27,11 @@
   let view = $state<"balances" | "earned">("balances");
   let newName = $state(""), newCents = $state("");
   const groups = $derived(currencyGroups(d));
+
+  // Cash back isn't a points balance to keep track of: it has a row only for a balance someone already entered (which counts
+  // in the total), and "Add a balance…" doesn't offer it.
+  const CASH = "cash";
+  const balanceRows = (rows: RewardRow[] = []) => rows.filter((x) => x.currency !== CASH || x.balance != null);
 
   // A balance is as of the day you enter it: the estimate of it now counts what the cards earned from then on.
   const key = (owner: string, currency: string) => `${owner}|${currency}`;
@@ -111,6 +116,7 @@
     <div class="mt-5 grid gap-6 xl:grid-cols-2">
       {#each people as person (person)}
         {@const r = d.rewards[person]}
+        {@const balances = balanceRows(r?.currencies)}
         <div class="min-w-0">
           <div class="mb-1 flex items-baseline justify-between">
             <h4 class="text-[15px] font-semibold text-ink">{person}</h4>
@@ -142,13 +148,13 @@
                 </tbody>
               </table>
             {/if}
-          {:else if r?.currencies.length}
+          {:else if balances.length}
             <table class="w-full text-sm">
               <thead><tr class="text-xs text-ink-2 [&>th]:py-1 [&>th]:font-normal">
                 <th class="text-left">Currency</th><th class="text-right">Balance</th><th class="text-right">Worth</th>
               </tr></thead>
               <tbody>
-                {#each r.currencies as row (row.currency)}
+                {#each balances as row (row.currency)}
                   {@const k = key(person, row.currency)}
                   <tr class="border-t border-border align-top [&>td]:py-1.5">
                     <td class="pr-2">
@@ -185,7 +191,7 @@
           {/if}
           {#if view === "balances"}<div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <CurrencySelect {d} blank="Add a balance…" bind:value={() => addFor[person] ?? "", (v) => (addFor[person] = v)} aria-label={`Add a balance for ${person}`}
-              only={(c) => !r?.currencies.some((x) => x.currency === c)} class="h-8 py-0" />
+              only={(c) => c !== CASH && !r?.currencies.some((x) => x.currency === c)} class="h-8 py-0" />
             {#if addFor[person]}
               <input type="text" inputmode="numeric" min="0" step="1" placeholder="points" aria-label="Balance"
                 use:commas use:autosave={setBalance(person, addFor[person])} class="h-8 w-28 rounded-md border border-input bg-transparent px-2 text-right text-sm phone:h-9" />
