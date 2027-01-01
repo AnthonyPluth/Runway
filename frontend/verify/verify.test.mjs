@@ -30,6 +30,14 @@ describe("flowProblems", () => {
     expect(bad[2]).toMatch(/step 3 must have exactly one of/);
   });
 
+  it("refuses a wait for a text that the one before it already has", () => {
+    const sync = (wait_for) => ({ ...ok, steps: [{ expect_text: { selector: "[role=status]", text: "Not synced yet" } }, { click: "text=Sync now" }, { wait_for }] });
+    expect(flowProblems(sync("[role=status]:has-text('Synced')"))).toEqual([expect.stringMatching(/^step 3: waits for "Synced", which step 1's "Not synced yet" already has/)]);
+    expect(flowProblems(sync("[role=status]:has-text('Synced'):not(:has-text('Not synced'))"))).toEqual([]);
+    expect(flowProblems(sync("[role=status]:has-text('Done')"))).toEqual([]);
+    expect(flowProblems(sync("[data-row]:has-text('Synced')"))).toEqual([]);
+  });
+
   it("accepts a scroll_to step, which takes a selector", () => {
     expect(flowProblems({ ...ok, steps: [{ scroll_to: "#inv-holdings" }] })).toEqual([]);
     expect(flowProblems({ ...ok, steps: [{ scroll_to: 3 }] })).toEqual(["step 1: scroll_to takes a string"]);

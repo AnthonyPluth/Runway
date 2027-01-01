@@ -8,7 +8,7 @@
     {"wait_for": "details[data-connection='simplefin:Sample Bank'] > summary"},
     {"expect_text": {"selector": "aside [role=status]", "text": "Not synced yet"}},
     {"click": "aside button[aria-label='Sync now']", "timeout": 30000},
-    {"wait_for": "aside [role=status]:has-text('Synced')", "timeout": 30000},
+    {"wait_for": "aside [role=status]:has-text('Synced'):not(:has-text('Not synced'))", "timeout": 30000},
     {"wait_for": "details[data-connection='simplefin:Sample Bank'] > summary [data-status=on]:has-text('Synced')"},
     {"click": "details[data-connection='simplefin:Sample Bank'] > summary"},
     {"expect_text": {"selector": "details[data-connection='simplefin:Sample Bank'][open]", "text": "SimpleFIN · synced"}},
