@@ -28,6 +28,7 @@ Each `*.json` file here is a flow that `make verify` runs besides visiting the p
   - `{"scroll_to": selector}` scrolls it to the middle of the window (and, inside a table that scrolls sideways, to its left edge), so the screenshot after it shows it.
   - `{"wait_for": selector}` waits for it to appear; `{"expect_text": {"selector": …, "text": …}}` fails unless it contains the text.
     `expect_text` reads the text once the selector exists and does not wait for the text to arrive: for content a page loads after it renders (a `{#await}` block), `wait_for` a `text=…` selector first, or a slow runner reads the page before it is filled in.
+    `:has-text('…')` ignores case and matches part of a text, so a wait for `Synced` is over at once at "Not synced yet": rule out what was there before (`:has-text('Synced'):not(:has-text('Not synced'))`). A flow whose `expect_text` on the same selector shows the mistake is refused.
   - `{"expect_above": {"selector": …, "above": …}}` fails unless the first match is whole inside the window and ends above the first match of `above` (the floating navigation, say): that is, it is on the first screen.
   - `{"reload": true}` opens the app again (a launch), not just another route.
   - `{"bank": "403"}` sets how the stand-in bank answers from then on (see "The stand-in bank" below): `ok`, `401`, `403`, `500`, `slow` or `partial`. It changes nothing on the page.

@@ -247,6 +247,21 @@ export function unexpectedConsole(errors, tolerated) {
 /** The path of an address, or "" when it isn't one. */
 const pathOf = (url) => { try { return new URL(url).pathname; } catch { return ""; /* a console line that names no address */ } };
 
+/** The wait_for steps that wait for nothing: "<selector>:has-text('…')" where the text the last expect_text on that selector
+ *  found has it already. :has-text ignores case and takes part of a text, so a wait for "Synced" is over at "Not synced yet". */
+function endedWaits(steps) {
+  const out = [], found = new Map();
+  for (const [i, s] of steps.entries()) {
+    const { selector, text } = s.expect_text ?? {};
+    if (typeof selector === "string" && typeof text === "string") found.set(selector, { text, step: i + 1 });
+    const [, on, part] = /^(.*):has-text\(['"]([^'"]*)['"]\)$/.exec(typeof s.wait_for === "string" ? s.wait_for : "") ?? [];
+    const was = found.get(on);
+    if (was && part && was.text.toLowerCase().includes(part.toLowerCase()))
+      out.push(`step ${i + 1}: waits for "${part}", which step ${was.step}'s "${was.text}" already has (add :not(:has-text('…')) for what was there before)`);
+  }
+  return out;
+}
+
 export function flowProblems(flow) {
   const out = [];
   if (!flow || typeof flow.name !== "string" || !/^[\w-]+$/.test(flow.name)) out.push("needs a name of letters, digits, - or _");
@@ -257,6 +272,7 @@ export function flowProblems(flow) {
     else if (typeof s[keys[0]] !== ACTIONS[keys[0]]) out.push(`step ${i + 1}: ${keys[0]} takes a ${ACTIONS[keys[0]]}`);
     else if (keys[0] === "bank" && !BANK_MODES.includes(s.bank)) out.push(`step ${i + 1}: bank is one of ${BANK_MODES.join(", ")}`);
   }
+  if (Array.isArray(flow?.steps)) out.push(...endedWaits(flow.steps));
   if (flow?.expected_errors !== undefined) {
     const listed = Array.isArray(flow.expected_errors) ? flow.expected_errors : [null];
     if (listed.length !== expectedErrors(flow).length) out.push('expected_errors is a list of "<METHOD> <path> <status>", the status 500 or more ("POST /api/sync 502")');
