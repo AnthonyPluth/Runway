@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/api", () => ({ api: vi.fn(), newPage: vi.fn() }));
 vi.mock("svelte-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -22,6 +22,10 @@ const setup = (rows: RewardRow[]) => {
   } as unknown as Churning;
   render(Rewards, { d, people: ["Alex"], onchanged: vi.fn() });
 };
+
+// A balance's day is shown without its year only in that year.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-09-30T12:00:00")); });
+afterAll(() => vi.useRealTimers());
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
